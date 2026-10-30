@@ -45,7 +45,8 @@
 - `ADR-009`：`Window` 不向 `Renderer` 反向通知 resize，`Renderer` 在 `begin_frame` 主动检测
 - `ADR-010`：`Material` 的声明式描述来自 `MaterialDesc`，运行时值通过 `set_*` 写入、`bindings()` 读取
 - `ADR-011`：`RecordingPolicy` / `VisibilityPolicy` 暂缓，可见性由 `CullPolicy` 承担
-- `ADR-012` ~ `ADR-016`：`08-LOOM-LARGESCENE.md` 暴露的外部资源/同步/swapchain 输出/per-item binding 缺口，状态为 Proposed，摘要见 `adr/README.md`
+- `ADR-012` ~ `ADR-015`：`08-LOOM-LARGESCENE.md` 暴露的外部资源/同步/swapchain 输出/per-pass 过滤缺口，状态为 Proposed，摘要见 `adr/README.md`
+- `ADR-016`：逐实例 `world_transform` 的 binding 约定（Accepted，关闭 `08` G1）
 
 ### 0.4 数据流概览
 
@@ -383,6 +384,7 @@ struct RenderItem {
 - `RenderItem` 是 POD-like：**可拷贝、可移动**。持有的是 `ResourceView<T>`（轻量引用），不是 `OwnedResource<T>`（所有者）。
 - **生命周期契约**：`RenderItem` 中的 `mesh` / `material` 引用的资源，必须比 `RenderItem` 活得更长。使用者保证（通常是 `OwnedResource` 在 `RenderItem` 提交完成前不销毁）。
 - `bounds` 是**世界空间**包围盒。`Renderer::draw` 的便捷 API 会自动计算；`Renderer::submit` 若 `bounds.is_valid() == false`，框架用 `transform_bounds(mesh->local_bounds(), world_transform)` 自动补全。
+- **`world_transform` 的 GPU 传递** [ADR-016]：由 `SubmitPolicy` 负责。策略在绘制前把 `world_transform` 写入 `MaterialDesc::uniform_buffers` 中声明的逐 item binding（默认 binding **1**，大小 `sizeof(glm::mat4)`）；材质未声明时策略跳过并记录警告。使用者不得对该 binding 调用 `Material::set_uniform`。
 - `sort_key` 和 `custom_data` 框架不解释，但 `SubmitPolicy` 可以读取。
 
 ### 3.2 句柄与引用类型 [ADR-004]
@@ -1218,7 +1220,7 @@ struct Profile {
 | ------------------- | ------------------------------ | ---------------------------------------- | ---------------------------------------------- | ---------- |
 | `SyncPolicy`        | `policy/sync_policy.h`         | `FrameContext`、`ExternalSemaphore`      | `test/contract/sync_policy_contract.h`         | 7          |
 | `LifetimePolicy`    | `policy/lifetime_policy.h`     | `DeletionQueue`、`FrameContext`          | `test/contract/lifetime_policy_contract.h`     | 7          |
-| `SubmitPolicy`      | `policy/submit_policy.h`       | `SubmitContext`、`RenderItem`、`Material` | `test/contract/submit_policy_contract.h`       | 5          |
+| `SubmitPolicy`      | `policy/submit_policy.h`       | `SubmitContext`、`RenderItem`、`Material` | `test/contract/submit_policy_contract.h`       | 6          |
 | `BackendPolicy`     | `policy/backend_policy.h`      | `RenderGraph`、`PassBuilder`             | `test/contract/backend_policy_contract.h`      | 3          |
 | `AllocatorPolicy`   | `policy/allocator_policy.h`    | 无                                       | `test/contract/allocator_policy_contract.h`    | 3          |
 | `CullPolicy`        | `policy/cull_policy.h`         | `RenderItem`、`FrameContext`、`FrameParams` | `test/contract/cull_policy_contract.h`         | 3          |
@@ -1259,7 +1261,8 @@ struct Profile {
 | `RenderGraph::compile` 检测依赖循环                        | §7.2 | 同上                                       | `DetectsDependencyCycle`              |
 | 两帧之间 `add_pass` 触发下一次 `begin_frame` 重新编译      | §7.2 | 同上                                       | `ModifyBetweenFramesTriggersRecompile` |
 | `Profile` 非法组合在 `create` 时返回错误                   | §8   | `test/contract/profile_contract.h`         | `RejectsInvalidCombination`           |
-| 策略契约 ①–⑦ / ①–⑤ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
+| `SubmitPolicy` 把 `world_transform` 写入逐 item binding     | §3.1、06 §2.3 | `test/contract/submit_policy_contract.h` | `SubmitPolicyWritesWorldTransform` |
+| 策略契约 ①–⑦ / ①–⑥ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
 
 ------
 
@@ -1288,7 +1291,7 @@ struct Profile {
 | `FrameContext::elapsed_time()` / `timeline_value()` / `swapchain_image_index()` | §4.4           |
 | `Profile::Simple()` / `PresentPolicy` / `SubmitPolicy`       | §8 + §9        |
 
-**反向说明**：本文档定义的以下类型**不出现在 Hello World 中**，它们服务于 `LargeScene` profile 和高级用法，验收样本在 `08-LOOM-LARGESCENE.md`（当前为可编译子集；可运行性受 §13.3 G1 阻塞）：
+**反向说明**：本文档定义的以下类型**不出现在 Hello World 中**，它们服务于 `LargeScene` profile 和高级用法，验收样本在 `08-LOOM-LARGESCENE.md`（当前为可编译子集；G1/G2 已关闭）：
 
 - `ExternalSemaphore`（外部同步）
 - `BorrowedResource` / `SharedResource`（外部借用 / 引用计数）
@@ -1351,11 +1354,11 @@ struct Profile {
 
 ### 13.3 LargeScene 验收暴露的公开 API 缺口（待 ADR）
 
-`08-LOOM-LARGESCENE.md` §11 在编写验收样本时暴露了以下缺口。它们**影响公开 API 或 shader ABI**，必须在冻结前关闭；完整描述与建议见该文档 §11。**G2 已在本轮同步关闭**，其余 5 个仍待处理。
+`08-LOOM-LARGESCENE.md` §11 在编写验收样本时暴露了以下缺口。它们**影响公开 API 或 shader ABI**，必须在冻结前关闭；完整描述与建议见该文档 §11。**G1 / G2 已在本轮同步关闭**，其余 4 个仍待处理。
 
 | 编号 | 缺口 | 阻塞范围 | 建议 |
 | --- | --- | --- | --- |
-| **G1** | 逐实例 `model` 的 shader / `SubmitPolicy` 约定未写入契约 | 08 §6 可运行性 | 在 `06` §2.3 + 本文档 §3.1 写明 `SubmitPolicy` 写入逐 item binding；增加契约测试，不新增公开类型 |
+| **G1（已关闭）** | 逐实例 `model` 的 shader / `SubmitPolicy` 约定未写入契约 | — | 已由 `06` §2.3 + 本文档 §3.1 明确：默认 binding 1，策略写入 `world_transform`；契约测试 `SubmitPolicyWritesWorldTransform` |
 | **G2（已关闭）** | `LargeScene` 是否注入默认 forward pass；`requires_depth` 是否适用 | — | 已由本文档 §2.1 / `06` §2.9 明确：Simple / Compatible / LargeScene 注入，Expert 不注入 |
 | **G3** | `BorrowedResource` / `SharedResource` 没有到 `ResourceView<T>` 的转换或注册入口 | 08 §8.2 | 提案 ADR-012 |
 | **G4** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | 08 §8.2 | 提案 ADR-013 |
@@ -1366,7 +1369,7 @@ struct Profile {
 
 ## 14. 同步决议记录（2026-10-30）
 
-本轮以本文档为唯一基准，对全部文档做了同步。影响公开 API 的决议已登记为 ADR-006 ~ ADR-011，摘要见 `adr/README.md`。
+本轮以本文档为唯一基准，对全部文档做了同步。影响公开 API 的决议已登记为 ADR-006 ~ ADR-011 与 ADR-016，摘要见 `adr/README.md`。
 
 | 决议 | 内容 | 影响位置 |
 | ---- | ---- | -------- |
@@ -1380,3 +1383,4 @@ struct Profile {
 | D8 | `Profile` 保留 8 个策略点；`RecordingPolicy` / `VisibilityPolicy` 暂缓 | §8、§9 |
 | D9 | 补齐 `escape_hatch()`、`BoundingBox::from_positions`、`InvalidMeshLayout`、`PlatformInitFailed` | §1.3、§4.5、§5.1 |
 | D10 | 明确 §5.1 的四个例外，消除"所有失败 API 返回 Expected"的自相矛盾 | §1.5、§5.1、§7.2 |
+| D11 | ADR-016：`SubmitPolicy` 将 `world_transform` 写入材质声明的逐 item binding（默认 1）；材质用 `MaterialDesc::uniform_buffers` 声明 | §3.1、06 §2.3、08 G1 |

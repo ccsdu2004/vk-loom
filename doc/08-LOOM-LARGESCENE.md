@@ -164,7 +164,7 @@ std::vector<loom::RenderItem> build_items(
 
 ## 6. 可编译子集：LargeScene + Camera + 100k submit
 
-这一节只验收 **C++ 侧 API**：窗口、`Renderer`、`LargeScene`、`Camera`、材质、items、帧循环。逐实例 `model` 如何进入 shader 是 §11 G1 的缺口；在缺口关闭前，下面的 shader 是约定草案，C++ 代码本身可对着契约编译。
+这一节只验收 **C++ 侧 API**：窗口、`Renderer`、`LargeScene`、`Camera`、材质、items、帧循环。逐实例 `model` 的约定已由 §11 G1 / `ADR-016` 关闭；下面的 shader 是该约定的参考实现，C++ 代码本身可对着契约编译。
 
 ### 6.1 主程序
 
@@ -295,9 +295,9 @@ int main() {
 
 为什么仍然声明 binding 1：ADR-003 要求 descriptor 绑定完全由 `MaterialDesc` 显式声明，框架不解析 SPIR-V。声明 binding 1 让 shader 的 `layout(binding = 1)` 与 `MaterialDesc` 对得上；值的来源是 `RenderItem`，不是 `Material::set_uniform`。
 
-**这是当前契约没有写明的约定**，登记为 §11 G1。它不新增公开类型，只要求把“`SubmitPolicy` 必须把 `world_transform` 写入声明的逐 item binding”写进 `06-LOOM-CHOICE-POINTS.md` §2.3 与 `07-LOOM-DATA-CONTRACTS.md` §3.1。
+该约定已写入 `06-LOOM-CHOICE-POINTS.md` §2.3 与 `07-LOOM-DATA-CONTRACTS.md` §3.1，并由 `ADR-016` 接受；它不新增公开类型。
 
-### 6.3 Shader（约定草案）
+### 6.3 Shader（参考实现）
 
 `shaders/mesh.vert`：
 
@@ -541,12 +541,12 @@ GPU 计时不在公开契约中。需要 GPU 时间时，用 `CommandBuffer::esc
 
 ## 11. 契约缺口
 
-本样例在实现前暴露了 6 个缺口；其中 G2 已在本轮同步中关闭，剩余 5 个。**这不是文档的失败，是验收样本的职责**：如果样例需要某个接口、而契约里找不到定义，应在契约里补齐，而不是在样例里发明 API（04 开头的规则）。
+本样例在实现前暴露了 6 个缺口；其中 G1 / G2 已在本轮同步中关闭，剩余 4 个。**这不是文档的失败，是验收样本的职责**：如果样例需要某个接口、而契约里找不到定义，应在契约里补齐，而不是在样例里发明 API（04 开头的规则）。
 
 | 编号 | 缺口 | 影响 | 建议 |
 | --- | --- | --- | --- |
-| **G1** | 逐实例 `model` 的 shader / `SubmitPolicy` 约定未写入契约 | §6 的 binding 1；`GpuDriven` 的 shader ABI | ADR-016：在 06 §2.3 + 07 §3.1 写明“`SubmitPolicy` 必须把 `world_transform` 写入声明的逐 item binding”；增加契约测试 `SubmitPolicyWritesWorldTransform`；不新增公开类型 |
-| **G2（已关闭）** | `LargeScene` 是否注入默认 forward pass；`requires_depth` 是否适用 | §6 依赖默认 pass 与深度附件 | 已由 07 §2.1 / 06 §2.9 明确：Simple / Compatible / LargeScene 注入，Expert 不注入 |
+| **G1（已关闭）** | 逐实例 `model` 的 shader / `SubmitPolicy` 约定未写入契约 | — | ADR-016 Accepted：默认 binding 1，`SubmitPolicy` 写入 `world_transform`；已写入 06 §2.3 / 07 §3.1；契约测试 `SubmitPolicyWritesWorldTransform` |
+| **G2（已关闭）** | `LargeScene` 是否注入默认 forward pass；`requires_depth` 是否适用 | — | 已由 07 §2.1 / 06 §2.9 明确：Simple / Compatible / LargeScene 注入，Expert 不注入 |
 | **G3** | `BorrowedResource` / `SharedResource` 无法转成 `ResourceView<T>`，也没有 `Renderer` 注册入口 | §8.2 无法把外部纹理画进场景 | 提案 ADR-012：定义转换或 `Renderer::import_*`，保持“框架不销毁”的语义 |
 | **G4** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | §8.2 外部同步只能验收生命周期，不能验收集成 | 提案 ADR-013：定义 `ExternalSyncPolicy` 的注入接口与所有权 |
 | **G5** | 自定义图没有 swapchain 输出声明 | 多 pass 后续样本无法表达“最后写屏” | 提案 ADR-014：`PassBuilder::write_swapchain()` 或等价约定 |
@@ -554,11 +554,10 @@ GPU 计时不在公开契约中。需要 GPU 时间时，用 `CommandBuffer::esc
 
 **阻塞关系**：
 
-- **G1** 阻塞 §6 从“可编译”变成“可运行”；
 - **G3 / G4** 阻塞 §8.2 的集成验收；
 - **G5 / G6** 阻塞多 pass 后续样本，不阻塞本样例。
 
-在 G1 关闭前，`08` 的状态是 **“API 验收设计 + 可编译子集”**，不是“已跑通样本”。这与 `05-LOOM-ARCHITECTURE.md` §6 的冻结门槛一致：冻结前必须把“待拍板”条目清零。
+G1 / G2 已关闭；在实现落地前，`08` 的状态是 **“API 验收设计 + 可编译子集”**，不是“已跑通样本”。这与 `05-LOOM-ARCHITECTURE.md` §6 的冻结门槛一致：冻结前必须把“待拍板”条目清零。
 
 ------
 
@@ -585,4 +584,4 @@ GPU 计时不在公开契约中。需要 GPU 时间时，用 `CommandBuffer::esc
 3. **自定义 `SyncPolicy`**：验证策略替换与契约测试；
 4. **基准工具 `tools/bench/large_scene`**：把 §7.3 的方法固化成可重复命令。
 
-**08 的完成条件**：G1 关闭、100k 集成测试通过、无验证层错误、基准可重复。缺一项都不算完成——这是 `02-LOOM-NON-GOALS.md` §9 的镜像：没有调试导出、文档与示例的核心特性，不算完成。
+**08 的完成条件**：G1 / G2 已关闭；100k 集成测试通过、无验证层错误、基准可重复。缺一项都不算完成——这是 `02-LOOM-NON-GOALS.md` §9 的镜像：没有调试导出、文档与示例的核心特性，不算完成。

@@ -21,7 +21,7 @@
 | ADR-013 | `ExternalSemaphore` 构造与 `ExternalSyncPolicy` 注入接口 | Proposed | 关闭 `08` G4；明确所有权与 `notify_destroyed()` 时序 |
 | ADR-014 | 自定义图的 swapchain 输出声明 | Proposed | 关闭 `08` G5；候选：`PassBuilder::write_swapchain()` |
 | ADR-015 | `submit_items()` 的 per-pass 过滤 | Proposed | 关闭 `08` G6；候选：`submit_items(filter)` 或 per-pass material |
-| ADR-016 | 逐实例 `world_transform` 的 binding 约定 | Proposed | 关闭 `08` G1；候选：`MaterialDesc` 声明 per-item binding + `SubmitPolicy` 写入 |
+| ADR-016 | 逐实例 `world_transform` 的 binding 约定 | Accepted | 材质在 `MaterialDesc::uniform_buffers` 声明逐 item binding（默认 1）；`SubmitPolicy` 每 item 写入 `world_transform`；关闭 `08` G1 |
 
 ------
 
