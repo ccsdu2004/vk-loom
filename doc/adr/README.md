@@ -1,0 +1,39 @@
+# Loom ADR 索引
+
+> 本目录记录影响公开 API 或架构边界的决策。每条 ADR 的完整论证在 `ADR-NNN-*.md`；当前 001–016 以本索引的摘要为准，待拆分单文件。
+>
+> 命名约定：文档文件名使用 `-` 分隔，序号保持三位；新增 ADR 必须追加到本表，并回写 `07-LOOM-DATA-CONTRACTS.md` §14。
+
+| ADR | 决策 | 状态 | 摘要 |
+| --- | --- | --- | --- |
+| ADR-001 | 不内置默认 shader | Accepted | `MaterialDesc` 强制显式提供 `vertex_shader` / `fragment_shader`；没有 `solid_color()` |
+| ADR-002 | `MeshData` 用值语义 + 布局描述 | Accepted | 原始字节 + `VertexLayout`，不引入继承/虚函数/对象树 |
+| ADR-003 | 不解析 SPIR-V reflection | Accepted | descriptor 绑定完全依赖 `MaterialDesc` 显式声明，框架不补全 |
+| ADR-004 | `ResourceView<T>` 与 `OwnedResource<T>` 分离 | Accepted | `RenderItem` 持有视图；所有者由使用者持有直到提交完成 |
+| ADR-005 | `Material` 是可变绑定集 | Accepted | uniform/texture 通过 `set_texture` / `set_uniform` 运行时更新，不重建管线 |
+| ADR-006 | 深度附件归 `RenderGraph` | Accepted | `MaterialDesc::requires_depth` 仅提示 `Profile::Simple` 的默认 forward pass；自定义 pass 以 `create_depth` 为准 |
+| ADR-007 | `DeletionQueue` 的 `retire_value` 显式化 | Accepted | `push(retire_value, deleter)`；无参 `push` 使用 `ResourceManager::current_retire_value()`，胶水层每帧注入 |
+| ADR-008 | `SubmitPolicy` 通过 `SubmitContext` 接收 items | Accepted | 策略只能访问 `CommandBuffer` / `FrameParams` / `FrameContext` / items，不得持有 `Renderer` |
+| ADR-009 | `Window` 不向 `Renderer` 反向通知 resize | Accepted | `Window` 只更新尺寸；`Renderer` 在 `begin_frame` 主动检测并重建 swapchain |
+| ADR-010 | `Material` 声明与值分离 | Accepted | `MaterialDesc` 声明 binding；`Material::bindings()` 返回已解析值快照 |
+| ADR-011 | 暂缓 `RecordingPolicy` / `VisibilityPolicy` | Deferred | 可见性由 `CullPolicy` 承担；新增策略点前必须先证明现有 8 个策略无法组合 |
+| ADR-012 | `BorrowedResource` / `SharedResource` 转 `ResourceView` 或 `Renderer::import_*` | Proposed | 关闭 `08` G3；保持“框架不销毁”语义 |
+| ADR-013 | `ExternalSemaphore` 构造与 `ExternalSyncPolicy` 注入接口 | Proposed | 关闭 `08` G4；明确所有权与 `notify_destroyed()` 时序 |
+| ADR-014 | 自定义图的 swapchain 输出声明 | Proposed | 关闭 `08` G5；候选：`PassBuilder::write_swapchain()` |
+| ADR-015 | `submit_items()` 的 per-pass 过滤 | Proposed | 关闭 `08` G6；候选：`submit_items(filter)` 或 per-pass material |
+| ADR-016 | 逐实例 `world_transform` 的 binding 约定 | Proposed | 关闭 `08` G1；候选：`MaterialDesc` 声明 per-item binding + `SubmitPolicy` 写入 |
+
+------
+
+## 变更流程
+
+1. 提议：写清问题、备选方案、影响面（公开类型 / 兼容性矩阵 / 验收样本）。
+2. 裁决：与 `01-LOOM-PHILOSOPHY.md` 的五条信念对照；冲突必须记录理由。
+3. 落地：更新 `07-LOOM-DATA-CONTRACTS.md`、`06-LOOM-CHOICE-POINTS.md`、`04-LOOM-HELLOWORLD.md`，并在 `07-LOOM-DATA-CONTRACTS.md` §14 追加一行。
+4. 验证：`tools/doc_check` 与样例编译必须通过。
+
+## 命名
+
+- 文档：`NN-LOOM-*.md`（连字符，两位序号）。
+- ADR：`ADR-NNN-*.md`（连字符，三位序号）。
+- 不使用下划线。

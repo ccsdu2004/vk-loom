@@ -1,8 +1,8 @@
-# Loom Hello World 样例文档
+# 04. Loom Hello World 样例文档
 
 > 本文档演示如何用 Loom 渲染一个三角形。它同时是**框架的验收样本**：如果样例中的每一行代码都能在框架里找到对应声明、且写起来自然，说明接口设计成立；如果某一行写起来别扭，说明接口有问题，应回头修改。
 >
-> **本文档只使用 `LOOM_DATA_CONTRACTS.md` 和接口头文件中已定义的 API。** 若样例中出现的 API 在数据契约里找不到定义，那是数据契约的缺陷，应在数据契约里补齐，而非在样例文档中发明新 API。
+> **本文档只使用 `07-LOOM-DATA-CONTRACTS.md` 和接口头文件中已定义的 API。** 若样例中出现的 API 在数据契约里找不到定义，那是数据契约的缺陷，应在数据契约里补齐，而非在样例文档中发明新 API。
 
 ------
 
@@ -15,7 +15,7 @@
 | 图形 API | Vulkan 1.2+（`VK_KHR_timeline_semaphore` 或 1.2 核心）；动态渲染需 Vulkan 1.3+ 或 `VK_KHR_dynamic_rendering` |
 | 依赖     | Loom 框架、GLFW（框架内部集成）、glm、glslangValidator 或 shaderc |
 
-**平台回退**：若设备不支持动态渲染，`Profile::Simple` 自动回退到传统 RenderPass 后端；若设备不支持 Timeline Semaphore，自动回退到 Fence 数组同步。**使用者代码不需要修改。** 两条回退路径均已在 `LOOM_CHOICE_POINTS.md` 登记。
+**平台回退**：若设备不支持动态渲染，`Profile::Simple` 自动回退到传统 RenderPass 后端；若设备不支持 Timeline Semaphore，自动回退到 Fence 数组同步。**使用者代码不需要修改。** 两条回退路径均已在 `06-LOOM-CHOICE-POINTS.md` 登记。
 
 ------
 
@@ -37,28 +37,28 @@ hello_loom/
 
 ## 3. 本样例使用的 API 引用表
 
-下表列出样例中出现的每个 API，以及它在 `LOOM_DATA_CONTRACTS.md` 或策略头文件中的定义位置。**这是本文档的前置条件——没有这张表，样例就是悬空的。**
+下表列出样例中出现的每个 API，以及它在 `07-LOOM-DATA-CONTRACTS.md` 或策略头文件中的定义位置。**这是本文档的前置条件——没有这张表，样例就是悬空的。**
 
-| API                                                          | 定义位置                     |
-| ------------------------------------------------------------ | ---------------------------- |
-| `loom::App::create` / `create_mesh` / `create_material` / `draw` / `run` | `app.h`                      |
-| `loom::Window::create(WindowDesc)` / `is_open` / `poll_events` | `window.h`                   |
-| `loom::Renderer::create(Window&, Profile)`                   | `renderer.h`                 |
-| `loom::Renderer::create_mesh(MeshData) -> MeshHandle`        | `renderer.h`                 |
-| `loom::Renderer::create_material(MaterialDesc) -> MaterialHandle` | `renderer.h`                 |
-| `loom::Renderer::draw(MeshHandle, MaterialHandle)`           | `renderer.h`                 |
-| `loom::Renderer::draw(MeshHandle, MaterialHandle, const glm::mat4&)` | `renderer.h`                 |
-| `loom::Renderer::submit(std::span<const RenderItem>)`        | `renderer.h`                 |
-| `loom::Renderer::begin_frame() -> FrameContext`              | `renderer.h`                 |
-| `loom::Renderer::end_frame()`                                | `renderer.h`                 |
-| `loom::Renderer::set_submit_policy(...)`                     | `renderer.h`                 |
-| `loom::Renderer::graph() -> RenderGraph&`                    | `renderer.h`                 |
-| `loom::RenderGraph::clear()` / `add_pass` / `execute` / `export_dot` | `render_graph.h`             |
-| `loom::MaterialDesc`（含 `vertex_shader` / `fragment_shader` / `uniform_buffers` / `image_views` / `requires_depth`） | `material_desc.h`（见 §6.1） |
-| `loom::MeshData` / `loom::VertexLayout` / `loom::mesh_data::from_positions` / `from_interleaved` | `mesh_data.h`                |
-| `loom::builtin::meshes::triangle()` / `cube()`               | `builtin/meshes.h`           |
-| `loom::FrameContext::time()` / `timeline_value()` / `swapchain_image_index()` | `frame_context.h`            |
-| `loom::Profile::Simple()` / `PresentPolicy` / `SubmitPolicy` | `profile.h` / `policy/*.h`   |
+| API | 定义位置 |
+| --- | --- |
+| `loom::App::create` / `create_mesh` / `create_material` / `draw` / `run` | `include/loom/app.h`；契约 §6.2 |
+| `loom::Window::create(WindowDesc)` / `is_open` / `poll_events` | `include/loom/window.h`；契约 §4.1 |
+| `loom::Renderer::create(Window&, Profile) -> Expected<Renderer, Error>` | `include/loom/renderer.h`；契约 §6.1 |
+| `loom::Renderer::create_mesh(MeshData) -> Expected<MeshOwner, Error>` | `include/loom/renderer.h`；契约 §6.1 |
+| `loom::Renderer::create_material(MaterialDesc) -> Expected<MaterialOwner, Error>` | `include/loom/renderer.h`；契约 §6.1 |
+| `loom::Renderer::draw(MeshHandle, MaterialHandle)` | `include/loom/renderer.h`；契约 §6.1 |
+| `loom::Renderer::draw(MeshHandle, MaterialHandle, const glm::mat4&)` | 同上 |
+| `loom::Renderer::submit(std::span<const RenderItem>)` | 同上 |
+| `loom::Renderer::begin_frame() -> FrameContext` | 同上 |
+| `loom::Renderer::end_frame()` | 同上 |
+| `loom::Renderer::set_submit_policy(std::unique_ptr<SubmitPolicy>) -> Expected<void, Error>` | 同上 |
+| `loom::Renderer::graph() -> RenderGraph&` | 同上 |
+| `loom::RenderGraph::clear()` / `add_pass` / `compile` / `execute` / `export_dot` | `include/loom/render_graph.h`；契约 §7.2 |
+| `loom::MaterialDesc`（`vertex_shader` / `fragment_shader` / `uniform_buffers` / `image_views` / `requires_depth` / `depth_test` / `depth_write` / `blend_mode` / `cull_mode`） | `include/loom/material.h`；契约 §2.1 |
+| `loom::MeshData` / `loom::VertexLayout` / `loom::mesh_data::from_positions` / `from_interleaved` | `include/loom/mesh_data.h`；契约 §1 |
+| `loom::builtin::meshes::triangle()` / `cube()` | `include/loom/builtin/meshes.h`；契约 §1.6 |
+| `loom::FrameContext::elapsed_time()` / `timeline_value()` / `swapchain_image_index()` | `include/loom/frame_context.h`；契约 §4.4 |
+| `loom::Profile::Simple()` / `PresentPolicy` / `SubmitPolicy` | `include/loom/profile.h` + `include/loom/policy/*.h`；契约 §8、`06-LOOM-CHOICE-POINTS.md` |
 
 ------
 
@@ -131,9 +131,11 @@ int main() {
 
 **这一层验证"好用"**：6 行核心代码完成窗口、设备、交换链、渲染管线、同步、渲染循环的全部工作。`App` 内部使用 `Profile::Simple`，自动处理 descriptor 跳过、动态 viewport、默认 forward pass。
 
-### 5.2 标准版：显式 `Renderer`（约 20 行）
+### 5.2 标准版：显式 `Renderer`（核心约 20 行，含错误处理约 35 行）
 
 ```
+#include <iostream>
+#include <utility>
 #include <loom/loom.h>
 #include <loom/window.h>
 #include <loom/renderer.h>
@@ -141,24 +143,46 @@ int main() {
 #include <loom/builtin/meshes.h>
 
 int main() {
-    auto window   = loom::Window::create({
+    auto window_result = loom::Window::create({
         .title = "Hello Loom",
         .width = 1280,
         .height = 720,
     });
-    auto renderer = loom::Renderer::create(window, loom::Profile::Simple());
+    if (!window_result) {
+        std::cerr << "Window::create failed: " << window_result.error().message << "\n";
+        return 1;
+    }
+    auto window = std::move(*window_result);
 
-    auto mesh = renderer.create_mesh(loom::builtin::meshes::triangle());
+    auto renderer_result = loom::Renderer::create(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        std::cerr << "Renderer::create failed: " << renderer_result.error().message << "\n";
+        return 1;
+    }
+    auto renderer = std::move(*renderer_result);
 
-    auto material = renderer.create_material({
+    auto mesh_result = renderer.create_mesh(loom::builtin::meshes::triangle());
+    if (!mesh_result) {
+        std::cerr << "create_mesh failed: " << mesh_result.error().message << "\n";
+        return 1;
+    }
+    auto mesh = std::move(*mesh_result);
+
+    auto material_result = renderer.create_material({
         .vertex_shader   = "shaders/triangle.vert.spv",
         .fragment_shader = "shaders/triangle.frag.spv",
     });
+    if (!material_result) {
+        std::cerr << "create_material failed: " << material_result.error().message << "\n";
+        return 1;
+    }
+    auto material = std::move(*material_result);
 
     while (window.is_open()) {
         window.poll_events();
 
         auto frame = renderer.begin_frame();
+        (void)frame;                        // 需要 elapsed_time / timeline_value 时使用
         renderer.draw(mesh, material);      // 语法糖，内部构造 RenderItem{mesh, material, identity, ...}
         renderer.end_frame();
     }
@@ -167,43 +191,59 @@ int main() {
 
 
 
-**这一层是核心 API**。`App` 只是它的便捷封装。`frame` 变量当前未使用，但保留它是为了让使用者知道 `FrameContext` 的存在——需要时间、时间线值或 image index 时直接取用。
+**这一层是核心 API**。`App` 只是它的便捷封装。`draw` 接受 `MeshHandle` / `MaterialHandle`（轻量引用）；`MeshOwner` / `MaterialOwner` 通过隐式转换变成视图，所有者由使用者在 loop 外持有。
 
-**编译警告说明**：若开启 `-Wall -Wextra`，此处可用 `[[maybe_unused]] auto frame = renderer.begin_frame();`。文档保持原样，以便使用者看到 `FrameContext` 是 `begin_frame` 的返回值。
+**这一层为什么长于 20 行**：`Renderer` 的所有创建接口都返回 `Expected`，错误处理是产品代码的一部分。原型阶段可以省略检查，但**不要省略 `std::move(*result)`**——`Expected` 没有到 `T` 的隐式转换。
 
 ### 5.3 自定义顶点数据版
 
 不使用 `builtin::meshes::triangle()`，自己提供顶点数据：
 
 ```
+#include <array>
+#include <iostream>
+#include <utility>
 #include <loom/loom.h>
 #include <loom/window.h>
 #include <loom/renderer.h>
 #include <loom/mesh_data.h>
 
 int main() {
-    auto window   = loom::Window::create({
+    auto window_result = loom::Window::create({
         .title = "Hello Loom",
         .width = 1280,
         .height = 720,
     });
-    auto renderer = loom::Renderer::create(window, loom::Profile::Simple());
+    if (!window_result) { std::cerr << window_result.error().message << "\n"; return 1; }
+    auto window = std::move(*window_result);
 
-    // 值语义 MeshData：原始字节 + 布局描述
-    auto mesh = renderer.create_mesh(loom::mesh_data::from_positions({
+    auto renderer_result = loom::Renderer::create(window, loom::Profile::Simple());
+    if (!renderer_result) { std::cerr << renderer_result.error().message << "\n"; return 1; }
+    auto renderer = std::move(*renderer_result);
+
+    // std::span 不能从 initializer_list 构造，必须先有连续存储
+    const std::array<glm::vec3, 3> positions = {{
         { 0.0f, -0.5f, 0.0f },
         { 0.5f,  0.5f, 0.0f },
         {-0.5f,  0.5f, 0.0f },
-    }));
+    }};
 
-    auto material = renderer.create_material({
+    // 值语义 MeshData：原始字节 + 布局描述
+    auto mesh_result = renderer.create_mesh(loom::mesh_data::from_positions(positions));
+    if (!mesh_result) { std::cerr << mesh_result.error().message << "\n"; return 1; }
+    auto mesh = std::move(*mesh_result);
+
+    auto material_result = renderer.create_material({
         .vertex_shader   = "shaders/triangle.vert.spv",
         .fragment_shader = "shaders/triangle.frag.spv",
     });
+    if (!material_result) { std::cerr << material_result.error().message << "\n"; return 1; }
+    auto material = std::move(*material_result);
 
     while (window.is_open()) {
         window.poll_events();
         auto frame = renderer.begin_frame();
+        (void)frame;
         renderer.draw(mesh, material);
         renderer.end_frame();
     }
@@ -212,91 +252,24 @@ int main() {
 
 
 
-**这一层展示 `MeshData` 的形态**：`from_positions` 内部构造 `VertexLayout{ stride=12, attributes=[{location=0, format=VEC3_FLOAT, offset=0}], input_rate=PerVertex }`，`vertex_data` 是 36 字节连续内存，可直接 `memcpy` 上传。
+**这一层展示 `MeshData` 的形态**：`from_positions` 内部构造 `VertexLayout{ stride=12, attributes=[{location=0, format=FLOAT3, offset=0}], input_rate=PerVertex }`，`vertex_data` 是 36 字节连续内存，可直接 `memcpy` 上传。
 
 ------
 
-## 6. 核心类型定义（样例的前置依赖）
+## 6. 核心类型：以契约为准
 
-> 本节是样例的**依赖说明**，不是样例的一部分。它列出样例中用到、但在先前文档中未正式定义的字段，作为 `LOOM_DATA_CONTRACTS.md` 的补充。
+> 本节**不再定义任何类型**。样例用到的每个公开类型都只在 `07-LOOM-DATA-CONTRACTS.md` 中定义；这里只给出索引，避免同一 API 在两处漂移（R8）。
 
-### 6.1 `MaterialDesc`
+| 样例中的类型 / API | 契约位置 |
+| --- | --- |
+| `MaterialDesc`、`BlendMode`、`CullMode` | `07-LOOM-DATA-CONTRACTS.md` §2.1 |
+| `Renderer::create` / `create_mesh` / `create_material` / `draw` / `submit` / `graph` | §6.1 |
+| `App` | §6.2 |
+| `PassBuilder`、`RenderGraph::clear` / `add_pass` / `compile` / `execute` | §7.1、§7.2 |
+| `SubmitContext`（策略的 items 输入） | §7.0 |
+| `Expected` / `Error` | §5.1 |
 
-```
-struct UniformBufferDesc {
-    uint32_t binding;
-    uint32_t size;          // 字节数
-};
-
-struct ImageViewDesc {
-    uint32_t binding;
-    // 资源引用在实现阶段填充
-};
-
-struct MaterialDesc {
-    // 必填
-    std::string vertex_shader;
-    std::string fragment_shader;
-
-    // 可选：非空时激活 descriptor 系统
-    std::vector<UniformBufferDesc> uniform_buffers;
-    std::vector<ImageViewDesc>     image_views;
-
-    // 可选：true 时激活 depth attachment
-    bool requires_depth = false;
-
-    // 其他字段（blend mode、cull mode、depth test 等）在实现阶段补充
-};
-```
-
-
-
-**关键设计（ADR-003）** ：框架**不解析 SPIR-V 的反射信息**，descriptor 绑定完全依赖 `MaterialDesc` 的显式声明。理由：reflection 在 push constant、storage buffer、bindless 等复杂场景下不可靠，且会引入对 SPIRV-Reflect 或 glslang 运行时库的依赖。
-
-### 6.2 `Renderer` 的 `draw` / `submit` / `graph`
-
-```
-class Renderer {
-public:
-    // 便捷 API：自动用 mesh.local_bounds 和 sort_key=0 构造 RenderItem
-    void draw(MeshHandle mesh, MaterialHandle material);
-    void draw(MeshHandle mesh, MaterialHandle material, const glm::mat4& world_transform);
-
-    // 全控入口：需要自定义 sort_key / layer_mask / custom_data 时使用
-    void submit(std::span<const RenderItem> items);
-
-    // 图的访问：返回引用，在 Renderer 生命周期内有效
-    RenderGraph& graph() noexcept;
-
-    // 策略替换：必须在帧边界进行，替换时重新校验兼容性矩阵
-    void set_submit_policy(std::unique_ptr<SubmitPolicy>);
-    // ... 其他策略同理
-};
-```
-
-
-
-**契约**：
-
-- `draw` 是 `submit` 的语法糖，两者关系必须在文档中明示。
-- `graph()` 返回的引用在 `Renderer` 生命周期内有效，**使用者不得持有跨帧引用**。
-- `set_submit_policy` 等替换接口只在 `begin_frame` 之前、上一帧已结束时允许。替换时内部重新校验兼容性矩阵，非法组合直接拒绝。
-
-### 6.3 `RenderGraph::clear`
-
-```
-class RenderGraph {
-public:
-    // 清除所有已声明的 pass 和资源，回到空图状态。
-    // 用于替换 Profile::Simple 注入的默认 forward pass。
-    void clear();
-
-    void add_pass(std::string_view name, std::function<void(PassBuilder&)> declare);
-    bool compile();
-    void execute(CommandBuffer&, const FrameParams&);
-    std::string export_dot() const;
-};
-```
+**关键设计（ADR-003）**：框架**不解析 SPIR-V 的反射信息**，descriptor 绑定完全依赖 `MaterialDesc` 的显式声明。理由：reflection 在 push constant、storage buffer、bindless 等复杂场景下不可靠，且会引入对 SPIRV-Reflect 或 glslang 运行时库的依赖。
 
 
 
@@ -308,14 +281,14 @@ public:
 
 | 代码                                                | 对应概念                                   | 框架内部行为                                                 |
 | --------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------ |
-| `loom::Window::create({...})`                       | 平台层 `Window`                            | 创建 GLFW 窗口，注册 resize/close 回调。**不碰 Vulkan。**    |
-| `loom::Renderer::create(window, profile)`           | 门面层 `Renderer`                          | 依次创建 `Device`（Instance / Surface / 物理逻辑设备 / 队列）、`SwapChain`、按 `Profile::Simple` 装配策略（Timeline + Auto + CpuSorted + DynamicRendering + Frustum + PerFrame + VSync + VMA），注入默认 `forward` pass |
-| `renderer.create_mesh(builtin::meshes::triangle())` | 资源层 `MeshData` → `MeshHandle`           | 接收值语义 `MeshData`；创建 staging buffer 上传顶点；创建 device-local vertex buffer；返回 `OwnedResource<Mesh>` 句柄。**用户不调用任何 `vkCreateBuffer`。** |
-| `renderer.create_material({...})`                   | 资源层 `MaterialDesc` → `MaterialHandle`   | 加载两个 SPIR-V 文件创建 `VkShaderModule`；**不解析 reflection**（ADR-003），descriptor 绑定完全依赖 `MaterialDesc` 的显式声明；检测到未声明 binding、未声明 depth 需求 → 跳过 descriptor 系统、跳过 depth attachment；创建 `VkPipelineLayout`（空）和 `VkPipeline`（动态 viewport/scissor） |
-| `window.is_open()` / `poll_events()`                | 平台层 `Window`                            | 返回 `!glfwWindowShouldClose`；调用 `glfwPollEvents`；触发 resize 回调时把 `need_swapchain_recreate = true` 写到 `Renderer` |
-| `renderer.begin_frame()`                            | 门面层 `Renderer` + `FrameContext`         | 等待当前帧的 `FrameSync`；`vkAcquireNextImageKHR`；更新 `FrameContext`（时间线值、image index、帧号、命令缓冲、elapsed time）；执行 `LifetimePolicy::collect_garbage(timeline_value)` |
+| `loom::Window::create({...})`                       | 平台层 `Window`                            | 创建 GLFW 窗口，注册 resize/close 回调。**不碰 Vulkan，也不向 `Renderer` 通知 resize**；只更新 `width()` / `height()` [ADR-009] |
+| `loom::Renderer::create(window, profile)`           | 门面层 `Renderer`                          | 依次创建 `Device`（Instance / Surface / 物理逻辑设备 / 队列）、`SwapChain`、按 `Profile::Simple` 装配策略（Timeline + Auto + CpuSorted + DynamicRendering + VMA + Frustum + PerFrame + VSync），注入默认 `forward` pass；非法组合返回 `Expected` 错误 |
+| `renderer.create_mesh(builtin::meshes::triangle())` | 资源层 `MeshData` → `MeshOwner`            | 接收值语义 `MeshData`；创建 staging buffer 上传顶点；创建 device-local vertex buffer；返回 `Expected<OwnedResource<Mesh>, Error>`。**用户不调用任何 `vkCreateBuffer`。** |
+| `renderer.create_material({...})`                   | 资源层 `MaterialDesc` → `MaterialOwner`    | 加载两个 SPIR-V 文件创建 `VkShaderModule`；**不解析 reflection**（ADR-003），descriptor 绑定完全依赖 `MaterialDesc` 的显式声明；无 binding 声明时跳过 descriptor 系统；`requires_depth` 只影响默认 forward pass [ADR-006]；创建 `VkPipelineLayout`（空）和 `VkPipeline`（动态 viewport/scissor） |
+| `window.is_open()` / `poll_events()`                | 平台层 `Window`                            | 返回 `!glfwWindowShouldClose`；调用 `glfwPollEvents`；resize 后仅更新尺寸，`Renderer::begin_frame` 在下一帧主动检测并重建 swapchain |
+| `renderer.begin_frame()`                            | 门面层 `Renderer` + `FrameContext`         | 等待当前帧的 `FrameSync`；`vkAcquireNextImageKHR`；更新 `FrameContext`（时间线值、image index、帧号、命令缓冲、elapsed time）；把时间线值注入 `ResourceManager::current_retire_value()` 并执行 `LifetimePolicy::collect_garbage()` |
 | `renderer.draw(mesh, material)`                     | 门面层 `Renderer` 便捷 API                 | 构造 `RenderItem{ mesh, material, world_transform=identity, bounds=mesh.local_bounds, sort_key=0 }`，推入本帧 item 列表。**不立即发 draw。** |
-| `renderer.end_frame()`                              | 门面层 `Renderer` + `RenderGraph::execute` | 调用默认 forward pass 的 `execute`；`SubmitPolicy::CpuSorted` **生成**按 `pipeline` 排序的绘制命令（`vkCmdBindVertexBuffers` + `vkCmdDraw`），录制到当前 `CommandBuffer`；`vkQueueSubmit` + `vkQueuePresentKHR` |
+| `renderer.end_frame()`                              | 门面层 `Renderer` + `RenderGraph::execute` | 经 `CullPolicy` 过滤后调用 `RenderGraph::execute(cb, params, items)`；默认 forward pass 内 `SubmitPolicy::CpuSorted` **生成**按 `pipeline` 排序的绘制命令（`vkCmdBindVertexBuffers` + `vkCmdDraw`）；`vkQueueSubmit` + `vkQueuePresentKHR` |
 
 **这一行表格是本样例最重要的部分**：它证明用户写的每一行都能追溯到框架的某个具体职责，没有"魔法"。
 
@@ -343,7 +316,7 @@ MeshData{
     .indices      = {},
     .layout       = VertexLayout{
         .stride     = 12,
-        .attributes = {{ location=0, format=VEC3_FLOAT, offset=0 }},
+        .attributes = {{ location=0, format=FLOAT3, offset=0 }},
         .input_rate = PerVertex,
     },
     .local_bounds = BoundingBox{ .min={-0.5f,-0.5f,0}, .max={0.5f,0.5f,0} },
@@ -356,7 +329,6 @@ MeshData{
 
 ### 🎯 决策 5：`builtin::meshes`
 
-cpp
 
 ```
 namespace loom::builtin::meshes {
@@ -459,7 +431,7 @@ cd build && ./hello_loom
 
 ### Q3：窗口 resize 时会发生什么？
 
-`Window` 的 resize 回调把 `need_swapchain_recreate = true` 写到 `Renderer`。下一帧 `begin_frame` 检测到后：
+`Window` 的 resize 回调**只更新自身尺寸**，不通知 `Renderer` [ADR-009]。下一帧 `begin_frame` 检测到尺寸变化后：
 
 1. 等待**正在使用旧 swapchain image 的帧**完成（具体等待哪些帧由 `SyncPolicy` 决定，`Profile::Simple` 的 Timeline 策略等待当前 image 对应的帧）；
 2. 重建 `SwapChain`；
@@ -476,7 +448,7 @@ while (window.is_open()) {
     window.poll_events();
     auto frame = renderer.begin_frame();
 
-    float t = frame.time();
+    float t = frame.elapsed_time();
     for (int i = 0; i < 1000; ++i) {
         renderer.draw(mesh, material, compute_transform(i, t));
     }
@@ -491,15 +463,14 @@ while (window.is_open()) {
 
 当物体数量增长到 CPU 排序成为瓶颈时，在帧边界切换提交策略：
 
-cpp
-
 ```
-renderer.set_submit_policy(loom::SubmitPolicy::gpu_driven());
+auto change = renderer.set_submit_policy(std::make_unique<loom::GpuDrivenSubmitPolicy>());
+if (!change) {
+    std::cerr << "set_submit_policy failed: " << change.error().message << "\n";
+}
 ```
 
-
-
-**注意**：`set_submit_policy` 必须在 `begin_frame` 之前、上一帧已结束时调用。框架会重新校验兼容性矩阵——`GpuDriven` 需要 `BackendPolicy::supports_compute_passes()`，若当前后端不支持会直接拒绝并报错。
+**注意**：`set_submit_policy` 必须在 `begin_frame` 之前、上一帧已结束时调用，且返回 `Expected<void, Error>`。框架会重新校验兼容性矩阵——`GpuDriven` 需要 `BackendPolicy::supports_compute_passes()`，若当前后端不支持会返回 `InvalidPolicyCombination`；帧中间调用返回 `PolicyChangeMidFrame`。
 
 ### Q5：如果我要用自己的顶点格式怎么办？
 
@@ -510,18 +481,20 @@ struct MyVertex {
     float uv[2];
 };
 
-auto mesh = renderer.create_mesh(loom::mesh_data::from_interleaved<MyVertex>(
+auto mesh_result = renderer.create_mesh(loom::mesh_data::from_interleaved<MyVertex>(
     my_vertices,
     loom::VertexLayout{
         .stride = sizeof(MyVertex),
         .attributes = {
-            { .location=0, .format=loom::VertexFormat::VEC3_FLOAT, .offset=offsetof(MyVertex, position) },
-            { .location=1, .format=loom::VertexFormat::VEC3_FLOAT, .offset=offsetof(MyVertex, normal)   },
-            { .location=2, .format=loom::VertexFormat::VEC2_FLOAT, .offset=offsetof(MyVertex, uv)       },
+            { .location=0, .format=loom::VertexFormat::FLOAT3, .offset=offsetof(MyVertex, position) },
+            { .location=1, .format=loom::VertexFormat::FLOAT3, .offset=offsetof(MyVertex, normal)   },
+            { .location=2, .format=loom::VertexFormat::FLOAT2, .offset=offsetof(MyVertex, uv)       },
         },
         .input_rate = loom::VertexInputRate::PerVertex,
     }
 ));
+if (!mesh_result) { std::cerr << mesh_result.error().message << "\n"; return 1; }
+auto mesh = std::move(*mesh_result);
 ```
 
 
@@ -535,15 +508,18 @@ auto mesh = renderer.create_mesh(loom::mesh_data::from_interleaved<MyVertex>(
 ```
 renderer.graph().clear();   // 清空 Profile::Simple 注入的默认 forward pass
 
-renderer.graph().add_pass("shadow", [](loom::PassBuilder& p) {
-    auto depth = p.create_depth("shadow_map", loom::TextureFormat::D32);
-    p.write(depth);
+// 句柄有效到下一次 clear()；add_pass 的 lambda 在定义期按声明顺序执行
+loom::TextureHandle shadow_map;
+
+renderer.graph().add_pass("shadow", [&](loom::PassBuilder& p) {
+    shadow_map = p.create_depth("shadow_map", { .format = loom::DepthFormat::D32 });
+    p.write(shadow_map);
     // ... 配置 shadow 的提交策略
 });
 
-renderer.graph().add_pass("forward", [](loom::PassBuilder& p) {
-    p.read("shadow_map");
-    auto color = p.create_texture("color", loom::TextureFormat::RGBA8_SRGB);
+renderer.graph().add_pass("forward", [&](loom::PassBuilder& p) {
+    p.read(shadow_map);
+    auto color = p.create_texture("color", { .format = loom::TextureFormat::RGBA8_SRGB });
     p.write(color);
     p.submit_items();
 });
@@ -553,9 +529,14 @@ renderer.graph().add_pass("forward", [](loom::PassBuilder& p) {
 
 默认 forward pass 是 `Profile::Simple` 注入的，`clear()` 后可以完全自定义。这是"默认值有主见，但可覆盖"的体现。
 
+**两个容易踩的坑**：
+
+- `PassBuilder::read/write` 接受 `ResourceHandle`，**没有按名字查找的重载**；跨 pass 引用要在 `add_pass` 之前声明句柄变量，由先执行的 lambda 赋值。
+- `add_pass` 的 lambda **只在定义期执行一次**，不是每帧执行；每帧变化的参数必须走 `set_callback` 的 `FrameParams`，不能靠闭包捕获。
+
 ### Q7：shader 文件找不到 / 创建资源失败怎么办？
 
-框架在所有资源创建接口上返回 `Expected<T, Error>`（类型定义在 `LOOM_DATA_CONTRACTS.md` 的"错误处理"章节）：
+框架在所有资源创建接口上返回 `Expected<T, Error>`（类型定义在 `07-LOOM-DATA-CONTRACTS.md` 的"错误处理"章节）：
 
 ```
 auto mesh_result = renderer.create_mesh(loom::builtin::meshes::triangle());
@@ -563,14 +544,14 @@ if (!mesh_result) {
     std::cerr << "create_mesh failed: " << mesh_result.error().message << "\n";
     return 1;
 }
-auto mesh = *mesh_result;
+auto mesh = std::move(*mesh_result);   // Owner 是 move-only
 ```
 
 
 
 - `Renderer` 显式 API 返回 `Expected<T>`，使用者显式处理，适合产品代码；
-- `App` 封装的默认行为是"打印错误并退出"，适合原型；
-- 两种入口行为一致：**创建失败时不崩溃，返回明确的错误信息**。
+- `App` 的 `create*` **不返回 `Expected`**：失败时打印错误并退出，适合原型；这是契约 §5.1 的显式例外；
+- 两种入口行为一致：**创建失败时不崩溃，给出可定位的错误信息**；区别只在于 `Renderer` 把错误交给你，`App` 替你终止。
 
 ------
 

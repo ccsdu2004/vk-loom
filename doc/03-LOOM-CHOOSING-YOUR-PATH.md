@@ -1,18 +1,17 @@
-# 选择你的路径
+# 03. 选择你的路径
 
-> 本文档帮助你判断：**你该从哪一层开始用 Loom、什么时候该升级、升级时会遇到什么。** 它不解释框架为什么这样设计（那是 `LOOM_PHILOSOPHY.md` 的事），也不定义 API（那是 `reference/` 的事）。它只回答一个问题：**你现在在哪里，下一步往哪走。**
+> 本文档帮助你判断：**你该从哪一层开始用 Loom、什么时候该升级、升级时会遇到什么。** 它不解释框架为什么这样设计（那是 `01-LOOM-PHILOSOPHY.md` 的事），也不定义 API（那是 `07-LOOM-DATA-CONTRACTS.md` 的事）。它只回答一个问题：**你现在在哪里，下一步往哪走。**
 
 ------
 
 ## 一、三个入口，一个核心
 
-text
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │  L3  初学者入口                                              │
 │      App + Profile::Simple()                                 │
-│      6 行跑通。不需要知道策略，不需要知道 Vulkan。            │
+│      6 行跑通。不需要知道策略，不需要 Vulkan API 细节。        │
 ├─────────────────────────────────────────────────────────────┤
 │  L2  进阶入口                                                │
 │      Renderer + Profile + 单策略覆盖                         │
@@ -36,7 +35,7 @@ text
 - **L2 可展开**：需要控制时，L3 的代码逐行展开成 L2，**行为不变**。
 - **L1 可定制**：框架没有提供的调度方式，通过实现策略接口来补，**不是 fork 框架**。
 
-**关键约束**：L3 和 L2 不是独立实现，它们都是 L0 的薄封装。同一个场景，用 `App` 和用 `Renderer` 渲染，命令缓冲逐字节一致（除时间戳外）。这是框架的测试保证，不是承诺。
+**关键约束**：L3 和 L2 不是独立实现，它们都是 L0 的薄封装。**在同一个 `Profile` 与同一策略组合下**，同一个场景用 `App` 和用 `Renderer` 渲染，命令缓冲逐字节一致（除时间戳外）。这是框架的测试保证，不是承诺。
 
 ------
 
@@ -44,12 +43,12 @@ text
 
 | 你的情况                                      | 从哪开始                               | 第一份要读的文档                                          |
 | --------------------------------------------- | -------------------------------------- | --------------------------------------------------------- |
-| 第一次接触 Vulkan，想先看到东西跑起来         | **L3**                                 | `01-hello-world.md`                                       |
-| 会写 Vulkan，但想快速验证一个渲染想法         | **L3**，必要时跳 **L2**                | `01-hello-world.md` → `guides/01-from-app-to-renderer.md` |
-| 要写产品代码，需要插入自己的帧逻辑            | **L2**                                 | `guides/01-from-app-to-renderer.md`                       |
-| 需要在 L2 基础上改一个策略（如 present 模式） | **L2**                                 | `guides/02-overriding-a-policy.md`                        |
-| 现有策略都无法满足你的调度需求                | **L1**                                 | `guides/03-custom-policy.md`                              |
-| 只想评估 Loom 能不能用，不想深入              | **L3**，读本文档 + `01-hello-world.md` | 本文档                                                    |
+| 第一次接触 Vulkan，想先看到东西跑起来         | **L3**                                 | `04-LOOM-HELLOWORLD.md` §5.1                              |
+| 会写 Vulkan，但想快速验证一个渲染想法         | **L3**，必要时跳 **L2**                | `04-LOOM-HELLOWORLD.md` §5.2                              |
+| 要写产品代码，需要插入自己的帧逻辑            | **L2**                                 | `04-LOOM-HELLOWORLD.md` §5.2 + 本文档 §四                 |
+| 需要在 L2 基础上改一个策略（如 present 模式） | **L2**                                 | `06-LOOM-CHOICE-POINTS.md` §2.9 / §2.10                   |
+| 现有策略都无法满足你的调度需求                | **L1**                                 | `06-LOOM-CHOICE-POINTS.md` §2 + §2.11                     |
+| 只想评估 Loom 能不能用，不想深入              | **L3**，读本文档 + `04-LOOM-HELLOWORLD.md` §5.1 | 本文档                                          |
 
 **一个容易被误解的点**：**“需要自定义策略”不等于“水平高”。** 很多专家用户用 L2 + 单策略覆盖就够了，不需要写自定义策略。L1 是“框架没有提供的调度方式”的逃生舱，不是水平认证。**不要为了“用上 L1”而写不必要的自定义策略。**
 
@@ -59,7 +58,7 @@ text
 
 | 入口              | 适合的场景                               | 不适合的场景                         | 需要的前置知识                     |
 | ----------------- | ---------------------------------------- | ------------------------------------ | ---------------------------------- |
-| **L3 `App`**      | 原型、演示、教学、快速验证渲染想法       | 需要自定义帧循环、多线程、自定义策略 | C++ 基础，**不需要 Vulkan**        |
+| **L3 `App`**      | 原型、演示、教学、快速验证渲染想法       | 需要自定义帧循环、多线程、自定义策略 | C++ 基础 + 能编译 SPIR-V；**不需要 Vulkan API 细节** |
 | **L2 `Renderer`** | 产品代码、需要插入业务逻辑、覆盖单个策略 | 需要框架未提供的调度方式             | 理解 Vulkan 的帧循环、同步基本概念 |
 | **L1 自定义策略** | 需要特殊同步、特殊提交、特殊生命周期管理 | 只是想改一个参数（用 L2 覆盖即可）   | 理解策略契约、兼容性矩阵、契约测试 |
 
@@ -69,13 +68,11 @@ text
 
 ### L3 → L2：展开，不是重写
 
-cpp
-
 ```
-// L3
+// L3：App::create / create_mesh / create_material 失败时打印并退出
 app.run([&] { app.draw(mesh, material); });
 
-// 等价于 L2
+// 等价于 L2（错误处理省略；实际操作见 04-LOOM-HELLOWORLD.md §5.2）
 while (window.is_open()) {
     window.poll_events();
     auto frame = renderer.begin_frame();
@@ -110,7 +107,7 @@ while (window.is_open()) {
 
 **升级信号**（满足**全部**才应升级）：
 
-- 框架内置的 10 个策略点、每个 2–3 个实现，你逐一检查过，**没有组合能满足你的需求**；
+- 框架内置的 **8 个策略点**、每个 2–3 个实现，你逐一检查过，**没有组合能满足你的需求**；
 - 你的需求不是“我觉得可以更好”，而是“现有策略在这个场景下**确实做不到**”；
 - 你愿意写契约测试，并让 CI 检查它。
 
@@ -130,17 +127,17 @@ while (window.is_open()) {
 
 | 如果你在 | 你不需要读                                                   | 原因                                  |
 | -------- | ------------------------------------------------------------ | ------------------------------------- |
-| **L3**   | 策略接口、`RenderGraph` 内部、`FrameContext` 的完整字段、`LOOM_CHOICE_POINTS.md` | `Profile::Simple()` 已经替你组合好了  |
+| **L3**   | 策略接口、`RenderGraph` 内部、`FrameContext` 的完整字段、`06-LOOM-CHOICE-POINTS.md` | `Profile::Simple()` 已经替你组合好了  |
 | **L2**   | 策略接口的契约条款、契约测试、兼容性矩阵的内部规则           | 你只覆盖 1–2 个策略，其余交给默认组合 |
-| **L1**   | 只需要读 `LOOM_CHOICE_POINTS.md` 和 `policy/*.h`；`LOOM_DATA_CONTRACTS.md` 按需查阅 | 你已经在核心层，细节是你的工作材料    |
+| **L1**   | 只需要读 `06-LOOM-CHOICE-POINTS.md` 和 `policy/*.h`；`07-LOOM-DATA-CONTRACTS.md` 按需查阅 | 你已经在核心层，细节是你的工作材料    |
 
-**这些“不需要读”的内容不是隐藏的**——它们在 `reference/` 和 `internals/` 里，随时可查。只是你第一天不需要读。
+**这些“不需要读”的内容不是隐藏的**——它们在 `05-LOOM-ARCHITECTURE.md`、`06-LOOM-CHOICE-POINTS.md`、`07-LOOM-DATA-CONTRACTS.md` 里，随时可查。只是你第一天不需要读。
 
 ------
 
 ## 六、默认值为什么是这些
 
-L3 用户不需要读策略文档，但**当你遇到问题时，必须能查到“为什么默认是这样”**。这六句话是 L3 用户唯一需要知道的策略知识：
+L3 用户不需要读策略文档，但**当你遇到问题时，必须能查到“为什么默认是这样”**。这七句话是 L3 用户唯一需要知道的策略知识：
 
 | 默认策略                  | 一句话解释                                          |
 | ------------------------- | --------------------------------------------------- |
@@ -148,10 +145,11 @@ L3 用户不需要读策略文档，但**当你遇到问题时，必须能查到
 | `AutoLifetimePolicy`      | 依赖渲染图推断资源存活区间；不需要手动 release      |
 | `CpuSortedSubmitPolicy`   | 按 pipeline 排序减少状态切换；物体数 < 数千时够用   |
 | `DynamicRenderingBackend` | Vulkan 1.3+ 的首选；不支持时回退到传统 RenderPass   |
+| `VmaAllocatorPolicy`      | 默认分配器；满足对齐、减少分配次数                  |
 | `FrustumCullPolicy`       | CPU 视锥剔除；大规模场景可换 `GpuCull`              |
 | `PerFrameCommandPool`     | 每帧一个 pool，帧末重置；多线程录制时换 `PerThread` |
 
-**如果你想换其中任何一个**：不需要升级到 L1，L2 的 `profile.xxx = ...` 一行就能换。见 `guides/02-overriding-a-policy.md`。
+**如果你想换其中任何一个**：不需要升级到 L1，L2 的 `profile.xxx = std::make_unique<...>()` 一行就能换。见 `06-LOOM-CHOICE-POINTS.md` §2.9 / §2.10。
 
 ------
 
@@ -159,7 +157,6 @@ L3 用户不需要读策略文档，但**当你遇到问题时，必须能查到
 
 这是“可调试性是架构的一部分”在用户分层上的体现。L3 的错误信息必须**可操作**，并包含**升级提示**：
 
-text
 
 ```
 [Loom] Failed to create material: shader file not found
@@ -198,15 +195,15 @@ text
 
 **能**。L2 覆盖一个策略，就是改 `Profile` 的一个字段。把该字段改回默认实现即可回到 L3 的行为：
 
-cpp
-
 ```
 auto profile = loom::Profile::Simple();
-profile.present = loom::PresentPolicy::unlimited();   // 覆盖
+profile.present = std::make_unique<loom::UnlimitedPresentPolicy>();   // 覆盖
 
-// 回到默认
-profile.present = loom::Profile::Simple().present;   // 或直接重新构造 Profile::Simple()
+// 回到默认：重新构造 Profile::Simple()
+profile = loom::Profile::Simple();
 ```
+
+注意：`Profile` 的所有权转移给 `Renderer`；上面这段必须在 `Renderer::create` 之前执行。
 
 
 
@@ -229,7 +226,7 @@ profile.present = loom::Profile::Simple().present;   // 或直接重新构造 Pr
 - **物体太多** → 换 `Profile::LargeScene()`，不需要 L1；
 - **以上都不够** → 才考虑 L1 写自定义策略。
 
-**“性能不够”的默认答案是“换策略”，不是“写策略”。** 框架内置的 10 个策略点覆盖了绝大多数场景。
+**“性能不够”的默认答案是“换策略”，不是“写策略”。** 框架内置的 **8 个策略点**覆盖了绝大多数场景。
 
 ### Q6：L3 的 6 行代码，能跑多大的场景？
 
@@ -241,40 +238,27 @@ profile.present = loom::Profile::Simple().present;   // 或直接重新构造 Pr
 
 ## 附：文档地图
 
-text
-
 ```
-getting-started/
-├── 00-choosing-your-path.md         ← 你在这里
-├── 01-hello-world.md                ← L3：6 行跑通
-├── 02-your-first-scene.md           ← L3：多个物体 + 相机
-└── 03-when-things-go-wrong.md       ← L3：错误处理与升级引导
-
-guides/
-├── 01-from-app-to-renderer.md       ← L3 → L2：展开，不是重写
-├── 02-overriding-a-policy.md        ← L2：覆盖单个策略
-└── 03-custom-policy.md              ← L2 → L1：跨越，以及断崖边的梯子
-
-reference/
-├── LOOM_DATA_CONTRACTS.md           ← L1：完整契约
-├── LOOM_CHOICE_POINTS.md            ← L1：策略清单与兼容性矩阵
-└── policy/*.md                      ← L1：每个策略接口的完整契约
-
-internals/
-├── LOOM_ARCHITECTURE.md             ← L1：分层与依赖
-└── LOOM_PHILOSOPHY.md               ← 所有层：为什么这样设计
+doc/
+├── 01-LOOM-PHILOSOPHY.md          ← 所有层：为什么这样设计
+├── 02-LOOM-NON-GOALS.md           ← 所有层：明确不做什么
+├── 03-LOOM-CHOOSING-YOUR-PATH.md  ← 你在这里
+├── 04-LOOM-HELLOWORLD.md          ← L3 → L2：6 行跑通 + 显式 Renderer
+├── 05-LOOM-ARCHITECTURE.md        ← L1：分层与依赖
+├── 06-LOOM-CHOICE-POINTS.md       ← L1：策略、兼容性矩阵、Profile
+├── 07-LOOM-DATA-CONTRACTS.md      ← L1：完整契约
+├── 08-LOOM-LARGESCENE.md          ← L1：规模验收样本（可编译子集）
+└── adr/README.md                  ← 决策索引
 ```
-
-
 
 **阅读建议**：
 
-- **L3 用户**：读 `getting-started/` 全部四篇，不需要读 `guides/` 和 `reference/`；
-- **L2 用户**：读 `getting-started/01` + `guides/01` + `guides/02`；
-- **L1 用户**：读 `guides/03` + `reference/` 全部 + `internals/LOOM_ARCHITECTURE.md`。
+- **L3 用户**：读本文档 + `04-LOOM-HELLOWORLD.md` §5.1，不需要读其余文档；
+- **L2 用户**：读 `04-LOOM-HELLOWORLD.md` §5.2 + 本文档 §四 + `06-LOOM-CHOICE-POINTS.md` §2.9 / §2.10；
+- **L1 用户**：读 `05-LOOM-ARCHITECTURE.md` + `06-LOOM-CHOICE-POINTS.md` + `07-LOOM-DATA-CONTRACTS.md`，并按需查 `adr/`。
 
 ------
 
 ## 一句话总结
 
-**这份文档不解释 Loom 为什么这样设计，只告诉你“你在哪、下一步往哪走、走过去会遇到什么”。** L3 到 L2 是展开，L2 到 L1 是跨越——前者平滑，后者有断崖。框架能做的是在断崖边放好梯子，不能假装断崖不存在。**如果你读完这份文档还不确定从哪开始，答案是 L3——从 `01-hello-world.md` 开始，6 行代码，不需要读其他任何文档。**
+**这份文档不解释 Loom 为什么这样设计，只告诉你“你在哪、下一步往哪走、走过去会遇到什么”。** L3 到 L2 是展开，L2 到 L1 是跨越——前者平滑，后者有断崖。框架能做的是在断崖边放好梯子，不能假装断崖不存在。**如果你读完这份文档还不确定从哪开始，答案是 L3——从 `04-LOOM-HELLOWORLD.md` §5.1 开始，6 行核心代码，不需要读其他任何文档。**

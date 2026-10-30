@@ -1,8 +1,8 @@
-# Loom 核心数据契约（修订版）
+# 07. Loom 核心数据契约
 
 > 本文档定义 Loom 框架中**所有跨模块共享的数据类型、所有权语义、门面接口与策略契约**。它是头文件写作的唯一依据：**任何公开 API 的参数或返回值，必须能在本文档中找到定义。**
 >
-> 与 `LOOM_ARCHITECTURE.md`（分层与依赖规则）、`LOOM_CHOICE_POINTS.md`（策略与兼容性矩阵）、`LOOM_PHILOSOPHY.md`（设计原则）配套使用。与 `LOOM_HELLOWORLD.md` 的关系：Hello World 是本文档的**验收样本**，它使用的每个 API 都必须在本文档中有定义。
+> 与 `05-LOOM-ARCHITECTURE.md`（分层与依赖规则）、`06-LOOM-CHOICE-POINTS.md`（策略与兼容性矩阵）、`01-LOOM-PHILOSOPHY.md`（设计原则）配套使用。与 `04-LOOM-HELLOWORLD.md` 的关系：Hello World 是本文档的**验收样本**，它使用的每个 API 都必须在本文档中有定义。
 
 ------
 
@@ -32,19 +32,25 @@
 
 ### 0.3 ADR 引用
 
-本文档中标注 `[ADR-xxx]` 的决策，其完整论证见 `adr/` 目录。当前相关 ADR：
+本文档中标注 `[ADR-xxx]` 的决策，摘要与状态见 `adr/README.md`（单条 ADR 文件待拆分）。当前相关 ADR：
 
 - `ADR-001`：不内置默认 shader，`MaterialDesc` 强制显式提供
 - `ADR-002`：`MeshData` 用值语义 + 布局描述，不用继承
 - `ADR-003`：不解析 SPIR-V reflection，descriptor 绑定完全依赖显式声明
 - `ADR-004`：`ResourceView<T>` 与 `OwnedResource<T>` 分离，`RenderItem` 持有视图而非所有者
 - `ADR-005`：`Material` 是可变绑定集，uniform/texture 数据通过运行时接口提供
+- `ADR-006`：深度附件归 `RenderGraph` 所有，`MaterialDesc::requires_depth` 仅作为默认 forward pass 的提示
+- `ADR-007`：`DeletionQueue` 的 retire_value 显式化，胶水层每帧注入 `current_retire_value`
+- `ADR-008`：`SubmitPolicy` 通过 `SubmitContext` 接收本帧 items，策略不得访问 `Renderer`
+- `ADR-009`：`Window` 不向 `Renderer` 反向通知 resize，`Renderer` 在 `begin_frame` 主动检测
+- `ADR-010`：`Material` 的声明式描述来自 `MaterialDesc`，运行时值通过 `set_*` 写入、`bindings()` 读取
+- `ADR-011`：`RecordingPolicy` / `VisibilityPolicy` 暂缓，可见性由 `CullPolicy` 承担
+- `ADR-012` ~ `ADR-016`：`08-LOOM-LARGESCENE.md` 暴露的外部资源/同步/swapchain 输出/per-item binding 缺口，状态为 Proposed，摘要见 `adr/README.md`
 
 ### 0.4 数据流概览
 
 本文档定义的所有类型，按数据流向串联如下。**读文档前先读这张图，能避免"这些类型之间怎么用"的困惑。**
 
-text
 
 ```
 [用户输入]
@@ -54,7 +60,7 @@ text
               Renderer::create_mesh(MeshData)
                           │
                           ▼
-                    MeshOwner (OwningResource<Mesh>)
+                    MeshOwner (OwnedResource<Mesh>)
                           │
                           │ 使用者持有，生命周期由使用者保证
                           ▼
@@ -94,7 +100,6 @@ text
 
 ### 1.1 `VertexFormat`
 
-cpp
 
 ```
 namespace loom {
@@ -123,7 +128,6 @@ enum class VertexFormat : uint8_t {
 
 ### 1.2 `VertexAttribute` / `VertexLayout` / `VertexInputRate`
 
-cpp
 
 ```
 namespace loom {
@@ -159,7 +163,6 @@ struct VertexLayout {
 
 ### 1.3 `BoundingBox`
 
-cpp
 
 ```
 namespace loom {
@@ -169,6 +172,9 @@ struct BoundingBox {
     glm::vec3 max;
 
     bool is_valid() const noexcept;   // min <= max，且非 NaN
+
+    // 空输入返回空盒
+    static BoundingBox from_positions(std::span<const glm::vec3> positions);
 };
 
 // 工具函数：将 local bounds 变换到世界空间，重新计算 AABB
@@ -189,7 +195,6 @@ BoundingBox transform_bounds(const BoundingBox& local, const glm::mat4& transfor
 
 ### 1.4 `MeshData`
 
-cpp
 
 ```
 namespace loom {
@@ -220,7 +225,6 @@ struct MeshData {
 
 ### 1.5 `mesh_data::from_*` 便捷构造函数
 
-cpp
 
 ```
 namespace loom::mesh_data {
@@ -262,10 +266,10 @@ MeshData from_interleaved_indexed(std::span<const V> vertices,
 | `sizeof(V) > layout.stride`  | **返回空 `MeshData`**（视为非法输入），debug 模式断言 |
 
 - 输入数组长度不一致时（如 `positions.size() != normals.size()`），返回空 `MeshData` 并在 debug 模式断言。
+- **例外说明**：`mesh_data::from_*` 与 `builtin::meshes` 是纯值构造工具，失败返回空 `MeshData` + debug 断言，**不返回 `Expected`**。这是 §5.1 "所有可能失败的公开 API 返回 `Expected`" 的例外之一（见 §5.1）。
 
 ### 1.6 `builtin::meshes`
 
-cpp
 
 ```
 namespace loom::builtin::meshes {
@@ -282,7 +286,7 @@ MeshData cube();
 
 - `triangle()` **等价于** `mesh_data::from_positions({...})`，两者产出的 `MeshData` 在 `create_mesh` 面前完全等价。
 - `cube()` 的顶点法线按"每个面独立法线"生成（24 顶点），不是"共享顶点平滑法线"（8 顶点）。
-- `builtin::` 命名空间下的一切都是**示例/调试用途**，不承诺生产环境适用（见 `LOOM_NON_GOALS.md`）。
+- `builtin::` 命名空间下的一切都是**示例/调试用途**，不承诺生产环境适用（见 `02-LOOM-NON-GOALS.md`）。
 
 ------
 
@@ -290,7 +294,6 @@ MeshData cube();
 
 ### 2.1 `MaterialDesc` [ADR-001, ADR-003]
 
-cpp
 
 ```
 namespace loom {
@@ -326,7 +329,7 @@ struct MaterialDesc {
     std::vector<ImageViewDesc>     image_views;
 
     // 管线状态（全部有默认值，覆盖常见场景）
-    bool      requires_depth = false;      // true 时创建 depth attachment
+    bool      requires_depth = false;      // 仅提示 Simple / Compatible / LargeScene 的默认 forward pass；自定义图以 create_depth 为准
     bool      depth_test     = true;       // 仅 requires_depth=true 时生效
     bool      depth_write    = true;       // 仅 requires_depth=true 时生效
     BlendMode blend_mode     = BlendMode::Opaque;
@@ -345,6 +348,7 @@ struct MaterialDesc {
 - **`vertex_shader` / `fragment_shader` 是路径引用，不是 shader 代码本身**。框架按路径去重缓存 `VkShaderModule`；两个 `MaterialDesc` 引用同一路径时，共享同一个模块。`Material` 不拥有 shader 模块的所有权。
 - **框架不解析 SPIR-V reflection** [ADR-003]：descriptor 绑定完全依赖 `MaterialDesc` 的显式声明。shader 里用了某个 binding 但 `MaterialDesc` 未声明，运行时验证层会报错，**框架不做补全**。
 - `uniform_buffers` / `image_views` 声明的是"**需要的 binding**"，具体数据通过 `Material::set_uniform` / `Material::set_texture` 提供（见 §3.3，ADR-005）。
+- **depth 归属 [ADR-006]**：深度附件由 `RenderGraph` 的 pass 通过 `PassBuilder::create_depth` 拥有。`MaterialDesc::requires_depth` **只影响** `Simple` / `Compatible` / `LargeScene` 注入的默认 forward pass；一旦使用者 `graph().clear()` 并自定义 pass，该字段被忽略，不得据此隐式创建附件。`Expert` 不注入默认 pass，必须显式 `add_pass`。
 - **字段变更纪律**：后续新增管线状态字段（如 stencil、多边形模式）时，必须带默认值，且走 ADR。**不允许删除已有字段**。
 
 **为什么用 `std::string` 而非 `std::string_view`**：`MaterialDesc` 可能被拷贝、被存储，`string_view` 的生命周期无法保证。
@@ -355,7 +359,6 @@ struct MaterialDesc {
 
 ### 3.1 `RenderItem`
 
-cpp
 
 ```
 namespace loom {
@@ -384,7 +387,6 @@ struct RenderItem {
 
 ### 3.2 句柄与引用类型 [ADR-004]
 
-cpp
 
 ```
 namespace loom {
@@ -426,7 +428,6 @@ using ResourceHandle = std::variant<TextureHandle, BufferHandle>;
 
 ### 3.3 `Mesh` / `Material` 的最小接口
 
-cpp
 
 ```
 namespace loom {
@@ -441,12 +442,20 @@ public:
 
 class Material {
 public:
-    // 运行时绑定（ADR-005）
+    // 运行时绑定（ADR-005 / ADR-010）
     Expected<void, Error> set_texture(uint32_t binding, TextureHandle);
     Expected<void, Error> set_uniform(uint32_t binding, std::span<const std::byte>);
 
     // 属性查询
     PipelineHandle pipeline() const noexcept;
+
+    // 当前已解析的绑定快照，供 SubmitPolicy 生成实际的 VkWriteDescriptorSet
+    struct Binding {
+        uint32_t                   binding;
+        ResourceHandle             resource;      // texture 绑定；uniform 绑定时为空
+        std::span<const std::byte> uniform_data;  // 仅 uniform 绑定有效
+    };
+    std::span<const Binding> bindings() const noexcept;
 
     // 明确不暴露：DescriptorSet 实例、VkPipeline
 };
@@ -461,7 +470,9 @@ public:
 - `Mesh::local_bounds()` 返回创建时传入的 `MeshData::local_bounds`。
 - `Material::set_texture` / `set_uniform` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
 - `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/texture，不触发管线重建。
-- `Material` 的 `set_*` 是线程安全的（使用者可以在更新线程和渲染线程同时访问），内部加锁。
+- `bindings()` 返回当前值的**只读快照**，有效期到下一次 `set_*` 或 `Material` 销毁；`SubmitPolicy` 不得跨帧持有该 span。
+- `MaterialDesc` 是**声明式**的（需要哪些 binding），`Material::bindings()` 是**已解析值**（当前绑了什么）。两者不重复定义同一件事 [ADR-010]。
+- `Material` 的 `set_*` 是线程安全的（使用者可以在更新线程和渲染线程同时访问），内部加锁。该条为**实现保证**，契约测试不覆盖（§0.1 的例外）。
 
 ------
 
@@ -469,7 +480,6 @@ public:
 
 ### 4.1 `WindowDesc` / `Window`
 
-cpp
 
 ```
 namespace loom {
@@ -507,7 +517,6 @@ public:
 
 ### 4.2 `Camera`
 
-cpp
 
 ```
 namespace loom {
@@ -538,7 +547,6 @@ public:
 
 ### 4.3 `FrameParams`
 
-cpp
 
 ```
 namespace loom {
@@ -560,10 +568,10 @@ struct FrameParams {
 - `FrameParams` 每帧由 `Renderer` 构造，传入 `RenderGraph::execute`。
 - **数据来源**：`Renderer` 内部持有可选的 `Camera*`（通过 `Renderer::set_camera` 注册）。`begin_frame` 时从注册的相机读取矩阵填充 `FrameParams`；未注册时用单位矩阵，`CullPolicy` 跳过剔除。
 - pass 的回调通过 `FrameParams` 访问每帧参数，**禁止**通过闭包捕获每帧变化的参数。
+- pass 若通过 `PassBuilder::set_camera` 覆盖相机，`RenderGraph` 在执行该 pass 时用该相机重新构造一份 pass 级 `FrameParams`；回调收到的**始终是该 pass 的生效版本**。
 
 ### 4.4 `FrameContext`
 
-cpp
 
 ```
 namespace loom {
@@ -596,7 +604,6 @@ public:
 
 ### 4.5 `CommandBuffer`（最小接口）
 
-cpp
 
 ```
 namespace loom {
@@ -635,7 +642,20 @@ public:
     void debug_marker_end();
 
     // 逃生舱：需要原生 Vulkan 时通过 escape_hatch() 获取
+    EscapeHatch escape_hatch() noexcept;
+
     // 明确不暴露 VkCommandBuffer
+};
+
+// 定义在 include/loom/escape_hatch.h；Native* 均为 opaque 句柄，不引入 vulkan.h
+using NativeCommandBuffer = void*;
+using NativeDevice        = void*;
+using NativeSemaphoreHandle = void*;
+
+class EscapeHatch {
+public:
+    NativeCommandBuffer command_buffer() const noexcept;
+    NativeDevice        device() const noexcept;
 };
 
 } // namespace loom
@@ -648,6 +668,7 @@ public:
 - `CommandBuffer` 只在 `FrameContext` 或 `PassBuilder::set_callback` 的有效期内可用。
 - 所有 `bind_*` / `draw*` / `set_*` 方法只是转发到内部的 `VkCommandBuffer`，**不做状态追踪**（状态追踪由 `RenderGraph` 负责）。
 - `debug_marker_begin` / `debug_marker_end` 自动打 `VkDebugUtilsLabel`，必须在同一次 `execute` 内成对调用。
+- `escape_hatch()` 是 R5 指定的唯一原生 Vulkan 入口。通过它录制的屏障、绑定、提交，**同步责任由使用者承担**，框架不为其补屏障。
 
 ------
 
@@ -655,7 +676,6 @@ public:
 
 ### 5.1 `Error` / `Expected<T, Error>`
 
-cpp
 
 ```
 namespace loom {
@@ -666,7 +686,9 @@ struct Error {
         ShaderFileNotFound,
         ShaderCompileFailed,
         VulkanCreationFailed,
+        PlatformInitFailed,
         // Mesh
+        InvalidMeshLayout,
         InvalidMeshStride,
         InvalidMeshIndexRange,
         InvalidMeshEmptyAttributes,
@@ -713,11 +735,11 @@ public:
 - `Expected<T, Error>` 的 API 与 `std::expected<T, Error>` 语义一致。若编译器支持 C++23，用 `std::expected`；否则用上面的简化实现。
 - `operator*` / `operator->` / `error()` 在前提不满足时是未定义行为（debug 模式断言）。
 - **所有可能失败的公开 API 返回 `Expected<T, Error>`**，创建失败不崩溃。
+- **四个经过论证的例外**：① `mesh_data::from_*` / `builtin::meshes` 失败返回空 `MeshData`（§1.5）；② `RenderGraph::compile()` 返回 `bool`，定义期错误通过日志输出（§7.2）；③ `App` 的 `create*` 是原型入口，失败时打印并退出（§6.2）；④ `Material::set_*` 的线程安全是运行时保证，不是可测契约（§3.3）。其余失败路径一律返回 `Expected`。
 - `Error::message` 必须包含足够定位问题的信息（文件路径、Vulkan 错误码、binding 编号等）。
 
 ### 5.2 `OwnedResource<T>`
 
-cpp
 
 ```
 namespace loom {
@@ -734,6 +756,7 @@ public:
     OwnedResource& operator=(const OwnedResource&) = delete;
 
     T* get() const noexcept;
+    T* operator->() const noexcept;            // 等价于 get()
     ResourceView<T> view() const noexcept;     // 派生视图
     explicit operator bool() const noexcept;
 
@@ -749,14 +772,14 @@ private:
 
 **契约**：
 
-- 析构**只做一件事**：把 `handle_` 推入 `ResourceManager` 的 `DeletionQueue`。**不查询任何同步状态**（见 `LOOM_ARCHITECTURE.md` R6）。
+- 析构**只做一件事**：把 `handle_` 推入 `ResourceManager` 的 `DeletionQueue`。**不查询任何同步状态**（见 `05-LOOM-ARCHITECTURE.md` R6）。推入时使用 `ResourceManager::current_retire_value()`（由胶水层每帧设置），因此仍不需要访问 `SyncPolicy`。
 - 移动后，源对象的 `handle_` 为 `nullptr`，`operator bool()` 返回 `false`。
+- `get()` / `operator->` 返回的指针在所有者析构前有效；不要保存它超过所有者的生命周期。
 - `view()` 返回 `ResourceView<T>`，可安全地交给 `RenderItem` 或 `Material::set_*`。
 - **`manager_` 已过期时**（`Renderer` 已销毁）：析构不推入队列，资源随 `VkDevice` 一起销毁。这是预期行为，不是泄漏。
 
 ### 5.3 `ResourceView<T>` [ADR-004]
 
-cpp
 
 ```
 namespace loom {
@@ -787,7 +810,6 @@ public:
 
 ### 5.4 `BorrowedResource<T>` / `SharedResource<T>`
 
-cpp
 
 ```
 namespace loom {
@@ -816,11 +838,10 @@ public:
 
 - `BorrowedResource` 的析构**绝不调用任何 Vulkan 销毁函数**。
 - `SharedResource` 的引用计数是线程安全的（用 `std::shared_ptr`）。
-- 四种所有权在类型上可见：`OwnedResource` / `ResourceView` / `BorrowedResource` / `SharedResource`。
+- 四种资源角色在类型上可见：`OwnedResource` / `ResourceView` / `BorrowedResource` / `SharedResource`；`ExternalSemaphore` 是额外的一种外部同步所有权语义（§5.6）。
 
 ### 5.5 `DeletionQueue`
 
-cpp
 
 ```
 namespace loom {
@@ -828,12 +849,24 @@ namespace loom {
 class DeletionQueue {
 public:
     // 泛型接口：不暴露 Vulkan 类型
+    // 使用 ResourceManager::current_retire_value() 作为 retire_value
     void push(std::function<void()> deleter);
 
-    // 参数化时间线值：调用者决定何时、用什么时间线值处理
+    // 显式指定 retire_value：仅当 timeline >= retire_value 时才销毁
+    void push(uint64_t retire_value, std::function<void()> deleter);
+
+    // 参数化时间线值：处理所有 retire_value <= gpu_timeline_value 的条目
     void process(uint64_t gpu_timeline_value);
 
     size_t size() const noexcept;
+};
+
+// 内部接口（不进入 loom.h）：胶水层每帧设置 current_retire_value
+class ResourceManager {
+public:
+    DeletionQueue& deletion_queue() noexcept;
+    uint64_t       current_retire_value() const noexcept;
+    void           set_current_retire_value(uint64_t) noexcept;
 };
 
 } // namespace loom
@@ -843,15 +876,15 @@ public:
 
 **契约**：
 
-- `DeletionQueue` 是**纯 FIFO**：push 顺序 = 处理顺序。
+- `DeletionQueue` 按 **push 顺序扫描**；相同 `retire_value` 的条目保持 FIFO。未到期的条目保留到后续 `process`。
 - `process(timeline_value)` 处理所有 `retire_value <= timeline_value` 的条目，调用对应的 `std::function<void()>`。
+- `push(deleter)` 的 `retire_value` 取 `ResourceManager::current_retire_value()`；该值由胶水层每帧从 `SyncPolicy` 取出后注入，且胶水层必须保证它代表**销毁安全点**（不早于资源最后一次被 GPU 使用的那一帧），`DeletionQueue` 自身仍不查询同步状态（R6）。
 - **不得查询 `SyncPolicy` 的状态**（R6）。`timeline_value` 由 `LifetimePolicy` 或胶水层注入。
 - **线程安全**：`push` 可以在任意线程调用，内部加锁。`process` 在同一时刻只能被一个线程调用。`process` 运行期间 `push` 的新条目**不**保证被本次处理，留到下次 `process`。
 - **不暴露 Vulkan 类型**：Vulkan 资源的具体销毁逻辑由 `ResourceManager` 内部封装，`DeletionQueue` 只接受泛型 `std::function<void()>`。
 
 ### 5.6 `ExternalSemaphore`
 
-cpp
 
 ```
 namespace loom {
@@ -876,7 +909,7 @@ public:
 
 **契约**：
 
-- `ExternalSemaphore` 是**第四种所有权语义**：外部拥有，框架协作。
+- `ExternalSemaphore` 是**第五种所有权语义**（四种资源角色之外的外部同步对象）：外部拥有，框架协作。
 - **定义在 `internal/` 目录下**，不进入公开聚合头 `loom.h`。只有需要外部同步的高级使用者才 include 它。
 - 框架**不销毁** `ExternalSemaphore` 的原生句柄。
 - `notify_destroyed()` 之后，框架不得再访问该信号量。
@@ -887,7 +920,6 @@ public:
 
 ### 6.1 `Renderer`
 
-cpp
 
 ```
 namespace loom {
@@ -938,23 +970,23 @@ public:
 - `graph()` 返回的引用在 `Renderer` 生命周期内有效，**不得跨帧持有**。
 - `set_*_policy` **返回 `Expected<void, Error>`**，在以下情况返回错误：
   - 帧中间调用（`begin_frame` 之后、`end_frame` 之前）→ `PolicyChangeMidFrame`
-  - 非法组合（见 `LOOM_CHOICE_POINTS.md` §2.0 兼容性矩阵）→ `InvalidPolicyCombination`
+  - 非法组合（见 `06-LOOM-CHOICE-POINTS.md` §2.0 兼容性矩阵）→ `InvalidPolicyCombination`
 - `begin_frame` / `end_frame` 必须成对调用。`begin_frame` 之前调用 `end_frame`、或 `end_frame` 之前再次 `begin_frame`，是未定义行为（debug 模式下断言）。
 - **`set_camera` 注册相机后**，`begin_frame` 从相机读取矩阵填充 `FrameParams`。`set_camera(nullptr)` 取消注册，`FrameParams` 用单位矩阵。
 
 ### 6.2 `App`
 
-cpp
 
 ```
 namespace loom {
 
 class App {
 public:
-    static Expected<App, Error> create(std::string title);
+    // 原型入口：创建失败时打印错误并退出，不返回 Expected
+    static App create(std::string title);
 
-    Expected<MeshOwner, Error>     create_mesh(MeshData);
-    Expected<MaterialOwner, Error> create_material(MaterialDesc);
+    MeshOwner     create_mesh(MeshData);
+    MaterialOwner create_material(MaterialDesc);
 
     void draw(MeshHandle, MaterialHandle);
     void draw(MeshHandle, MaterialHandle, const glm::mat4& world_transform);
@@ -973,16 +1005,46 @@ public:
 - `App` 是 `Renderer` 的便捷封装，内部使用 `Profile::Simple`。
 - **`App::create(title)` 使用默认窗口尺寸**：`WindowDesc{ .title = title, .width = 1280, .height = 720, .resizable = true }`。
 - `App::run` 内部循环：`poll_events` → `begin_frame` → `frame_callback` → `end_frame`。
-- `App` 的错误处理策略：`create_mesh` / `create_material` 失败时**打印错误并退出**（因为 `App` 定位为原型/演示用途）。
-- 需要更细粒度控制时，使用者应使用 `Renderer` 而非 `App`。
+- `App` 的错误处理策略：`create` / `create_mesh` / `create_material` 失败时**打印错误并退出**（因为 `App` 定位为原型/演示用途），因此这些接口**不返回 `Expected`**，这是 §5.1 的例外之一。
+- 需要错误码、恢复或更细粒度控制时，使用者应使用 `Renderer` 而非 `App`。
 
 ------
 
 ## 7. 渲染图契约
 
+### 7.0 `SubmitContext` [ADR-008]
+
+策略访问帧内数据的唯一通道。**策略不得持有 `Renderer`、`RenderGraph` 或其他策略的指针。**
+
+
+```
+namespace loom {
+
+struct SubmitContext {
+    CommandBuffer&             command_buffer;
+    const FrameParams&         frame_params;   // pass 级生效版本
+    const FrameContext&        frame;
+    std::span<const RenderItem> items;          // 本帧 items（已剔除后的可见集）
+};
+
+class SubmitPolicy {
+public:
+    virtual ~SubmitPolicy() = default;
+    virtual void submit(const SubmitContext&) = 0;
+    virtual const char* name() const noexcept = 0;
+};
+
+} // namespace loom
+```
+
+**契约**：
+
+- `SubmitContext` 仅在单次 `submit` 调用内有效，策略不得保存其引用或其中的 span。
+- `items` 是 `CullPolicy` 处理后的可见集；若未启用剔除，则是 `Renderer::submit` 推入的原始列表。
+- `command_buffer` 已处于录制状态（`RenderGraph` 负责 begin/end），策略只追加命令。
+
 ### 7.1 `PassBuilder`
 
-cpp
 
 ```
 namespace loom {
@@ -1017,14 +1079,14 @@ public:
 **契约**：
 
 - `PassBuilder` 的方法**只在定义期**（`add_pass` 的 lambda 内）被调用。
-- `create_texture` / `create_depth` / `create_buffer` 返回的句柄**归 `RenderGraph` 所有**。句柄的生命周期从 `create_*` 调用开始，到 `RenderGraph::clear()` 或 `Renderer` 销毁时结束。**使用者不得持有跨帧的句柄引用**（`compile()` 之后句柄失效，需重新声明）。
-- `submit_items()` 无参：从 `Renderer` 拿到本帧的 items，用 `SubmitPolicy` 提交。
+- `create_texture` / `create_depth` / `create_buffer` 返回的句柄**归 `RenderGraph` 所有**。句柄的生命周期从 `create_*` 调用开始，到 `RenderGraph::clear()` 或 `Renderer` 销毁时结束。**`compile()` 不会使句柄失效**；`clear()` 之后所有句柄失效，需重新 `add_pass`。
+- 跨 pass 引用资源时，在 `add_pass` 之前声明句柄变量，由先执行的 `add_pass` lambda 赋值、后执行的 lambda 读取（定义期按声明顺序执行，见 §7.2）。
+- `submit_items()` 无参：消费本帧经 `CullPolicy` 过滤后的 items，用当前 `SubmitPolicy` 提交。items 由 `RenderGraph::execute` 的第三个参数提供，**不通过 `Renderer` 反查**。
 - `set_camera(camera)` 覆盖 `Renderer` 注册的默认相机，仅对本 pass 生效。
 - `set_callback` 的回调**每帧执行一次**，签名带 `FrameParams`。**禁止**通过闭包捕获每帧变化的参数。
 
 ### 7.2 `RenderGraph`
 
-cpp
 
 ```
 namespace loom {
@@ -1034,15 +1096,15 @@ public:
     // 清除所有已声明的 pass 和资源，回到空图状态
     void clear();
 
-    // 定义期：只描述"要什么"，每帧只调用一次
+    // 定义期：只描述"要什么"；lambda 在 add_pass 时执行一次
     void add_pass(std::string_view name,
                   std::function<void(PassBuilder&)> declare);
 
-    // 编译期：依赖分析、屏障插入、资源生命周期推断，只调用一次
+    // 编译期：依赖分析、屏障插入、资源生命周期推断；图被修改后由 begin_frame 自动重编译
     bool compile();
 
-    // 执行期：每帧调用
-    void execute(CommandBuffer&, const FrameParams&);
+    // 执行期：每帧调用；items 为本帧 Renderer 收集的列表
+    void execute(CommandBuffer&, const FrameParams&, std::span<const RenderItem> items);
 
     // 可调试性：compile() 之后、execute() 之前可调用
     std::string export_dot() const;
@@ -1060,13 +1122,13 @@ public:
 - **修改时机**：`add_pass` / `clear` 只能在 `Renderer::begin_frame` 之前调用，或在两帧之间调用。`compile()` 之后、`execute()` 之前调用 `add_pass` 是未定义行为（debug 断言）。
 - `Renderer::begin_frame` 内部会检测图是否被修改（通过版本号），若被修改则自动重新 `compile()`。
 - `execute` 之前必须 `compile()`。`compile` 之前调用 `execute` 是未定义行为（debug 断言）。
-- `compile()` 返回 `false` 表示图定义有误（如依赖循环、资源未声明），此时 `execute` 不得调用。
+- `compile()` 返回 `false` 表示图定义有误（如依赖循环、资源未声明），此时 `execute` 不得调用。这是 §5.1 的例外：定义期错误返回 `bool` + 日志，不进入运行时 `Expected` 通道。
+- `items` 由 `Renderer::end_frame` 传入，是 `Renderer::submit` / `draw` 收集并经 `CullPolicy` 过滤后的列表；pass 内通过 `submit_items()` 消费。
 - `export_dot` / `export_json` 在 `compile()` 之后、`execute()` 之前可调用，输出包含 pass 依赖边、资源存活区间、插入的屏障。
 - `clear()` 之后，所有之前 `add_pass` 的声明失效，需要重新 `add_pass`。
 
 ### 7.3 资源描述类型
 
-cpp
 
 ```
 namespace loom {
@@ -1114,7 +1176,6 @@ struct BufferDesc {
 
 ## 8. `Profile`
 
-cpp
 
 ```
 namespace loom {
@@ -1128,8 +1189,6 @@ struct Profile {
     std::unique_ptr<CullPolicy>        cull;
     std::unique_ptr<CommandPoolPolicy> command_pool;
     std::unique_ptr<PresentPolicy>     present;
-    std::unique_ptr<RecordingPolicy>   recording;
-    std::unique_ptr<VisibilityPolicy>  visibility;
 
     static Profile Simple();
     static Profile Compatible();
@@ -1145,27 +1204,26 @@ struct Profile {
 **契约**：
 
 - `Profile` 的所有权转移给 `Renderer`。`Renderer::create` 之后，使用者不得再持有 `Profile` 的成员指针。
-- 四个预设的策略组合见 `LOOM_CHOICE_POINTS.md` §2.9。
-- 构造 `Profile` 时按兼容性矩阵（`LOOM_CHOICE_POINTS.md` §2.0）校验，非法组合在 `Renderer::create` 时返回 `InvalidPolicyCombination`。
+- 策略点共 **8 个**（sync / lifetime / submit / backend / allocator / cull / command_pool / present）；预设组合见 `06-LOOM-CHOICE-POINTS.md` §2.9。
+- `Profile` 是纯数据 struct，**自身不做校验**；兼容性矩阵（`06-LOOM-CHOICE-POINTS.md` §2.0）在 `Renderer::create` 与 `set_*_policy` 时校验，非法组合返回 `InvalidPolicyCombination`。
+- `RecordingPolicy` / `VisibilityPolicy` 为暂缓项 [ADR-011]，不进入 `Profile`；可见性由 `CullPolicy` 承担。
 
 ------
 
 ## 9. 策略契约索引
 
-策略的完整契约见 `LOOM_CHOICE_POINTS.md` 和对应的 `include/loom/policy/*.h`。本文档只列出**接口签名**和**与数据契约的依赖关系**。
+策略的完整契约见 `06-LOOM-CHOICE-POINTS.md` 和对应的 `include/loom/policy/*.h`。本文档只列出**接口签名**和**与数据契约的依赖关系**。
 
 | 策略接口            | 定义位置                       | 依赖的数据契约                           | 契约测试                                       | 契约条款数 |
 | ------------------- | ------------------------------ | ---------------------------------------- | ---------------------------------------------- | ---------- |
 | `SyncPolicy`        | `policy/sync_policy.h`         | `FrameContext`、`ExternalSemaphore`      | `test/contract/sync_policy_contract.h`         | 7          |
 | `LifetimePolicy`    | `policy/lifetime_policy.h`     | `DeletionQueue`、`FrameContext`          | `test/contract/lifetime_policy_contract.h`     | 7          |
-| `SubmitPolicy`      | `policy/submit_policy.h`       | `RenderItem`、`Material`、`FrameContext` | `test/contract/submit_policy_contract.h`       | 5          |
+| `SubmitPolicy`      | `policy/submit_policy.h`       | `SubmitContext`、`RenderItem`、`Material` | `test/contract/submit_policy_contract.h`       | 5          |
 | `BackendPolicy`     | `policy/backend_policy.h`      | `RenderGraph`、`PassBuilder`             | `test/contract/backend_policy_contract.h`      | 3          |
 | `AllocatorPolicy`   | `policy/allocator_policy.h`    | 无                                       | `test/contract/allocator_policy_contract.h`    | 3          |
-| `CullPolicy`        | `policy/cull_policy.h`         | `RenderItem`、`FrameContext`             | `test/contract/cull_policy_contract.h`         | 3          |
+| `CullPolicy`        | `policy/cull_policy.h`         | `RenderItem`、`FrameContext`、`FrameParams` | `test/contract/cull_policy_contract.h`         | 3          |
 | `CommandPoolPolicy` | `policy/command_pool_policy.h` | `FrameContext`                           | `test/contract/command_pool_policy_contract.h` | 3          |
 | `PresentPolicy`     | `policy/present_policy.h`      | `Window`、`SwapChain`（内部）            | `test/contract/present_policy_contract.h`      | 3          |
-| `RecordingPolicy`   | `policy/recording_policy.h`    | `RenderItem`、`CommandGraph`（内部）     | `test/contract/recording_policy_contract.h`    | 3          |
-| `VisibilityPolicy`  | `policy/visibility_policy.h`   | `RenderItem`、`Camera`                   | `test/contract/visibility_policy_contract.h`   | 3          |
 
 **每份 `test/contract/\*.h` 内部维护"契约条款编号 → TEST 名"的映射**，CI 检查条款数与测试项数一致。
 
@@ -1199,7 +1257,7 @@ struct Profile {
 | `Renderer::set_camera` 后 `FrameParams` 使用相机矩阵       | §6.1 | 同上                                       | `CameraInformsFrameParams`            |
 | `RenderGraph::execute` 前必须 `compile`                    | §7.2 | `test/contract/render_graph_contract.h`    | `ExecuteRequiresCompile`              |
 | `RenderGraph::compile` 检测依赖循环                        | §7.2 | 同上                                       | `DetectsDependencyCycle`              |
-| `RenderGraph::add_pass` 在 `compile` 后调用触发重新编译    | §7.2 | 同上                                       | `ModifyAfterCompileTriggersRecompile` |
+| 两帧之间 `add_pass` 触发下一次 `begin_frame` 重新编译      | §7.2 | 同上                                       | `ModifyBetweenFramesTriggersRecompile` |
 | `Profile` 非法组合在 `create` 时返回错误                   | §8   | `test/contract/profile_contract.h`         | `RejectsInvalidCombination`           |
 | 策略契约 ①–⑦ / ①–⑤ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
 
@@ -1207,15 +1265,15 @@ struct Profile {
 
 ## 11. 与 Hello World 文档的对应关系
 
-`LOOM_HELLOWORLD.md` 的 §3 "API 引用表"中每个 API，在本文档中的定义位置：
+`04-LOOM-HELLOWORLD.md` 的 §3 "API 引用表"中每个 API，在本文档中的定义位置：
 
 | Hello World 中的 API                                         | 本文档定义位置 |
 | ------------------------------------------------------------ | -------------- |
 | `App::create` / `create_mesh` / `create_material` / `draw` / `run` | §6.2           |
 | `Window::create(WindowDesc)` / `is_open` / `poll_events`     | §4.1           |
-| `Renderer::create(Window&, Profile)`                         | §6.1           |
-| `Renderer::create_mesh(MeshData) -> MeshOwner`               | §6.1           |
-| `Renderer::create_material(MaterialDesc) -> MaterialOwner`   | §6.1           |
+| `Renderer::create(Window&, Profile) -> Expected<Renderer, Error>` | §6.1       |
+| `Renderer::create_mesh(MeshData) -> Expected<MeshOwner, Error>` | §6.1        |
+| `Renderer::create_material(MaterialDesc) -> Expected<MaterialOwner, Error>` | §6.1 |
 | `Renderer::draw(MeshHandle, MaterialHandle)`                 | §6.1           |
 | `Renderer::draw(MeshHandle, MaterialHandle, const glm::mat4&)` | §6.1           |
 | `Renderer::submit(std::span<const RenderItem>)`              | §6.1           |
@@ -1230,12 +1288,12 @@ struct Profile {
 | `FrameContext::elapsed_time()` / `timeline_value()` / `swapchain_image_index()` | §4.4           |
 | `Profile::Simple()` / `PresentPolicy` / `SubmitPolicy`       | §8 + §9        |
 
-**反向说明**：本文档定义的以下类型**不出现在 Hello World 中**，它们服务于 `LargeScene` profile 和高级用法，验收样本在 `LOOM_LARGESCENE.md`（待编写）：
+**反向说明**：本文档定义的以下类型**不出现在 Hello World 中**，它们服务于 `LargeScene` profile 和高级用法，验收样本在 `08-LOOM-LARGESCENE.md`（当前为可编译子集；可运行性受 §13.3 G1 阻塞）：
 
 - `ExternalSemaphore`（外部同步）
 - `BorrowedResource` / `SharedResource`（外部借用 / 引用计数）
 - `DeletionQueue` 的直接使用（框架内部使用，使用者通常不直接调用）
-- `RecordingPolicy` / `VisibilityPolicy`（大规模场景策略）
+- （暂缓项）`RecordingPolicy` / `VisibilityPolicy` [ADR-011]
 - `Camera` 的显式使用（Hello World 用默认相机，`LargeScene` 会用 `set_camera`）
 
 ------
@@ -1244,7 +1302,7 @@ struct Profile {
 
 | API                                    | 失败情况                  | 返回类型                         | 错误码                                    |
 | -------------------------------------- | ------------------------- | -------------------------------- | ----------------------------------------- |
-| `Window::create`                       | GLFW 创建失败             | `Expected<Window, Error>`        | `VulkanCreationFailed`                    |
+| `Window::create`                       | GLFW 初始化/创建失败      | `Expected<Window, Error>`        | `PlatformInitFailed`                      |
 | `Renderer::create`                     | 设备不满足要求            | `Expected<Renderer, Error>`      | `VulkanCreationFailed`                    |
 | `Renderer::create`                     | 策略组合非法              | 同上                             | `InvalidPolicyCombination`                |
 | `Renderer::create_mesh`                | `MeshData::validate` 失败 | `Expected<MeshOwner, Error>`     | `InvalidMesh*`                            |
@@ -1258,8 +1316,8 @@ struct Profile {
 | `Material::set_texture`                | binding 未声明            | `Expected<void, Error>`          | `InvalidMaterialBinding`                  |
 | `Material::set_uniform`                | binding 未声明            | 同上                             | `InvalidMaterialBinding`                  |
 | `RenderGraph::compile`                 | 依赖循环、资源未声明      | `bool`（`false` 表示失败）       | 错误详情通过日志输出                      |
-| `App::create`                          | 同 `Renderer::create`     | `Expected<App, Error>`           | 同上                                      |
-| `App::create_mesh` / `create_material` | 同 `Renderer` 对应方法    | `Expected<T, Error>`             | 同上；`App::run` 内部调用时**打印并退出** |
+| `App::create`                          | 窗口/设备/策略失败        | `App`（**不返回 Expected**）     | 打印错误并退出                            |
+| `App::create_mesh` / `create_material` | 同 `Renderer` 对应方法    | `MeshOwner` / `MaterialOwner`    | 打印错误并退出                            |
 
 **契约**：所有 `Expected<T, Error>` 返回的 `Error::message` 必须包含**足够定位问题**的信息（文件路径、Vulkan 错误码、binding 编号等）。
 
@@ -1283,10 +1341,42 @@ struct Profile {
 
 以下内容在本文档中**不定义**，只影响实现细节，不影响头文件形状：
 
-- `ResourceManager` 的内部数据结构（哈希表 / 池 / 其他）
+- `ResourceManager` 的内部数据结构（哈希表 / 池 / 其他）；其最小内部接口见 §5.5，不进入 `loom.h`
 - `DeletionQueue` 的内部实现（无锁队列 / 加锁 vector）
 - `RenderGraph` 的依赖分析算法（DFS / 拓扑排序 / 其他）
 - 屏障插入的具体策略（保守 / 精确）
-- 策略接口的完整签名（见 `LOOM_CHOICE_POINTS.md` 和各 `policy/*.h`）
+- 策略接口的完整签名（见 `06-LOOM-CHOICE-POINTS.md` 和各 `policy/*.h`）
 
 **冻结纪律**：13.1 中的类型在扩展后**必须回写本文档并走 ADR**。13.2 中的内容在实现阶段确定后，如果影响了公开 API 形状，同样必须回写本文档。
+
+### 13.3 LargeScene 验收暴露的公开 API 缺口（待 ADR）
+
+`08-LOOM-LARGESCENE.md` §11 在编写验收样本时暴露了以下缺口。它们**影响公开 API 或 shader ABI**，必须在冻结前关闭；完整描述与建议见该文档 §11。**G2 已在本轮同步关闭**，其余 5 个仍待处理。
+
+| 编号 | 缺口 | 阻塞范围 | 建议 |
+| --- | --- | --- | --- |
+| **G1** | 逐实例 `model` 的 shader / `SubmitPolicy` 约定未写入契约 | 08 §6 可运行性 | 在 `06` §2.3 + 本文档 §3.1 写明 `SubmitPolicy` 写入逐 item binding；增加契约测试，不新增公开类型 |
+| **G2（已关闭）** | `LargeScene` 是否注入默认 forward pass；`requires_depth` 是否适用 | — | 已由本文档 §2.1 / `06` §2.9 明确：Simple / Compatible / LargeScene 注入，Expert 不注入 |
+| **G3** | `BorrowedResource` / `SharedResource` 没有到 `ResourceView<T>` 的转换或注册入口 | 08 §8.2 | 提案 ADR-012 |
+| **G4** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | 08 §8.2 | 提案 ADR-013 |
+| **G5** | 自定义图无 swapchain 输出声明 | 多 pass 后续样本 | 提案 ADR-014 |
+| **G6** | `submit_items()` 不支持按 pass 过滤材质 | 多 pass 后续样本 | 提案 ADR-015 |
+
+------
+
+## 14. 同步决议记录（2026-10-30）
+
+本轮以本文档为唯一基准，对全部文档做了同步。影响公开 API 的决议已登记为 ADR-006 ~ ADR-011，摘要见 `adr/README.md`。
+
+| 决议 | 内容 | 影响位置 |
+| ---- | ---- | -------- |
+| D1 | `App` 的 `create*` 改为失败即退出，不返回 `Expected` | §5.1、§6.2、§12 |
+| D2 | `DeletionQueue::push` 增加显式 `retire_value`；胶水层注入 `current_retire_value` | §5.2、§5.5 |
+| D3 | `SubmitPolicy` 通过 `SubmitContext` 接收 items，策略不接触 `Renderer` | §7.0、§9 |
+| D4 | `RenderGraph::execute` 增加 `items` 参数；`PassBuilder` 句柄有效到 `clear()` | §7.1、§7.2 |
+| D5 | `Material` 采用 `MaterialDesc`（声明）+ `set_*`（写）+ `bindings()`（已解析快照） | §2.1、§3.3 |
+| D6 | 深度附件归 `RenderGraph`，`requires_depth` 仅对默认 forward pass 生效 | §2.1 |
+| D7 | `Window` 不向 `Renderer` 通知 resize；`Renderer::begin_frame` 主动检测 | §4.1 |
+| D8 | `Profile` 保留 8 个策略点；`RecordingPolicy` / `VisibilityPolicy` 暂缓 | §8、§9 |
+| D9 | 补齐 `escape_hatch()`、`BoundingBox::from_positions`、`InvalidMeshLayout`、`PlatformInitFailed` | §1.3、§4.5、§5.1 |
+| D10 | 明确 §5.1 的四个例外，消除"所有失败 API 返回 Expected"的自相矛盾 | §1.5、§5.1、§7.2 |

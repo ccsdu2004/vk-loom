@@ -1,0 +1,204 @@
+# 05. Loom 架构与依赖规则
+
+> 本文档定义**分层、依赖方向、依赖规则与文件布局**。
+>
+> 公开类型的唯一来源是 `07-LOOM-DATA-CONTRACTS.md`；策略清单、兼容性矩阵与预设 Profile 的唯一来源是 `06-LOOM-CHOICE-POINTS.md`。**本文档不再复制任何头文件草案**，避免同一类型在多处定义后发生漂移（历史问题见 §7）。
+
+------
+
+## 1. 分层图
+
+```
+┌─────────────────────────────────────────────┐
+│ 应用层（使用者代码）                          │
+│  - 场景组织（树/ECS/扁平数组，由使用者决定）    │
+│  - 业务逻辑、输入、动画驱动                    │
+└──────────────────┬──────────────────────────┘
+                   │ 只依赖 loom:: 公开头文件
+┌──────────────────▼──────────────────────────┐
+│ 门面层                                        │
+│  - App（L3）/ Renderer（L2）                   │
+│  - Profile / FrameContext                     │
+│  - 策略胶水层（组合策略、兼容性校验、时间线注入） │
+└──────────────────┬──────────────────────────┘
+                   │
+┌──────────────────▼──────────────────────────┐
+│ 渲染调度层                                    │
+│  - RenderGraph（定义 / 编译 / 执行）           │
+│  - 策略接口：Sync / Lifetime / Submit /        │
+│    Backend / Allocator / Cull /               │
+│    CommandPool / Present                       │
+│  - SubmitContext（策略访问帧内数据的唯一通道）   │
+│  - 契约测试框架                                │
+└──────────────────┬──────────────────────────┘
+                   │
+┌──────────────────▼──────────────────────────┐
+│ 资源层                                        │
+│  - Buffer / Image / ImageView / Sampler       │
+│  - DescriptorSetLayout / Pool / Set           │
+│  - Pipeline / PipelineLayout / Material       │
+│  - 所有权语义：Owned / View / Borrowed /       │
+│    Shared / ExternalSemaphore                 │
+│  - DeletionQueue（参数化 retire_value）        │
+│  - ResourceManager（统一创建 + 队列驱动）       │
+└──────────────────┬──────────────────────────┘
+                   │
+┌──────────────────▼──────────────────────────┐
+│ 设备层                                        │
+│  - Device（Instance / Surface / 物理逻辑设备） │
+│  - SwapChain（创建、重建、获取、呈现）          │
+│  - FrameSync（时间线 / fence，由策略实现）      │
+└──────────────────┬──────────────────────────┘
+                   │
+┌──────────────────▼──────────────────────────┐
+│ 平台层                                        │
+│  - Window（GLFW）                             │
+│  - Vulkan 加载器                              │
+│  - 系统 API                                   │
+└─────────────────────────────────────────────┘
+```
+
+------
+
+## 2. 关键依赖边
+
+| 边 | 方向 | 说明 |
+| --- | --- | --- |
+| `App / Renderer → RenderGraph` | 向下 | 门面持有图 |
+| `Renderer → Profile` | 向下 | 创建时接管策略所有权 |
+| `RenderGraph → SyncPolicy` | 向下 | 策略被图调用，不反向 |
+| `RenderGraph → SubmitPolicy` | 向下 | 通过 `SubmitContext` 传入 items，不传 `Renderer` |
+| `SyncPolicy → FrameSync` | 向下 | 策略通过设备层的 `FrameSync` 实现同步 |
+| `LifetimePolicy → DeletionQueue` | 向下 | 只注入 `retire_value`，**不查询**同步状态 |
+| `SubmitPolicy → SubmitContext` | 向下 | 策略读取 `Material` / `RenderItem`，不修改 |
+| `Material → Pipeline` | 向下 | `Material` 持有 `PipelineHandle` |
+
+------
+
+## 3. 依赖规则（强制，代码评审 + CI 检查）
+
+| 规则 | 内容 | 违反示例 |
+| --- | --- | --- |
+| **R1** | 依赖只能向下，不允许向上或横向 | 资源层 include 渲染调度层的头文件 |
+| **R2** | 跨层通信只能通过公开接口，不允许直接访问实现类 | `loom::RenderGraph` 直接持有 `DeviceImpl*` |
+| **R3** | 实现类（`*Impl`）只能被同层或下层使用，不得出现在公开头文件中 | 公开头文件里出现 `class DeviceImpl` 前向声明 |
+| **R4** | 策略实现只能依赖策略接口定义的上下文，不得依赖具体策略。**CI 强制**：`src/policy/` 下禁止 include 其他策略的 `*_policy_impl.h` | `GpuDrivenSubmit` 里 `dynamic_cast<TimelineSyncPolicy*>` |
+| **R5** | 应用层需要原生 Vulkan 时必须通过 `escape_hatch()`（`include/loom/escape_hatch.h`），不得直接 include `<vulkan/vulkan.h>` | 使用者代码绕过框架直接 `vkCreateBuffer` |
+| **R6** | `DeletionQueue` 只能被参数化 `retire_value` 驱动，**不得查询**同步状态 | `DeletionQueue::process()` 内部调用 `SyncPolicy::current_timeline()` |
+| **R7** | 策略只能通过 `FrameContext` / `SubmitContext` 访问帧内状态，**不得持有 `Renderer` 或 `RenderGraph`** | `SubmitPolicy` 保存 `Renderer*` 以便查询 items |
+| **R8** | 公开类型只能定义在 `07-LOOM-DATA-CONTRACTS.md` 指定的头文件中；架构/指南文档不得重新定义 API | 在架构文档里另写一份 `Material` 头文件 |
+
+**CI 手段**：
+
+- R1–R3：`tools/layer_check` 解析 include 图与公开头文件符号。
+- R4：`src/policy/` 的 include 白名单。
+- R5：对使用者样例 grep `<vulkan/vulkan.h>`。
+- R7：策略头文件只允许前向声明 `Renderer` / `RenderGraph` 且禁止成员指针。
+- R8：文档中的代码块由 `tools/doc_check` 与契约索引比对。
+
+------
+
+## 4. 文件布局
+
+```
+loom/
+├── include/loom/                 # 公开头文件
+│   ├── loom.h                    # 聚合头：App / Renderer / RenderGraph / RenderItem / Profile
+│   ├── app.h
+│   ├── renderer.h
+│   ├── window.h
+│   ├── camera.h
+│   ├── render_item.h
+│   ├── mesh_data.h
+│   ├── material.h
+│   ├── resource_handle.h
+│   ├── render_graph.h
+│   ├── frame_context.h
+│   ├── escape_hatch.h            # R5 的唯一原生入口
+│   ├── profile.h
+│   ├── builtin/
+│   │   └── meshes.h
+│   ├── policy/
+│   │   ├── sync_policy.h
+│   │   ├── lifetime_policy.h
+│   │   ├── submit_policy.h
+│   │   ├── backend_policy.h
+│   │   ├── allocator_policy.h
+│   │   ├── cull_policy.h
+│   │   ├── command_pool_policy.h
+│   │   └── present_policy.h
+│   └── internal/                 # 不进入 loom.h
+│       └── external_semaphore.h
+├── src/
+│   ├── device/
+│   ├── resource/
+│   ├── graph/
+│   └── policy/
+├── test/
+│   ├── contract/                 # 契约测试，条款编号 → TEST 映射
+│   ├── integration/
+│   └── samples/                  # Hello World 三份样例的编译+运行测试
+├── tools/
+│   ├── graph_export/
+│   ├── layer_check/
+│   └── doc_check/
+└── doc/
+    ├── 01-LOOM-PHILOSOPHY.md         # 设计原则
+    ├── 02-LOOM-NON-GOALS.md          # 明确的非目标
+    ├── 03-LOOM-CHOOSING-YOUR-PATH.md # L3 / L2 / L1 导览
+    ├── 04-LOOM-HELLOWORLD.md         # 验收样本
+    ├── 05-LOOM-ARCHITECTURE.md       # 本文档
+    ├── 06-LOOM-CHOICE-POINTS.md      # 策略、兼容性矩阵、Profile
+    ├── 07-LOOM-DATA-CONTRACTS.md     # 公开类型与契约（唯一来源）
+    ├── 08-LOOM-LARGESCENE.md         # 规模验收样本（可编译子集）
+    └── adr/
+        └── README.md              # ADR-001..016 索引
+```
+
+------
+
+## 5. 公开类型归属
+
+公开类型的定义位置以契约文档为准。架构评审时按此表检查“是否在多处重新定义”：
+
+| 类型 | 唯一定义位置 |
+| --- | --- |
+| `VertexFormat` / `VertexLayout` / `BoundingBox` / `MeshData` | `07-LOOM-DATA-CONTRACTS.md` §1 |
+| `MaterialDesc` / `Material` / `BlendMode` / `CullMode` | §2、§3.3 |
+| `RenderItem` / `MeshHandle` / `MaterialHandle` / `OwnedResource` / `ResourceView` | §3、§5 |
+| `Window` / `Camera` / `FrameParams` / `FrameContext` / `CommandBuffer` / `EscapeHatch` | §4 |
+| `Error` / `Expected` / `DeletionQueue` / `ExternalSemaphore` | §5 |
+| `Renderer` / `App` | §6 |
+| `SubmitContext` / `PassBuilder` / `RenderGraph` / `TextureDesc` / `DepthDesc` / `BufferDesc` | §7 |
+| `Profile` | §8 |
+| 8 个策略接口 | `06-LOOM-CHOICE-POINTS.md` §2 + `include/loom/policy/*.h` |
+
+------
+
+## 6. 文档地图与冻结门槛
+
+| 文档 | 读者 | 作用 |
+| --- | --- | --- |
+| `04-LOOM-HELLOWORLD.md` | 所有人 | 验收样本；必须能对着契约编译 |
+| `03-LOOM-CHOOSING-YOUR-PATH.md` | 使用者 | 判断从 L3 / L2 / L1 哪一层开始 |
+| `01-LOOM-PHILOSOPHY.md` | 所有人 | 设计原则，冲突时的裁决依据 |
+| `02-LOOM-NON-GOALS.md` | 所有人 | 明确不做什么 |
+| `06-LOOM-CHOICE-POINTS.md` | L1 | 策略契约、兼容性矩阵、Profile |
+| `07-LOOM-DATA-CONTRACTS.md` | L1 / 实现者 | 公开类型与契约（唯一来源） |
+| `05-LOOM-ARCHITECTURE.md` | L1 / 实现者 | 分层与依赖规则（本文档） |
+| `08-LOOM-LARGESCENE.md` | L1 / 实现者 | 规模验收样本（可编译子集；缺口见 07 §13.3） |
+| `adr/` | 实现者 | 决策及其论证 |
+
+**冻结门槛**（全部满足才可进入“纯虚头文件 + 契约测试”阶段）：
+
+1. `04-LOOM-HELLOWORLD.md` 的三份样例能对着 stub 头文件编译；
+2. 契约文档中的每条契约都有 TEST 或 `static_assert`，例外条目已显式登记；
+3. 公开类型只在上表指定位置定义；
+4. 兼容性矩阵中的每个非法组合都有对应错误路径；
+5. `adr/` 中不存在“待拍板”条目。
+
+------
+
+## 7. 同步记录
+
+2026-10-30：本文档删除原先内嵌的 `06-LOOM-CHOICE-POINTS.md` 与“核心头文件草案”两节，改为指向独立文档与契约；同时修正 Profile 数量、Renderer 签名、`DeletionQueue`、`Material`、`SubmitContext`、`escape_hatch()` 等漂移。决议摘要见 `07-LOOM-DATA-CONTRACTS.md` §14 与 `adr/README.md`。
