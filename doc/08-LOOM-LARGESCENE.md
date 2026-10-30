@@ -80,8 +80,8 @@ large_scene/
 | `loom::MaterialDesc` / `Material::set_uniform` | 07 §2.1、§3.3 | 相机 UBO |
 | `loom::FrameContext` | `include/loom/frame_context.h`；07 §4.4 | 时间线、帧号、删除队列 |
 | `loom::DeletionQueue` | 07 §5.5 | 显式延迟销毁 |
-| `loom::BorrowedResource<T>` / `SharedResource<T>` | 07 §5.4 | 外部所有权 |
-| `loom::ExternalSemaphore` | `include/loom/internal/external_semaphore.h`；07 §5.6 | 外部同步 |
+| `loom::BorrowedResource<T>` / `SharedResource<T>` / `ResourceView<T>` 转换 | 07 §5.3、§5.4 | 外部所有权与视图 |
+| `loom::ExternalSemaphore` / `ExternalSyncPolicy` | `include/loom/internal/external_semaphore.h` + `include/loom/policy/sync_policy.h`；07 §5.6、06 §2.1 | 外部同步与注入 |
 | `loom::RenderGraph::export_dot` / `export_json` | 07 §7.2 | 可调试性 |
 | `loom::Error` / `Expected<T, Error>` | 07 §5.1 | 错误处理 |
 | `loom::Profile::Expert()` | 07 §8；06 §2.9 | 自定义组合（可选） |
@@ -419,7 +419,7 @@ if (!cull_result) {
 
 ## 8. 高级所有权
 
-`07-LOOM-DATA-CONTRACTS.md` §11 把以下类型列为“不出现在 Hello World”：`ExternalSemaphore`、`BorrowedResource` / `SharedResource`、`DeletionQueue` 直接使用。本节定义它们的验收方式；其中 §8.1 当前可用，§8.2 受 §11 G3/G4 阻塞。
+`07-LOOM-DATA-CONTRACTS.md` §11 把以下类型列为“不出现在 Hello World”：`ExternalSemaphore`、`BorrowedResource` / `SharedResource`、`DeletionQueue` 直接使用。本节定义它们的验收方式；§8.1 / §8.2 均已可用，§8.2 的外部同步需要 `ManualLifetimePolicy` 组合。
 
 ### 8.1 `DeletionQueue` 直接使用
 
@@ -446,9 +446,9 @@ queue.push(frame.timeline_value(), [native = external_handle] {
 
 | 类型 | 语义 | 框架是否销毁 | 当前可用路径 | 缺口 |
 | --- | --- | --- | --- | --- |
-| `BorrowedResource<T>` | 外部拥有，框架借用 | 否；析构只调用 `on_release` | `BorrowedResource<T>(T*, on_release)` | 不能转成 `ResourceView<T>`，无法交给 `Material::set_texture` / `RenderItem` |
-| `SharedResource<T>` | 共享引用计数 | 最后一个 `shared_ptr` 销毁 | `get()` | 07 未定义构造 / 注册路径 |
-| `ExternalSemaphore` | 外部同步对象 | 否 | `handle()` / `on_frame_submitted()` / `notify_destroyed()` | 无构造 / 注入 `ExternalSyncPolicy` 的路径 |
+| `BorrowedResource<T>` | 外部拥有，框架借用 | 否；析构只调用 `on_release` | `BorrowedResource<T>(T*, on_release)` + `ResourceView<T>` 构造 | 无（G3 已关闭） |
+| `SharedResource<T>` | 共享引用计数 | 最后一个 `shared_ptr` 销毁 | `SharedResource<T>(std::shared_ptr<T>)` + `get()` + `ResourceView<T>` 构造 | 无（G3 已关闭） |
+| `ExternalSemaphore` | 外部同步对象 | 否 | `ExternalSemaphore::create(NativeSemaphoreHandle)` + `ExternalSyncPolicy(ExternalSemaphore&)` | 无（G4 已关闭） |
 
 **生命周期契约**：
 
@@ -457,7 +457,12 @@ queue.push(frame.timeline_value(), [native = external_handle] {
 - `ExternalSemaphore` 由外部拥有；外部销毁前必须调用 `notify_destroyed()`，之后框架不得再访问（07 §5.6）。
 - 这三者都**不走** `LifetimePolicy`（06 §2.2）；它们的所有权语义与 `AutoLifetimePolicy` 的“框架拥有 + 时间线延迟销毁”不同。
 
-**为什么当前是设计稿**：`BorrowedResource` / `SharedResource` 没有到 `ResourceView<T>` 的转换，`Renderer` 也没有 `import_*` 入口；`ExternalSemaphore` 没有构造函数，`ExternalSyncPolicy` 也没有注入接口。这三条登记为 §11 G3/G4。在缺口关闭前，§8.2 只能验收类型语义和生命周期，不能验收“把外部资源真正画进场景”。
+**使用约束**：
+
+- `ResourceView<T>` 从 `BorrowedResource` / `SharedResource` 构造时只取底层 `T*`，不拥有；包装必须比视图活得长，且不得从临时包装构造。
+- 外部 `T` 的适配（例如从原生纹理句柄构造 `loom::Texture*`）由使用者/适配层负责；本契约只定义所有权包装与视图转换。
+- `ExternalSyncPolicy` 只借用 `ExternalSemaphore`，不拥有；包装必须比策略活得长。外部同步与 `AutoLifetimePolicy` 不兼容，必须组合 `ManualLifetimePolicy`（06 §2.0）。
+- `notify_destroyed()` 之后，框架不得再访问信号量；`handle()` 返回空句柄。
 
 ### 8.3 四种所有权在场景中的位置
 
@@ -541,23 +546,22 @@ GPU 计时不在公开契约中。需要 GPU 时间时，用 `CommandBuffer::esc
 
 ## 11. 契约缺口
 
-本样例在实现前暴露了 6 个缺口；其中 G1 / G2 已在本轮同步中关闭，剩余 4 个。**这不是文档的失败，是验收样本的职责**：如果样例需要某个接口、而契约里找不到定义，应在契约里补齐，而不是在样例里发明 API（04 开头的规则）。
+本样例在实现前暴露了 6 个缺口；其中 G1 ~ G4 已在本轮同步中关闭，剩余 2 个。**这不是文档的失败，是验收样本的职责**：如果样例需要某个接口、而契约里找不到定义，应在契约里补齐，而不是在样例里发明 API（04 开头的规则）。
 
 | 编号 | 缺口 | 影响 | 建议 |
 | --- | --- | --- | --- |
 | **G1（已关闭）** | 逐实例 `model` 的 shader / `SubmitPolicy` 约定未写入契约 | — | ADR-016 Accepted：默认 binding 1，`SubmitPolicy` 写入 `world_transform`；已写入 06 §2.3 / 07 §3.1；契约测试 `SubmitPolicyWritesWorldTransform` |
 | **G2（已关闭）** | `LargeScene` 是否注入默认 forward pass；`requires_depth` 是否适用 | — | 已由 07 §2.1 / 06 §2.9 明确：Simple / Compatible / LargeScene 注入，Expert 不注入 |
-| **G3** | `BorrowedResource` / `SharedResource` 无法转成 `ResourceView<T>`，也没有 `Renderer` 注册入口 | §8.2 无法把外部纹理画进场景 | 提案 ADR-012：定义转换或 `Renderer::import_*`，保持“框架不销毁”的语义 |
-| **G4** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | §8.2 外部同步只能验收生命周期，不能验收集成 | 提案 ADR-013：定义 `ExternalSyncPolicy` 的注入接口与所有权 |
+| **G3（已关闭）** | `BorrowedResource` / `SharedResource` 无法转成 `ResourceView<T>`，也没有 `Renderer` 注册入口 | — | ADR-012 Accepted：`ResourceView<T>` 可从两种包装构造；视图不拥有底层对象；无需 `Renderer` 注册 |
+| **G4（已关闭）** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | — | ADR-013 Accepted：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`；需 `ManualLifetimePolicy` |
 | **G5** | 自定义图没有 swapchain 输出声明 | 多 pass 后续样本无法表达“最后写屏” | 提案 ADR-014：`PassBuilder::write_swapchain()` 或等价约定 |
 | **G6** | `submit_items()` 不支持按 pass 过滤材质 | 多 pass 后续样本无法把 shadow / forward 分成不同材质 | 提案 ADR-015：`submit_items(filter)` 或 per-pass material |
 
 **阻塞关系**：
 
-- **G3 / G4** 阻塞 §8.2 的集成验收；
 - **G5 / G6** 阻塞多 pass 后续样本，不阻塞本样例。
 
-G1 / G2 已关闭；在实现落地前，`08` 的状态是 **“API 验收设计 + 可编译子集”**，不是“已跑通样本”。这与 `05-LOOM-ARCHITECTURE.md` §6 的冻结门槛一致：冻结前必须把“待拍板”条目清零。
+G1 ~ G4 已关闭；在实现落地前，`08` 的状态是 **“API 验收设计 + 可编译子集”**，不是“已跑通样本”。这与 `05-LOOM-ARCHITECTURE.md` §6 的冻结门槛一致：冻结前必须把“待拍板”条目清零。
 
 ------
 
@@ -584,4 +588,4 @@ G1 / G2 已关闭；在实现落地前，`08` 的状态是 **“API 验收设计
 3. **自定义 `SyncPolicy`**：验证策略替换与契约测试；
 4. **基准工具 `tools/bench/large_scene`**：把 §7.3 的方法固化成可重复命令。
 
-**08 的完成条件**：G1 / G2 已关闭；100k 集成测试通过、无验证层错误、基准可重复。缺一项都不算完成——这是 `02-LOOM-NON-GOALS.md` §9 的镜像：没有调试导出、文档与示例的核心特性，不算完成。
+**08 的完成条件**：G1 ~ G4 已关闭；100k 集成测试通过、无验证层错误、基准可重复。G5 / G6 属于多 pass 后续样本，不阻塞 08。缺一项都不算完成——这是 `02-LOOM-NON-GOALS.md` §9 的镜像：没有调试导出、文档与示例的核心特性，不算完成。

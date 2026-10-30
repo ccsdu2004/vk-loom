@@ -37,9 +37,12 @@
 | --- | --- |
 | 接口 | `loom::SyncPolicy` |
 | 内置实现 | **`TimelineSyncPolicy`（默认，Vulkan 1.2+）**、`FenceArraySyncPolicy`、`ExternalSyncPolicy` |
-| 契约 | ① `create_frame_sync` 返回的对象在 `destroy_frame_sync` 之前有效；② `submit_and_signal` 返回可被等待的时间线值/信号量；③ 不得在 `destroy_frame_sync` 之外销毁同步对象；④ 同一帧的 `wait_for_frame` 必须在 `submit_and_signal` 之后调用；⑤ **只管理自身的同步对象**，不触碰资源层资源；⑥ 通过 `FrameContext` 暴露本帧时间线值，不得让 `SubmitPolicy` 直接持有 `SyncPolicy` 指针；⑦ `ExternalSyncPolicy` 不拥有外部信号量，外部销毁前必须 `notify_destroyed()` |
+| 契约 | ① `create_frame_sync` 返回的对象在 `destroy_frame_sync` 之前有效；② `submit_and_signal` 返回可被等待的时间线值/信号量；③ 不得在 `destroy_frame_sync` 之外销毁同步对象；④ 同一帧的 `wait_for_frame` 必须在 `submit_and_signal` 之后调用；⑤ **只管理自身的同步对象**，不触碰资源层资源；⑥ 通过 `FrameContext` 暴露本帧时间线值，不得让 `SubmitPolicy` 直接持有 `SyncPolicy` 指针；⑦ `ExternalSyncPolicy` 不拥有外部信号量，外部销毁前必须 `notify_destroyed()`；⑧ `ExternalSyncPolicy` 的构造必须接收有效的 `ExternalSemaphore&`，策略只持有引用、不拥有；`notify_destroyed()` 后不得再访问 |
 | 能力查询 | `supports_timeline()` / `supports_external_injection()` |
+| 构造 / 注入 | `ExternalSyncPolicy(ExternalSemaphore&)`；信号量由使用者拥有，必须比策略活得长；与 `ManualLifetimePolicy` 组合（2.0） |
 | 与胶水层 | 每帧把 `timeline_value` 写入 `FrameContext` 与 `ResourceManager::current_retire_value()` |
+
+`policy/sync_policy.h` 只前向声明 `ExternalSemaphore`；完整定义在 `internal/external_semaphore.h`，不进入 `loom.h`。使用 `ExternalSyncPolicy` 时必须显式 include 两者。
 
 ## 2.2 LifetimePolicy（资源生命周期策略）
 
@@ -153,7 +156,7 @@ auto renderer = loom::Renderer::create(window, std::move(profile));
 
 | 策略 | 契约测试文件 | 条款数 |
 | --- | --- | --- |
-| `SyncPolicy` | `test/contract/sync_policy_contract.h` | 7 |
+| `SyncPolicy` | `test/contract/sync_policy_contract.h` | 8 |
 | `LifetimePolicy` | `test/contract/lifetime_policy_contract.h` | 7 |
 | `SubmitPolicy` | `test/contract/submit_policy_contract.h` | 6 |
 | `BackendPolicy` | `test/contract/backend_policy_contract.h` | 3 |

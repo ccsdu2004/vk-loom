@@ -17,8 +17,8 @@
 | ADR-009 | `Window` 不向 `Renderer` 反向通知 resize | Accepted | `Window` 只更新尺寸；`Renderer` 在 `begin_frame` 主动检测并重建 swapchain |
 | ADR-010 | `Material` 声明与值分离 | Accepted | `MaterialDesc` 声明 binding；`Material::bindings()` 返回已解析值快照 |
 | ADR-011 | 暂缓 `RecordingPolicy` / `VisibilityPolicy` | Deferred | 可见性由 `CullPolicy` 承担；新增策略点前必须先证明现有 8 个策略无法组合 |
-| ADR-012 | `BorrowedResource` / `SharedResource` 转 `ResourceView` 或 `Renderer::import_*` | Proposed | 关闭 `08` G3；保持“框架不销毁”语义 |
-| ADR-013 | `ExternalSemaphore` 构造与 `ExternalSyncPolicy` 注入接口 | Proposed | 关闭 `08` G4；明确所有权与 `notify_destroyed()` 时序 |
+| ADR-012 | `BorrowedResource` / `SharedResource` 转 `ResourceView` | Accepted | `ResourceView<T>` 可从两种包装构造；视图不拥有底层对象；关闭 `08` G3 |
+| ADR-013 | `ExternalSemaphore` 构造与 `ExternalSyncPolicy` 注入接口 | Accepted | `ExternalSemaphore::create(NativeSemaphoreHandle)`；`ExternalSyncPolicy(ExternalSemaphore&)` 只借用；关闭 `08` G4 |
 | ADR-014 | 自定义图的 swapchain 输出声明 | Proposed | 关闭 `08` G5；候选：`PassBuilder::write_swapchain()` |
 | ADR-015 | `submit_items()` 的 per-pass 过滤 | Proposed | 关闭 `08` G6；候选：`submit_items(filter)` 或 per-pass material |
 | ADR-016 | 逐实例 `world_transform` 的 binding 约定 | Accepted | 材质在 `MaterialDesc::uniform_buffers` 声明逐 item binding（默认 1）；`SubmitPolicy` 每 item 写入 `world_transform`；关闭 `08` G1 |

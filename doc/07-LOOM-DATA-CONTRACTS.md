@@ -45,7 +45,9 @@
 - `ADR-009`：`Window` 不向 `Renderer` 反向通知 resize，`Renderer` 在 `begin_frame` 主动检测
 - `ADR-010`：`Material` 的声明式描述来自 `MaterialDesc`，运行时值通过 `set_*` 写入、`bindings()` 读取
 - `ADR-011`：`RecordingPolicy` / `VisibilityPolicy` 暂缓，可见性由 `CullPolicy` 承担
-- `ADR-012` ~ `ADR-015`：`08-LOOM-LARGESCENE.md` 暴露的外部资源/同步/swapchain 输出/per-pass 过滤缺口，状态为 Proposed，摘要见 `adr/README.md`
+- `ADR-012`：`ResourceView<T>` 可从 `BorrowedResource<T>` / `SharedResource<T>` 构造（Accepted，关闭 `08` G3）
+- `ADR-013`：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`（Accepted，关闭 `08` G4）
+- `ADR-014` ~ `ADR-015`：`08-LOOM-LARGESCENE.md` 暴露的 swapchain 输出/per-pass 过滤缺口，状态为 Proposed，摘要见 `adr/README.md`
 - `ADR-016`：逐实例 `world_transform` 的 binding 约定（Accepted，关闭 `08` G1）
 
 ### 0.4 数据流概览
@@ -786,11 +788,16 @@ private:
 ```
 namespace loom {
 
+template<typename T> class BorrowedResource;  // §5.4
+template<typename T> class SharedResource;    // §5.4
+
 template<typename T>
 class ResourceView {
 public:
-    ResourceView() noexcept = default;                   // 空视图
-    ResourceView(const OwnedResource<T>& owner) noexcept; // 从所有者构造
+    ResourceView() noexcept = default;                        // 空视图
+    ResourceView(const OwnedResource<T>& owner) noexcept;      // 从所有者构造
+    ResourceView(const BorrowedResource<T>& borrowed) noexcept; // §5.4，不拥有
+    ResourceView(const SharedResource<T>& shared) noexcept;     // §5.4，不拥有
     // 可拷贝、可移动、析构不销毁任何东西
 
     T* get() const noexcept;
@@ -806,6 +813,8 @@ public:
 
 - `ResourceView<T>` 是**轻量引用**：内部只持有一个 `T*`，没有 `weak_ptr`、没有引用计数。
 - 从 `OwnedResource<T>` 构造时，取 `owner.get()`。
+- 从 `BorrowedResource<T>` / `SharedResource<T>` 构造时，只取底层 `T*`；视图**不延长**底层对象的生命周期，包装必须比视图活得长。
+- **不得从临时** `BorrowedResource` / `SharedResource` 构造视图；`SharedResource` 的 `shared_ptr` 至少有一个持有者（通常是包装本身）。
 - **生命周期契约**：`ResourceView<T>` 引用的资源必须比视图本身活得长。使用者保证（通常通过持有 `OwnedResource<T>` 到视图不再使用）。
 - `ResourceView<T>` 在所有者销毁后失效，使用失效视图是未定义行为。
 - `ResourceView<T>` 可拷贝、可移动，没有额外的运行时开销。
@@ -823,11 +832,19 @@ public:
     // 框架不销毁 T，只通知外部"框架不再使用它"
     BorrowedResource(T* external, std::function<void()> on_release = {});
     ~BorrowedResource();   // 调用 on_release（若有），不销毁 T
+
+    BorrowedResource(const BorrowedResource&) = delete;
+    BorrowedResource& operator=(const BorrowedResource&) = delete;
+    BorrowedResource(BorrowedResource&&) noexcept;
+    BorrowedResource& operator=(BorrowedResource&&) noexcept;
+
+    T* get() const noexcept;   // 不转移所有权
 };
 
 template<typename T>
 class SharedResource {
 public:
+    explicit SharedResource(std::shared_ptr<T>);
     std::shared_ptr<T> get() const noexcept;
 };
 
@@ -839,7 +856,9 @@ public:
 **契约**：
 
 - `BorrowedResource` 的析构**绝不调用任何 Vulkan 销毁函数**。
-- `SharedResource` 的引用计数是线程安全的（用 `std::shared_ptr`）。
+- `BorrowedResource::get()` 返回外部指针，**不转移所有权**；`BorrowedResource` 不可拷贝、可移动，移动后源对象 `get()` 返回 `nullptr`，且不得再调用 `on_release`。
+- `SharedResource(std::shared_ptr<T>)` 保存一份 `shared_ptr`；`get()` 返回其拷贝；引用计数线程安全。
+- `ResourceView<T>` 可从这两种包装构造（§5.3），但视图不持有包装；包装必须比视图活得长。
 - 四种资源角色在类型上可见：`OwnedResource` / `ResourceView` / `BorrowedResource` / `SharedResource`；`ExternalSemaphore` 是额外的一种外部同步所有权语义（§5.6）。
 
 ### 5.5 `DeletionQueue`
@@ -894,10 +913,18 @@ namespace loom {
 // 定义在 include/loom/internal/external_semaphore.h，不进入 loom.h 聚合头
 class ExternalSemaphore {
 public:
+    // 包装外部拥有的原生信号量；框架不销毁它
+    static Expected<ExternalSemaphore, Error> create(NativeSemaphoreHandle);
+
+    ExternalSemaphore(const ExternalSemaphore&) = delete;
+    ExternalSemaphore& operator=(const ExternalSemaphore&) = delete;
+    ExternalSemaphore(ExternalSemaphore&&) noexcept;
+    ExternalSemaphore& operator=(ExternalSemaphore&&) noexcept;
+
     // opaque 句柄，通过 escape_hatch() 转为原生类型
     NativeSemaphoreHandle handle() const noexcept;
 
-    // 框架提交后调用，通知外部
+    // 框架提交后调用，通知外部；再次设置会替换上一个回调
     void on_frame_submitted(std::function<void(uint64_t)>);
 
     // 外部销毁时调用，通知框架不再使用
@@ -913,8 +940,13 @@ public:
 
 - `ExternalSemaphore` 是**第五种所有权语义**（四种资源角色之外的外部同步对象）：外部拥有，框架协作。
 - **定义在 `internal/` 目录下**，不进入公开聚合头 `loom.h`。只有需要外部同步的高级使用者才 include 它。
+- `create(handle)` 只包装原生句柄，不取得所有权；无效句柄返回 `VulkanCreationFailed`，`message` 包含句柄信息。
+- `NativeSemaphoreHandle` 是 `escape_hatch.h` 中的 opaque 句柄；其构造/解释由外部适配层负责，框架只透传；`ExternalSemaphore` 不引入 `<vulkan/vulkan.h>`。
+- 不可拷贝、可移动；移动后源对象失效，`handle()` 返回空句柄。
 - 框架**不销毁** `ExternalSemaphore` 的原生句柄。
-- `notify_destroyed()` 之后，框架不得再访问该信号量。
+- `on_frame_submitted` 只保存一个回调，再次调用替换；框架在提交后以本帧时间线值调用它。
+- `notify_destroyed()` 之后，框架不得再访问该信号量；`handle()` 返回空句柄。
+- 注入方式：`ExternalSyncPolicy(ExternalSemaphore&)`（06 §2.1）。策略只持有引用，不拥有；包装必须比策略活得长。`ExternalSyncPolicy` 必须与 `ManualLifetimePolicy` 组合（06 §2.0）。
 
 ------
 
@@ -1218,7 +1250,7 @@ struct Profile {
 
 | 策略接口            | 定义位置                       | 依赖的数据契约                           | 契约测试                                       | 契约条款数 |
 | ------------------- | ------------------------------ | ---------------------------------------- | ---------------------------------------------- | ---------- |
-| `SyncPolicy`        | `policy/sync_policy.h`         | `FrameContext`、`ExternalSemaphore`      | `test/contract/sync_policy_contract.h`         | 7          |
+| `SyncPolicy`        | `policy/sync_policy.h`         | `FrameContext`、`ExternalSemaphore`      | `test/contract/sync_policy_contract.h`         | 8          |
 | `LifetimePolicy`    | `policy/lifetime_policy.h`     | `DeletionQueue`、`FrameContext`          | `test/contract/lifetime_policy_contract.h`     | 7          |
 | `SubmitPolicy`      | `policy/submit_policy.h`       | `SubmitContext`、`RenderItem`、`Material` | `test/contract/submit_policy_contract.h`       | 6          |
 | `BackendPolicy`     | `policy/backend_policy.h`      | `RenderGraph`、`PassBuilder`             | `test/contract/backend_policy_contract.h`      | 3          |
@@ -1262,7 +1294,11 @@ struct Profile {
 | 两帧之间 `add_pass` 触发下一次 `begin_frame` 重新编译      | §7.2 | 同上                                       | `ModifyBetweenFramesTriggersRecompile` |
 | `Profile` 非法组合在 `create` 时返回错误                   | §8   | `test/contract/profile_contract.h`         | `RejectsInvalidCombination`           |
 | `SubmitPolicy` 把 `world_transform` 写入逐 item binding     | §3.1、06 §2.3 | `test/contract/submit_policy_contract.h` | `SubmitPolicyWritesWorldTransform` |
-| 策略契约 ①–⑦ / ①–⑥ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
+| `ResourceView` 从 `BorrowedResource` 构造                   | §5.3、§5.4 | `test/contract/resource_handle_contract.h` | `ViewFromBorrowed`                    |
+| `ResourceView` 从 `SharedResource` 构造                     | §5.3、§5.4 | 同上                                       | `ViewFromShared`                      |
+| `ExternalSemaphore::create` 包装原生句柄                    | §5.6 | 同上                                       | `ExternalSemaphoreCreateWrapsHandle`  |
+| `ExternalSyncPolicy` 只借用 `ExternalSemaphore`             | §5.6、06 §2.1 | `test/contract/sync_policy_contract.h` | `ExternalSyncPolicyBorrowsSemaphore` |
+| 策略契约 ①–⑧ / ①–⑥ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
 
 ------
 
@@ -1352,16 +1388,16 @@ struct Profile {
 
 **冻结纪律**：13.1 中的类型在扩展后**必须回写本文档并走 ADR**。13.2 中的内容在实现阶段确定后，如果影响了公开 API 形状，同样必须回写本文档。
 
-### 13.3 LargeScene 验收暴露的公开 API 缺口（待 ADR）
+### 13.3 LargeScene 验收暴露的公开 API 缺口（G5/G6 待 ADR）
 
-`08-LOOM-LARGESCENE.md` §11 在编写验收样本时暴露了以下缺口。它们**影响公开 API 或 shader ABI**，必须在冻结前关闭；完整描述与建议见该文档 §11。**G1 / G2 已在本轮同步关闭**，其余 4 个仍待处理。
+`08-LOOM-LARGESCENE.md` §11 在编写验收样本时暴露了以下缺口。它们**影响公开 API 或 shader ABI**，必须在冻结前关闭；完整描述与建议见该文档 §11。**G1 ~ G4 已在本轮同步关闭**，其余 2 个仍待处理。
 
 | 编号 | 缺口 | 阻塞范围 | 建议 |
 | --- | --- | --- | --- |
 | **G1（已关闭）** | 逐实例 `model` 的 shader / `SubmitPolicy` 约定未写入契约 | — | 已由 `06` §2.3 + 本文档 §3.1 明确：默认 binding 1，策略写入 `world_transform`；契约测试 `SubmitPolicyWritesWorldTransform` |
 | **G2（已关闭）** | `LargeScene` 是否注入默认 forward pass；`requires_depth` 是否适用 | — | 已由本文档 §2.1 / `06` §2.9 明确：Simple / Compatible / LargeScene 注入，Expert 不注入 |
-| **G3** | `BorrowedResource` / `SharedResource` 没有到 `ResourceView<T>` 的转换或注册入口 | 08 §8.2 | 提案 ADR-012 |
-| **G4** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | 08 §8.2 | 提案 ADR-013 |
+| **G3（已关闭）** | `BorrowedResource` / `SharedResource` 没有到 `ResourceView<T>` 的转换或注册入口 | — | ADR-012 Accepted：`ResourceView<T>` 可从两种包装构造；视图不拥有底层对象 |
+| **G4（已关闭）** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | — | ADR-013 Accepted：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`；需 `ManualLifetimePolicy` |
 | **G5** | 自定义图无 swapchain 输出声明 | 多 pass 后续样本 | 提案 ADR-014 |
 | **G6** | `submit_items()` 不支持按 pass 过滤材质 | 多 pass 后续样本 | 提案 ADR-015 |
 
@@ -1384,3 +1420,5 @@ struct Profile {
 | D9 | 补齐 `escape_hatch()`、`BoundingBox::from_positions`、`InvalidMeshLayout`、`PlatformInitFailed` | §1.3、§4.5、§5.1 |
 | D10 | 明确 §5.1 的四个例外，消除"所有失败 API 返回 Expected"的自相矛盾 | §1.5、§5.1、§7.2 |
 | D11 | ADR-016：`SubmitPolicy` 将 `world_transform` 写入材质声明的逐 item binding（默认 1）；材质用 `MaterialDesc::uniform_buffers` 声明 | §3.1、06 §2.3、08 G1 |
+| D12 | ADR-012：`ResourceView<T>` 可从 `BorrowedResource<T>` / `SharedResource<T>` 构造；视图不拥有底层对象 | §5.3、§5.4、08 G3 |
+| D13 | ADR-013：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`；策略只借用 | §5.6、06 §2.1、08 G4 |
