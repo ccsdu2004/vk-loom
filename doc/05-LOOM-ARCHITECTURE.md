@@ -137,7 +137,7 @@ loom/
 ├── test/
 │   ├── contract/                 # 契约测试，条款编号 → TEST 映射
 │   ├── integration/
-│   └── samples/                  # Hello World 三份样例的编译+运行测试
+│   └── samples/                  # 04 三份样例 + 08（关闭 G1 后）的编译/运行测试
 ├── tools/
 │   ├── graph_export/
 │   ├── layer_check/
