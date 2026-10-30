@@ -1,0 +1,1292 @@
+# Loom 核心数据契约（修订版）
+
+> 本文档定义 Loom 框架中**所有跨模块共享的数据类型、所有权语义、门面接口与策略契约**。它是头文件写作的唯一依据：**任何公开 API 的参数或返回值，必须能在本文档中找到定义。**
+>
+> 与 `LOOM_ARCHITECTURE.md`（分层与依赖规则）、`LOOM_CHOICE_POINTS.md`（策略与兼容性矩阵）、`LOOM_PHILOSOPHY.md`（设计原则）配套使用。与 `LOOM_HELLOWORLD.md` 的关系：Hello World 是本文档的**验收样本**，它使用的每个 API 都必须在本文档中有定义。
+
+------
+
+## 0. 文档约定
+
+### 0.1 契约的可测试性
+
+本文档中的每条契约条款，必须满足两个条件之一：
+
+- 能对应到 `test/contract/*.h` 中的一个 `TEST()`；
+- 能在编译期被类型系统或 `static_assert` 检查。
+
+**不可测试的"契约"不是契约，是建议。** 写作时如果发现某条契约无法测试，说明表述太模糊，应重写或删除。
+
+### 0.2 类型分类
+
+| 类别           | 特征                                         | 例子                                                       |
+| -------------- | -------------------------------------------- | ---------------------------------------------------------- |
+| **数据契约**   | 值语义、POD-like、可直接 `memcpy` / move     | `MeshData` / `RenderItem` / `MaterialDesc` / `FrameParams` |
+| **句柄契约**   | 强类型、不可拷贝、可移动、引用框架资源       | `MeshOwner` / `MaterialOwner` / `OwnedResource<T>`         |
+| **引用契约**   | 强类型、可拷贝、不拥有、生命周期由所有者保证 | `ResourceView<T>` / `MeshHandle` / `TextureHandle`         |
+| **门面契约**   | 有状态、生命周期长、持有资源                 | `Renderer` / `App` / `Window`                              |
+| **策略契约**   | 纯虚接口、可替换、有契约测试                 | `SyncPolicy` / `LifetimePolicy` / `SubmitPolicy`           |
+| **上下文契约** | 帧内或调用内有效、不得跨生命周期持有         | `FrameContext` / `SubmitContext` / `PassBuilder`           |
+
+**原则**：**数据用值语义，行为用多态**（ADR-002）。数据契约不引入虚函数，策略契约不承载数据。
+
+### 0.3 ADR 引用
+
+本文档中标注 `[ADR-xxx]` 的决策，其完整论证见 `adr/` 目录。当前相关 ADR：
+
+- `ADR-001`：不内置默认 shader，`MaterialDesc` 强制显式提供
+- `ADR-002`：`MeshData` 用值语义 + 布局描述，不用继承
+- `ADR-003`：不解析 SPIR-V reflection，descriptor 绑定完全依赖显式声明
+- `ADR-004`：`ResourceView<T>` 与 `OwnedResource<T>` 分离，`RenderItem` 持有视图而非所有者
+- `ADR-005`：`Material` 是可变绑定集，uniform/texture 数据通过运行时接口提供
+
+### 0.4 数据流概览
+
+本文档定义的所有类型，按数据流向串联如下。**读文档前先读这张图，能避免"这些类型之间怎么用"的困惑。**
+
+text
+
+```
+[用户输入]
+  MeshData ──────────────┐
+                          │
+                          ▼
+              Renderer::create_mesh(MeshData)
+                          │
+                          ▼
+                    MeshOwner (OwningResource<Mesh>)
+                          │
+                          │ 使用者持有，生命周期由使用者保证
+                          ▼
+                    MeshHandle (ResourceView<Mesh>)
+                          │
+                          │ 填充到 RenderItem
+                          ▼
+                ┌─────────────────────────┐
+                │  RenderItem {           │
+                │    mesh: MeshHandle     │
+                │    material: MaterialHandle │
+                │    world_transform      │
+                │    bounds               │
+                │    ...                  │
+                │  }                      │
+                └─────────────────────────┘
+                          │
+                          │ Renderer::submit(items)
+                          ▼
+              SubmitPolicy (策略) + RenderGraph
+                          │
+                          ▼
+              [GPU 命令录制 → vkCmdDraw]
+```
+
+
+
+**三句话概括**：
+
+1. `MeshData` / `MaterialDesc` 是**值语义的输入数据**，由使用者构造，交给 `Renderer::create_*`。
+2. `Renderer::create_*` 返回 `OwnedResource<T>`（所有者），使用者可以从中派生 `ResourceView<T>`（引用）。**所有者保证生命周期，引用只是句柄。**
+3. `RenderItem` 持有 `ResourceView<T>`，因为它是可拷贝的值；所有者不由 `RenderItem` 持有，由使用者保证活到提交完成。
+
+------
+
+## 1. 数据契约：几何与网格
+
+### 1.1 `VertexFormat`
+
+cpp
+
+```
+namespace loom {
+
+enum class VertexFormat : uint8_t {
+    FLOAT1, FLOAT2, FLOAT3, FLOAT4,
+    UNORM8_1, UNORM8_2, UNORM8_4,
+    UNORM16_1, UNORM16_2, UNORM16_4,
+    SNORM8_1, SNORM8_2, SNORM8_4,
+    UINT8_1, UINT8_2, UINT8_4,
+    UINT16_1, UINT16_2, UINT16_4,
+    UINT32_1, UINT32_2, UINT32_3, UINT32_4,
+    UINT10_10_10_2,
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- 每个枚举值对应一个明确的 `VkFormat` 映射（映射表在实现内部，不在公开头文件）。
+- 映射表必须在 `compile_all.cpp` 里被 `static_assert` 检查完整性——**新增枚举值时必须同时补映射，否则编译失败**。
+- 框架提供 `uint32_t format_size(VertexFormat)` 工具函数，返回该格式的字节数。
+
+### 1.2 `VertexAttribute` / `VertexLayout` / `VertexInputRate`
+
+cpp
+
+```
+namespace loom {
+
+struct VertexAttribute {
+    uint32_t     location;
+    VertexFormat format;
+    uint32_t     offset;
+};
+
+enum class VertexInputRate : uint8_t {
+    PerVertex,
+    PerInstance,
+};
+
+struct VertexLayout {
+    uint32_t                       stride;
+    std::vector<VertexAttribute>   attributes;
+    VertexInputRate                input_rate = VertexInputRate::PerVertex;
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `attributes` 非空。
+- `attributes` 内每个 `offset + format_size(format) <= stride`。
+- `location` 唯一。
+- 违反上述任一条，`create_mesh` 返回 `InvalidMeshLayout` 错误（不崩溃）。
+
+### 1.3 `BoundingBox`
+
+cpp
+
+```
+namespace loom {
+
+struct BoundingBox {
+    glm::vec3 min;
+    glm::vec3 max;
+
+    bool is_valid() const noexcept;   // min <= max，且非 NaN
+};
+
+// 工具函数：将 local bounds 变换到世界空间，重新计算 AABB
+// （变换 8 个角点后重新取 min/max，不是简单的角点变换）
+BoundingBox transform_bounds(const BoundingBox& local, const glm::mat4& transform);
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- 默认构造为"空盒"：`min = +inf`, `max = -inf`，`is_valid() == false`。
+- `BoundingBox::from_positions(span)` 对空输入返回空盒。
+- `transform_bounds(local, transform)` 对空盒输入返回空盒。
+- **`transform_bounds` 重新计算 AABB**：变换 8 个角点，取新的 min/max。AABB 经变换后不再是 AABB，必须重新计算。
+
+### 1.4 `MeshData`
+
+cpp
+
+```
+namespace loom {
+
+struct MeshData {
+    std::vector<std::byte>   vertex_data;
+    std::vector<uint32_t>    indices;
+    VertexLayout             layout;
+    BoundingBox              local_bounds;
+
+    Expected<void, Error> validate() const;
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `vertex_data.size() % layout.stride == 0`。
+- `layout.attributes` 非空。
+- `indices` 非空时，每个 `indices[i] < vertex_count`。
+- `local_bounds` 与 `vertex_data` 的包围盒一致（浮点误差内）。
+- **`MeshData` 是值语义**：可拷贝、可移动，无任何指针指向 GPU 资源。
+
+**为什么用 `std::byte` 而非 `std::vector<char>`**：`std::byte` 明确表达"这是原始字节，不是字符"，避免误用字符串 API。
+
+### 1.5 `mesh_data::from_*` 便捷构造函数
+
+cpp
+
+```
+namespace loom::mesh_data {
+
+MeshData from_positions(std::span<const glm::vec3> positions);
+
+MeshData from_positions_normals(std::span<const glm::vec3> positions,
+                                std::span<const glm::vec3> normals);
+
+MeshData from_positions_texcoords(std::span<const glm::vec3> positions,
+                                  std::span<const glm::vec2> texcoords);
+
+MeshData from_positions_normals_texcoords(std::span<const glm::vec3> positions,
+                                          std::span<const glm::vec3> normals,
+                                          std::span<const glm::vec2> texcoords);
+
+template<typename V>
+MeshData from_interleaved(std::span<const V> vertices, VertexLayout layout);
+
+template<typename V>
+MeshData from_interleaved_indexed(std::span<const V> vertices,
+                                  std::span<const uint32_t> indices,
+                                  VertexLayout layout);
+
+} // namespace loom::mesh_data
+```
+
+
+
+**契约**：
+
+- 所有 `from_*` 返回的 `MeshData` 必须通过 `MeshData::validate()`。
+- `from_interleaved<V>` 的行为取决于 `sizeof(V)` 与 `layout.stride` 的关系：
+
+| 条件                         | 行为                                                  |
+| ---------------------------- | ----------------------------------------------------- |
+| `sizeof(V) == layout.stride` | 一次 `memcpy`，零拷贝语义                             |
+| `sizeof(V) < layout.stride`  | 逐元素拷贝，尾部零填充；debug 模式打印警告            |
+| `sizeof(V) > layout.stride`  | **返回空 `MeshData`**（视为非法输入），debug 模式断言 |
+
+- 输入数组长度不一致时（如 `positions.size() != normals.size()`），返回空 `MeshData` 并在 debug 模式断言。
+
+### 1.6 `builtin::meshes`
+
+cpp
+
+```
+namespace loom::builtin::meshes {
+
+MeshData triangle();
+MeshData cube();
+
+} // namespace loom::builtin::meshes
+```
+
+
+
+**契约**：
+
+- `triangle()` **等价于** `mesh_data::from_positions({...})`，两者产出的 `MeshData` 在 `create_mesh` 面前完全等价。
+- `cube()` 的顶点法线按"每个面独立法线"生成（24 顶点），不是"共享顶点平滑法线"（8 顶点）。
+- `builtin::` 命名空间下的一切都是**示例/调试用途**，不承诺生产环境适用（见 `LOOM_NON_GOALS.md`）。
+
+------
+
+## 2. 数据契约：材质
+
+### 2.1 `MaterialDesc` [ADR-001, ADR-003]
+
+cpp
+
+```
+namespace loom {
+
+enum class BlendMode : uint8_t {
+    Opaque,        // 无混合
+    AlphaBlend,    // 源 alpha 混合
+    Additive,      // 加法混合
+};
+
+enum class CullMode : uint8_t {
+    None,
+    Back,
+    Front,
+};
+
+struct UniformBufferDesc {
+    uint32_t binding;
+    uint32_t size;
+};
+
+struct ImageViewDesc {
+    uint32_t binding;
+};
+
+struct MaterialDesc {
+    // 必填 [ADR-001]
+    std::string vertex_shader;
+    std::string fragment_shader;
+
+    // 可选：非空时激活 descriptor 系统
+    std::vector<UniformBufferDesc> uniform_buffers;
+    std::vector<ImageViewDesc>     image_views;
+
+    // 管线状态（全部有默认值，覆盖常见场景）
+    bool      requires_depth = false;      // true 时创建 depth attachment
+    bool      depth_test     = true;       // 仅 requires_depth=true 时生效
+    bool      depth_write    = true;       // 仅 requires_depth=true 时生效
+    BlendMode blend_mode     = BlendMode::Opaque;
+    CullMode  cull_mode      = CullMode::Back;
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `vertex_shader` 和 `fragment_shader` 非空，否则 `create_material` 返回 `InvalidMaterialMissingShader`。
+- `uniform_buffers` 和 `image_views` 的 `binding` 不重复，否则返回 `InvalidMaterialDuplicateBinding`。
+- **`vertex_shader` / `fragment_shader` 是路径引用，不是 shader 代码本身**。框架按路径去重缓存 `VkShaderModule`；两个 `MaterialDesc` 引用同一路径时，共享同一个模块。`Material` 不拥有 shader 模块的所有权。
+- **框架不解析 SPIR-V reflection** [ADR-003]：descriptor 绑定完全依赖 `MaterialDesc` 的显式声明。shader 里用了某个 binding 但 `MaterialDesc` 未声明，运行时验证层会报错，**框架不做补全**。
+- `uniform_buffers` / `image_views` 声明的是"**需要的 binding**"，具体数据通过 `Material::set_uniform` / `Material::set_texture` 提供（见 §3.3，ADR-005）。
+- **字段变更纪律**：后续新增管线状态字段（如 stencil、多边形模式）时，必须带默认值，且走 ADR。**不允许删除已有字段**。
+
+**为什么用 `std::string` 而非 `std::string_view`**：`MaterialDesc` 可能被拷贝、被存储，`string_view` 的生命周期无法保证。
+
+------
+
+## 3. 数据契约：渲染项与句柄
+
+### 3.1 `RenderItem`
+
+cpp
+
+```
+namespace loom {
+
+struct RenderItem {
+    MeshHandle      mesh;                 // ResourceView<Mesh>，可拷贝
+    MaterialHandle  material;             // ResourceView<Material>，可拷贝
+    glm::mat4       world_transform = glm::mat4(1.0f);
+    BoundingBox     bounds;               // 世界空间包围盒；空盒时由框架自动补全
+    uint32_t        layer_mask = 0;
+    uint64_t        sort_key = 0;         // 框架不解释，供 SubmitPolicy 排序
+    uint32_t        custom_data = 0;      // 框架不解释
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `RenderItem` 是 POD-like：**可拷贝、可移动**。持有的是 `ResourceView<T>`（轻量引用），不是 `OwnedResource<T>`（所有者）。
+- **生命周期契约**：`RenderItem` 中的 `mesh` / `material` 引用的资源，必须比 `RenderItem` 活得更长。使用者保证（通常是 `OwnedResource` 在 `RenderItem` 提交完成前不销毁）。
+- `bounds` 是**世界空间**包围盒。`Renderer::draw` 的便捷 API 会自动计算；`Renderer::submit` 若 `bounds.is_valid() == false`，框架用 `transform_bounds(mesh->local_bounds(), world_transform)` 自动补全。
+- `sort_key` 和 `custom_data` 框架不解释，但 `SubmitPolicy` 可以读取。
+
+### 3.2 句柄与引用类型 [ADR-004]
+
+cpp
+
+```
+namespace loom {
+
+// 前向声明
+class Mesh;
+class Material;
+class Pipeline;
+class Texture;
+class Buffer;
+
+// 所有者：不可拷贝、可移动，持有资源所有权
+using MeshOwner     = OwnedResource<Mesh>;
+using MaterialOwner = OwnedResource<Material>;
+using PipelineOwner = OwnedResource<Pipeline>;
+
+// 引用：可拷贝、可移动，不持有资源所有权
+using MeshHandle     = ResourceView<Mesh>;
+using MaterialHandle = ResourceView<Material>;
+using PipelineHandle = ResourceView<Pipeline>;
+using TextureHandle  = ResourceView<Texture>;
+using BufferHandle   = ResourceView<Buffer>;
+
+// 图内部资源的弱引用
+using ResourceHandle = std::variant<TextureHandle, BufferHandle>;
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `OwnedResource<T>`（§5.2）不可拷贝、可移动、持有所有权。
+- `ResourceView<T>`（§5.3）可拷贝、可移动、不持有所有权。
+- `ResourceView<T>` 从 `OwnedResource<T>` 构造：`MeshHandle h = meshOwner;`（隐式转换）。
+- `ResourceView<T>` 在所有者销毁后**失效**。框架不检测失效，使用失效的 `ResourceView` 是未定义行为（debug 模式可能有断言）。
+- 强类型：`MeshHandle` 不能隐式转换为 `MaterialHandle`。
+
+### 3.3 `Mesh` / `Material` 的最小接口
+
+cpp
+
+```
+namespace loom {
+
+class Mesh {
+public:
+    const BoundingBox& local_bounds() const noexcept;
+    size_t vertex_count() const noexcept;
+    size_t index_count() const noexcept;
+    // 明确不暴露：VkBuffer、VkDeviceMemory
+};
+
+class Material {
+public:
+    // 运行时绑定（ADR-005）
+    Expected<void, Error> set_texture(uint32_t binding, TextureHandle);
+    Expected<void, Error> set_uniform(uint32_t binding, std::span<const std::byte>);
+
+    // 属性查询
+    PipelineHandle pipeline() const noexcept;
+
+    // 明确不暴露：DescriptorSet 实例、VkPipeline
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `Mesh::local_bounds()` 返回创建时传入的 `MeshData::local_bounds`。
+- `Material::set_texture` / `set_uniform` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
+- `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/texture，不触发管线重建。
+- `Material` 的 `set_*` 是线程安全的（使用者可以在更新线程和渲染线程同时访问），内部加锁。
+
+------
+
+## 4. 数据契约：窗口、相机与帧
+
+### 4.1 `WindowDesc` / `Window`
+
+cpp
+
+```
+namespace loom {
+
+struct WindowDesc {
+    std::string title = "Loom";
+    uint32_t    width = 1280;
+    uint32_t    height = 720;
+    bool        resizable = true;
+};
+
+class Window {
+public:
+    static Expected<Window, Error> create(WindowDesc);
+
+    bool is_open() const noexcept;
+    void poll_events();
+
+    uint32_t width() const noexcept;
+    uint32_t height() const noexcept;
+
+    NativeWindowHandle native_handle() const noexcept;   // opaque
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `Window` 不碰 Vulkan。职责止于"创建窗口 + 报告尺寸 + 轮询事件"。
+- `is_open()` 返回 `false` 后，不得再调用 `poll_events()`。
+- `poll_events()` 触发的 resize 回调会更新 `width()` / `height()`，**不直接通知 `Renderer`**。`Renderer` 在 `begin_frame` 中主动检查尺寸变化。
+
+### 4.2 `Camera`
+
+cpp
+
+```
+namespace loom {
+
+class Camera {
+public:
+    void set_perspective(float fov_deg, float aspect, float near_plane, float far_plane);
+    void look_at(const glm::vec3& eye, const glm::vec3& target, const glm::vec3& up);
+
+    const glm::mat4& view() const noexcept;
+    const glm::mat4& projection() const noexcept;
+    glm::vec3 position() const noexcept;
+
+    // 不是资源：使用者持有，不走 LifetimePolicy
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `Camera` 是**使用者状态**，不是框架资源。它不参与 `DeletionQueue`，`Renderer` 不拥有它。
+- `PassBuilder::set_camera(const Camera&)` 只是引用它，每帧读取当前矩阵。
+- `Camera` 的生命周期由使用者保证"在 `Renderer` 使用它的期间有效"。
+- **`Camera` 一旦被 `Renderer::set_camera` 注册，使用者修改它（`look_at` / `set_perspective`）在下一次 `begin_frame` 时生效。**
+
+### 4.3 `FrameParams`
+
+cpp
+
+```
+namespace loom {
+
+struct FrameParams {
+    glm::mat4 view_matrix;
+    glm::mat4 projection_matrix;
+    glm::vec3 camera_position;
+    float     time_seconds;
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `FrameParams` 每帧由 `Renderer` 构造，传入 `RenderGraph::execute`。
+- **数据来源**：`Renderer` 内部持有可选的 `Camera*`（通过 `Renderer::set_camera` 注册）。`begin_frame` 时从注册的相机读取矩阵填充 `FrameParams`；未注册时用单位矩阵，`CullPolicy` 跳过剔除。
+- pass 的回调通过 `FrameParams` 访问每帧参数，**禁止**通过闭包捕获每帧变化的参数。
+
+### 4.4 `FrameContext`
+
+cpp
+
+```
+namespace loom {
+
+class FrameContext {
+public:
+    // 只读视图
+    uint64_t timeline_value() const noexcept;
+    uint32_t swapchain_image_index() const noexcept;
+    uint32_t frame_index() const noexcept;
+    float    elapsed_time() const noexcept;
+
+    // 有限写接口
+    CommandBuffer& command_buffer() noexcept;
+    DeletionQueue& deletion_queue() noexcept;
+
+    // 禁止：暴露 Device / SwapChain / Renderer
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `FrameContext` 由 `Renderer::begin_frame()` 返回，生命周期止于 `end_frame()`。
+- **不得跨帧持有** `FrameContext` 的引用、指针或拷贝。
+- `elapsed_time()` 返回从 `Renderer` 创建到当前帧的秒数（单调递增）。
+
+### 4.5 `CommandBuffer`（最小接口）
+
+cpp
+
+```
+namespace loom {
+
+struct Viewport {
+    float x, y, width, height;
+    float min_depth = 0.0f, max_depth = 1.0f;
+};
+
+struct Rect2D {
+    int32_t  x, y;
+    uint32_t width, height;
+};
+
+class CommandBuffer {
+public:
+    // 管线与绑定
+    void bind_pipeline(PipelineHandle);
+    void bind_vertex_buffer(uint32_t binding, BufferHandle, uint64_t offset = 0);
+    void bind_index_buffer(BufferHandle, uint64_t offset = 0);
+    void bind_material(MaterialHandle);
+
+    // 绘制
+    void draw(uint32_t vertex_count, uint32_t instance_count = 1,
+              uint32_t first_vertex = 0, uint32_t first_instance = 0);
+    void draw_indexed(uint32_t index_count, uint32_t instance_count = 1,
+                      uint32_t first_index = 0, int32_t vertex_offset = 0,
+                      uint32_t first_instance = 0);
+
+    // 动态状态
+    void set_viewport(const Viewport&);
+    void set_scissor(const Rect2D&);
+
+    // 调试
+    void debug_marker_begin(const char* name, glm::vec4 color);
+    void debug_marker_end();
+
+    // 逃生舱：需要原生 Vulkan 时通过 escape_hatch() 获取
+    // 明确不暴露 VkCommandBuffer
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `CommandBuffer` 只在 `FrameContext` 或 `PassBuilder::set_callback` 的有效期内可用。
+- 所有 `bind_*` / `draw*` / `set_*` 方法只是转发到内部的 `VkCommandBuffer`，**不做状态追踪**（状态追踪由 `RenderGraph` 负责）。
+- `debug_marker_begin` / `debug_marker_end` 自动打 `VkDebugUtilsLabel`，必须在同一次 `execute` 内成对调用。
+
+------
+
+## 5. 资源与所有权契约
+
+### 5.1 `Error` / `Expected<T, Error>`
+
+cpp
+
+```
+namespace loom {
+
+struct Error {
+    enum class Code : uint8_t {
+        // 资源创建
+        ShaderFileNotFound,
+        ShaderCompileFailed,
+        VulkanCreationFailed,
+        // Mesh
+        InvalidMeshStride,
+        InvalidMeshIndexRange,
+        InvalidMeshEmptyAttributes,
+        InvalidMeshBoundsMismatch,
+        // Material
+        InvalidMaterialMissingShader,
+        InvalidMaterialDuplicateBinding,
+        InvalidMaterialBinding,           // set_texture/set_uniform 的 binding 未声明
+        // 策略
+        InvalidPolicyCombination,
+        PolicyChangeMidFrame,
+        // 通用
+        OutOfMemory,
+        NotImplemented,
+    };
+
+    Code        code;
+    std::string message;
+};
+
+template<typename T>
+class Expected {
+public:
+    explicit operator bool() const noexcept;    // true 表示有值
+    T&       operator*();                        // 前提：bool(*this)
+    const T& operator*() const;
+    T*       operator->();
+    const T* operator->() const;
+    Error&       error();                        // 前提：!bool(*this)
+    const Error& error() const;
+
+    // 构造：从值或错误构造
+    Expected(T value);
+    Expected(Error error);
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `Expected<T, Error>` 的 API 与 `std::expected<T, Error>` 语义一致。若编译器支持 C++23，用 `std::expected`；否则用上面的简化实现。
+- `operator*` / `operator->` / `error()` 在前提不满足时是未定义行为（debug 模式断言）。
+- **所有可能失败的公开 API 返回 `Expected<T, Error>`**，创建失败不崩溃。
+- `Error::message` 必须包含足够定位问题的信息（文件路径、Vulkan 错误码、binding 编号等）。
+
+### 5.2 `OwnedResource<T>`
+
+cpp
+
+```
+namespace loom {
+
+template<typename T>
+class OwnedResource {
+public:
+    OwnedResource() noexcept = default;
+    ~OwnedResource();                          // 推入 DeletionQueue
+
+    OwnedResource(OwnedResource&&) noexcept;
+    OwnedResource& operator=(OwnedResource&&) noexcept;
+    OwnedResource(const OwnedResource&) = delete;
+    OwnedResource& operator=(const OwnedResource&) = delete;
+
+    T* get() const noexcept;
+    ResourceView<T> view() const noexcept;     // 派生视图
+    explicit operator bool() const noexcept;
+
+private:
+    std::weak_ptr<ResourceManager> manager_;
+    T* handle_ = nullptr;
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- 析构**只做一件事**：把 `handle_` 推入 `ResourceManager` 的 `DeletionQueue`。**不查询任何同步状态**（见 `LOOM_ARCHITECTURE.md` R6）。
+- 移动后，源对象的 `handle_` 为 `nullptr`，`operator bool()` 返回 `false`。
+- `view()` 返回 `ResourceView<T>`，可安全地交给 `RenderItem` 或 `Material::set_*`。
+- **`manager_` 已过期时**（`Renderer` 已销毁）：析构不推入队列，资源随 `VkDevice` 一起销毁。这是预期行为，不是泄漏。
+
+### 5.3 `ResourceView<T>` [ADR-004]
+
+cpp
+
+```
+namespace loom {
+
+template<typename T>
+class ResourceView {
+public:
+    ResourceView() noexcept = default;                   // 空视图
+    ResourceView(const OwnedResource<T>& owner) noexcept; // 从所有者构造
+    // 可拷贝、可移动、析构不销毁任何东西
+
+    T* get() const noexcept;
+    explicit operator bool() const noexcept;
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `ResourceView<T>` 是**轻量引用**：内部只持有一个 `T*`，没有 `weak_ptr`、没有引用计数。
+- 从 `OwnedResource<T>` 构造时，取 `owner.get()`。
+- **生命周期契约**：`ResourceView<T>` 引用的资源必须比视图本身活得长。使用者保证（通常通过持有 `OwnedResource<T>` 到视图不再使用）。
+- `ResourceView<T>` 在所有者销毁后失效，使用失效视图是未定义行为。
+- `ResourceView<T>` 可拷贝、可移动，没有额外的运行时开销。
+
+### 5.4 `BorrowedResource<T>` / `SharedResource<T>`
+
+cpp
+
+```
+namespace loom {
+
+template<typename T>
+class BorrowedResource {
+public:
+    // on_release 是"引用归零通知"，不是"释放"
+    // 框架不销毁 T，只通知外部"框架不再使用它"
+    BorrowedResource(T* external, std::function<void()> on_release = {});
+    ~BorrowedResource();   // 调用 on_release（若有），不销毁 T
+};
+
+template<typename T>
+class SharedResource {
+public:
+    std::shared_ptr<T> get() const noexcept;
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `BorrowedResource` 的析构**绝不调用任何 Vulkan 销毁函数**。
+- `SharedResource` 的引用计数是线程安全的（用 `std::shared_ptr`）。
+- 四种所有权在类型上可见：`OwnedResource` / `ResourceView` / `BorrowedResource` / `SharedResource`。
+
+### 5.5 `DeletionQueue`
+
+cpp
+
+```
+namespace loom {
+
+class DeletionQueue {
+public:
+    // 泛型接口：不暴露 Vulkan 类型
+    void push(std::function<void()> deleter);
+
+    // 参数化时间线值：调用者决定何时、用什么时间线值处理
+    void process(uint64_t gpu_timeline_value);
+
+    size_t size() const noexcept;
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `DeletionQueue` 是**纯 FIFO**：push 顺序 = 处理顺序。
+- `process(timeline_value)` 处理所有 `retire_value <= timeline_value` 的条目，调用对应的 `std::function<void()>`。
+- **不得查询 `SyncPolicy` 的状态**（R6）。`timeline_value` 由 `LifetimePolicy` 或胶水层注入。
+- **线程安全**：`push` 可以在任意线程调用，内部加锁。`process` 在同一时刻只能被一个线程调用。`process` 运行期间 `push` 的新条目**不**保证被本次处理，留到下次 `process`。
+- **不暴露 Vulkan 类型**：Vulkan 资源的具体销毁逻辑由 `ResourceManager` 内部封装，`DeletionQueue` 只接受泛型 `std::function<void()>`。
+
+### 5.6 `ExternalSemaphore`
+
+cpp
+
+```
+namespace loom {
+
+// 定义在 include/loom/internal/external_semaphore.h，不进入 loom.h 聚合头
+class ExternalSemaphore {
+public:
+    // opaque 句柄，通过 escape_hatch() 转为原生类型
+    NativeSemaphoreHandle handle() const noexcept;
+
+    // 框架提交后调用，通知外部
+    void on_frame_submitted(std::function<void(uint64_t)>);
+
+    // 外部销毁时调用，通知框架不再使用
+    void notify_destroyed();
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `ExternalSemaphore` 是**第四种所有权语义**：外部拥有，框架协作。
+- **定义在 `internal/` 目录下**，不进入公开聚合头 `loom.h`。只有需要外部同步的高级使用者才 include 它。
+- 框架**不销毁** `ExternalSemaphore` 的原生句柄。
+- `notify_destroyed()` 之后，框架不得再访问该信号量。
+
+------
+
+## 6. 门面契约
+
+### 6.1 `Renderer`
+
+cpp
+
+```
+namespace loom {
+
+class Renderer {
+public:
+    static Expected<Renderer, Error> create(Window&, Profile);
+
+    // 资源创建
+    Expected<MeshOwner, Error>     create_mesh(MeshData);
+    Expected<MaterialOwner, Error> create_material(MaterialDesc);
+
+    // 相机注册
+    void set_camera(Camera*);   // nullptr 表示取消注册
+
+    // 便捷 API：自动用 mesh.local_bounds 和 sort_key=0 构造 RenderItem
+    void draw(MeshHandle, MaterialHandle);
+    void draw(MeshHandle, MaterialHandle, const glm::mat4& world_transform);
+
+    // 全控入口：需要自定义 sort_key / layer_mask / custom_data 时使用
+    void submit(std::span<const RenderItem>);
+
+    // 图的访问：返回引用，在 Renderer 生命周期内有效
+    RenderGraph& graph() noexcept;
+
+    // 策略替换：必须在帧边界进行，返回错误表示非法组合或帧中间调用
+    Expected<void, Error> set_sync_policy(std::unique_ptr<SyncPolicy>);
+    Expected<void, Error> set_submit_policy(std::unique_ptr<SubmitPolicy>);
+    Expected<void, Error> set_cull_policy(std::unique_ptr<CullPolicy>);
+    // ... 其余策略同理
+
+    // 帧驱动
+    FrameContext begin_frame();
+    void         end_frame();
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `create(window, profile)` 是**唯一**创建 `Renderer` 的方式。构造 `Renderer` 后，`Window` 的生命周期必须长于 `Renderer`。
+- `draw` 是 `submit` 的语法糖：`draw(mesh, material)` 等价于 `submit({RenderItem{mesh, material, identity, transform_bounds(mesh->local_bounds(), identity), 0, 0, 0}})`。
+- `submit` 不立即发 draw，只把 items 推入本帧列表。
+- **`submit` 对 `bounds` 的处理**：若 `item.bounds.is_valid() == false`，框架用 `transform_bounds(item.mesh->local_bounds(), item.world_transform)` 自动补全；若 `is_valid() == true`，使用使用者提供的值。
+- `graph()` 返回的引用在 `Renderer` 生命周期内有效，**不得跨帧持有**。
+- `set_*_policy` **返回 `Expected<void, Error>`**，在以下情况返回错误：
+  - 帧中间调用（`begin_frame` 之后、`end_frame` 之前）→ `PolicyChangeMidFrame`
+  - 非法组合（见 `LOOM_CHOICE_POINTS.md` §2.0 兼容性矩阵）→ `InvalidPolicyCombination`
+- `begin_frame` / `end_frame` 必须成对调用。`begin_frame` 之前调用 `end_frame`、或 `end_frame` 之前再次 `begin_frame`，是未定义行为（debug 模式下断言）。
+- **`set_camera` 注册相机后**，`begin_frame` 从相机读取矩阵填充 `FrameParams`。`set_camera(nullptr)` 取消注册，`FrameParams` 用单位矩阵。
+
+### 6.2 `App`
+
+cpp
+
+```
+namespace loom {
+
+class App {
+public:
+    static Expected<App, Error> create(std::string title);
+
+    Expected<MeshOwner, Error>     create_mesh(MeshData);
+    Expected<MaterialOwner, Error> create_material(MaterialDesc);
+
+    void draw(MeshHandle, MaterialHandle);
+    void draw(MeshHandle, MaterialHandle, const glm::mat4& world_transform);
+
+    // 阻塞式主循环，内部使用 Profile::Simple
+    void run(std::function<void()> frame_callback);
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `App` 是 `Renderer` 的便捷封装，内部使用 `Profile::Simple`。
+- **`App::create(title)` 使用默认窗口尺寸**：`WindowDesc{ .title = title, .width = 1280, .height = 720, .resizable = true }`。
+- `App::run` 内部循环：`poll_events` → `begin_frame` → `frame_callback` → `end_frame`。
+- `App` 的错误处理策略：`create_mesh` / `create_material` 失败时**打印错误并退出**（因为 `App` 定位为原型/演示用途）。
+- 需要更细粒度控制时，使用者应使用 `Renderer` 而非 `App`。
+
+------
+
+## 7. 渲染图契约
+
+### 7.1 `PassBuilder`
+
+cpp
+
+```
+namespace loom {
+
+class PassBuilder {
+public:
+    // 资源声明
+    TextureHandle create_texture(std::string_view name, TextureDesc);
+    TextureHandle create_depth(std::string_view name, DepthDesc);
+    BufferHandle  create_buffer(std::string_view name, BufferDesc);
+
+    // 依赖声明
+    void read(ResourceHandle);
+    void write(ResourceHandle);
+    void read_write(ResourceHandle);
+
+    // 将本帧的 RenderItem 列表喂入图
+    void submit_items();
+
+    // 相机（每 pass 可以指定不同相机）
+    void set_camera(const Camera&);
+
+    // 原始命令录制（逃生舱）
+    void set_callback(std::function<void(CommandBuffer&, const FrameParams&)>);
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `PassBuilder` 的方法**只在定义期**（`add_pass` 的 lambda 内）被调用。
+- `create_texture` / `create_depth` / `create_buffer` 返回的句柄**归 `RenderGraph` 所有**。句柄的生命周期从 `create_*` 调用开始，到 `RenderGraph::clear()` 或 `Renderer` 销毁时结束。**使用者不得持有跨帧的句柄引用**（`compile()` 之后句柄失效，需重新声明）。
+- `submit_items()` 无参：从 `Renderer` 拿到本帧的 items，用 `SubmitPolicy` 提交。
+- `set_camera(camera)` 覆盖 `Renderer` 注册的默认相机，仅对本 pass 生效。
+- `set_callback` 的回调**每帧执行一次**，签名带 `FrameParams`。**禁止**通过闭包捕获每帧变化的参数。
+
+### 7.2 `RenderGraph`
+
+cpp
+
+```
+namespace loom {
+
+class RenderGraph {
+public:
+    // 清除所有已声明的 pass 和资源，回到空图状态
+    void clear();
+
+    // 定义期：只描述"要什么"，每帧只调用一次
+    void add_pass(std::string_view name,
+                  std::function<void(PassBuilder&)> declare);
+
+    // 编译期：依赖分析、屏障插入、资源生命周期推断，只调用一次
+    bool compile();
+
+    // 执行期：每帧调用
+    void execute(CommandBuffer&, const FrameParams&);
+
+    // 可调试性：compile() 之后、execute() 之前可调用
+    std::string export_dot() const;
+    std::string export_json() const;
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `add_pass` 的 lambda 只在**定义期**调用一次。
+- **修改时机**：`add_pass` / `clear` 只能在 `Renderer::begin_frame` 之前调用，或在两帧之间调用。`compile()` 之后、`execute()` 之前调用 `add_pass` 是未定义行为（debug 断言）。
+- `Renderer::begin_frame` 内部会检测图是否被修改（通过版本号），若被修改则自动重新 `compile()`。
+- `execute` 之前必须 `compile()`。`compile` 之前调用 `execute` 是未定义行为（debug 断言）。
+- `compile()` 返回 `false` 表示图定义有误（如依赖循环、资源未声明），此时 `execute` 不得调用。
+- `export_dot` / `export_json` 在 `compile()` 之后、`execute()` 之前可调用，输出包含 pass 依赖边、资源存活区间、插入的屏障。
+- `clear()` 之后，所有之前 `add_pass` 的声明失效，需要重新 `add_pass`。
+
+### 7.3 资源描述类型
+
+cpp
+
+```
+namespace loom {
+
+enum class TextureFormat : uint8_t {
+    RGBA8_UNORM, RGBA8_SRGB, RGBA16_FLOAT, RGBA32_FLOAT,
+};
+
+struct TextureDesc {
+    TextureFormat format = TextureFormat::RGBA8_SRGB;
+    uint32_t      width  = 0;    // 0 = 跟随 swapchain
+    uint32_t      height = 0;
+    uint32_t      mip_levels = 1;
+    uint32_t      array_layers = 1;
+};
+
+enum class DepthFormat : uint8_t {
+    D32, D24S8, D32S8,
+};
+
+struct DepthDesc {
+    DepthFormat format = DepthFormat::D32;
+    uint32_t    width  = 0;
+    uint32_t    height = 0;
+};
+
+struct BufferDesc {
+    size_t   size_bytes;
+    // 用途标记（vertex / index / uniform / storage）
+    uint32_t usage_flags = 0;
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `width` / `height` 为 0 时，`create_texture` / `create_depth` 自动使用 swapchain 尺寸。
+- `BufferDesc::usage_flags` 的具体位定义由实现阶段确定，走 ADR。
+- **这些类型的最小定义满足了 `PassBuilder` 的签名需求。字段扩展走 ADR，不破坏已有字段。**
+
+------
+
+## 8. `Profile`
+
+cpp
+
+```
+namespace loom {
+
+struct Profile {
+    std::unique_ptr<SyncPolicy>        sync;
+    std::unique_ptr<LifetimePolicy>    lifetime;
+    std::unique_ptr<SubmitPolicy>      submit;
+    std::unique_ptr<BackendPolicy>     backend;
+    std::unique_ptr<AllocatorPolicy>   allocator;
+    std::unique_ptr<CullPolicy>        cull;
+    std::unique_ptr<CommandPoolPolicy> command_pool;
+    std::unique_ptr<PresentPolicy>     present;
+    std::unique_ptr<RecordingPolicy>   recording;
+    std::unique_ptr<VisibilityPolicy>  visibility;
+
+    static Profile Simple();
+    static Profile Compatible();
+    static Profile LargeScene();
+    static Profile Expert();
+};
+
+} // namespace loom
+```
+
+
+
+**契约**：
+
+- `Profile` 的所有权转移给 `Renderer`。`Renderer::create` 之后，使用者不得再持有 `Profile` 的成员指针。
+- 四个预设的策略组合见 `LOOM_CHOICE_POINTS.md` §2.9。
+- 构造 `Profile` 时按兼容性矩阵（`LOOM_CHOICE_POINTS.md` §2.0）校验，非法组合在 `Renderer::create` 时返回 `InvalidPolicyCombination`。
+
+------
+
+## 9. 策略契约索引
+
+策略的完整契约见 `LOOM_CHOICE_POINTS.md` 和对应的 `include/loom/policy/*.h`。本文档只列出**接口签名**和**与数据契约的依赖关系**。
+
+| 策略接口            | 定义位置                       | 依赖的数据契约                           | 契约测试                                       | 契约条款数 |
+| ------------------- | ------------------------------ | ---------------------------------------- | ---------------------------------------------- | ---------- |
+| `SyncPolicy`        | `policy/sync_policy.h`         | `FrameContext`、`ExternalSemaphore`      | `test/contract/sync_policy_contract.h`         | 7          |
+| `LifetimePolicy`    | `policy/lifetime_policy.h`     | `DeletionQueue`、`FrameContext`          | `test/contract/lifetime_policy_contract.h`     | 7          |
+| `SubmitPolicy`      | `policy/submit_policy.h`       | `RenderItem`、`Material`、`FrameContext` | `test/contract/submit_policy_contract.h`       | 5          |
+| `BackendPolicy`     | `policy/backend_policy.h`      | `RenderGraph`、`PassBuilder`             | `test/contract/backend_policy_contract.h`      | 3          |
+| `AllocatorPolicy`   | `policy/allocator_policy.h`    | 无                                       | `test/contract/allocator_policy_contract.h`    | 3          |
+| `CullPolicy`        | `policy/cull_policy.h`         | `RenderItem`、`FrameContext`             | `test/contract/cull_policy_contract.h`         | 3          |
+| `CommandPoolPolicy` | `policy/command_pool_policy.h` | `FrameContext`                           | `test/contract/command_pool_policy_contract.h` | 3          |
+| `PresentPolicy`     | `policy/present_policy.h`      | `Window`、`SwapChain`（内部）            | `test/contract/present_policy_contract.h`      | 3          |
+| `RecordingPolicy`   | `policy/recording_policy.h`    | `RenderItem`、`CommandGraph`（内部）     | `test/contract/recording_policy_contract.h`    | 3          |
+| `VisibilityPolicy`  | `policy/visibility_policy.h`   | `RenderItem`、`Camera`                   | `test/contract/visibility_policy_contract.h`   | 3          |
+
+**每份 `test/contract/\*.h` 内部维护"契约条款编号 → TEST 名"的映射**，CI 检查条款数与测试项数一致。
+
+------
+
+## 10. 契约条款 → 契约测试 映射表
+
+| 契约条款                                                   | 位置 | 测试文件                                   | 测试项名                              |
+| ---------------------------------------------------------- | ---- | ------------------------------------------ | ------------------------------------- |
+| `MeshData::validate` 拒绝 stride 不对齐                    | §1.4 | `test/contract/mesh_data_contract.h`       | `RejectsUnalignedStride`              |
+| `MeshData::validate` 拒绝 index 越界                       | §1.4 | 同上                                       | `RejectsOutOfRangeIndex`              |
+| `from_interleaved` 在 `sizeof(V) == stride` 时零拷贝       | §1.5 | 同上                                       | `ZeroCopyWhenSizeMatches`             |
+| `from_interleaved` 在 `sizeof(V) > stride` 时返回空        | §1.5 | 同上                                       | `EmptyWhenSizeExceedsStride`          |
+| `builtin::meshes::triangle` 等价于 `from_positions`        | §1.6 | `test/contract/builtin_meshes_contract.h`  | `TriangleEquivalentToFromPositions`   |
+| `MaterialDesc` 缺 shader 时 `create_material` 失败         | §2.1 | `test/contract/material_desc_contract.h`   | `FailsWhenShaderMissing`              |
+| `MaterialDesc` binding 重复时失败                          | §2.1 | 同上                                       | `FailsOnDuplicateBinding`             |
+| `MaterialDesc` shader 路径去重                             | §2.1 | 同上                                       | `SharesShaderModuleByPath`            |
+| `Material::set_texture` 未声明 binding 时失败              | §3.3 | `test/contract/material_contract.h`        | `SetTextureRejectsUndeclaredBinding`  |
+| `ResourceView` 从 `OwnedResource` 构造                     | §5.3 | `test/contract/resource_handle_contract.h` | `ViewFromOwner`                       |
+| `OwnedResource` 析构推入 `DeletionQueue`                   | §5.2 | 同上                                       | `DestructorPushesToQueue`             |
+| `OwnedResource` 移动后源对象为空                           | §5.2 | 同上                                       | `MovedFromIsEmpty`                    |
+| `OwnedResource` 在 manager 过期时不崩溃                    | §5.2 | 同上                                       | `ExpiredManagerNoCrash`               |
+| `BorrowedResource` 析构不销毁 T                            | §5.4 | 同上                                       | `BorrowedDoesNotDestroy`              |
+| `DeletionQueue::process` 只处理 `retire_value <= timeline` | §5.5 | 同上                                       | `ProcessRespectsTimeline`             |
+| `DeletionQueue` 并发 push 安全                             | §5.5 | 同上                                       | `ConcurrentPushSafe`                  |
+| `ExternalSemaphore::notify_destroyed` 后不再访问           | §5.6 | 同上                                       | `NotifyDestroyedStopsAccess`          |
+| `Renderer::draw` 等价于 `submit` 的单 item 版本            | §6.1 | `test/contract/renderer_contract.h`        | `DrawEquivalentToSubmitSingle`        |
+| `Renderer::submit` 对无效 bounds 自动补全                  | §6.1 | 同上                                       | `SubmitFillsInvalidBounds`            |
+| `Renderer::set_*_policy` 帧中间调用返回错误                | §6.1 | 同上                                       | `SetPolicyRejectedMidFrame`           |
+| `Renderer::set_*_policy` 非法组合返回错误                  | §6.1 | 同上                                       | `SetPolicyRejectedInvalidCombination` |
+| `Renderer::set_camera` 后 `FrameParams` 使用相机矩阵       | §6.1 | 同上                                       | `CameraInformsFrameParams`            |
+| `RenderGraph::execute` 前必须 `compile`                    | §7.2 | `test/contract/render_graph_contract.h`    | `ExecuteRequiresCompile`              |
+| `RenderGraph::compile` 检测依赖循环                        | §7.2 | 同上                                       | `DetectsDependencyCycle`              |
+| `RenderGraph::add_pass` 在 `compile` 后调用触发重新编译    | §7.2 | 同上                                       | `ModifyAfterCompileTriggersRecompile` |
+| `Profile` 非法组合在 `create` 时返回错误                   | §8   | `test/contract/profile_contract.h`         | `RejectsInvalidCombination`           |
+| 策略契约 ①–⑦ / ①–⑤ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
+
+------
+
+## 11. 与 Hello World 文档的对应关系
+
+`LOOM_HELLOWORLD.md` 的 §3 "API 引用表"中每个 API，在本文档中的定义位置：
+
+| Hello World 中的 API                                         | 本文档定义位置 |
+| ------------------------------------------------------------ | -------------- |
+| `App::create` / `create_mesh` / `create_material` / `draw` / `run` | §6.2           |
+| `Window::create(WindowDesc)` / `is_open` / `poll_events`     | §4.1           |
+| `Renderer::create(Window&, Profile)`                         | §6.1           |
+| `Renderer::create_mesh(MeshData) -> MeshOwner`               | §6.1           |
+| `Renderer::create_material(MaterialDesc) -> MaterialOwner`   | §6.1           |
+| `Renderer::draw(MeshHandle, MaterialHandle)`                 | §6.1           |
+| `Renderer::draw(MeshHandle, MaterialHandle, const glm::mat4&)` | §6.1           |
+| `Renderer::submit(std::span<const RenderItem>)`              | §6.1           |
+| `Renderer::begin_frame() -> FrameContext`                    | §6.1           |
+| `Renderer::end_frame()`                                      | §6.1           |
+| `Renderer::set_submit_policy(...)`                           | §6.1           |
+| `Renderer::graph() -> RenderGraph&`                          | §6.1           |
+| `RenderGraph::clear()` / `add_pass` / `execute` / `export_dot` | §7.2           |
+| `MaterialDesc`                                               | §2.1           |
+| `MeshData` / `VertexLayout` / `mesh_data::from_positions` / `from_interleaved` | §1             |
+| `builtin::meshes::triangle()` / `cube()`                     | §1.6           |
+| `FrameContext::elapsed_time()` / `timeline_value()` / `swapchain_image_index()` | §4.4           |
+| `Profile::Simple()` / `PresentPolicy` / `SubmitPolicy`       | §8 + §9        |
+
+**反向说明**：本文档定义的以下类型**不出现在 Hello World 中**，它们服务于 `LargeScene` profile 和高级用法，验收样本在 `LOOM_LARGESCENE.md`（待编写）：
+
+- `ExternalSemaphore`（外部同步）
+- `BorrowedResource` / `SharedResource`（外部借用 / 引用计数）
+- `DeletionQueue` 的直接使用（框架内部使用，使用者通常不直接调用）
+- `RecordingPolicy` / `VisibilityPolicy`（大规模场景策略）
+- `Camera` 的显式使用（Hello World 用默认相机，`LargeScene` 会用 `set_camera`）
+
+------
+
+## 12. 错误处理总览
+
+| API                                    | 失败情况                  | 返回类型                         | 错误码                                    |
+| -------------------------------------- | ------------------------- | -------------------------------- | ----------------------------------------- |
+| `Window::create`                       | GLFW 创建失败             | `Expected<Window, Error>`        | `VulkanCreationFailed`                    |
+| `Renderer::create`                     | 设备不满足要求            | `Expected<Renderer, Error>`      | `VulkanCreationFailed`                    |
+| `Renderer::create`                     | 策略组合非法              | 同上                             | `InvalidPolicyCombination`                |
+| `Renderer::create_mesh`                | `MeshData::validate` 失败 | `Expected<MeshOwner, Error>`     | `InvalidMesh*`                            |
+| `Renderer::create_mesh`                | Vulkan 创建失败           | 同上                             | `VulkanCreationFailed`                    |
+| `Renderer::create_material`            | shader 文件不存在         | `Expected<MaterialOwner, Error>` | `ShaderFileNotFound`                      |
+| `Renderer::create_material`            | SPIR-V 非法               | 同上                             | `ShaderCompileFailed`                     |
+| `Renderer::create_material`            | binding 重复              | 同上                             | `InvalidMaterialDuplicateBinding`         |
+| `Renderer::create_material`            | shader 路径为空           | 同上                             | `InvalidMaterialMissingShader`            |
+| `Renderer::set_*_policy`               | 策略组合非法              | `Expected<void, Error>`          | `InvalidPolicyCombination`                |
+| `Renderer::set_*_policy`               | 帧中间调用                | 同上                             | `PolicyChangeMidFrame`                    |
+| `Material::set_texture`                | binding 未声明            | `Expected<void, Error>`          | `InvalidMaterialBinding`                  |
+| `Material::set_uniform`                | binding 未声明            | 同上                             | `InvalidMaterialBinding`                  |
+| `RenderGraph::compile`                 | 依赖循环、资源未声明      | `bool`（`false` 表示失败）       | 错误详情通过日志输出                      |
+| `App::create`                          | 同 `Renderer::create`     | `Expected<App, Error>`           | 同上                                      |
+| `App::create_mesh` / `create_material` | 同 `Renderer` 对应方法    | `Expected<T, Error>`             | 同上；`App::run` 内部调用时**打印并退出** |
+
+**契约**：所有 `Expected<T, Error>` 返回的 `Error::message` 必须包含**足够定位问题**的信息（文件路径、Vulkan 错误码、binding 编号等）。
+
+------
+
+## 13. 待定项
+
+### 13.1 已定义最小版本，后续扩展走 ADR
+
+以下类型在本文档中已给出**最小定义**，满足当前 API 签名需求。后续字段扩展走 ADR，**不破坏已有字段**：
+
+| 类型                                       | 当前位置 | 待扩展内容                                             |
+| ------------------------------------------ | -------- | ------------------------------------------------------ |
+| `MaterialDesc`                             | §2.1     | stencil 状态、多边形模式、tessellation 配置            |
+| `TextureDesc` / `DepthDesc` / `BufferDesc` | §7.3     | `BufferDesc::usage_flags` 的位定义、纹理 view 类型     |
+| `Camera`                                   | §4.2     | 正交投影、视锥体查询、包围盒                           |
+| `CommandBuffer`                            | §4.5     | 更细粒度的绑定接口（如 storage buffer、push constant） |
+| `Error::Code`                              | §5.1     | 更多细分错误码                                         |
+
+### 13.2 真正待定（不影响公开 API 形状）
+
+以下内容在本文档中**不定义**，只影响实现细节，不影响头文件形状：
+
+- `ResourceManager` 的内部数据结构（哈希表 / 池 / 其他）
+- `DeletionQueue` 的内部实现（无锁队列 / 加锁 vector）
+- `RenderGraph` 的依赖分析算法（DFS / 拓扑排序 / 其他）
+- 屏障插入的具体策略（保守 / 精确）
+- 策略接口的完整签名（见 `LOOM_CHOICE_POINTS.md` 和各 `policy/*.h`）
+
+**冻结纪律**：13.1 中的类型在扩展后**必须回写本文档并走 ADR**。13.2 中的内容在实现阶段确定后，如果影响了公开 API 形状，同样必须回写本文档。
