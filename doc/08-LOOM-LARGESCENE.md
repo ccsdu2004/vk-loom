@@ -1,4 +1,4 @@
-# 08. Loom LargeScene 样例文档（可编译子集）
+# 08. Loom LargeScene 样例文档（规划中 / 可编译子集）
 
 > 本文档定义 `Profile::LargeScene()` 的验收样本：**10 万个可见实例、一个网格、一个材质、显式相机、GPU 驱动提交与剔除**。它同时覆盖 `07-LOOM-DATA-CONTRACTS.md` §11 中“不出现在 Hello World”的高级类型：`ExternalSemaphore`、`BorrowedResource` / `SharedResource`、`DeletionQueue` 直接使用、`Camera` 显式使用。
 >
