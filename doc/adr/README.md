@@ -10,7 +10,7 @@
 | ADR-002 | `MeshData` 用值语义 + 布局描述 | Accepted | 原始字节 + `VertexLayout`，不引入继承/虚函数/对象树 |
 | ADR-003 | 不解析 SPIR-V reflection | Accepted | descriptor 绑定完全依赖 `MaterialDesc` 显式声明，框架不补全 |
 | ADR-004 | `ResourceView<T>` 与 `OwnedResource<T>` 分离 | Accepted | `RenderItem` 持有视图；所有者由使用者持有直到提交完成 |
-| ADR-005 | `Material` 是可变绑定集 | Accepted | uniform/texture 通过 `set_texture` / `set_uniform` 运行时更新，不重建管线 |
+| ADR-005 | `Material` 是可变绑定集 | Accepted | uniform/texture 通过 `setTexture` / `setUniform` 运行时更新，不重建管线 |
 | ADR-006 | 深度附件归 `RenderGraph` | Accepted | `MaterialDesc::requires_depth` 仅提示 `Profile::Simple` 的默认 forward pass；自定义 pass 以 `create_depth` 为准 |
 | ADR-007 | `DeletionQueue` 的 `retire_value` 显式化 | Accepted | `push(retire_value, deleter)`；无参 `push` 使用 `ResourceManager::currentRetireValue()`，胶水层每帧注入 |
 | ADR-008 | `SubmitPolicy` 通过 `SubmitContext` 接收 items | Accepted | 策略只能访问 `CommandBuffer` / `FrameParams` / `FrameContext` / items，不得持有 `Renderer` |

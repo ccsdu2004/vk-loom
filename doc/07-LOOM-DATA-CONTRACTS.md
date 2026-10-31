@@ -354,7 +354,7 @@ struct MaterialDesc {
 - `uniform_buffers` 和 `image_views` 的 `binding` 不重复，否则返回 `InvalidMaterialDuplicateBinding`。
 - **`vertex_shader` / `fragment_shader` 是路径引用，不是 shader 代码本身**。框架按路径去重缓存 `VkShaderModule`；两个 `MaterialDesc` 引用同一路径时，共享同一个模块。`Material` 不拥有 shader 模块的所有权。
 - **框架不解析 SPIR-V reflection** [ADR-003]：descriptor 绑定完全依赖 `MaterialDesc` 的显式声明。shader 里用了某个 binding 但 `MaterialDesc` 未声明，运行时验证层会报错，**框架不做补全**。
-- `uniform_buffers` / `image_views` 声明的是"**需要的 binding**"，具体数据通过 `Material::set_uniform` / `Material::set_texture` 提供（见 §3.3，ADR-005）。
+- `uniform_buffers` / `image_views` 声明的是"**需要的 binding**"，具体数据通过 `Material::setUniform` / `Material::setTexture` 提供（见 §3.3，ADR-005）。
 - **depth 归属 [ADR-006]**：深度附件由 `RenderGraph` 的 pass 通过 `PassBuilder::create_depth` 拥有。`MaterialDesc::requires_depth` **只影响** `Simple` / `Compatible` / `LargeScene` 注入的默认 forward pass；一旦使用者 `graph().clear()` 并自定义 pass，该字段被忽略，不得据此隐式创建附件。`Expert` 不注入默认 pass，必须显式 `add_pass`。
 - **字段变更纪律**：后续新增管线状态字段（如 stencil、多边形模式）时，必须带默认值，且走 ADR。**不允许删除已有字段**。
 
@@ -390,7 +390,7 @@ struct RenderItem {
 - `RenderItem` 是 POD-like：**可拷贝、可移动**。持有的是 `ResourceView<T>`（轻量引用），不是 `OwnedResource<T>`（所有者）。
 - **生命周期契约**：`RenderItem` 中的 `mesh` / `material` 引用的资源，必须比 `RenderItem` 活得更长。使用者保证（通常是 `OwnedResource` 在 `RenderItem` 提交完成前不销毁）。
 - `bounds` 是**世界空间**包围盒。`Renderer::draw` 的便捷 API 会自动计算；`Renderer::submit` 若 `bounds.isValid() == false`，框架用 `transformBounds(mesh->localBounds(), world_transform)` 自动补全。
-- **`world_transform` 的 GPU 传递** [ADR-016]：由 `SubmitPolicy` 负责。策略在绘制前把 `world_transform` 写入 `MaterialDesc::uniform_buffers` 中声明的逐 item binding（默认 binding **1**，大小 `sizeof(glm::mat4)`）；材质未声明时策略跳过并记录警告。使用者不得对该 binding 调用 `Material::set_uniform`。
+- **`world_transform` 的 GPU 传递** [ADR-016]：由 `SubmitPolicy` 负责。策略在绘制前把 `world_transform` 写入 `MaterialDesc::uniform_buffers` 中声明的逐 item binding（默认 binding **1**，大小 `sizeof(glm::mat4)`）；材质未声明时策略跳过并记录警告。使用者不得对该 binding 调用 `Material::setUniform`。
 - `sort_key` 和 `custom_data` 框架不解释，但 `SubmitPolicy` 可以读取。
 
 ### 3.2 句柄与引用类型 [ADR-004]
@@ -428,8 +428,11 @@ using ResourceHandle = std::variant<TextureHandle, BufferHandle>;
 - `ResourceView<T>` 从 `OwnedResource<T>` 构造：`MeshHandle h = meshOwner;`（隐式转换）。
 - `ResourceView<T>` 在所有者销毁后**失效**。框架不检测失效，使用失效的 `ResourceView` 是未定义行为（debug 模式可能有断言）。
 - 强类型：`MeshHandle` 不能隐式转换为 `MaterialHandle`。
+- 这些句柄 / 所有者别名定义在 `include/loom/ResourceHandle.h`，底层类型在前置声明 `include/loom/Predef.h` 中声明。
 
 ### 3.3 `Mesh` / `Material` 的最小接口
+
+定义在 `include/loom/Mesh.h` / `include/loom/Material.h`；句柄别名定义在 `include/loom/ResourceHandle.h`。
 
 
 ```
@@ -446,8 +449,8 @@ public:
 class Material {
 public:
     // 运行时绑定（ADR-005 / ADR-010）
-    Expected<void, Error> set_texture(uint32_t binding, TextureHandle);
-    Expected<void, Error> set_uniform(uint32_t binding, std::span<const std::byte>);
+    Expected<void, Error> setTexture(uint32_t binding, TextureHandle);
+    Expected<void, Error> setUniform(uint32_t binding, std::span<const std::byte>);
 
     // 属性查询
     PipelineHandle pipeline() const noexcept;
@@ -471,7 +474,7 @@ public:
 **契约**：
 
 - `Mesh::localBounds()` 返回创建时传入的 `MeshData::local_bounds`。
-- `Material::set_texture` / `set_uniform` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
+- `Material::setTexture` / `setUniform` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
 - `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/texture，不触发管线重建。
 - `Material::pipeline()` 返回的句柄由 `CommandBuffer::bind_material` 使用；公开 API 不提供单独的 `bind_pipeline`（ADR-017）。
 - `bindings()` 返回当前值的**只读快照**，有效期到下一次 `set_*` 或 `Material` 销毁；`SubmitPolicy` 不得跨帧持有该 span。
@@ -707,7 +710,7 @@ struct Error {
         // Material
         InvalidMaterialMissingShader,
         InvalidMaterialDuplicateBinding,
-        InvalidMaterialBinding,           // set_texture/set_uniform 的 binding 未声明
+        InvalidMaterialBinding,           // setTexture/setUniform 的 binding 未声明
         // 策略
         InvalidPolicyCombination,
         PolicyChangeMidFrame,
@@ -1402,7 +1405,10 @@ class ManualLifetimePolicy final : public LifetimePolicy { /* ... */ };
 | `MaterialDesc` 缺 shader 时 `create_material` 失败         | §2.1 | `test/contract/MaterialDescContract.h`   | `FailsWhenShaderMissing`              |
 | `MaterialDesc` binding 重复时失败                          | §2.1 | 同上                                       | `FailsOnDuplicateBinding`             |
 | `MaterialDesc` shader 路径去重                             | §2.1 | 同上                                       | `SharesShaderModuleByPath`            |
-| `Material::set_texture` 未声明 binding 时失败              | §3.3 | `test/contract/MaterialContract.h`        | `SetTextureRejectsUndeclaredBinding`  |
+| `Material::setTexture` 未声明 binding 时失败             | §3.3 | `test/contract/MaterialContract.h`        | `SetTextureRejectsUndeclaredBinding`  |
+| `Material::setUniform` 未声明 binding 时失败             | §3.3 | 同上                                       | `SetUniformRejectsUndeclaredBinding`  |
+| `Mesh` 的数量与包围盒来自 `MeshData`                     | §3.3 | `test/contract/MeshContract.h`            | `CountsAndBoundsMatchMeshData`        |
+| `RenderItem` 默认为空句柄与单位变换                      | §3.1 | `test/contract/RenderItemContract.h`      | `DefaultsAreEmptyAndIdentity`         |
 | `ResourceView` 从 `OwnedResource` 构造                     | §5.3 | `test/contract/ResourceHandleContract.h` | `ViewFromOwner`                       |
 | `ResourceView` 默认构造为空视图                           | §5.3 | 同上                                       | `EmptyViewIsFalse`                    |
 | `OwnedResource` 析构推入 `DeletionQueue`                   | §5.2 | 同上                                       | `DestructorPushesToQueue`             |
@@ -1507,8 +1513,8 @@ class ManualLifetimePolicy final : public LifetimePolicy { /* ... */ };
 | `Renderer::create_material`            | shader 路径为空           | 同上                             | `InvalidMaterialMissingShader`            |
 | `Renderer::set_*_policy`               | 策略组合非法              | `Expected<void, Error>`          | `InvalidPolicyCombination`                |
 | `Renderer::set_*_policy`               | 帧中间调用                | 同上                             | `PolicyChangeMidFrame`                    |
-| `Material::set_texture`                | binding 未声明            | `Expected<void, Error>`          | `InvalidMaterialBinding`                  |
-| `Material::set_uniform`                | binding 未声明            | 同上                             | `InvalidMaterialBinding`                  |
+| `Material::setTexture`                | binding 未声明            | `Expected<void, Error>`          | `InvalidMaterialBinding`                  |
+| `Material::setUniform`                | binding 未声明            | 同上                             | `InvalidMaterialBinding`                  |
 | `RenderGraph::compile`                 | 依赖循环、资源未声明、swapchain 输出不是恰好一个 | `bool`（`false` 表示失败）       | 错误详情通过日志输出                      |
 | `App::create`                          | 窗口/设备/策略失败        | `App`（**不返回 Expected**）     | 打印错误并退出                            |
 | `App::create_mesh` / `create_material` | 同 `Renderer` 对应方法    | `MeshOwner` / `MaterialOwner`    | 打印错误并退出                            |

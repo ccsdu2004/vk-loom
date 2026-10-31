@@ -1,0 +1,38 @@
+#pragma once
+
+#include <loom/BoundingBox.h>
+
+#include <cstddef>
+#include <memory>
+
+namespace loom {
+
+namespace detail {
+class ResourceFactory;
+}
+
+class Mesh {
+public:
+    ~Mesh();
+
+    Mesh(Mesh&&) noexcept;
+    Mesh& operator=(Mesh&&) noexcept;
+
+    Mesh(const Mesh&) = delete;
+    Mesh& operator=(const Mesh&) = delete;
+
+    const BoundingBox& localBounds() const noexcept;
+    size_t vertexCount() const noexcept;
+    size_t indexCount() const noexcept;
+
+private:
+    struct Impl;
+
+    explicit Mesh(std::unique_ptr<Impl> impl) noexcept;
+
+    friend class detail::ResourceFactory;
+
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace loom

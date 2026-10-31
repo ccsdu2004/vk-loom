@@ -122,6 +122,7 @@ loom/
 │   ├── Camera.h
 │   ├── RenderItem.h
 │   ├── MeshData.h
+│   ├── Mesh.h
 │   ├── BoundingBox.h
 │   ├── Material.h
 │   ├── ResourceHandle.h
@@ -142,6 +143,7 @@ loom/
 │   │   └── PresentPolicy.h
 │   └── internal/                 # 不进入 Loom.h
 │       ├── ExternalSemaphore.h
+│       ├── ResourceFactory.h
 │       └── ResourceManager.h
 ├── src/
 │   ├── platform/                 # Window / 原生平台适配
@@ -186,7 +188,8 @@ loom/
 | --- | --- |
 | 所有跨模块前置声明 | `include/loom/Predef.h`（只声明，不定义） |
 | `VertexFormat` / `VertexLayout` / `BoundingBox` / `MeshData` | `07-LOOM-DATA-CONTRACTS.md` §1 |
-| `MaterialDesc` / `Material` / `BlendMode` / `CullMode` | §2、§3.3 |
+| `MaterialDesc` / `Material` / `BlendMode` / `CullMode` | §2、§3.3（`Material.h`） |
+| `Mesh` | §3.3（`Mesh.h`） |
 | `RenderItem` / `MeshHandle` / `MaterialHandle` / `OwnedResource` / `ResourceView` | §3、§5 |
 | `Window` / `Camera` / `FrameParams` / `FrameContext` / `CommandBuffer` / `EscapeHatch` | §4 |
 | `NativeWindowHandle` / `NativeSemaphoreHandle` / `NativeCommandBuffer` / `NativeDevice` | §4.1 / §4.5（opaque） |
@@ -251,5 +254,7 @@ loom/
 2026-10-31：新增 `include/loom/Predef.h` 统一跨模块前置声明；`ResourceHandle.h` / `policy/SyncPolicy.h` 改为引用它，细则写入 `09` §4。
 
 2026-10-31：集成 vendored GoogleTest 1.18.0（`loom::gtest`），`test/` 契约测试改用 `TEST` / `ASSERT_TRUE` 并由 `gtest_discover_tests` 注册到 CTest；移除自建 `TestFramework.h`。
+
+2026-10-31：实现 `RenderItem` / `MaterialDesc` / `FrameParams` 与最小 `Mesh` / `Material`（`RenderItem.h` / `Material.h` / `Mesh.h` / `FrameContext.h`）；句柄别名集中到 `ResourceHandle.h`，内部构造走 `internal/ResourceFactory.h`；新增 `render_contract` 测试。
 
 2026-10-31：实现 `loom::Window`（GLFW 后端，`include/loom/Window.h` + `src/platform/WindowGlfw.cpp`）；`width/height` 返回 framebuffer 像素尺寸；新增 `test/contract/WindowContract.h` 与 CTest 入口。

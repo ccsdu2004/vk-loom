@@ -77,7 +77,7 @@ large_scene/
 | `loom::RenderItem` / `BoundingBox` / `transformBounds` | `include/loom/RenderItem.h`；07 §3.1、§1.3 | 场景数据 |
 | `loom::MeshHandle` / `MaterialHandle` / `MeshOwner` / `MaterialOwner` | 07 §3.2 | 资源引用与所有者 |
 | `loom::MeshData` / `builtin::meshes::cube()` | 07 §1.4、§1.6 | 几何 |
-| `loom::MaterialDesc` / `Material::set_uniform` | 07 §2.1、§3.3 | 相机 UBO |
+| `loom::MaterialDesc` / `Material::setUniform` | 07 §2.1、§3.3 | 相机 UBO |
 | `loom::FrameContext` | `include/loom/FrameContext.h`；07 §4.4 | 时间线、帧号、删除队列 |
 | `loom::DeletionQueue` | 07 §5.5 | 显式延迟销毁 |
 | `loom::BorrowedResource<T>` / `SharedResource<T>` / `ResourceView<T>` 转换 | 07 §5.3、§5.4 | 外部所有权与视图 |
@@ -259,10 +259,10 @@ int main() {
             .projection           = camera.projection(),
             .camera_position_time = glm::vec4(camera.position(), frame.elapsed_time()),
         };
-        auto uniform_result = material->set_uniform(
+        auto uniform_result = material->setUniform(
             0, std::as_bytes(std::span<const CameraUniform>(&camera_uniform, 1)));
         if (!uniform_result) {
-            std::cerr << "set_uniform failed: " << uniform_result.error().message << "\n";
+            std::cerr << "setUniform failed: " << uniform_result.error().message << "\n";
             return 1;
         }
 
@@ -282,7 +282,7 @@ int main() {
 | `set_camera(&camera)` | 门面 + 相机 | 只保存指针；`begin_frame` 从相机读取矩阵填充 `FrameParams`，供 `CullPolicy` 使用 |
 | `build_items(...)` | 使用者代码 | 纯数据；`transformBounds` 计算世界空间 AABB |
 | `begin_frame()` | 帧驱动 | 等待帧同步、acquire、更新 `FrameContext`、注入 `currentRetireValue`、按需 `compile()` |
-| `material->set_uniform(0, ...)` | 材质运行时绑定 | 写入 binding 0；不重建管线（ADR-005） |
+| `material->setUniform(0, ...)` | 材质运行时绑定 | 写入 binding 0；不重建管线（ADR-005） |
 | `submit(items)` | 门面 | 只把 items 推入本帧列表，不立即 draw |
 | `end_frame()` | 门面 + 图执行 | `CullPolicy` 过滤 → `GpuDrivenSubmitPolicy` 生成命令 → submit + present |
 
@@ -290,10 +290,10 @@ int main() {
 
 `MaterialDesc::uniform_buffers` 声明了两个 binding：
 
-- **binding 0**：每帧相机 UBO。使用者每帧 `set_uniform(0, ...)`。
-- **binding 1**：每 item 的 `model` 矩阵（64 字节）。使用者**不调用** `set_uniform(1, ...)`；`SubmitPolicy` 在每次绘制前把 `RenderItem::world_transform` 写入这个已声明的 binding。
+- **binding 0**：每帧相机 UBO。使用者每帧 `setUniform(0, ...)`。
+- **binding 1**：每 item 的 `model` 矩阵（64 字节）。使用者**不调用** `setUniform(1, ...)`；`SubmitPolicy` 在每次绘制前把 `RenderItem::world_transform` 写入这个已声明的 binding。
 
-为什么仍然声明 binding 1：ADR-003 要求 descriptor 绑定完全由 `MaterialDesc` 显式声明，框架不解析 SPIR-V。声明 binding 1 让 shader 的 `layout(binding = 1)` 与 `MaterialDesc` 对得上；值的来源是 `RenderItem`，不是 `Material::set_uniform`。
+为什么仍然声明 binding 1：ADR-003 要求 descriptor 绑定完全由 `MaterialDesc` 显式声明，框架不解析 SPIR-V。声明 binding 1 让 shader 的 `layout(binding = 1)` 与 `MaterialDesc` 对得上；值的来源是 `RenderItem`，不是 `Material::setUniform`。
 
 该约定已写入 `06-LOOM-CHOICE-POINTS.md` §2.3 与 `07-LOOM-DATA-CONTRACTS.md` §3.1，并由 `ADR-016` 接受；它不新增公开类型。
 
@@ -606,7 +606,7 @@ G1 ~ G6 已关闭；在实现落地前，`08` 的状态是 **“API 验收设计
 
 后续验收样本（不属于 08）：
 
-1. **带纹理的立方体**：验证 `MaterialDesc::image_views`、`Material::set_texture`、descriptor 系统激活；
+1. **带纹理的立方体**：验证 `MaterialDesc::image_views`、`Material::setTexture`、descriptor 系统激活；
 2. **shadow + forward 双 pass**：G5 / G6 已由 ADR-014 / ADR-015 关闭，可直接作为下一个样本；
 3. **自定义 `SyncPolicy`**：验证策略替换与契约测试；
 4. **基准工具 `tools/bench/large_scene`**：把 §7.3 的方法固化成可重复命令。

@@ -7,6 +7,10 @@
 #include <loom/DeletionQueue.h>
 #include <loom/Error.h>
 #include <loom/EscapeHatch.h>
+#include <loom/FrameContext.h>
+#include <loom/Material.h>
+#include <loom/Mesh.h>
 #include <loom/MeshData.h>
+#include <loom/RenderItem.h>
 #include <loom/ResourceHandle.h>
 #include <loom/Window.h>

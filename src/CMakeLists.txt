@@ -6,6 +6,8 @@ add_library(loom STATIC
     resource/BuiltinMeshes.cpp
     resource/DeletionQueue.cpp
     resource/ExternalSemaphore.cpp
+    resource/Material.cpp
+    resource/Mesh.cpp
     resource/ResourceHandle.cpp
     resource/ResourceManager.cpp
     policy/SyncPolicies.cpp

@@ -65,7 +65,7 @@
 | 组合约束 | 需要 `RenderItem` 提供 `bounds` 和 `sort_key`；`GpuDrivenSubmitPolicy` 需要 `BackendPolicy::supports_compute_passes()` |
 | 绑定模型 | 逐对象绑定、bindless 数组索引都是本策略的内部实现；`Material::bindings()` 提供已解析值，`SubmitPolicy` 负责落实到 `VkWriteDescriptorSet`。绑定哪个材质由 `SubmitContext::override_material` 决定（ADR-015） |
 
-**逐 item binding 约定** [ADR-016]：内置策略的构造函数接受可选的 `per_item_transform_binding`（默认 `1`），用于与 shader 约定对齐；材质必须在 `MaterialDesc::uniform_buffers` 中声明同一 binding。该约定不改变 `MaterialDesc` 的声明方式，也不新增公开类型。使用者不得对该 binding 调用 `Material::set_uniform`；策略写入的值覆盖它。`SubmitContext::override_material` [ADR-015] 非空时，`world_transform` 写入覆盖材质。
+**逐 item binding 约定** [ADR-016]：内置策略的构造函数接受可选的 `per_item_transform_binding`（默认 `1`），用于与 shader 约定对齐；材质必须在 `MaterialDesc::uniform_buffers` 中声明同一 binding。该约定不改变 `MaterialDesc` 的声明方式，也不新增公开类型。使用者不得对该 binding 调用 `Material::setUniform`；策略写入的值覆盖它。`SubmitContext::override_material` [ADR-015] 非空时，`world_transform` 写入覆盖材质。
 
 ## 2.4 BackendPolicy（渲染后端策略）
 

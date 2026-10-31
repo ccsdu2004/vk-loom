@@ -20,3 +20,7 @@ gtest_discover_tests(sync_policy_contract)
 add_executable(lifetime_policy_contract contract/LifetimePolicyContract.cpp)
 target_link_libraries(lifetime_policy_contract PRIVATE loom::loom loom::gtest)
 gtest_discover_tests(lifetime_policy_contract)
+
+add_executable(render_contract contract/RenderContract.cpp)
+target_link_libraries(render_contract PRIVATE loom::loom loom::gtest)
+gtest_discover_tests(render_contract)

@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include <utility>
+#include <variant>
 
 namespace loom {
 
@@ -151,5 +152,17 @@ ResourceView<T>::ResourceView(const BorrowedResource<T>& borrowed) noexcept
 template <typename T>
 ResourceView<T>::ResourceView(const SharedResource<T>& shared) noexcept
     : handle_(shared.get().get()) {}
+
+using MeshOwner     = OwnedResource<Mesh>;
+using MaterialOwner = OwnedResource<Material>;
+using PipelineOwner = OwnedResource<Pipeline>;
+
+using MeshHandle     = ResourceView<Mesh>;
+using MaterialHandle = ResourceView<Material>;
+using PipelineHandle = ResourceView<Pipeline>;
+using TextureHandle  = ResourceView<Texture>;
+using BufferHandle   = ResourceView<Buffer>;
+
+using ResourceHandle = std::variant<TextureHandle, BufferHandle>;
 
 }  // namespace loom
