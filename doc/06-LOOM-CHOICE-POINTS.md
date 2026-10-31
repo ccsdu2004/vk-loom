@@ -37,10 +37,10 @@
 | --- | --- |
 | 接口 | `loom::SyncPolicy` |
 | 内置实现 | **`TimelineSyncPolicy`（默认，Vulkan 1.2+）**、`FenceArraySyncPolicy`、`ExternalSyncPolicy` |
-| 契约 | ① `create_frame_sync` 返回的对象在 `destroy_frame_sync` 之前有效；② `submit_and_signal` 返回可被等待的时间线值/信号量；③ 不得在 `destroy_frame_sync` 之外销毁同步对象；④ 同一帧的 `wait_for_frame` 必须在 `submit_and_signal` 之后调用；⑤ **只管理自身的同步对象**，不触碰资源层资源；⑥ 通过 `FrameContext` 暴露本帧时间线值，不得让 `SubmitPolicy` 直接持有 `SyncPolicy` 指针；⑦ `ExternalSyncPolicy` 不拥有外部信号量，外部销毁前必须 `notify_destroyed()`；⑧ `ExternalSyncPolicy` 的构造必须接收有效的 `ExternalSemaphore&`，策略只持有引用、不拥有；`notify_destroyed()` 后不得再访问 |
+| 契约 | ① `create_frame_sync` 返回的对象在 `destroy_frame_sync` 之前有效；② `submit_and_signal` 返回可被等待的时间线值/信号量；③ 不得在 `destroy_frame_sync` 之外销毁同步对象；④ 同一帧的 `wait_for_frame` 必须在 `submit_and_signal` 之后调用；⑤ **只管理自身的同步对象**，不触碰资源层资源；⑥ 通过 `FrameContext` 暴露本帧时间线值，不得让 `SubmitPolicy` 直接持有 `SyncPolicy` 指针；⑦ `ExternalSyncPolicy` 不拥有外部信号量，外部销毁前必须 `notifyDestroyed()`；⑧ `ExternalSyncPolicy` 的构造必须接收有效的 `ExternalSemaphore&`，策略只持有引用、不拥有；`notifyDestroyed()` 后不得再访问 |
 | 能力查询 | `supports_timeline()` / `supports_external_injection()` |
 | 构造 / 注入 | `ExternalSyncPolicy(ExternalSemaphore&)`；信号量由使用者拥有，必须比策略活得长；与 `ManualLifetimePolicy` 组合（2.0） |
-| 与胶水层 | 每帧把 `timeline_value` 写入 `FrameContext` 与 `ResourceManager::current_retire_value()` |
+| 与胶水层 | 每帧把 `timeline_value` 写入 `FrameContext` 与 `ResourceManager::currentRetireValue()` |
 
 `policy/SyncPolicy.h` 只前向声明 `ExternalSemaphore`；完整定义在 `internal/ExternalSemaphore.h`，不进入 `Loom.h`。使用 `ExternalSyncPolicy` 时必须显式 include 两者。
 
@@ -50,7 +50,7 @@
 | --- | --- |
 | 接口 | `loom::LifetimePolicy` |
 | 内置实现 | **`AutoLifetimePolicy`（默认，依赖分析 + 时间线延迟删除）**、`ManualLifetimePolicy`、`RefCountLifetimePolicy` |
-| 契约 | ① `acquire` 返回的句柄在 `retire` 之前保证有效；② 同一句柄不得被 acquire 两次；③ `retire` 后框架不再使用该句柄；④ 资源只能在 GPU 时间线越过所有 `retire_value` 后销毁；⑤ **只管理资源层的资源**，不触碰同步对象；⑥ `collect_garbage` 之外不得销毁任何资源；⑦ **不得查询 `SyncPolicy` 的状态**，时间线值由胶水层经 `ResourceManager::current_retire_value()` 注入 |
+| 契约 | ① `acquire` 返回的句柄在 `retire` 之前保证有效；② 同一句柄不得被 acquire 两次；③ `retire` 后框架不再使用该句柄；④ 资源只能在 GPU 时间线越过所有 `retire_value` 后销毁；⑤ **只管理资源层的资源**，不触碰同步对象；⑥ `collect_garbage` 之外不得销毁任何资源；⑦ **不得查询 `SyncPolicy` 的状态**，时间线值由胶水层经 `ResourceManager::currentRetireValue()` 注入 |
 | 组合约束 | 与 `ExternalSyncPolicy` + `AutoLifetimePolicy` 不兼容；与 `ManualLifetimePolicy` 可组合（见 2.0） |
 | 与所有权的关系 | `AutoLifetimePolicy` 只管理框架拥有的资源；`BorrowedResource` / `SharedResource` / `ExternalSemaphore` 不走此策略 |
 

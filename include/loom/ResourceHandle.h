@@ -1,0 +1,167 @@
+#pragma once
+
+#include <functional>
+#include <memory>
+#include <utility>
+
+namespace loom {
+
+class ResourceManager;
+
+template <typename T>
+class ResourceView;
+
+template <typename T>
+class OwnedResource;
+
+template <typename T>
+class BorrowedResource;
+
+template <typename T>
+class SharedResource;
+
+namespace detail {
+
+void retireResource(std::weak_ptr<ResourceManager> manager,
+                    std::function<void()> deleter);
+
+}  // namespace detail
+
+template <typename T>
+class ResourceView {
+public:
+    ResourceView() noexcept = default;
+    ResourceView(const OwnedResource<T>& owner) noexcept;
+    ResourceView(const BorrowedResource<T>& borrowed) noexcept;
+    ResourceView(const SharedResource<T>& shared) noexcept;
+
+    T* get() const noexcept { return handle_; }
+    explicit operator bool() const noexcept { return handle_ != nullptr; }
+
+private:
+    T* handle_ = nullptr;
+};
+
+template <typename T>
+class OwnedResource {
+public:
+    OwnedResource() noexcept = default;
+    ~OwnedResource() { reset(); }
+
+    OwnedResource(OwnedResource&& other) noexcept
+        : manager_(std::move(other.manager_)),
+          handle_(other.handle_),
+          deleter_(std::move(other.deleter_)) {
+        other.handle_ = nullptr;
+    }
+
+    OwnedResource& operator=(OwnedResource&& other) noexcept {
+        if (this != &other) {
+            reset();
+            manager_ = std::move(other.manager_);
+            handle_ = other.handle_;
+            deleter_ = std::move(other.deleter_);
+            other.handle_ = nullptr;
+        }
+        return *this;
+    }
+
+    OwnedResource(const OwnedResource&) = delete;
+    OwnedResource& operator=(const OwnedResource&) = delete;
+
+    T* get() const noexcept { return handle_; }
+    T* operator->() const noexcept { return handle_; }
+    ResourceView<T> view() const noexcept { return ResourceView<T>(*this); }
+    explicit operator bool() const noexcept { return handle_ != nullptr; }
+
+private:
+    friend class ResourceManager;
+
+    OwnedResource(std::weak_ptr<ResourceManager> manager,
+                  T* handle,
+                  std::function<void()> deleter) noexcept
+        : manager_(std::move(manager)), handle_(handle), deleter_(std::move(deleter)) {}
+
+    void reset() noexcept {
+        if (handle_ == nullptr) {
+            return;
+        }
+        if (deleter_) {
+            detail::retireResource(manager_, std::move(deleter_));
+        }
+        handle_ = nullptr;
+    }
+
+    std::weak_ptr<ResourceManager> manager_;
+    T* handle_ = nullptr;
+    std::function<void()> deleter_;
+};
+
+template <typename T>
+class BorrowedResource {
+public:
+    BorrowedResource(T* external, std::function<void()> on_release = {})
+        : handle_(external), on_release_(std::move(on_release)) {}
+
+    ~BorrowedResource() { release(); }
+
+    BorrowedResource(const BorrowedResource&) = delete;
+    BorrowedResource& operator=(const BorrowedResource&) = delete;
+
+    BorrowedResource(BorrowedResource&& other) noexcept
+        : handle_(other.handle_), on_release_(std::move(other.on_release_)) {
+        other.handle_ = nullptr;
+        other.on_release_ = nullptr;
+    }
+
+    BorrowedResource& operator=(BorrowedResource&& other) noexcept {
+        if (this != &other) {
+            release();
+            handle_ = other.handle_;
+            on_release_ = std::move(other.on_release_);
+            other.handle_ = nullptr;
+            other.on_release_ = nullptr;
+        }
+        return *this;
+    }
+
+    T* get() const noexcept { return handle_; }
+
+private:
+    void release() noexcept {
+        if (on_release_) {
+            std::function<void()> callback = std::move(on_release_);
+            on_release_ = nullptr;
+            callback();
+        }
+        handle_ = nullptr;
+    }
+
+    T* handle_ = nullptr;
+    std::function<void()> on_release_;
+};
+
+template <typename T>
+class SharedResource {
+public:
+    explicit SharedResource(std::shared_ptr<T> handle) : handle_(std::move(handle)) {}
+
+    std::shared_ptr<T> get() const noexcept { return handle_; }
+
+private:
+    std::shared_ptr<T> handle_;
+};
+
+template <typename T>
+ResourceView<T>::ResourceView(const OwnedResource<T>& owner) noexcept
+    : handle_(owner.get()) {}
+
+template <typename T>
+ResourceView<T>::ResourceView(const BorrowedResource<T>& borrowed) noexcept
+    : handle_(borrowed.get()) {}
+
+template <typename T>
+ResourceView<T>::ResourceView(const SharedResource<T>& shared) noexcept
+    : handle_(shared.get().get()) {}
+
+}  // namespace loom

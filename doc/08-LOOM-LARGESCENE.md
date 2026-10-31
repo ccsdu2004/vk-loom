@@ -281,7 +281,7 @@ int main() {
 | `create_material({...})` | 资源层 | 加载两个 SPIR-V；声明 binding 0/1；不解析 reflection（ADR-003） |
 | `set_camera(&camera)` | 门面 + 相机 | 只保存指针；`begin_frame` 从相机读取矩阵填充 `FrameParams`，供 `CullPolicy` 使用 |
 | `build_items(...)` | 使用者代码 | 纯数据；`transformBounds` 计算世界空间 AABB |
-| `begin_frame()` | 帧驱动 | 等待帧同步、acquire、更新 `FrameContext`、注入 `current_retire_value`、按需 `compile()` |
+| `begin_frame()` | 帧驱动 | 等待帧同步、acquire、更新 `FrameContext`、注入 `currentRetireValue`、按需 `compile()` |
 | `material->set_uniform(0, ...)` | 材质运行时绑定 | 写入 binding 0；不重建管线（ADR-005） |
 | `submit(items)` | 门面 | 只把 items 推入本帧列表，不立即 draw |
 | `end_frame()` | 门面 + 图执行 | `CullPolicy` 过滤 → `GpuDrivenSubmitPolicy` 生成命令 → submit + present |
@@ -428,7 +428,7 @@ if (!cull_result) {
 ```
 auto frame = renderer.begin_frame();
 
-auto& queue = frame.deletion_queue();
+auto& queue = frame.deletionQueue();
 queue.push(frame.timeline_value(), [native = external_handle] {
     destroy_external(native);
 });
@@ -437,7 +437,7 @@ queue.push(frame.timeline_value(), [native = external_handle] {
 **契约**：
 
 - `push(retire_value, deleter)` 只在 `gpu_timeline_value >= retire_value` 时调用 `deleter`（07 §5.5）。
-- `push(deleter)` 使用 `ResourceManager::current_retire_value()`；显式传 `frame.timeline_value()` 更清楚，因为它表达“这个对象被当前帧使用，最早下一帧才能销毁”。
+- `push(deleter)` 使用 `ResourceManager::currentRetireValue()`；显式传 `frame.timeline_value()` 更清楚，因为它表达“这个对象被当前帧使用，最早下一帧才能销毁”。
 - 不要自己调用 `process()`；由 `LifetimePolicy` / 胶水层驱动。
 - `push` 线程安全；`process` 同一时刻只能有一个线程调用。
 - 对 `OwnedResource` 管理的资源，**不要**再手动 push 一次；析构已经入队，重复入队会双重销毁。
@@ -454,7 +454,7 @@ queue.push(frame.timeline_value(), [native = external_handle] {
 
 - `BorrowedResource` 的 `on_release` 是“框架不再使用”的通知，**不是释放**。框架绝不调用 Vulkan 销毁函数（07 §5.4）。
 - `SharedResource` 的引用计数是线程安全的（`std::shared_ptr`）。
-- `ExternalSemaphore` 由外部拥有；外部销毁前必须调用 `notify_destroyed()`，之后框架不得再访问（07 §5.6）。
+- `ExternalSemaphore` 由外部拥有；外部销毁前必须调用 `notifyDestroyed()`，之后框架不得再访问（07 §5.6）。
 - 这三者都**不走** `LifetimePolicy`（06 §2.2）；它们的所有权语义与 `AutoLifetimePolicy` 的“框架拥有 + 时间线延迟销毁”不同。
 
 **使用约束**：
@@ -462,7 +462,7 @@ queue.push(frame.timeline_value(), [native = external_handle] {
 - `ResourceView<T>` 从 `BorrowedResource` / `SharedResource` 构造时只取底层 `T*`，不拥有；包装必须比视图活得长，且不得从临时包装构造。
 - 外部 `T` 的适配（例如从原生纹理句柄构造 `loom::Texture*`）由使用者/适配层负责；本契约只定义所有权包装与视图转换。
 - `ExternalSyncPolicy` 只借用 `ExternalSemaphore`，不拥有；包装必须比策略活得长。外部同步与 `AutoLifetimePolicy` 不兼容，必须组合 `ManualLifetimePolicy`（06 §2.0）。
-- `notify_destroyed()` 之后，框架不得再访问信号量；`handle()` 返回空句柄。
+- `notifyDestroyed()` 之后，框架不得再访问信号量；`handle()` 返回空句柄。
 
 ### 8.3 四种所有权在场景中的位置
 
@@ -471,7 +471,7 @@ queue.push(frame.timeline_value(), [native = external_handle] {
 | `mesh` / `material` | `OwnedResource` + `ResourceView` | 使用者持有 owner 到提交完成 | owner 析构 → `DeletionQueue` → GPU 时间线越过 `retire_value` |
 | 外部纹理 | `BorrowedResource` | 外部系统，`on_release` 之后 | 外部决定 |
 | 共享纹理 | `SharedResource` | `shared_ptr` 引用计数 | 最后一个引用释放 |
-| 外部信号量 | `ExternalSemaphore` | 外部，`notify_destroyed()` 之前 | 外部决定 |
+| 外部信号量 | `ExternalSemaphore` | 外部，`notifyDestroyed()` 之前 | 外部决定 |
 | 图内 texture / depth | `RenderGraph` | `RenderGraph` / `Renderer` | `clear()` 或 `Renderer` 销毁 |
 
 ------
@@ -534,8 +534,8 @@ GPU 计时不在公开契约中。需要 GPU 时间时，用 `CommandBuffer::esc
 | `GpuDriven` 在无 compute 后端被拒绝 | 06 §2.3、§2.0 | `submit_policy_contract`：`GpuDrivenRequiresCompute` |
 | `GpuCull` 在无 compute 后端被拒绝 | 06 §2.6、§2.0 | `cull_policy_contract`：`GpuCullRequiresCompute` |
 | Mailbox 不支持时回退 FIFO 并警告 | 06 §2.8 | `present_policy_contract`：`MailboxFallsBackToFifo` |
-| `DeletionQueue::process` 只处理 `retire_value <= timeline` | 07 §5.5 | `resource_handle_contract`：`ProcessRespectsTimeline` |
-| `ExternalSemaphore::notify_destroyed` 后不再访问 | 07 §5.6 | `resource_handle_contract`：`NotifyDestroyedStopsAccess` |
+| `DeletionQueue::process` 只处理 `retire_value <= timeline` | 07 §5.5 | `resource_contract`：`ProcessRespectsTimeline` |
+| `ExternalSemaphore::notifyDestroyed` 后不再访问 | 07 §5.6 | `resource_contract`：`NotifyDestroyedStopsAccess` |
 | `export_dot` / `export_json` 包含 pass 与资源 | 07 §7.2 | `render_graph_contract`：`ExportContainsPassAndResources` |
 | owner 活到提交完成，视图不悬空 | 07 §3.1、§5.3 | 集成测试 + ASan |
 | 同场景两次运行图像哈希一致 | 08 §7.3 | `integration/large_scene` |

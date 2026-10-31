@@ -4,6 +4,10 @@ add_library(loom STATIC
     resource/BoundingBox.cpp
     resource/MeshData.cpp
     resource/BuiltinMeshes.cpp
+    resource/DeletionQueue.cpp
+    resource/ExternalSemaphore.cpp
+    resource/ResourceHandle.cpp
+    resource/ResourceManager.cpp
 )
 add_library(loom::loom ALIAS loom)
 
@@ -13,4 +17,5 @@ target_include_directories(
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(loom PUBLIC loom::third_party)
+find_package(Threads REQUIRED)
+target_link_libraries(loom PUBLIC loom::third_party Threads::Threads)

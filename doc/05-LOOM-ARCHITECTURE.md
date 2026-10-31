@@ -113,6 +113,7 @@ loom/
 ├── include/loom/                 # 公开头文件
 │   ├── Loom.h                    # 聚合头：App / Renderer / RenderGraph / RenderItem / Profile
 │   ├── Error.h                   # Error / Expected
+│   ├── DeletionQueue.h           # 延迟删除队列
 │   ├── App.h
 │   ├── Renderer.h
 │   ├── Window.h
@@ -138,7 +139,8 @@ loom/
 │   │   ├── CommandPoolPolicy.h
 │   │   └── PresentPolicy.h
 │   └── internal/                 # 不进入 Loom.h
-│       └── ExternalSemaphore.h
+│       ├── ExternalSemaphore.h
+│       └── ResourceManager.h
 ├── src/
 │   ├── platform/                 # Window / 原生平台适配
 │   ├── device/
@@ -186,6 +188,7 @@ loom/
 | `Window` / `Camera` / `FrameParams` / `FrameContext` / `CommandBuffer` / `EscapeHatch` | §4 |
 | `NativeWindowHandle` / `NativeSemaphoreHandle` / `NativeCommandBuffer` / `NativeDevice` | §4.1 / §4.5（opaque） |
 | `Error` / `Expected` / `DeletionQueue` / `ExternalSemaphore` | §5 |
+| `ResourceManager` | §5.5（`internal/ResourceManager.h`，不进入 `Loom.h`） |
 | `Renderer` / `App` | §6 |
 | `SubmitContext` / `PassBuilder` / `RenderGraph` / `TextureDesc` / `DepthDesc` / `BufferDesc` | §7 |
 | `Profile` | §8 |
@@ -231,5 +234,9 @@ loom/
 2026-10-31：ADR-019 明确 pimpl 使用范围；`Window` 改为 `std::unique_ptr<Impl>`，GLFW user pointer 指向稳定的 `Impl`，move 不再重绑。
 
 2026-10-31：实现 `BoundingBox` / `MeshData` / `Camera` 数据契约与 `data_contract` 测试；C++ 源/头文件改为 PascalCase（`BoundingBox.h`、`MeshData.h`、`Camera.h`），目录名保持 snake_case。
+
+2026-10-31：实现资源所有权与 `DeletionQueue`（`ResourceHandle.h` / `DeletionQueue.h` / `internal/ResourceManager.h`）与 `resource_contract` 测试。
+
+2026-10-31：实现 `ExternalSemaphore`（`include/loom/internal/ExternalSemaphore.h`）与 `EscapeHatch.h` 的 opaque `Native*` 句柄；`notifyDestroyed` / `onFrameSubmitted` 迁移到 camelCase，并补充 `resource_contract` 契约测试。
 
 2026-10-31：实现 `loom::Window`（GLFW 后端，`include/loom/Window.h` + `src/platform/WindowGlfw.cpp`）；`width/height` 返回 framebuffer 像素尺寸；新增 `test/contract/WindowContract.h` 与 CTest 入口。

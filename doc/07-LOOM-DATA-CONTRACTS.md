@@ -40,7 +40,7 @@
 - `ADR-004`：`ResourceView<T>` 与 `OwnedResource<T>` 分离，`RenderItem` 持有视图而非所有者
 - `ADR-005`：`Material` 是可变绑定集，uniform/texture 数据通过运行时接口提供
 - `ADR-006`：深度附件归 `RenderGraph` 所有，`MaterialDesc::requires_depth` 仅作为默认 forward pass 的提示
-- `ADR-007`：`DeletionQueue` 的 retire_value 显式化，胶水层每帧注入 `current_retire_value`
+- `ADR-007`：`DeletionQueue` 的 retire_value 显式化，胶水层每帧注入 `currentRetireValue`
 - `ADR-008`：`SubmitPolicy` 通过 `SubmitContext` 接收本帧 items，策略不得访问 `Renderer`
 - `ADR-009`：`Window` 不向 `Renderer` 反向通知 resize，`Renderer` 在 `begin_frame` 主动检测
 - `ADR-010`：`Material` 的声明式描述来自 `MaterialDesc`，运行时值通过 `set_*` 写入、`bindings()` 读取
@@ -602,7 +602,7 @@ public:
 
     // 有限写接口
     CommandBuffer& command_buffer() noexcept;
-    DeletionQueue& deletion_queue() noexcept;
+    DeletionQueue& deletionQueue() noexcept;
 
     // 禁止：暴露 Device / SwapChain / Renderer
 };
@@ -788,7 +788,7 @@ private:
 
 **契约**：
 
-- 析构**只做一件事**：把 `handle_` 推入 `ResourceManager` 的 `DeletionQueue`。**不查询任何同步状态**（见 `05-LOOM-ARCHITECTURE.md` R6）。推入时使用 `ResourceManager::current_retire_value()`（由胶水层每帧设置），因此仍不需要访问 `SyncPolicy`。
+- 析构**只做一件事**：把 `handle_` 推入 `ResourceManager` 的 `DeletionQueue`。**不查询任何同步状态**（见 `05-LOOM-ARCHITECTURE.md` R6）。推入时使用 `ResourceManager::currentRetireValue()`（由胶水层每帧设置），因此仍不需要访问 `SyncPolicy`。
 - 移动后，源对象的 `handle_` 为 `nullptr`，`operator bool()` 返回 `false`。
 - `get()` / `operator->` 返回的指针在所有者析构前有效；不要保存它超过所有者的生命周期。
 - `view()` 返回 `ResourceView<T>`，可安全地交给 `RenderItem` 或 `Material::set_*`。
@@ -882,7 +882,7 @@ namespace loom {
 class DeletionQueue {
 public:
     // 泛型接口：不暴露 Vulkan 类型
-    // 使用 ResourceManager::current_retire_value() 作为 retire_value
+    // 使用 ResourceManager::currentRetireValue() 作为 retire_value
     void push(std::function<void()> deleter);
 
     // 显式指定 retire_value：仅当 timeline >= retire_value 时才销毁
@@ -894,24 +894,24 @@ public:
     size_t size() const noexcept;
 };
 
-// 内部接口（不进入 Loom.h）：胶水层每帧设置 current_retire_value
+// 内部接口（不进入 Loom.h）：胶水层每帧设置 currentRetireValue
 class ResourceManager {
 public:
-    DeletionQueue& deletion_queue() noexcept;
-    uint64_t       current_retire_value() const noexcept;
-    void           set_current_retire_value(uint64_t) noexcept;
+    DeletionQueue& deletionQueue() noexcept;
+    uint64_t       currentRetireValue() const noexcept;
+    void           setCurrentRetireValue(uint64_t) noexcept;
 };
 
 } // namespace loom
 ```
 
-
+`ResourceManager::adopt<T>(T*)` 定义在 `include/loom/internal/ResourceManager.h`，由框架内部使用；它把 `T*` 的所有权转成 `OwnedResource<T>`，使用者不直接调用。
 
 **契约**：
 
 - `DeletionQueue` 按 **push 顺序扫描**；相同 `retire_value` 的条目保持 FIFO。未到期的条目保留到后续 `process`。
 - `process(timeline_value)` 处理所有 `retire_value <= timeline_value` 的条目，调用对应的 `std::function<void()>`。
-- `push(deleter)` 的 `retire_value` 取 `ResourceManager::current_retire_value()`；该值由胶水层每帧从 `SyncPolicy` 取出后注入，且胶水层必须保证它代表**销毁安全点**（不早于资源最后一次被 GPU 使用的那一帧），`DeletionQueue` 自身仍不查询同步状态（R6）。
+- `push(deleter)` 的 `retire_value` 取 `ResourceManager::currentRetireValue()`；该值由胶水层每帧从 `SyncPolicy` 取出后注入，且胶水层必须保证它代表**销毁安全点**（不早于资源最后一次被 GPU 使用的那一帧），`DeletionQueue` 自身仍不查询同步状态（R6）。
 - **不得查询 `SyncPolicy` 的状态**（R6）。`timeline_value` 由 `LifetimePolicy` 或胶水层注入。
 - **线程安全**：`push` 可以在任意线程调用，内部加锁。`process` 在同一时刻只能被一个线程调用。`process` 运行期间 `push` 的新条目**不**保证被本次处理，留到下次 `process`。
 - **不暴露 Vulkan 类型**：Vulkan 资源的具体销毁逻辑由 `ResourceManager` 内部封装，`DeletionQueue` 只接受泛型 `std::function<void()>`。
@@ -937,10 +937,13 @@ public:
     NativeSemaphoreHandle handle() const noexcept;
 
     // 框架提交后调用，通知外部；再次设置会替换上一个回调
-    void on_frame_submitted(std::function<void(uint64_t)>);
+    void onFrameSubmitted(std::function<void(uint64_t)>);
+
+    // 框架内部钩子：提交后以本帧时间线值调用已注册回调
+    void notifyFrameSubmitted(uint64_t timeline_value);
 
     // 外部销毁时调用，通知框架不再使用
-    void notify_destroyed();
+    void notifyDestroyed();
 };
 
 } // namespace loom
@@ -956,8 +959,8 @@ public:
 - `NativeSemaphoreHandle` 是 `EscapeHatch.h` 中的 opaque 句柄；其构造/解释由外部适配层负责，框架只透传；`ExternalSemaphore` 不引入 `<vulkan/vulkan.h>`。
 - 不可拷贝、可移动；移动后源对象失效，`handle()` 返回空句柄。
 - 框架**不销毁** `ExternalSemaphore` 的原生句柄。
-- `on_frame_submitted` 只保存一个回调，再次调用替换；框架在提交后以本帧时间线值调用它。
-- `notify_destroyed()` 之后，框架不得再访问该信号量；`handle()` 返回空句柄。
+- `onFrameSubmitted` 只保存一个回调，再次调用替换；框架在提交后经 `notifyFrameSubmitted(timeline_value)` 以本帧时间线值调用它。
+- `notifyDestroyed()` 之后，框架不得再访问该信号量；`handle()` 返回空句柄。
 - 注入方式：`ExternalSyncPolicy(ExternalSemaphore&)`（06 §2.1）。策略只持有引用，不拥有；包装必须比策略活得长。`ExternalSyncPolicy` 必须与 `ManualLifetimePolicy` 组合（06 §2.0）。
 
 ------
@@ -1306,13 +1309,15 @@ struct Profile {
 | `MaterialDesc` shader 路径去重                             | §2.1 | 同上                                       | `SharesShaderModuleByPath`            |
 | `Material::set_texture` 未声明 binding 时失败              | §3.3 | `test/contract/MaterialContract.h`        | `SetTextureRejectsUndeclaredBinding`  |
 | `ResourceView` 从 `OwnedResource` 构造                     | §5.3 | `test/contract/ResourceHandleContract.h` | `ViewFromOwner`                       |
+| `ResourceView` 默认构造为空视图                           | §5.3 | 同上                                       | `EmptyViewIsFalse`                    |
 | `OwnedResource` 析构推入 `DeletionQueue`                   | §5.2 | 同上                                       | `DestructorPushesToQueue`             |
 | `OwnedResource` 移动后源对象为空                           | §5.2 | 同上                                       | `MovedFromIsEmpty`                    |
 | `OwnedResource` 在 manager 过期时不崩溃                    | §5.2 | 同上                                       | `ExpiredManagerNoCrash`               |
 | `BorrowedResource` 析构不销毁 T                            | §5.4 | 同上                                       | `BorrowedDoesNotDestroy`              |
+| `BorrowedResource` 移动后源对象为空                       | §5.4 | 同上                                       | `BorrowedMoveClearsSource`            |
 | `DeletionQueue::process` 只处理 `retire_value <= timeline` | §5.5 | 同上                                       | `ProcessRespectsTimeline`             |
 | `DeletionQueue` 并发 push 安全                             | §5.5 | 同上                                       | `ConcurrentPushSafe`                  |
-| `ExternalSemaphore::notify_destroyed` 后不再访问           | §5.6 | 同上                                       | `NotifyDestroyedStopsAccess`          |
+| `ExternalSemaphore::notifyDestroyed` 后不再访问           | §5.6 | 同上                                       | `NotifyDestroyedStopsAccess`          |
 | `Window::create` 对 0 尺寸返回 `PlatformInitFailed`        | §4.1 | `test/contract/WindowContract.h`          | `WindowCreateRejectsZeroSize`         |
 | `Window` 创建后报告非零 framebuffer 尺寸与有效 handle      | §4.1 | 同上                                       | `WindowCreateReportsFramebufferSize`  |
 | `Window` 移动后源对象为空、目标保留 handle                 | §4.1 | 同上                                       | `WindowMovePreservesHandle`           |
@@ -1341,6 +1346,8 @@ struct Profile {
 | `ResourceView` 从 `BorrowedResource` 构造                   | §5.3、§5.4 | `test/contract/ResourceHandleContract.h` | `ViewFromBorrowed`                    |
 | `ResourceView` 从 `SharedResource` 构造                     | §5.3、§5.4 | 同上                                       | `ViewFromShared`                      |
 | `ExternalSemaphore::create` 包装原生句柄                    | §5.6 | 同上                                       | `ExternalSemaphoreCreateWrapsHandle`  |
+| `ExternalSemaphore::create` 拒绝空句柄                      | §5.6 | 同上                                       | `ExternalSemaphoreRejectsNullHandle`  |
+| `onFrameSubmitted` 再次设置时替换回调                       | §5.6 | 同上                                       | `OnFrameSubmittedReplacesCallback`    |
 | `ExternalSyncPolicy` 只借用 `ExternalSemaphore`             | §5.6、06 §2.1 | `test/contract/SyncPolicyContract.h` | `ExternalSyncPolicyBorrowsSemaphore` |
 | 策略契约 ①–⑧ / ①–⑦ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
 
@@ -1454,7 +1461,7 @@ struct Profile {
 | 决议 | 内容 | 影响位置 |
 | ---- | ---- | -------- |
 | D1 | `App` 的 `create*` 改为失败即退出，不返回 `Expected` | §5.1、§6.2、§12 |
-| D2 | `DeletionQueue::push` 增加显式 `retire_value`；胶水层注入 `current_retire_value` | §5.2、§5.5 |
+| D2 | `DeletionQueue::push` 增加显式 `retire_value`；胶水层注入 `currentRetireValue` | §5.2、§5.5 |
 | D3 | `SubmitPolicy` 通过 `SubmitContext` 接收 items，策略不接触 `Renderer` | §7.0、§9 |
 | D4 | `RenderGraph::execute` 增加 `items` 参数；`PassBuilder` 句柄有效到 `clear()` | §7.1、§7.2 |
 | D5 | `Material` 采用 `MaterialDesc`（声明）+ `set_*`（写）+ `bindings()`（已解析快照） | §2.1、§3.3 |
