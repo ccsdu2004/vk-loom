@@ -164,8 +164,9 @@ loom/
     ├── 06-LOOM-CHOICE-POINTS.md      # 策略、兼容性矩阵、Profile
     ├── 07-LOOM-DATA-CONTRACTS.md     # 公开类型与契约（唯一来源）
     ├── 08-LOOM-LARGESCENE.md         # 规模验收样本（可编译子集）
+    ├── 09-LOOM-CODING-STYLE.md       # 命名、格式与接口约束
     └── adr/
-        └── README.md              # ADR-001..017 索引
+        └── README.md              # ADR-001..018 索引
 ```
 
 **依赖来源**：`glm` / `stb_image` / `tinyobjloader` / `libktx` 以源码 vendored 在 `third_party/`；GLFW 3.5.1 的 Windows 64-bit 静态库 vendored 在 `third_party/glfw`；VMA 系统找不到时由 CMake FetchContent 拉取；Vulkan 来自使用者安装的 SDK。目标名与版本表见 `third_party/README.md`。
@@ -203,6 +204,7 @@ loom/
 | `07-LOOM-DATA-CONTRACTS.md` | L1 / 实现者 | 公开类型与契约（唯一来源） |
 | `05-LOOM-ARCHITECTURE.md` | L1 / 实现者 | 分层与依赖规则（本文档） |
 | `08-LOOM-LARGESCENE.md` | L1 / 实现者 | 规模验收样本（可编译子集；G1 ~ G6 已关闭，见 07 §13.3） |
+| `09-LOOM-CODING-STYLE.md` | 实现者 | 命名、格式、接口约束与迁移规则 |
 | `adr/` | 实现者 | 决策及其论证 |
 
 **冻结门槛**（全部满足才可进入“纯虚头文件 + 契约测试”阶段）：
@@ -222,5 +224,9 @@ loom/
 2026-10-31：ADR-014 / ADR-015 关闭 `08` G5 / G6。`PassBuilder` 新增 `write_swapchain()` 与 `submit_items(override_material)`；`SubmitContext` 增加 `override_material`；无新增公开类型，公开类型归属不变。
 
 2026-10-31：ADR-017 删除 `CommandBuffer::bind_pipeline`，`bind_material` 同时绑定 pipeline 与 descriptor set；`07` §4.1 补齐 `NativeWindowHandle` 的 opaque 定义与所有权契约；`06` §2.6 明确剔除使用 `Renderer` 注册的默认相机。
+
+2026-10-31：ADR-018 采用 camelCase 方法命名；`Window` 的 `isOpen` / `pollEvents` / `nativeHandle` 已迁移；新增 `09-LOOM-CODING-STYLE.md`，其余契约按模块迁移。
+
+2026-10-31：ADR-019 明确 pimpl 使用范围；`Window` 改为 `std::unique_ptr<Impl>`，GLFW user pointer 指向稳定的 `Impl`，move 不再重绑。
 
 2026-10-31：实现 `loom::Window`（GLFW 后端，`include/loom/window.h` + `src/platform/window_glfw.cpp`）；`width/height` 返回 framebuffer 像素尺寸；新增 `test/contract/window_contract.h` 与 CTest 入口。

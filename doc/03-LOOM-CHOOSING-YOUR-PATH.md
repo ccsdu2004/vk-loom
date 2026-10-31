@@ -73,8 +73,8 @@
 app.run([&] { app.draw(mesh, material); });
 
 // 等价于 L2（错误处理省略；实际操作见 04-LOOM-HELLOWORLD.md §5.2）
-while (window.is_open()) {
-    window.poll_events();
+while (window.isOpen()) {
+    window.pollEvents();
     auto frame = renderer.begin_frame();
     renderer.draw(mesh, material);
     renderer.end_frame();
@@ -187,7 +187,7 @@ L3 用户不需要读策略文档，但**当你遇到问题时，必须能查到
 
 ### Q2：我用了 L3，但代码里想加一个“暂停”按钮，需要升级吗？
 
-**看情况**。如果“暂停”只是“不调用 `app.draw`”，L3 就能做（在 `app.run` 的 lambda 里加条件判断）。如果“暂停”需要控制帧循环（如停止 `poll_events`、跳过 `begin_frame`），则需要升级到 L2。
+**看情况**。如果“暂停”只是“不调用 `app.draw`”，L3 就能做（在 `app.run` 的 lambda 里加条件判断）。如果“暂停”需要控制帧循环（如停止 `pollEvents`、跳过 `begin_frame`），则需要升级到 L2。
 
 **判断标准**：你需要控制“帧循环的哪一步”，就需要升级到能控制那一步的那一层。
 

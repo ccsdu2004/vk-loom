@@ -249,8 +249,8 @@ int main() {
     const auto instances = build_scene(100'000);
     const auto items = build_items(instances, mesh, material, mesh->local_bounds());
 
-    while (window.is_open()) {
-        window.poll_events();
+    while (window.isOpen()) {
+        window.pollEvents();
 
         auto frame = renderer.begin_frame();
 

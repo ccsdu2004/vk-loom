@@ -32,7 +32,7 @@
 
 ### 0.3 ADR 引用
 
-本文档中标注 `[ADR-xxx]` 的决策，摘要与状态见 `adr/README.md`（001–013、016 的单条文件待拆分；014 / 015 / 017 已有单条文件）。当前相关 ADR：
+本文档中标注 `[ADR-xxx]` 的决策，摘要与状态见 `adr/README.md`（001–013、016 的单条文件待拆分；014 / 015 / 017 / 018 / 019 已有单条文件）。当前相关 ADR：
 
 - `ADR-001`：不内置默认 shader，`MaterialDesc` 强制显式提供
 - `ADR-002`：`MeshData` 用值语义 + 布局描述，不用继承
@@ -51,6 +51,8 @@
 - `ADR-015`：`submit_items(override_material)` 的 per-pass 材质覆盖（Accepted，关闭 `08` G6）
 - `ADR-016`：逐实例 `world_transform` 的 binding 约定（Accepted，关闭 `08` G1）
 - `ADR-017`：`bind_material` 同时绑定 pipeline 与 descriptor，移除 `bind_pipeline`（Accepted）
+- `ADR-018`：成员函数 / 自由函数使用 camelCase，类型 PascalCase，变量与数据成员 snake_case（Accepted）
+- `ADR-019`：长期门面 / 资源类使用 pimpl，值类型与每帧上下文不使用 owning pimpl（Accepted）
 
 ### 0.4 数据流概览
 
@@ -505,13 +507,13 @@ class Window {
 public:
     static Expected<Window, Error> create(WindowDesc);
 
-    bool is_open() const noexcept;
-    void poll_events();
+    bool isOpen() const noexcept;
+    void pollEvents();
 
     uint32_t width() const noexcept;
     uint32_t height() const noexcept;
 
-    NativeWindowHandle native_handle() const noexcept;   // opaque
+    NativeWindowHandle nativeHandle() const noexcept;   // opaque
 };
 
 } // namespace loom
@@ -524,9 +526,9 @@ public:
 - `Window` 不碰 Vulkan。职责止于"创建窗口 + 报告尺寸 + 轮询事件"。
 - `NativeWindowHandle` 是平台层的 opaque 句柄（通常包装 `GLFWwindow*`），定义在 `include/loom/window.h`，不引入 GLFW 或 Vulkan 头文件。
 - `NativeWindowHandle` 由 `Window` 拥有，`Renderer::create` 使用它创建 surface；使用者不得自行销毁或转移。
-- `Window` 可移动、不可拷贝；移动后源对象的 `native_handle()` 返回 `nullptr`，`is_open()` 返回 `false`。
-- `is_open()` 返回 `false` 后，不得再调用 `poll_events()`。
-- `poll_events()` 触发的 resize 回调会更新 `width()` / `height()`，**不直接通知 `Renderer`**。`Renderer` 在 `begin_frame` 中主动检查尺寸变化。
+- `Window` 可移动、不可拷贝；移动后源对象的 `nativeHandle()` 返回 `nullptr`，`isOpen()` 返回 `false`。
+- `isOpen()` 返回 `false` 后，不得再调用 `pollEvents()`。
+- `pollEvents()` 触发的 resize 回调会更新 `width()` / `height()`，**不直接通知 `Renderer`**。`Renderer` 在 `begin_frame` 中主动检查尺寸变化。
 - `width()` / `height()` 返回 **framebuffer 像素尺寸**，供 swapchain 使用；`WindowDesc::width` / `height` 是窗口逻辑尺寸。
 
 ### 4.2 `Camera`
@@ -1048,7 +1050,7 @@ public:
 
 - `App` 是 `Renderer` 的便捷封装，内部使用 `Profile::Simple`。
 - **`App::create(title)` 使用默认窗口尺寸**：`WindowDesc{ .title = title, .width = 1280, .height = 720, .resizable = true }`。
-- `App::run` 内部循环：`poll_events` → `begin_frame` → `frame_callback` → `end_frame`。
+- `App::run` 内部循环：`pollEvents` → `begin_frame` → `frame_callback` → `end_frame`。
 - `App` 的错误处理策略：`create` / `create_mesh` / `create_material` 失败时**打印错误并退出**（因为 `App` 定位为原型/演示用途），因此这些接口**不返回 `Expected`**，这是 §5.1 的例外之一。
 - 需要错误码、恢复或更细粒度控制时，使用者应使用 `Renderer` 而非 `App`。
 
@@ -1306,8 +1308,8 @@ struct Profile {
 | `Window::create` 对 0 尺寸返回 `PlatformInitFailed`        | §4.1 | `test/contract/window_contract.h`          | `WindowCreateRejectsZeroSize`         |
 | `Window` 创建后报告非零 framebuffer 尺寸与有效 handle      | §4.1 | 同上                                       | `WindowCreateReportsFramebufferSize`  |
 | `Window` 移动后源对象为空、目标保留 handle                 | §4.1 | 同上                                       | `WindowMovePreservesHandle`           |
-| `poll_events` 更新 framebuffer 尺寸                        | §4.1 | 同上                                       | `WindowResizeUpdatesFramebufferSize`  |
-| `is_open` 在 close 后返回 `false`                          | §4.1 | 同上                                       | `WindowCloseSetsNotOpen`              |
+| `pollEvents` 更新 framebuffer 尺寸                        | §4.1 | 同上                                       | `WindowResizeUpdatesFramebufferSize`  |
+| `isOpen` 在 close 后返回 `false`                          | §4.1 | 同上                                       | `WindowCloseSetsNotOpen`              |
 | `Renderer::draw` 等价于 `submit` 的单 item 版本            | §6.1 | `test/contract/renderer_contract.h`        | `DrawEquivalentToSubmitSingle`        |
 | `Renderer::submit` 对无效 bounds 自动补全                  | §6.1 | 同上                                       | `SubmitFillsInvalidBounds`            |
 | `Renderer::set_*_policy` 帧中间调用返回错误                | §6.1 | 同上                                       | `SetPolicyRejectedMidFrame`           |
@@ -1343,7 +1345,7 @@ struct Profile {
 | Hello World 中的 API                                         | 本文档定义位置 |
 | ------------------------------------------------------------ | -------------- |
 | `App::create` / `create_mesh` / `create_material` / `draw` / `run` | §6.2           |
-| `Window::create(WindowDesc)` / `is_open` / `poll_events`     | §4.1           |
+| `Window::create(WindowDesc)` / `isOpen` / `pollEvents`     | §4.1           |
 | `Renderer::create(Window&, Profile) -> Expected<Renderer, Error>` | §6.1       |
 | `Renderer::create_mesh(MeshData) -> Expected<MeshOwner, Error>` | §6.1        |
 | `Renderer::create_material(MaterialDesc) -> Expected<MaterialOwner, Error>` | §6.1 |
@@ -1439,7 +1441,7 @@ struct Profile {
 
 ## 14. 同步决议记录（2026-10-30）
 
-本轮以本文档为唯一基准，对全部文档做了同步。影响公开 API 的决议已登记为 ADR-006 ~ ADR-017，摘要见 `adr/README.md`。D14 / D15 / D16 于 2026-10-31 追加（ADR-014 / ADR-015 / ADR-017 已拆为单条文件）。
+本轮以本文档为唯一基准，对全部文档做了同步。影响公开 API 的决议已登记为 ADR-006 ~ ADR-019，摘要见 `adr/README.md`。D14 / D15 / D16 / D17 / D18 于 2026-10-31 追加（ADR-014 / ADR-015 / ADR-017 / ADR-018 / ADR-019 已拆为单条文件）。
 
 | 决议 | 内容 | 影响位置 |
 | ---- | ---- | -------- |
@@ -1459,3 +1461,5 @@ struct Profile {
 | D14 | ADR-014：`PassBuilder::write_swapchain()` 声明图的 swapchain 输出；每图恰好一个，零/多输出 `compile()` 失败 | §7.1、§7.2、§10、06 §2.9、08 G5 |
 | D15 | ADR-015：`submit_items(override_material)` 按 pass 覆盖材质；`SubmitContext::override_material` 传递；items 集合不变 | §7.0、§7.1、06 §2.3、08 G6 |
 | D16 | ADR-017：`bind_material` 同时绑定 pipeline 与 descriptor set；删除 `CommandBuffer::bind_pipeline`；原生绑定走 `escape_hatch()` | §3.3、§4.5、§10 |
+| D17 | ADR-018：成员函数 / 自由函数使用 camelCase；`Window` 的 `isOpen` / `pollEvents` / `nativeHandle` 已迁移；其余契约按模块迁移 | §4.1、09、adr/README |
+| D18 | ADR-019：长期门面 / 资源类使用 pimpl；值类型与每帧上下文不使用 owning pimpl；`Window` 已改为 `unique_ptr<Impl>` | §4.1、09、src/platform |

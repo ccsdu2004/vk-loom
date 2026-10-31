@@ -28,8 +28,8 @@ int main(int argc, char** argv) {
     std::printf("loom::Window created (framebuffer %ux%u).\n", window.width(), window.height());
 
     int polls = 0;
-    while (window.is_open() && (frames == 0 || polls < frames)) {
-        window.poll_events();
+    while (window.isOpen() && (frames == 0 || polls < frames)) {
+        window.pollEvents();
         ++polls;
     }
 

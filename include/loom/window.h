@@ -3,6 +3,7 @@
 #include <loom/error.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace loom {
@@ -30,24 +31,21 @@ public:
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
 
-    bool is_open() const noexcept;
-    void poll_events();
+    bool isOpen() const noexcept;
+    void pollEvents();
 
     // Framebuffer size in pixels; suitable for swapchain extent.
     uint32_t width() const noexcept;
     uint32_t height() const noexcept;
 
-    NativeWindowHandle native_handle() const noexcept;
+    NativeWindowHandle nativeHandle() const noexcept;
 
 private:
-    Window(void* handle, uint32_t width, uint32_t height) noexcept;
+    struct Impl;
 
-    void destroy() noexcept;
-    void update_size_impl(uint32_t width, uint32_t height) noexcept;
+    explicit Window(std::unique_ptr<Impl> impl) noexcept;
 
-    void*    handle_ = nullptr;
-    uint32_t width_ = 0;
-    uint32_t height_ = 0;
+    std::unique_ptr<Impl> impl_;
 };
 
 }  // namespace loom

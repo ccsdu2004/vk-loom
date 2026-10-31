@@ -3,8 +3,8 @@
 #include <GLFW/glfw3.h>
 
 #include <cstddef>
+#include <memory>
 #include <mutex>
-#include <utility>
 
 namespace loom {
 namespace {
@@ -12,7 +12,7 @@ namespace {
 std::mutex g_glfw_mutex;
 std::size_t g_window_count = 0;
 
-bool ensure_glfw() {
+bool ensureGlfw() {
     std::lock_guard<std::mutex> lock(g_glfw_mutex);
     if (g_window_count == 0) {
         if (!glfwInit()) {
@@ -23,7 +23,7 @@ bool ensure_glfw() {
     return true;
 }
 
-void release_glfw() {
+void releaseGlfw() {
     std::lock_guard<std::mutex> lock(g_glfw_mutex);
     if (g_window_count == 0) {
         return;
@@ -34,7 +34,7 @@ void release_glfw() {
     }
 }
 
-Error platform_error(const char* fallback) {
+Error platformError(const char* fallback) {
     const char* description = nullptr;
     glfwGetError(&description);
     return Error{Error::Code::PlatformInitFailed,
@@ -43,125 +43,103 @@ Error platform_error(const char* fallback) {
 
 }  // namespace
 
+struct Window::Impl {
+    GLFWwindow* handle_ = nullptr;
+    uint32_t    width_ = 0;
+    uint32_t    height_ = 0;
+
+    ~Impl() {
+        if (handle_ != nullptr) {
+            glfwSetWindowUserPointer(handle_, nullptr);
+            glfwDestroyWindow(handle_);
+            handle_ = nullptr;
+            releaseGlfw();
+        }
+    }
+
+    void updateSize(uint32_t width, uint32_t height) noexcept {
+        width_ = width;
+        height_ = height;
+    }
+};
+
 Expected<Window, Error> Window::create(WindowDesc desc) {
     if (desc.width == 0 || desc.height == 0) {
         return Error{Error::Code::PlatformInitFailed, "window size must be non-zero"};
     }
 
-    if (!ensure_glfw()) {
-        return platform_error("glfwInit failed");
+    auto impl = std::make_unique<Impl>();
+
+    if (!ensureGlfw()) {
+        return platformError("glfwInit failed");
     }
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, desc.resizable ? GLFW_TRUE : GLFW_FALSE);
 
-    GLFWwindow* handle = glfwCreateWindow(static_cast<int>(desc.width),
-                                          static_cast<int>(desc.height),
-                                          desc.title.c_str(), nullptr, nullptr);
-    if (handle == nullptr) {
-        Error error = platform_error("glfwCreateWindow failed");
-        release_glfw();
+    impl->handle_ = glfwCreateWindow(static_cast<int>(desc.width),
+                                     static_cast<int>(desc.height),
+                                     desc.title.c_str(), nullptr, nullptr);
+    if (impl->handle_ == nullptr) {
+        Error error = platformError("glfwCreateWindow failed");
+        releaseGlfw();
         return error;
     }
 
-    int actual_width = 0;
-    int actual_height = 0;
-    glfwGetFramebufferSize(handle, &actual_width, &actual_height);
-    if (actual_width <= 0 || actual_height <= 0) {
-        glfwGetWindowSize(handle, &actual_width, &actual_height);
+    int framebuffer_width = 0;
+    int framebuffer_height = 0;
+    glfwGetFramebufferSize(impl->handle_, &framebuffer_width, &framebuffer_height);
+    if (framebuffer_width <= 0 || framebuffer_height <= 0) {
+        glfwGetWindowSize(impl->handle_, &framebuffer_width, &framebuffer_height);
     }
 
-    Window window(handle,
-                  actual_width > 0 ? static_cast<uint32_t>(actual_width) : desc.width,
-                  actual_height > 0 ? static_cast<uint32_t>(actual_height) : desc.height);
+    impl->width_ = framebuffer_width > 0 ? static_cast<uint32_t>(framebuffer_width)
+                                         : desc.width;
+    impl->height_ = framebuffer_height > 0 ? static_cast<uint32_t>(framebuffer_height)
+                                           : desc.height;
 
-    glfwSetWindowUserPointer(handle, &window);
+    glfwSetWindowUserPointer(impl->handle_, impl.get());
     glfwSetFramebufferSizeCallback(
-        handle, [](GLFWwindow* glfw_window, int width, int height) {
-            auto* window = static_cast<Window*>(glfwGetWindowUserPointer(glfw_window));
-            if (window != nullptr) {
-                window->update_size_impl(static_cast<uint32_t>(width),
-                                         static_cast<uint32_t>(height));
+        impl->handle_, [](GLFWwindow* glfw_window, int width, int height) {
+            auto* impl = static_cast<Impl*>(glfwGetWindowUserPointer(glfw_window));
+            if (impl != nullptr) {
+                impl->updateSize(static_cast<uint32_t>(width),
+                                 static_cast<uint32_t>(height));
             }
         });
 
-    return window;
+    return Window(std::move(impl));
 }
 
-Window::Window(void* handle, uint32_t width, uint32_t height) noexcept
-    : handle_(handle), width_(width), height_(height) {}
+Window::Window(std::unique_ptr<Impl> impl) noexcept : impl_(std::move(impl)) {}
 
-Window::~Window() {
-    destroy();
+Window::~Window() = default;
+
+Window::Window(Window&&) noexcept = default;
+
+Window& Window::operator=(Window&&) noexcept = default;
+
+bool Window::isOpen() const noexcept {
+    return impl_ != nullptr && impl_->handle_ != nullptr &&
+           !glfwWindowShouldClose(impl_->handle_);
 }
 
-Window::Window(Window&& other) noexcept
-    : handle_(other.handle_), width_(other.width_), height_(other.height_) {
-    other.handle_ = nullptr;
-    other.width_ = 0;
-    other.height_ = 0;
-
-    if (handle_ != nullptr) {
-        glfwSetWindowUserPointer(static_cast<GLFWwindow*>(handle_), this);
-    }
-}
-
-Window& Window::operator=(Window&& other) noexcept {
-    if (this != &other) {
-        destroy();
-
-        handle_ = other.handle_;
-        width_ = other.width_;
-        height_ = other.height_;
-
-        other.handle_ = nullptr;
-        other.width_ = 0;
-        other.height_ = 0;
-
-        if (handle_ != nullptr) {
-            glfwSetWindowUserPointer(static_cast<GLFWwindow*>(handle_), this);
-        }
-    }
-    return *this;
-}
-
-bool Window::is_open() const noexcept {
-    return handle_ != nullptr && !glfwWindowShouldClose(static_cast<GLFWwindow*>(handle_));
-}
-
-void Window::poll_events() {
-    if (handle_ != nullptr) {
+void Window::pollEvents() {
+    if (impl_ != nullptr && impl_->handle_ != nullptr) {
         glfwPollEvents();
     }
 }
 
 uint32_t Window::width() const noexcept {
-    return width_;
+    return impl_ != nullptr ? impl_->width_ : 0;
 }
 
 uint32_t Window::height() const noexcept {
-    return height_;
+    return impl_ != nullptr ? impl_->height_ : 0;
 }
 
-NativeWindowHandle Window::native_handle() const noexcept {
-    return handle_;
-}
-
-void Window::destroy() noexcept {
-    if (handle_ == nullptr) {
-        return;
-    }
-
-    auto* handle = static_cast<GLFWwindow*>(handle_);
-    glfwSetWindowUserPointer(handle, nullptr);
-    glfwDestroyWindow(handle);
-    handle_ = nullptr;
-    release_glfw();
-}
-
-void Window::update_size_impl(uint32_t width, uint32_t height) noexcept {
-    width_ = width;
-    height_ = height;
+NativeWindowHandle Window::nativeHandle() const noexcept {
+    return impl_ != nullptr ? static_cast<NativeWindowHandle>(impl_->handle_) : nullptr;
 }
 
 }  // namespace loom

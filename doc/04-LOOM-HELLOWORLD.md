@@ -42,7 +42,7 @@ hello_loom/
 | API | 定义位置 |
 | --- | --- |
 | `loom::App::create` / `create_mesh` / `create_material` / `draw` / `run` | `include/loom/app.h`；契约 §6.2 |
-| `loom::Window::create(WindowDesc)` / `is_open` / `poll_events` | `include/loom/window.h`；契约 §4.1 |
+| `loom::Window::create(WindowDesc)` / `isOpen` / `pollEvents` | `include/loom/window.h`；契约 §4.1 |
 | `loom::Renderer::create(Window&, Profile) -> Expected<Renderer, Error>` | `include/loom/renderer.h`；契约 §6.1 |
 | `loom::Renderer::create_mesh(MeshData) -> Expected<MeshOwner, Error>` | `include/loom/renderer.h`；契约 §6.1 |
 | `loom::Renderer::create_material(MaterialDesc) -> Expected<MaterialOwner, Error>` | `include/loom/renderer.h`；契约 §6.1 |
@@ -178,8 +178,8 @@ int main() {
     }
     auto material = std::move(*material_result);
 
-    while (window.is_open()) {
-        window.poll_events();
+    while (window.isOpen()) {
+        window.pollEvents();
 
         auto frame = renderer.begin_frame();
         (void)frame;                        // 需要 elapsed_time / timeline_value 时使用
@@ -240,8 +240,8 @@ int main() {
     if (!material_result) { std::cerr << material_result.error().message << "\n"; return 1; }
     auto material = std::move(*material_result);
 
-    while (window.is_open()) {
-        window.poll_events();
+    while (window.isOpen()) {
+        window.pollEvents();
         auto frame = renderer.begin_frame();
         (void)frame;
         renderer.draw(mesh, material);
@@ -285,7 +285,7 @@ int main() {
 | `loom::Renderer::create(window, profile)`           | 门面层 `Renderer`                          | 依次创建 `Device`（Instance / Surface / 物理逻辑设备 / 队列）、`SwapChain`、按 `Profile::Simple` 装配策略（Timeline + Auto + CpuSorted + DynamicRendering + VMA + Frustum + PerFrame + VSync），注入默认 `forward` pass；非法组合返回 `Expected` 错误 |
 | `renderer.create_mesh(builtin::meshes::triangle())` | 资源层 `MeshData` → `MeshOwner`            | 接收值语义 `MeshData`；创建 staging buffer 上传顶点；创建 device-local vertex buffer；返回 `Expected<OwnedResource<Mesh>, Error>`。**用户不调用任何 `vkCreateBuffer`。** |
 | `renderer.create_material({...})`                   | 资源层 `MaterialDesc` → `MaterialOwner`    | 加载两个 SPIR-V 文件创建 `VkShaderModule`；**不解析 reflection**（ADR-003），descriptor 绑定完全依赖 `MaterialDesc` 的显式声明；无 binding 声明时跳过 descriptor 系统；`requires_depth` 只影响默认 forward pass [ADR-006]；创建 `VkPipelineLayout`（空）和 `VkPipeline`（动态 viewport/scissor） |
-| `window.is_open()` / `poll_events()`                | 平台层 `Window`                            | 返回 `!glfwWindowShouldClose`；调用 `glfwPollEvents`；resize 后仅更新尺寸，`Renderer::begin_frame` 在下一帧主动检测并重建 swapchain |
+| `window.isOpen()` / `pollEvents()`                | 平台层 `Window`                            | 返回 `!glfwWindowShouldClose`；调用 `glfwPollEvents`；resize 后仅更新尺寸，`Renderer::begin_frame` 在下一帧主动检测并重建 swapchain |
 | `renderer.begin_frame()`                            | 门面层 `Renderer` + `FrameContext`         | 等待当前帧的 `FrameSync`；`vkAcquireNextImageKHR`；更新 `FrameContext`（时间线值、image index、帧号、命令缓冲、elapsed time）；把时间线值注入 `ResourceManager::current_retire_value()` 并执行 `LifetimePolicy::collect_garbage()` |
 | `renderer.draw(mesh, material)`                     | 门面层 `Renderer` 便捷 API                 | 构造 `RenderItem{ mesh, material, world_transform=identity, bounds=mesh.local_bounds, sort_key=0 }`，推入本帧 item 列表。**不立即发 draw。** |
 | `renderer.end_frame()`                              | 门面层 `Renderer` + `RenderGraph::execute` | 经 `CullPolicy` 过滤后调用 `RenderGraph::execute(cb, params, items)`；默认 forward pass 内 `SubmitPolicy::CpuSorted` **生成**按 `pipeline` 排序的绘制命令（`vkCmdBindVertexBuffers` + `vkCmdDraw`）；`vkQueueSubmit` + `vkQueuePresentKHR` |
@@ -438,8 +438,8 @@ cd build && ./hello_loom
 ### Q4：如果我要画 1000 个三角形怎么办？
 
 ```
-while (window.is_open()) {
-    window.poll_events();
+while (window.isOpen()) {
+    window.pollEvents();
     auto frame = renderer.begin_frame();
 
     float t = frame.elapsed_time();

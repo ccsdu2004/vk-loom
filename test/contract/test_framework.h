@@ -22,7 +22,7 @@ struct Registrar {
     }
 };
 
-inline int run_all() {
+inline int runAll() {
     for (const TestCase& test : registry()) {
         std::printf("[ RUN      ] %s\n", test.name);
         test.fn();

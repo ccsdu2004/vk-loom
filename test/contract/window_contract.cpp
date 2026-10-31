@@ -1,5 +1,5 @@
 #include "window_contract.h"
 
 int main() {
-    return loom_test::run_all();
+    return loom_test::runAll();
 }
