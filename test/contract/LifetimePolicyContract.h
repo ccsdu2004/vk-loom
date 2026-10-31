@@ -1,6 +1,6 @@
 #pragma once
 
-#include "TestFramework.h"
+#include <gtest/gtest.h>
 
 #include <loom/DeletionQueue.h>
 #include <loom/policy/LifetimePolicy.h>
@@ -18,113 +18,113 @@ concept HasSyncPolicyAccess = requires(T& value) { value.syncPolicy(); };
 
 }  // namespace
 
-LOOM_TEST(AcquireReturnsLiveToken) {
+TEST(LifetimePolicy, AcquireReturnsLiveToken) {
     loom::AutoLifetimePolicy policy;
     auto token = policy.acquire();
-    LOOM_CHECK(token);
-    LOOM_CHECK(*token != loom::kInvalidLifetimeToken);
-    LOOM_CHECK(std::string_view(policy.name()) == "AutoLifetimePolicy");
+    ASSERT_TRUE(token);
+    ASSERT_TRUE(*token != loom::kInvalidLifetimeToken);
+    ASSERT_TRUE(std::string_view(policy.name()) == "AutoLifetimePolicy");
 }
 
-LOOM_TEST(AcquireReturnsUniqueTokens) {
+TEST(LifetimePolicy, AcquireReturnsUniqueTokens) {
     loom::AutoLifetimePolicy policy;
     auto first = policy.acquire();
     auto second = policy.acquire();
-    LOOM_CHECK(first);
-    LOOM_CHECK(second);
-    LOOM_CHECK(*first != *second);
-    LOOM_CHECK(policy.name() != nullptr);
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(second);
+    ASSERT_TRUE(*first != *second);
+    ASSERT_TRUE(policy.name() != nullptr);
 }
 
-LOOM_TEST(RetireSchedulesDeletion) {
+TEST(LifetimePolicy, RetireSchedulesDeletion) {
     loom::DeletionQueue queue;
     queue.setCurrentRetireValue(5);
 
     loom::AutoLifetimePolicy policy;
     auto token = policy.acquire();
-    LOOM_CHECK(token);
+    ASSERT_TRUE(token);
 
     int destroyed = 0;
     auto retired = policy.retire(*token, queue, [&destroyed] { ++destroyed; });
-    LOOM_CHECK(retired);
-    LOOM_CHECK(queue.size() == 1);
-    LOOM_CHECK(destroyed == 0);
+    ASSERT_TRUE(retired);
+    ASSERT_TRUE(queue.size() == 1);
+    ASSERT_TRUE(destroyed == 0);
 
     policy.collectGarbage(queue, 4);
-    LOOM_CHECK(destroyed == 0);
-    LOOM_CHECK(queue.size() == 1);
+    ASSERT_TRUE(destroyed == 0);
+    ASSERT_TRUE(queue.size() == 1);
 
     policy.collectGarbage(queue, 5);
-    LOOM_CHECK(destroyed == 1);
-    LOOM_CHECK(queue.size() == 0);
+    ASSERT_TRUE(destroyed == 1);
+    ASSERT_TRUE(queue.size() == 0);
 }
 
-LOOM_TEST(RetireUnknownTokenFails) {
+TEST(LifetimePolicy, RetireUnknownTokenFails) {
     loom::DeletionQueue queue;
     loom::AutoLifetimePolicy policy;
 
     auto retired = policy.retire(999, queue, [] {});
-    LOOM_CHECK(!retired);
-    LOOM_CHECK(retired.error().code == loom::Error::Code::InvalidLifetimeToken);
-    LOOM_CHECK(queue.size() == 0);
+    ASSERT_TRUE(!retired);
+    ASSERT_TRUE(retired.error().code == loom::Error::Code::InvalidLifetimeToken);
+    ASSERT_TRUE(queue.size() == 0);
 }
 
-LOOM_TEST(RetireTwiceFails) {
+TEST(LifetimePolicy, RetireTwiceFails) {
     loom::DeletionQueue queue;
     loom::AutoLifetimePolicy policy;
 
     auto token = policy.acquire();
-    LOOM_CHECK(token);
-    LOOM_CHECK(policy.retire(*token, queue, [] {}));
+    ASSERT_TRUE(token);
+    ASSERT_TRUE(policy.retire(*token, queue, [] {}));
 
     auto retired_again = policy.retire(*token, queue, [] {});
-    LOOM_CHECK(!retired_again);
-    LOOM_CHECK(retired_again.error().code ==
+    ASSERT_TRUE(!retired_again);
+    ASSERT_TRUE(retired_again.error().code ==
                loom::Error::Code::InvalidLifetimeToken);
 }
 
-LOOM_TEST(CollectGarbageRespectsTimeline) {
+TEST(LifetimePolicy, CollectGarbageRespectsTimeline) {
     loom::DeletionQueue queue;
     loom::AutoLifetimePolicy policy;
 
     queue.setCurrentRetireValue(5);
     auto early = policy.acquire();
-    LOOM_CHECK(early);
+    ASSERT_TRUE(early);
     int destroyed = 0;
-    LOOM_CHECK(policy.retire(*early, queue, [&destroyed] { ++destroyed; }));
+    ASSERT_TRUE(policy.retire(*early, queue, [&destroyed] { ++destroyed; }));
 
     queue.setCurrentRetireValue(10);
     auto late = policy.acquire();
-    LOOM_CHECK(late);
-    LOOM_CHECK(policy.retire(*late, queue, [&destroyed] { ++destroyed; }));
+    ASSERT_TRUE(late);
+    ASSERT_TRUE(policy.retire(*late, queue, [&destroyed] { ++destroyed; }));
 
     policy.collectGarbage(queue, 9);
-    LOOM_CHECK(destroyed == 1);
-    LOOM_CHECK(queue.size() == 1);
+    ASSERT_TRUE(destroyed == 1);
+    ASSERT_TRUE(queue.size() == 1);
 
     policy.collectGarbage(queue, 10);
-    LOOM_CHECK(destroyed == 2);
-    LOOM_CHECK(queue.size() == 0);
+    ASSERT_TRUE(destroyed == 2);
+    ASSERT_TRUE(queue.size() == 0);
 }
 
-LOOM_TEST(ManualLifetimePolicyRetiresExplicitly) {
+TEST(LifetimePolicy, ManualLifetimePolicyRetiresExplicitly) {
     loom::DeletionQueue queue;
     queue.setCurrentRetireValue(3);
 
     loom::ManualLifetimePolicy policy;
-    LOOM_CHECK(std::string_view(policy.name()) == "ManualLifetimePolicy");
+    ASSERT_TRUE(std::string_view(policy.name()) == "ManualLifetimePolicy");
 
     auto token = policy.acquire();
-    LOOM_CHECK(token);
+    ASSERT_TRUE(token);
 
     int destroyed = 0;
-    LOOM_CHECK(policy.retire(*token, queue, [&destroyed] { ++destroyed; }));
+    ASSERT_TRUE(policy.retire(*token, queue, [&destroyed] { ++destroyed; }));
     policy.collectGarbage(queue, 3);
-    LOOM_CHECK(destroyed == 1);
+    ASSERT_TRUE(destroyed == 1);
 }
 
-LOOM_TEST(PolicyHasNoSyncSurface) {
+TEST(LifetimePolicy, PolicyHasNoSyncSurface) {
     static_assert(!HasTimelineQuery<loom::LifetimePolicy>);
     static_assert(!HasSyncPolicyAccess<loom::LifetimePolicy>);
-    LOOM_CHECK(true);
+    ASSERT_TRUE(true);
 }

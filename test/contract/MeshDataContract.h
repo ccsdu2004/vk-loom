@@ -1,6 +1,6 @@
 #pragma once
 
-#include "TestFramework.h"
+#include <gtest/gtest.h>
 
 #include <loom/MeshData.h>
 
@@ -20,36 +20,36 @@ loom::MeshData makeTriangleData() {
 
 }  // namespace
 
-LOOM_TEST(MeshDataRejectsUnalignedStride) {
+TEST(MeshData, MeshDataRejectsUnalignedStride) {
     loom::MeshData data;
     data.layout.stride = 12;
     data.layout.attributes = {{0, loom::VertexFormat::FLOAT3, 0}};
     data.vertex_data.resize(10);
 
     const auto result = data.validate();
-    LOOM_CHECK(!result);
-    LOOM_CHECK(result.error().code == loom::Error::Code::InvalidMeshStride);
+    ASSERT_TRUE(!result);
+    ASSERT_TRUE(result.error().code == loom::Error::Code::InvalidMeshStride);
 }
 
-LOOM_TEST(MeshDataRejectsOutOfRangeIndex) {
+TEST(MeshData, MeshDataRejectsOutOfRangeIndex) {
     loom::MeshData data = makeTriangleData();
     data.indices = {3};
 
     const auto result = data.validate();
-    LOOM_CHECK(!result);
-    LOOM_CHECK(result.error().code == loom::Error::Code::InvalidMeshIndexRange);
+    ASSERT_TRUE(!result);
+    ASSERT_TRUE(result.error().code == loom::Error::Code::InvalidMeshIndexRange);
 }
 
-LOOM_TEST(MeshDataFromPositionsValidates) {
+TEST(MeshData, MeshDataFromPositionsValidates) {
     const loom::MeshData data = makeTriangleData();
 
-    LOOM_CHECK(static_cast<bool>(data.validate()));
-    LOOM_CHECK(data.layout.stride == 12);
-    LOOM_CHECK(data.vertex_data.size() == 36);
-    LOOM_CHECK(data.local_bounds.isValid());
+    ASSERT_TRUE(static_cast<bool>(data.validate()));
+    ASSERT_TRUE(data.layout.stride == 12);
+    ASSERT_TRUE(data.vertex_data.size() == 36);
+    ASSERT_TRUE(data.local_bounds.isValid());
 }
 
-LOOM_TEST(ZeroCopyWhenSizeMatches) {
+TEST(MeshData, ZeroCopyWhenSizeMatches) {
     struct Vertex {
         float x;
         float y;
@@ -68,11 +68,11 @@ LOOM_TEST(ZeroCopyWhenSizeMatches) {
     const loom::MeshData data =
         loom::mesh_data::fromInterleaved(std::span<const Vertex>(vertices, 3), layout);
 
-    LOOM_CHECK(data.vertex_data.size() == sizeof(vertices));
-    LOOM_CHECK(std::memcmp(data.vertex_data.data(), vertices, sizeof(vertices)) == 0);
+    ASSERT_TRUE(data.vertex_data.size() == sizeof(vertices));
+    ASSERT_TRUE(std::memcmp(data.vertex_data.data(), vertices, sizeof(vertices)) == 0);
 }
 
-LOOM_TEST(EmptyWhenSizeExceedsStride) {
+TEST(MeshData, EmptyWhenSizeExceedsStride) {
     struct Vertex {
         float x;
         float y;
@@ -88,6 +88,6 @@ LOOM_TEST(EmptyWhenSizeExceedsStride) {
     const loom::MeshData data =
         loom::mesh_data::fromInterleaved(std::span<const Vertex>(vertices, 1), layout);
 
-    LOOM_CHECK(data.vertex_data.empty());
-    LOOM_CHECK(data.layout.stride == 0);
+    ASSERT_TRUE(data.vertex_data.empty());
+    ASSERT_TRUE(data.layout.stride == 0);
 }

@@ -1,24 +1,12 @@
 #pragma once
 
+#include <loom/Predef.h>
+
 #include <functional>
 #include <memory>
 #include <utility>
 
 namespace loom {
-
-class ResourceManager;
-
-template <typename T>
-class ResourceView;
-
-template <typename T>
-class OwnedResource;
-
-template <typename T>
-class BorrowedResource;
-
-template <typename T>
-class SharedResource;
 
 namespace detail {
 

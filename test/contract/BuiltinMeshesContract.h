@@ -1,12 +1,12 @@
 #pragma once
 
-#include "TestFramework.h"
+#include <gtest/gtest.h>
 
 #include <loom/builtin/Meshes.h>
 
 #include <span>
 
-LOOM_TEST(TriangleEquivalentToFromPositions) {
+TEST(BuiltinMeshes, TriangleEquivalentToFromPositions) {
     const glm::vec3 positions[3] = {
         {0.0f, -0.5f, 0.0f},
         {0.5f, 0.5f, 0.0f},
@@ -17,17 +17,17 @@ LOOM_TEST(TriangleEquivalentToFromPositions) {
         loom::mesh_data::fromPositions(std::span<const glm::vec3>(positions, 3));
     const loom::MeshData actual = loom::builtin::meshes::triangle();
 
-    LOOM_CHECK(actual.layout.stride == expected.layout.stride);
-    LOOM_CHECK(actual.vertex_data == expected.vertex_data);
-    LOOM_CHECK(actual.local_bounds.min == expected.local_bounds.min);
-    LOOM_CHECK(actual.local_bounds.max == expected.local_bounds.max);
+    ASSERT_TRUE(actual.layout.stride == expected.layout.stride);
+    ASSERT_TRUE(actual.vertex_data == expected.vertex_data);
+    ASSERT_TRUE(actual.local_bounds.min == expected.local_bounds.min);
+    ASSERT_TRUE(actual.local_bounds.max == expected.local_bounds.max);
 }
 
-LOOM_TEST(CubeHasPerFaceNormals) {
+TEST(BuiltinMeshes, CubeHasPerFaceNormals) {
     const loom::MeshData cube = loom::builtin::meshes::cube();
 
-    LOOM_CHECK(static_cast<bool>(cube.validate()));
-    LOOM_CHECK(cube.vertex_data.size() == 24 * 24);
-    LOOM_CHECK(cube.indices.size() == 36);
-    LOOM_CHECK(cube.layout.stride == 24);
+    ASSERT_TRUE(static_cast<bool>(cube.validate()));
+    ASSERT_TRUE(cube.vertex_data.size() == 24 * 24);
+    ASSERT_TRUE(cube.indices.size() == 36);
+    ASSERT_TRUE(cube.layout.stride == 24);
 }

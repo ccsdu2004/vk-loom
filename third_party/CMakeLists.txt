@@ -37,6 +37,18 @@ target_link_libraries(loom_third_party INTERFACE loom_tinyobjloader)
 add_subdirectory(ktx)
 target_link_libraries(loom_third_party INTERFACE loom::ktx)
 
+# --- GoogleTest (vendored, tests only) -------------------------------------
+if(LOOM_BUILD_TESTS)
+    set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+    add_subdirectory(googletest EXCLUDE_FROM_ALL)
+
+    add_library(loom_gtest INTERFACE)
+    add_library(loom::gtest ALIAS loom_gtest)
+    target_link_libraries(loom_gtest INTERFACE GTest::gtest GTest::gtest_main)
+    message(STATUS "Loom: using vendored GoogleTest 1.18.0")
+endif()
+
 # --- Vulkan -----------------------------------------------------------------
 find_package(Vulkan QUIET)
 if(Vulkan_FOUND)

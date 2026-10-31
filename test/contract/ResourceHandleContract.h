@@ -1,6 +1,6 @@
 #pragma once
 
-#include "TestFramework.h"
+#include <gtest/gtest.h>
 
 #include <loom/DeletionQueue.h>
 #include <loom/ResourceHandle.h>
@@ -28,50 +28,50 @@ std::shared_ptr<loom::ResourceManager> makeManager() {
 
 }  // namespace
 
-LOOM_TEST(ViewFromOwner) {
+TEST(Resource, ViewFromOwner) {
     auto manager = makeManager();
     auto owned = manager->adopt(new TestResource);
     loom::ResourceView<TestResource> view = owned.view();
 
-    LOOM_CHECK(view.get() == owned.get());
-    LOOM_CHECK(static_cast<bool>(view));
+    ASSERT_TRUE(view.get() == owned.get());
+    ASSERT_TRUE(static_cast<bool>(view));
 }
 
-LOOM_TEST(EmptyViewIsFalse) {
+TEST(Resource, EmptyViewIsFalse) {
     loom::ResourceView<TestResource> view;
-    LOOM_CHECK(view.get() == nullptr);
-    LOOM_CHECK(!view);
+    ASSERT_TRUE(view.get() == nullptr);
+    ASSERT_TRUE(!view);
 }
 
-LOOM_TEST(DestructorPushesToQueue) {
+TEST(Resource, DestructorPushesToQueue) {
     TestResource::destroyed = 0;
     auto manager = makeManager();
     manager->setCurrentRetireValue(5);
 
     {
         auto owned = manager->adopt(new TestResource);
-        LOOM_CHECK(manager->deletionQueue().size() == 0);
+        ASSERT_TRUE(manager->deletionQueue().size() == 0);
     }
 
-    LOOM_CHECK(manager->deletionQueue().size() == 1);
+    ASSERT_TRUE(manager->deletionQueue().size() == 1);
     manager->deletionQueue().process(4);
-    LOOM_CHECK(TestResource::destroyed == 0);
+    ASSERT_TRUE(TestResource::destroyed == 0);
     manager->deletionQueue().process(5);
-    LOOM_CHECK(TestResource::destroyed == 1);
-    LOOM_CHECK(manager->deletionQueue().size() == 0);
+    ASSERT_TRUE(TestResource::destroyed == 1);
+    ASSERT_TRUE(manager->deletionQueue().size() == 0);
 }
 
-LOOM_TEST(MovedFromIsEmpty) {
+TEST(Resource, MovedFromIsEmpty) {
     auto manager = makeManager();
     auto owned = manager->adopt(new TestResource);
 
     auto moved = std::move(owned);
-    LOOM_CHECK(owned.get() == nullptr);
-    LOOM_CHECK(!owned);
-    LOOM_CHECK(moved.get() != nullptr);
+    ASSERT_TRUE(owned.get() == nullptr);
+    ASSERT_TRUE(!owned);
+    ASSERT_TRUE(moved.get() != nullptr);
 }
 
-LOOM_TEST(ExpiredManagerNoCrash) {
+TEST(Resource, ExpiredManagerNoCrash) {
     TestResource* resource = nullptr;
     {
         auto manager = makeManager();
@@ -80,10 +80,10 @@ LOOM_TEST(ExpiredManagerNoCrash) {
         manager.reset();
         // owned is destroyed after the manager; its weak_ptr is expired.
     }
-    LOOM_CHECK(resource != nullptr);
+    ASSERT_TRUE(resource != nullptr);
 }
 
-LOOM_TEST(BorrowedDoesNotDestroy) {
+TEST(Resource, BorrowedDoesNotDestroy) {
     TestResource resource;
     bool released = false;
 
@@ -91,28 +91,28 @@ LOOM_TEST(BorrowedDoesNotDestroy) {
         loom::BorrowedResource<TestResource> borrowed(
             &resource, [&released] { released = true; });
         loom::ResourceView<TestResource> view = borrowed;
-        LOOM_CHECK(view.get() == &resource);
+        ASSERT_TRUE(view.get() == &resource);
     }
 
-    LOOM_CHECK(released);
+    ASSERT_TRUE(released);
 }
 
-LOOM_TEST(ViewFromBorrowed) {
+TEST(Resource, ViewFromBorrowed) {
     TestResource resource;
     loom::BorrowedResource<TestResource> borrowed(&resource);
     loom::ResourceView<TestResource> view(borrowed);
-    LOOM_CHECK(view.get() == &resource);
+    ASSERT_TRUE(view.get() == &resource);
 }
 
-LOOM_TEST(ViewFromShared) {
+TEST(Resource, ViewFromShared) {
     auto shared = std::make_shared<TestResource>();
     loom::SharedResource<TestResource> wrapper(shared);
     loom::ResourceView<TestResource> view(wrapper);
-    LOOM_CHECK(view.get() == shared.get());
-    LOOM_CHECK(wrapper.get().use_count() >= 2);
+    ASSERT_TRUE(view.get() == shared.get());
+    ASSERT_TRUE(wrapper.get().use_count() >= 2);
 }
 
-LOOM_TEST(BorrowedMoveClearsSource) {
+TEST(Resource, BorrowedMoveClearsSource) {
     TestResource resource;
     int releases = 0;
 
@@ -120,14 +120,14 @@ LOOM_TEST(BorrowedMoveClearsSource) {
         loom::BorrowedResource<TestResource> first(
             &resource, [&releases] { ++releases; });
         auto moved = std::move(first);
-        LOOM_CHECK(first.get() == nullptr);
-        LOOM_CHECK(moved.get() == &resource);
+        ASSERT_TRUE(first.get() == nullptr);
+        ASSERT_TRUE(moved.get() == &resource);
     }
 
-    LOOM_CHECK(releases == 1);
+    ASSERT_TRUE(releases == 1);
 }
 
-LOOM_TEST(ProcessRespectsTimeline) {
+TEST(Resource, ProcessRespectsTimeline) {
     loom::DeletionQueue queue;
     int calls = 0;
 
@@ -135,15 +135,15 @@ LOOM_TEST(ProcessRespectsTimeline) {
     queue.push(10, [&calls] { ++calls; });
 
     queue.process(5);
-    LOOM_CHECK(calls == 1);
+    ASSERT_TRUE(calls == 1);
     queue.process(9);
-    LOOM_CHECK(calls == 1);
+    ASSERT_TRUE(calls == 1);
     queue.process(10);
-    LOOM_CHECK(calls == 2);
-    LOOM_CHECK(queue.size() == 0);
+    ASSERT_TRUE(calls == 2);
+    ASSERT_TRUE(queue.size() == 0);
 }
 
-LOOM_TEST(ConcurrentPushSafe) {
+TEST(Resource, ConcurrentPushSafe) {
     loom::DeletionQueue queue;
     std::vector<std::thread> threads;
 
@@ -158,33 +158,33 @@ LOOM_TEST(ConcurrentPushSafe) {
         thread.join();
     }
 
-    LOOM_CHECK(queue.size() == 400);
+    ASSERT_TRUE(queue.size() == 400);
     queue.process(std::numeric_limits<uint64_t>::max());
-    LOOM_CHECK(queue.size() == 0);
+    ASSERT_TRUE(queue.size() == 0);
 }
 
-LOOM_TEST(ExternalSemaphoreCreateWrapsHandle) {
+TEST(Resource, ExternalSemaphoreCreateWrapsHandle) {
     int native = 0;
     auto created = loom::ExternalSemaphore::create(&native);
-    LOOM_CHECK(created);
-    LOOM_CHECK(created->handle() == &native);
+    ASSERT_TRUE(created);
+    ASSERT_TRUE(created->handle() == &native);
 
     loom::ExternalSemaphore moved(std::move(*created));
-    LOOM_CHECK(created->handle() == nullptr);
-    LOOM_CHECK(moved.handle() == &native);
+    ASSERT_TRUE(created->handle() == nullptr);
+    ASSERT_TRUE(moved.handle() == &native);
 }
 
-LOOM_TEST(ExternalSemaphoreRejectsNullHandle) {
+TEST(Resource, ExternalSemaphoreRejectsNullHandle) {
     auto created = loom::ExternalSemaphore::create(nullptr);
-    LOOM_CHECK(!created);
-    LOOM_CHECK(created.error().code == loom::Error::Code::VulkanCreationFailed);
-    LOOM_CHECK(!created.error().message.empty());
+    ASSERT_TRUE(!created);
+    ASSERT_TRUE(created.error().code == loom::Error::Code::VulkanCreationFailed);
+    ASSERT_TRUE(!created.error().message.empty());
 }
 
-LOOM_TEST(NotifyDestroyedStopsAccess) {
+TEST(Resource, NotifyDestroyedStopsAccess) {
     int native = 0;
     auto created = loom::ExternalSemaphore::create(&native);
-    LOOM_CHECK(created);
+    ASSERT_TRUE(created);
     loom::ExternalSemaphore& semaphore = *created;
 
     bool called = false;
@@ -195,21 +195,21 @@ LOOM_TEST(NotifyDestroyedStopsAccess) {
     });
 
     semaphore.notifyFrameSubmitted(7);
-    LOOM_CHECK(called);
-    LOOM_CHECK(seen == 7);
+    ASSERT_TRUE(called);
+    ASSERT_TRUE(seen == 7);
 
     semaphore.notifyDestroyed();
-    LOOM_CHECK(semaphore.handle() == nullptr);
+    ASSERT_TRUE(semaphore.handle() == nullptr);
 
     called = false;
     semaphore.notifyFrameSubmitted(8);
-    LOOM_CHECK(!called);
+    ASSERT_TRUE(!called);
 }
 
-LOOM_TEST(OnFrameSubmittedReplacesCallback) {
+TEST(Resource, OnFrameSubmittedReplacesCallback) {
     int native = 0;
     auto created = loom::ExternalSemaphore::create(&native);
-    LOOM_CHECK(created);
+    ASSERT_TRUE(created);
 
     int first_calls = 0;
     int second_calls = 0;
@@ -217,6 +217,6 @@ LOOM_TEST(OnFrameSubmittedReplacesCallback) {
     created->onFrameSubmitted([&second_calls](uint64_t) { ++second_calls; });
 
     created->notifyFrameSubmitted(1);
-    LOOM_CHECK(first_calls == 0);
-    LOOM_CHECK(second_calls == 1);
+    ASSERT_TRUE(first_calls == 0);
+    ASSERT_TRUE(second_calls == 1);
 }

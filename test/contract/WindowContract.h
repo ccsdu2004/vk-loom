@@ -1,6 +1,6 @@
 #pragma once
 
-#include "TestFramework.h"
+#include <gtest/gtest.h>
 
 #include <loom/Window.h>
 
@@ -25,7 +25,7 @@ loom::Window requireWindow(loom::WindowDesc desc) {
 
 }  // namespace
 
-LOOM_TEST(WindowCreateRejectsZeroSize) {
+TEST(Window, WindowCreateRejectsZeroSize) {
     auto result = loom::Window::create(loom::WindowDesc{
         .title = "zero size",
         .width = 0,
@@ -33,12 +33,12 @@ LOOM_TEST(WindowCreateRejectsZeroSize) {
         .resizable = true,
     });
 
-    LOOM_CHECK(!result);
-    LOOM_CHECK(result.error().code == loom::Error::Code::PlatformInitFailed);
-    LOOM_CHECK(!result.error().message.empty());
+    ASSERT_TRUE(!result);
+    ASSERT_TRUE(result.error().code == loom::Error::Code::PlatformInitFailed);
+    ASSERT_TRUE(!result.error().message.empty());
 }
 
-LOOM_TEST(WindowCreateReportsFramebufferSize) {
+TEST(Window, WindowCreateReportsFramebufferSize) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "framebuffer size",
         .width = 640,
@@ -46,13 +46,13 @@ LOOM_TEST(WindowCreateReportsFramebufferSize) {
         .resizable = true,
     });
 
-    LOOM_CHECK(window.nativeHandle() != nullptr);
-    LOOM_CHECK(window.isOpen());
-    LOOM_CHECK(window.width() > 0);
-    LOOM_CHECK(window.height() > 0);
+    ASSERT_TRUE(window.nativeHandle() != nullptr);
+    ASSERT_TRUE(window.isOpen());
+    ASSERT_TRUE(window.width() > 0);
+    ASSERT_TRUE(window.height() > 0);
 }
 
-LOOM_TEST(WindowMovePreservesHandle) {
+TEST(Window, WindowMovePreservesHandle) {
     loom::Window first = requireWindow(loom::WindowDesc{
         .title = "move",
         .width = 640,
@@ -63,12 +63,12 @@ LOOM_TEST(WindowMovePreservesHandle) {
     auto* handle = static_cast<GLFWwindow*>(first.nativeHandle());
     loom::Window moved = std::move(first);
 
-    LOOM_CHECK(first.nativeHandle() == nullptr);
-    LOOM_CHECK(moved.nativeHandle() == handle);
-    LOOM_CHECK(moved.isOpen());
+    ASSERT_TRUE(first.nativeHandle() == nullptr);
+    ASSERT_TRUE(moved.nativeHandle() == handle);
+    ASSERT_TRUE(moved.isOpen());
 }
 
-LOOM_TEST(WindowResizeUpdatesFramebufferSize) {
+TEST(Window, WindowResizeUpdatesFramebufferSize) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "resize",
         .width = 640,
@@ -84,13 +84,13 @@ LOOM_TEST(WindowResizeUpdatesFramebufferSize) {
     int framebuffer_height = 0;
     glfwGetFramebufferSize(handle, &framebuffer_width, &framebuffer_height);
 
-    LOOM_CHECK(framebuffer_width > 0);
-    LOOM_CHECK(framebuffer_height > 0);
-    LOOM_CHECK(window.width() == static_cast<uint32_t>(framebuffer_width));
-    LOOM_CHECK(window.height() == static_cast<uint32_t>(framebuffer_height));
+    ASSERT_TRUE(framebuffer_width > 0);
+    ASSERT_TRUE(framebuffer_height > 0);
+    ASSERT_TRUE(window.width() == static_cast<uint32_t>(framebuffer_width));
+    ASSERT_TRUE(window.height() == static_cast<uint32_t>(framebuffer_height));
 }
 
-LOOM_TEST(WindowCloseSetsNotOpen) {
+TEST(Window, WindowCloseSetsNotOpen) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "close",
         .width = 320,
@@ -101,6 +101,6 @@ LOOM_TEST(WindowCloseSetsNotOpen) {
     auto* handle = static_cast<GLFWwindow*>(window.nativeHandle());
     glfwSetWindowShouldClose(handle, GLFW_TRUE);
 
-    LOOM_CHECK(!window.isOpen());
+    ASSERT_TRUE(!window.isOpen());
     window.pollEvents();
 }

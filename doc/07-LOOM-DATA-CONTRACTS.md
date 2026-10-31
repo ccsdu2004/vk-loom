@@ -399,12 +399,7 @@ struct RenderItem {
 ```
 namespace loom {
 
-// 前向声明
-class Mesh;
-class Material;
-class Pipeline;
-class Texture;
-class Buffer;
+// 前置声明见 include/loom/Predef.h（Mesh / Material / Pipeline / Texture / Buffer）
 
 // 所有者：不可拷贝、可移动，持有资源所有权
 using MeshOwner     = OwnedResource<Mesh>;

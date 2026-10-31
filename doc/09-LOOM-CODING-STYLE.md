@@ -20,7 +20,7 @@
 | 枚举类型 | PascalCase | `Error::Code`、`DepthFormat` |
 | 枚举值 | PascalCase | `D32`、`RGBA8_SRGB`、`PlatformInitFailed` |
 | 编译期常量 | `k` + PascalCase | `kMaxFramesInFlight` |
-| 宏 | `LOOM_` + UPPER_SNAKE | `LOOM_TEST`、`LOOM_CHECK` |
+| 宏 | `LOOM_` + UPPER_SNAKE | 项目宏使用 `LOOM_` 前缀；测试直接使用 GoogleTest 的 `TEST` / `ASSERT_*` |
 | 文件名 | PascalCase（C++ 源/头） | `Window.h`、`WindowGlfw.cpp`、`BoundingBox.h`、`WindowContract.h` |
 | 测试用例 | PascalCase | `WindowMovePreservesHandle` |
 | ADR / 文档 | `ADR-NNN-*.md` / `NN-LOOM-*.md` | `ADR-018-naming-convention.md` |
@@ -100,6 +100,7 @@ private:
 - 公开头文件不暴露 Vulkan / GLFW 类型；原生句柄用 `void*` 的 `Native*` typedef 或不透明类型。
 - 可能失败的公开 API 返回 `Expected<T, Error>`；定义期错误（如 `RenderGraph::compile`）按契约使用 `bool` + 日志。
 - 前置条件违反用 `assert`；不要用异常做控制流。
+- **前置声明集中管理**：跨模块的 Loom 类型前置声明统一写在 `include/loom/Predef.h`；头文件需要时 `#include <loom/Predef.h>`，不得在 `namespace loom` 内重复声明同一类型。`Predef.h` 只放 `class` / `struct` / 模板前置声明，不放定义、不放标准库头。新增公开类型时，同一次提交补充 `Predef.h`。
 - 资源所有权遵循 `07` §5：`OwnedResource` / `ResourceView` / `BorrowedResource` / `SharedResource` 在类型上可见。
 - 策略接口不持有 `Renderer` / `RenderGraph`；只通过 `FrameContext` / `SubmitContext` 接收帧内状态。
 - 公开 API 的参数和返回值必须能在 `07-LOOM-DATA-CONTRACTS.md` 中找到定义。
@@ -127,3 +128,4 @@ ADR-018 之前写的契约使用 snake_case 方法名（如 `begin_frame`、`cre
 - 代码评审：检查命名、所有权、错误处理、是否暴露原生类型。
 - `python tools/doc_check/doc_check.py --frozen`：检查文档引用、ADR、契约测试映射。
 - 构建与测试：`cmake --build ...`；`ctest -C Release`（`window_contract` 标记 `requires_display`）。
+- 测试框架：使用 vendored GoogleTest（`loom::gtest`），测试函数用 `TEST(Suite, Name)`，断言用 `ASSERT_*` / `EXPECT_*`；不新增自建测试宏。`test/CMakeLists.txt` 用 `gtest_discover_tests()` 注册到 CTest。

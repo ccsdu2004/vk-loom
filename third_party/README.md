@@ -11,11 +11,13 @@ Loom 的第三方依赖层。目标是让 `add_subdirectory(loom)` 的使用者�
 | libktx | vendored | 3.0（reader 子集） | `loom::ktx` | Apache-2.0，`ktx/LICENSE.md` |
 | stb_image | vendored | 2.12 | `loom::stb_image` | public domain / MIT，`stb/stb_image.cpp` 头部 |
 | tinyobjloader | vendored | 2.0.0 | `loom::tinyobjloader` | MIT，`tinyobjloader/tiny_obj_loader.h` 头部 |
+| GoogleTest | vendored（仅 `LOOM_BUILD_TESTS=ON`） | 1.18.0 | `loom::gtest` | BSD-3-Clause，`googletest/LICENSE` |
 | GLFW | vendored 二进制（WIN64 静态库）；缺失时 `find_package` / FetchContent | 3.5.1（vendored） | `loom::glfw` | zlib/libpng，`glfw/LICENSE.md` |
 | VulkanMemoryAllocator | `find_path(vk_mem_alloc.h)`，找不到时 FetchContent | v3.4.0（fetch） | `loom::vma` | MIT |
 | Vulkan | `find_package(Vulkan)` | 使用者安装的 SDK | `Vulkan::Vulkan` | Apache-2.0 / Khronos |
 
-`loom::third_party` 聚合以上依赖；`loom::loom` 后续会公开链接它。
+`loom::third_party` 聚合以上依赖；`loom::loom` 后续会公开链接它。`loom::gtest` 只供
+`test/` 使用，链接 `GTest::gtest` 与 `GTest::gtest_main`，不进入 `loom::third_party`。
 
 ## 来源
 
@@ -56,8 +58,8 @@ out/build/samples/Release/loom_glfw_window.exe --frames 1
 - `LOOM_GLFW_STATIC_RUNTIME`（默认 `OFF`）：使用 `/MT` 静态 CRT 的 `glfw3_mt.lib`；
   同时把全局 `CMAKE_MSVC_RUNTIME_LIBRARY` 设为静态运行时。
 - `LOOM_BUILD_SAMPLES`（默认 `ON`）：构建 `samples/` 下的依赖 smoke 程序。
-- `LOOM_BUILD_TESTS`（默认 `ON`）：构建 `test/` 契约测试；`window_contract` 标记
-  为 `requires_display`，可用 `ctest -LE requires_display` 跳过。
+- `LOOM_BUILD_TESTS`（默认 `ON`）：构建 `test/` 契约测试，并启用 vendored GoogleTest；
+  `window_contract` 标记为 `requires_display`，可用 `ctest -LE requires_display` 跳过。
 - Vulkan SDK 缺失时配置会给出警告，vendored 库仍可单独构建；等实现渲染层时
   再安装 Vulkan SDK。
 
@@ -66,5 +68,6 @@ out/build/samples/Release/loom_glfw_window.exe --frames 1
 1. 保持目录名不变，整体替换源码目录；
 2. 更新本文件的版本表与对应许可证；
 3. 重新生成构建目录并至少编译 `loom::stb_image`、`loom::tinyobjloader`、
-   `loom::ktx`、`loom::glfw` 与 `samples/glfw_window`；
+   `loom::ktx`、`loom::glfw` 与 `samples/glfw_window`；改动 GoogleTest 时额外编译
+   `loom::gtest` 并运行 `ctest`；
 4. 运行 `python tools/doc_check/doc_check.py`，确认文档引用未漂移。

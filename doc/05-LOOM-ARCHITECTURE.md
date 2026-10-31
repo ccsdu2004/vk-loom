@@ -109,9 +109,11 @@ loom/
 │   ├── stb/                      # vendored stb_image 2.12
 │   ├── tinyobjloader/            # vendored 2.0.0
 │   ├── ktx/                      # vendored libktx 3.0（reader 子集）
+│   ├── googletest/               # vendored GoogleTest 1.18.0（测试）
 │   └── glfw/                     # vendored GLFW 3.5.1 WIN64 静态库
 ├── include/loom/                 # 公开头文件
 │   ├── Loom.h                    # 聚合头：App / Renderer / RenderGraph / RenderItem / Profile
+│   ├── Predef.h                  # 统一前置声明（所有跨模块 class/struct/模板）
 │   ├── Error.h                   # Error / Expected
 │   ├── DeletionQueue.h           # 延迟删除队列
 │   ├── App.h
@@ -182,6 +184,7 @@ loom/
 
 | 类型 | 唯一定义位置 |
 | --- | --- |
+| 所有跨模块前置声明 | `include/loom/Predef.h`（只声明，不定义） |
 | `VertexFormat` / `VertexLayout` / `BoundingBox` / `MeshData` | `07-LOOM-DATA-CONTRACTS.md` §1 |
 | `MaterialDesc` / `Material` / `BlendMode` / `CullMode` | §2、§3.3 |
 | `RenderItem` / `MeshHandle` / `MaterialHandle` / `OwnedResource` / `ResourceView` | §3、§5 |
@@ -244,5 +247,9 @@ loom/
 2026-10-31：冻结 `SyncPolicy` 接口（`include/loom/policy/SyncPolicy.h`），实现借用外部信号量的 `ExternalSyncPolicy`，新增 `sync_policy_contract` 测试。
 
 2026-10-31：冻结 `LifetimePolicy` 接口（`include/loom/policy/LifetimePolicy.h`），实现 `AutoLifetimePolicy` / `ManualLifetimePolicy`，新增 `lifetime_policy_contract` 测试与 `InvalidLifetimeToken` 错误码。
+
+2026-10-31：新增 `include/loom/Predef.h` 统一跨模块前置声明；`ResourceHandle.h` / `policy/SyncPolicy.h` 改为引用它，细则写入 `09` §4。
+
+2026-10-31：集成 vendored GoogleTest 1.18.0（`loom::gtest`），`test/` 契约测试改用 `TEST` / `ASSERT_TRUE` 并由 `gtest_discover_tests` 注册到 CTest；移除自建 `TestFramework.h`。
 
 2026-10-31：实现 `loom::Window`（GLFW 后端，`include/loom/Window.h` + `src/platform/WindowGlfw.cpp`）；`width/height` 返回 framebuffer 像素尺寸；新增 `test/contract/WindowContract.h` 与 CTest 入口。

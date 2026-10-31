@@ -1,6 +1,6 @@
 #pragma once
 
-#include "TestFramework.h"
+#include <gtest/gtest.h>
 
 #include <loom/internal/ExternalSemaphore.h>
 #include <loom/policy/SyncPolicy.h>
@@ -64,115 +64,115 @@ concept HasSubmitPolicy = requires(T& value) { value.submitPolicy(); };
 
 }  // namespace
 
-LOOM_TEST(CreateFrameSyncReturnsValidToken) {
+TEST(SyncPolicy, CreateFrameSyncReturnsValidToken) {
     FakeSyncPolicy policy;
     auto created = policy.createFrameSync(2);
-    LOOM_CHECK(created);
-    LOOM_CHECK(created->frame_index == 2);
-    LOOM_CHECK(created->timeline_value != 0);
-    LOOM_CHECK(created->signal_semaphore != nullptr);
-    LOOM_CHECK(policy.create_calls == 1);
-    LOOM_CHECK(policy.name() != nullptr);
+    ASSERT_TRUE(created);
+    ASSERT_TRUE(created->frame_index == 2);
+    ASSERT_TRUE(created->timeline_value != 0);
+    ASSERT_TRUE(created->signal_semaphore != nullptr);
+    ASSERT_TRUE(policy.create_calls == 1);
+    ASSERT_TRUE(policy.name() != nullptr);
 }
 
-LOOM_TEST(SubmitAndSignalReturnsWaitableValue) {
+TEST(SyncPolicy, SubmitAndSignalReturnsWaitableValue) {
     FakeSyncPolicy policy;
     auto created = policy.createFrameSync(0);
-    LOOM_CHECK(created);
+    ASSERT_TRUE(created);
 
     auto signal = policy.submitAndSignal(*created);
-    LOOM_CHECK(signal);
-    LOOM_CHECK(signal->timeline_value == created->timeline_value);
-    LOOM_CHECK(signal->semaphore == created->signal_semaphore);
-    LOOM_CHECK(policy.supportsTimeline());
-    LOOM_CHECK(!policy.supportsExternalInjection());
+    ASSERT_TRUE(signal);
+    ASSERT_TRUE(signal->timeline_value == created->timeline_value);
+    ASSERT_TRUE(signal->semaphore == created->signal_semaphore);
+    ASSERT_TRUE(policy.supportsTimeline());
+    ASSERT_TRUE(!policy.supportsExternalInjection());
 }
 
-LOOM_TEST(DestroyFrameSyncClearsToken) {
+TEST(SyncPolicy, DestroyFrameSyncClearsToken) {
     FakeSyncPolicy policy;
     auto created = policy.createFrameSync(1);
-    LOOM_CHECK(created);
+    ASSERT_TRUE(created);
 
     policy.destroyFrameSync(*created);
-    LOOM_CHECK(created->frame_index == 0);
-    LOOM_CHECK(created->timeline_value == 0);
-    LOOM_CHECK(created->signal_semaphore == nullptr);
-    LOOM_CHECK(policy.destroy_calls == 1);
+    ASSERT_TRUE(created->frame_index == 0);
+    ASSERT_TRUE(created->timeline_value == 0);
+    ASSERT_TRUE(created->signal_semaphore == nullptr);
+    ASSERT_TRUE(policy.destroy_calls == 1);
 }
 
-LOOM_TEST(WaitForFrameAfterSubmit) {
+TEST(SyncPolicy, WaitForFrameAfterSubmit) {
     FakeSyncPolicy policy;
     auto created = policy.createFrameSync(0);
-    LOOM_CHECK(created);
+    ASSERT_TRUE(created);
 
     auto signal = policy.submitAndSignal(*created);
-    LOOM_CHECK(signal);
+    ASSERT_TRUE(signal);
     policy.waitForFrame(*created);
-    LOOM_CHECK(policy.wait_calls == 1);
-    LOOM_CHECK(policy.waited_after_submit);
+    ASSERT_TRUE(policy.wait_calls == 1);
+    ASSERT_TRUE(policy.waited_after_submit);
 }
 
-LOOM_TEST(PolicyExposesOnlySyncSurface) {
+TEST(SyncPolicy, PolicyExposesOnlySyncSurface) {
     static_assert(!HasDeletionQueue<loom::SyncPolicy>);
     static_assert(!HasSubmitPolicy<loom::SyncPolicy>);
-    LOOM_CHECK(true);
+    ASSERT_TRUE(true);
 }
 
-LOOM_TEST(ExternalSyncPolicyBorrowsSemaphore) {
+TEST(SyncPolicy, ExternalSyncPolicyBorrowsSemaphore) {
     int native = 0;
     auto created = loom::ExternalSemaphore::create(&native);
-    LOOM_CHECK(created);
+    ASSERT_TRUE(created);
 
     auto policy = std::make_unique<loom::ExternalSyncPolicy>(*created);
-    LOOM_CHECK(policy->supportsExternalInjection());
-    LOOM_CHECK(!policy->supportsTimeline());
+    ASSERT_TRUE(policy->supportsExternalInjection());
+    ASSERT_TRUE(!policy->supportsTimeline());
 
     auto frame_sync = policy->createFrameSync(0);
-    LOOM_CHECK(frame_sync);
-    LOOM_CHECK(frame_sync->frame_index == 0);
-    LOOM_CHECK(frame_sync->signal_semaphore == &native);
+    ASSERT_TRUE(frame_sync);
+    ASSERT_TRUE(frame_sync->frame_index == 0);
+    ASSERT_TRUE(frame_sync->signal_semaphore == &native);
 
     created->notifyDestroyed();
-    LOOM_CHECK(created->handle() == nullptr);
+    ASSERT_TRUE(created->handle() == nullptr);
 
     auto rejected = policy->createFrameSync(1);
-    LOOM_CHECK(!rejected);
-    LOOM_CHECK(rejected.error().code == loom::Error::Code::VulkanCreationFailed);
+    ASSERT_TRUE(!rejected);
+    ASSERT_TRUE(rejected.error().code == loom::Error::Code::VulkanCreationFailed);
 
     policy.reset();
-    LOOM_CHECK(created->handle() == nullptr);
+    ASSERT_TRUE(created->handle() == nullptr);
 }
 
-LOOM_TEST(ExternalSyncPolicyDoesNotDestroySemaphore) {
+TEST(SyncPolicy, ExternalSyncPolicyDoesNotDestroySemaphore) {
     int native = 0;
     auto created = loom::ExternalSemaphore::create(&native);
-    LOOM_CHECK(created);
+    ASSERT_TRUE(created);
 
     {
         loom::ExternalSyncPolicy policy(*created);
         auto frame_sync = policy.createFrameSync(0);
-        LOOM_CHECK(frame_sync);
+        ASSERT_TRUE(frame_sync);
         policy.destroyFrameSync(*frame_sync);
     }
 
-    LOOM_CHECK(created->handle() == &native);
+    ASSERT_TRUE(created->handle() == &native);
 }
 
-LOOM_TEST(ExternalSubmitNotifiesCallback) {
+TEST(SyncPolicy, ExternalSubmitNotifiesCallback) {
     int native = 0;
     auto created = loom::ExternalSemaphore::create(&native);
-    LOOM_CHECK(created);
+    ASSERT_TRUE(created);
 
     loom::ExternalSyncPolicy policy(*created);
     auto frame_sync = policy.createFrameSync(3);
-    LOOM_CHECK(frame_sync);
+    ASSERT_TRUE(frame_sync);
     frame_sync->timeline_value = 42;
 
     uint64_t seen = 0;
     created->onFrameSubmitted([&seen](uint64_t value) { seen = value; });
 
     auto signal = policy.submitAndSignal(*frame_sync);
-    LOOM_CHECK(signal);
-    LOOM_CHECK(signal->semaphore == &native);
-    LOOM_CHECK(seen == 42);
+    ASSERT_TRUE(signal);
+    ASSERT_TRUE(signal->semaphore == &native);
+    ASSERT_TRUE(seen == 42);
 }

@@ -2,12 +2,11 @@
 
 #include <loom/Error.h>
 #include <loom/EscapeHatch.h>
+#include <loom/Predef.h>
 
 #include <cstdint>
 
 namespace loom {
-
-class ExternalSemaphore;
 
 // Per-frame sync token owned by the policy. Valid until destroyFrameSync().
 struct FrameSync {

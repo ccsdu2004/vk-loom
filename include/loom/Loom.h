@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Predef.h>
+
 #include <loom/BoundingBox.h>
 #include <loom/Camera.h>
 #include <loom/DeletionQueue.h>
