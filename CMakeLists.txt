@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(loom VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+option(LOOM_FETCH_DEPS "Fetch VMA/GLFW with FetchContent when no local copy is found" ON)
+option(LOOM_GLFW_STATIC_RUNTIME "Link GLFW built with the static CRT (/MT)" OFF)
+option(LOOM_BUILD_SAMPLES "Build sample programs" ON)
+
+if(LOOM_GLFW_STATIC_RUNTIME)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+add_subdirectory(third_party)
+
+if(LOOM_BUILD_SAMPLES)
+    add_subdirectory(samples)
+endif()

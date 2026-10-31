@@ -92,7 +92,7 @@
 | --- | --- |
 | 接口 | `loom::CullPolicy` |
 | 内置实现 | **`FrustumCullPolicy`（默认，CPU 视锥剔除）**、`NoneCullPolicy`、`GpuCullPolicy`（与 `GpuDrivenSubmitPolicy` 配合） |
-| 契约 | ① 输入 `RenderItem` 列表 + `FrameContext` + `FrameParams`（提供 view/projection），输出可见子集或可见掩码；② 不得修改 `RenderItem`；③ 剔除结果通过 `SubmitContext::items` 交给 `SubmitPolicy`，两者解耦 |
+| 契约 | ① 输入 `RenderItem` 列表 + `FrameContext` + `FrameParams`（提供 view/projection），输出可见子集或可见掩码；② 不得修改 `RenderItem`；③ 剔除结果通过 `SubmitContext::items` 交给 `SubmitPolicy`，两者解耦；④ **相机来源**：剔除发生在 pass 执行之前，使用 `Renderer::set_camera` 注册的默认相机（未注册时为单位矩阵）；`PassBuilder::set_camera` 只影响该 pass 的 `FrameParams`，不改变剔除结果 |
 | 组合约束 | `GpuCullPolicy` 需要 `BackendPolicy::supports_compute_passes()` |
 | 与暂缓项 | `VisibilityPolicy` 暂缓 [ADR-011]；可见性统一由本策略承担 |
 
@@ -161,7 +161,7 @@ auto renderer = loom::Renderer::create(window, std::move(profile));
 | `SubmitPolicy` | `test/contract/submit_policy_contract.h` | 7 |
 | `BackendPolicy` | `test/contract/backend_policy_contract.h` | 3 |
 | `AllocatorPolicy` | `test/contract/allocator_policy_contract.h` | 3 |
-| `CullPolicy` | `test/contract/cull_policy_contract.h` | 3 |
+| `CullPolicy` | `test/contract/cull_policy_contract.h` | 4 |
 | `CommandPoolPolicy` | `test/contract/command_pool_policy_contract.h` | 3 |
 | `PresentPolicy` | `test/contract/present_policy_contract.h` | 3 |
 

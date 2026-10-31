@@ -354,13 +354,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(Vulkan REQUIRED)
 
-# glm 是 header-only，很多系统没有提供 CMake config，优先 FetchContent
-include(FetchContent)
-FetchContent_Declare(glm
-    GIT_REPOSITORY https://github.com/g-truc/glm.git
-    GIT_TAG        1.0.1
-)
-FetchContent_MakeAvailable(glm)
+# glm 由 Loom 的 third_party 提供，loom::loom 会传递 include 路径；
+# 若使用独立安装的 glm，保持与 Loom vendored 版本兼容。
 
 add_subdirectory(loom)   # 或 find_package(loom REQUIRED)
 
@@ -369,7 +364,6 @@ add_executable(hello_loom src/main.cpp)
 target_link_libraries(hello_loom PRIVATE
     loom::loom
     Vulkan::Vulkan
-    glm::glm
 )
 
 # shader 编译到 build 目录

@@ -26,7 +26,23 @@
 *.a
 *.lib
 
+# Vendored prebuilt binaries (GLFW WIN64 static packages)
+!third_party/glfw/lib-vc*/*.lib
+!third_party/glfw/lib-mingw-w64/*.a
+
 # Executables
 *.exe
 *.out
 *.app
+
+# CMake build trees
+/build/
+/out/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+
+# IDE
+/.vs/
+CMakeUserPresets.json

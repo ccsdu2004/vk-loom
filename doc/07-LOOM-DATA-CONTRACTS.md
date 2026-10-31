@@ -32,7 +32,7 @@
 
 ### 0.3 ADR 引用
 
-本文档中标注 `[ADR-xxx]` 的决策，摘要与状态见 `adr/README.md`（001–013、016 的单条文件待拆分；014 / 015 已有单条文件）。当前相关 ADR：
+本文档中标注 `[ADR-xxx]` 的决策，摘要与状态见 `adr/README.md`（001–013、016 的单条文件待拆分；014 / 015 / 017 已有单条文件）。当前相关 ADR：
 
 - `ADR-001`：不内置默认 shader，`MaterialDesc` 强制显式提供
 - `ADR-002`：`MeshData` 用值语义 + 布局描述，不用继承
@@ -50,6 +50,7 @@
 - `ADR-014`：`PassBuilder::write_swapchain()` 声明当前帧的 swapchain 输出（Accepted，关闭 `08` G5）
 - `ADR-015`：`submit_items(override_material)` 的 per-pass 材质覆盖（Accepted，关闭 `08` G6）
 - `ADR-016`：逐实例 `world_transform` 的 binding 约定（Accepted，关闭 `08` G1）
+- `ADR-017`：`bind_material` 同时绑定 pipeline 与 descriptor，移除 `bind_pipeline`（Accepted）
 
 ### 0.4 数据流概览
 
@@ -475,6 +476,7 @@ public:
 - `Mesh::local_bounds()` 返回创建时传入的 `MeshData::local_bounds`。
 - `Material::set_texture` / `set_uniform` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
 - `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/texture，不触发管线重建。
+- `Material::pipeline()` 返回的句柄由 `CommandBuffer::bind_material` 使用；公开 API 不提供单独的 `bind_pipeline`（ADR-017）。
 - `bindings()` 返回当前值的**只读快照**，有效期到下一次 `set_*` 或 `Material` 销毁；`SubmitPolicy` 不得跨帧持有该 span。
 - `MaterialDesc` 是**声明式**的（需要哪些 binding），`Material::bindings()` 是**已解析值**（当前绑了什么）。两者不重复定义同一件事 [ADR-010]。
 - `Material` 的 `set_*` 是线程安全的（使用者可以在更新线程和渲染线程同时访问），内部加锁。该条为**实现保证**，契约测试不覆盖（§0.1 的例外）。
@@ -488,6 +490,9 @@ public:
 
 ```
 namespace loom {
+
+// opaque 平台句柄；具体类型由平台适配层定义，公开头文件只用 void*
+using NativeWindowHandle = void*;
 
 struct WindowDesc {
     std::string title = "Loom";
@@ -517,6 +522,8 @@ public:
 **契约**：
 
 - `Window` 不碰 Vulkan。职责止于"创建窗口 + 报告尺寸 + 轮询事件"。
+- `NativeWindowHandle` 是平台层的 opaque 句柄（通常包装 `GLFWwindow*`），定义在 `include/loom/window.h`，不引入 GLFW 或 Vulkan 头文件。
+- `NativeWindowHandle` 由 `Window` 拥有，`Renderer::create` 使用它创建 surface；使用者不得自行销毁或转移。
 - `is_open()` 返回 `false` 后，不得再调用 `poll_events()`。
 - `poll_events()` 触发的 resize 回调会更新 `width()` / `height()`，**不直接通知 `Renderer`**。`Renderer` 在 `begin_frame` 中主动检查尺寸变化。
 
@@ -625,8 +632,7 @@ struct Rect2D {
 
 class CommandBuffer {
 public:
-    // 管线与绑定
-    void bind_pipeline(PipelineHandle);
+    // 顶点 / 索引 / 材质绑定；bind_material 同时绑定 pipeline 与 descriptor set（ADR-017）
     void bind_vertex_buffer(uint32_t binding, BufferHandle, uint64_t offset = 0);
     void bind_index_buffer(BufferHandle, uint64_t offset = 0);
     void bind_material(MaterialHandle);
@@ -672,6 +678,7 @@ public:
 
 - `CommandBuffer` 只在 `FrameContext` 或 `PassBuilder::set_callback` 的有效期内可用。
 - 所有 `bind_*` / `draw*` / `set_*` 方法只是转发到内部的 `VkCommandBuffer`，**不做状态追踪**（状态追踪由 `RenderGraph` 负责）。
+- `bind_material(MaterialHandle)` 原子地绑定该材质的 pipeline 与全部 descriptor set [ADR-017]；下一次 draw 使用它，直到下一次 `bind_material`。公开 API 不提供单独的 pipeline 绑定；需要原生 pipeline 时使用 `escape_hatch()`。
 - `debug_marker_begin` / `debug_marker_end` 自动打 `VkDebugUtilsLabel`，必须在同一次 `execute` 内成对调用。
 - `escape_hatch()` 是 R5 指定的唯一原生 Vulkan 入口。通过它录制的屏障、绑定、提交，**同步责任由使用者承担**，框架不为其补屏障。
 
@@ -1076,7 +1083,7 @@ public:
 **契约**：
 
 - `SubmitContext` 仅在单次 `submit` 调用内有效，策略不得保存其引用或其中的 span。
-- `items` 是 `CullPolicy` 处理后的可见集；若未启用剔除，则是 `Renderer::submit` 推入的原始列表。材质覆盖不改变这个集合。
+- `items` 是 `CullPolicy` 处理后的可见集；若未启用剔除，则是 `Renderer::submit` 推入的原始列表。材质覆盖不改变这个集合。剔除发生在 pass 执行之前，使用 `Renderer::set_camera` 注册的默认相机；pass 级 `PassBuilder::set_camera` 不改变剔除结果（06 §2.6）。
 - `command_buffer` 已处于录制状态（`RenderGraph` 负责 begin/end），策略只追加命令。
 - `override_material` [ADR-015] 由 `PassBuilder::submit_items()` 的实参填充；空视图表示逐个使用 `item.material`，非空表示本批全部使用它。策略不得改写 `items` 或 `override_material`。
 
@@ -1265,7 +1272,7 @@ struct Profile {
 | `SubmitPolicy`      | `policy/submit_policy.h`       | `SubmitContext`、`RenderItem`、`Material` | `test/contract/submit_policy_contract.h`       | 7          |
 | `BackendPolicy`     | `policy/backend_policy.h`      | `RenderGraph`、`PassBuilder`             | `test/contract/backend_policy_contract.h`      | 3          |
 | `AllocatorPolicy`   | `policy/allocator_policy.h`    | 无                                       | `test/contract/allocator_policy_contract.h`    | 3          |
-| `CullPolicy`        | `policy/cull_policy.h`         | `RenderItem`、`FrameContext`、`FrameParams` | `test/contract/cull_policy_contract.h`         | 3          |
+| `CullPolicy`        | `policy/cull_policy.h`         | `RenderItem`、`FrameContext`、`FrameParams` | `test/contract/cull_policy_contract.h`         | 4          |
 | `CommandPoolPolicy` | `policy/command_pool_policy.h` | `FrameContext`                           | `test/contract/command_pool_policy_contract.h` | 3          |
 | `PresentPolicy`     | `policy/present_policy.h`      | `Window`、`SwapChain`（内部）            | `test/contract/present_policy_contract.h`      | 3          |
 
@@ -1299,6 +1306,9 @@ struct Profile {
 | `Renderer::set_*_policy` 帧中间调用返回错误                | §6.1 | 同上                                       | `SetPolicyRejectedMidFrame`           |
 | `Renderer::set_*_policy` 非法组合返回错误                  | §6.1 | 同上                                       | `SetPolicyRejectedInvalidCombination` |
 | `Renderer::set_camera` 后 `FrameParams` 使用相机矩阵       | §6.1 | 同上                                       | `CameraInformsFrameParams`            |
+| `CullPolicy` 使用 `Renderer` 注册的默认相机                | §7.0、06 §2.6 | `test/contract/cull_policy_contract.h`     | `CullUsesDefaultCamera`               |
+| `bind_material` 同时绑定 pipeline 与 descriptor           | §4.5 | `test/contract/command_buffer_contract.h`  | `BindMaterialBindsPipeline`           |
+| 公开头文件不存在 `CommandBuffer::bind_pipeline`           | §4.5 | 同上                                       | `NoSeparatePipelineBinding`           |
 | `RenderGraph::execute` 前必须 `compile`                    | §7.2 | `test/contract/render_graph_contract.h`    | `ExecuteRequiresCompile`              |
 | `RenderGraph::compile` 检测依赖循环                        | §7.2 | 同上                                       | `DetectsDependencyCycle`              |
 | 两帧之间 `add_pass` 触发下一次 `begin_frame` 重新编译      | §7.2 | 同上                                       | `ModifyBetweenFramesTriggersRecompile` |
@@ -1422,7 +1432,7 @@ struct Profile {
 
 ## 14. 同步决议记录（2026-10-30）
 
-本轮以本文档为唯一基准，对全部文档做了同步。影响公开 API 的决议已登记为 ADR-006 ~ ADR-016，摘要见 `adr/README.md`。D14 / D15 于 2026-10-31 追加（ADR-014 / ADR-015 已拆为单条文件）。
+本轮以本文档为唯一基准，对全部文档做了同步。影响公开 API 的决议已登记为 ADR-006 ~ ADR-017，摘要见 `adr/README.md`。D14 / D15 / D16 于 2026-10-31 追加（ADR-014 / ADR-015 / ADR-017 已拆为单条文件）。
 
 | 决议 | 内容 | 影响位置 |
 | ---- | ---- | -------- |
@@ -1441,3 +1451,4 @@ struct Profile {
 | D13 | ADR-013：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`；策略只借用 | §5.6、06 §2.1、08 G4 |
 | D14 | ADR-014：`PassBuilder::write_swapchain()` 声明图的 swapchain 输出；每图恰好一个，零/多输出 `compile()` 失败 | §7.1、§7.2、§10、06 §2.9、08 G5 |
 | D15 | ADR-015：`submit_items(override_material)` 按 pass 覆盖材质；`SubmitContext::override_material` 传递；items 集合不变 | §7.0、§7.1、06 §2.3、08 G6 |
+| D16 | ADR-017：`bind_material` 同时绑定 pipeline 与 descriptor set；删除 `CommandBuffer::bind_pipeline`；原生绑定走 `escape_hatch()` | §3.3、§4.5、§10 |

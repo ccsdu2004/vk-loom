@@ -94,7 +94,7 @@
 - R4：`src/policy/` 的 include 白名单。
 - R5：对使用者样例 grep `<vulkan/vulkan.h>`。
 - R7：策略头文件只允许前向声明 `Renderer` / `RenderGraph` 且禁止成员指针。
-- R8：文档中的代码块由 `tools/doc_check` 与契约索引比对。
+- R8：文档代码块中的 `loom::Type` 与契约索引由 `tools/doc_check` 比对。
 
 ------
 
@@ -102,6 +102,14 @@
 
 ```
 loom/
+├── CMakeLists.txt
+├── third_party/                  # 依赖层，见 third_party/README.md
+│   ├── CMakeLists.txt
+│   ├── glm/                      # vendored 0.9.9.9
+│   ├── stb/                      # vendored stb_image 2.12
+│   ├── tinyobjloader/            # vendored 2.0.0
+│   ├── ktx/                      # vendored libktx 3.0（reader 子集）
+│   └── glfw/                     # vendored GLFW 3.5.1 WIN64 静态库
 ├── include/loom/                 # 公开头文件
 │   ├── loom.h                    # 聚合头：App / Renderer / RenderGraph / RenderItem / Profile
 │   ├── app.h
@@ -134,6 +142,8 @@ loom/
 │   ├── resource/
 │   ├── graph/
 │   └── policy/
+├── samples/
+│   └── glfw_window/              # 依赖 smoke test：创建 GLFW 窗口
 ├── test/
 │   ├── contract/                 # 契约测试，条款编号 → TEST 映射
 │   ├── integration/
@@ -152,8 +162,10 @@ loom/
     ├── 07-LOOM-DATA-CONTRACTS.md     # 公开类型与契约（唯一来源）
     ├── 08-LOOM-LARGESCENE.md         # 规模验收样本（可编译子集）
     └── adr/
-        └── README.md              # ADR-001..016 索引
+        └── README.md              # ADR-001..017 索引
 ```
+
+**依赖来源**：`glm` / `stb_image` / `tinyobjloader` / `libktx` 以源码 vendored 在 `third_party/`；GLFW 3.5.1 的 Windows 64-bit 静态库 vendored 在 `third_party/glfw`；VMA 系统找不到时由 CMake FetchContent 拉取；Vulkan 来自使用者安装的 SDK。目标名与版本表见 `third_party/README.md`。
 
 ------
 
@@ -167,6 +179,7 @@ loom/
 | `MaterialDesc` / `Material` / `BlendMode` / `CullMode` | §2、§3.3 |
 | `RenderItem` / `MeshHandle` / `MaterialHandle` / `OwnedResource` / `ResourceView` | §3、§5 |
 | `Window` / `Camera` / `FrameParams` / `FrameContext` / `CommandBuffer` / `EscapeHatch` | §4 |
+| `NativeWindowHandle` / `NativeSemaphoreHandle` / `NativeCommandBuffer` / `NativeDevice` | §4.1 / §4.5（opaque） |
 | `Error` / `Expected` / `DeletionQueue` / `ExternalSemaphore` | §5 |
 | `Renderer` / `App` | §6 |
 | `SubmitContext` / `PassBuilder` / `RenderGraph` / `TextureDesc` / `DepthDesc` / `BufferDesc` | §7 |
@@ -195,7 +208,7 @@ loom/
 2. 契约文档中的每条契约都有 TEST 或 `static_assert`，例外条目已显式登记；
 3. 公开类型只在上表指定位置定义；
 4. 兼容性矩阵中的每个非法组合都有对应错误路径；
-5. `adr/` 中不存在“待拍板”条目。
+5. `adr/` 中不存在“待拍板”条目（`python tools/doc_check/doc_check.py --frozen` 通过）。
 
 ------
 
@@ -204,3 +217,5 @@ loom/
 2026-10-30：本文档删除原先内嵌的 `06-LOOM-CHOICE-POINTS.md` 与“核心头文件草案”两节，改为指向独立文档与契约；同时修正 Profile 数量、Renderer 签名、`DeletionQueue`、`Material`、`SubmitContext`、`escape_hatch()` 等漂移。决议摘要见 `07-LOOM-DATA-CONTRACTS.md` §14 与 `adr/README.md`。
 
 2026-10-31：ADR-014 / ADR-015 关闭 `08` G5 / G6。`PassBuilder` 新增 `write_swapchain()` 与 `submit_items(override_material)`；`SubmitContext` 增加 `override_material`；无新增公开类型，公开类型归属不变。
+
+2026-10-31：ADR-017 删除 `CommandBuffer::bind_pipeline`，`bind_material` 同时绑定 pipeline 与 descriptor set；`07` §4.1 补齐 `NativeWindowHandle` 的 opaque 定义与所有权契约；`06` §2.6 明确剔除使用 `Renderer` 注册的默认相机。
