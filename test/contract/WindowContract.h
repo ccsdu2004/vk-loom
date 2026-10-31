@@ -1,8 +1,8 @@
 #pragma once
 
-#include "test_framework.h"
+#include "TestFramework.h"
 
-#include <loom/window.h>
+#include <loom/Window.h>
 
 #include <GLFW/glfw3.h>
 

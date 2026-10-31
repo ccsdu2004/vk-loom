@@ -42,7 +42,7 @@
 | 构造 / 注入 | `ExternalSyncPolicy(ExternalSemaphore&)`；信号量由使用者拥有，必须比策略活得长；与 `ManualLifetimePolicy` 组合（2.0） |
 | 与胶水层 | 每帧把 `timeline_value` 写入 `FrameContext` 与 `ResourceManager::current_retire_value()` |
 
-`policy/sync_policy.h` 只前向声明 `ExternalSemaphore`；完整定义在 `internal/external_semaphore.h`，不进入 `loom.h`。使用 `ExternalSyncPolicy` 时必须显式 include 两者。
+`policy/SyncPolicy.h` 只前向声明 `ExternalSemaphore`；完整定义在 `internal/ExternalSemaphore.h`，不进入 `Loom.h`。使用 `ExternalSyncPolicy` 时必须显式 include 两者。
 
 ## 2.2 LifetimePolicy（资源生命周期策略）
 
@@ -156,13 +156,13 @@ auto renderer = loom::Renderer::create(window, std::move(profile));
 
 | 策略 | 契约测试文件 | 条款数 |
 | --- | --- | --- |
-| `SyncPolicy` | `test/contract/sync_policy_contract.h` | 8 |
-| `LifetimePolicy` | `test/contract/lifetime_policy_contract.h` | 7 |
-| `SubmitPolicy` | `test/contract/submit_policy_contract.h` | 7 |
-| `BackendPolicy` | `test/contract/backend_policy_contract.h` | 3 |
-| `AllocatorPolicy` | `test/contract/allocator_policy_contract.h` | 3 |
-| `CullPolicy` | `test/contract/cull_policy_contract.h` | 4 |
-| `CommandPoolPolicy` | `test/contract/command_pool_policy_contract.h` | 3 |
-| `PresentPolicy` | `test/contract/present_policy_contract.h` | 3 |
+| `SyncPolicy` | `test/contract/SyncPolicyContract.h` | 8 |
+| `LifetimePolicy` | `test/contract/LifetimePolicyContract.h` | 7 |
+| `SubmitPolicy` | `test/contract/SubmitPolicyContract.h` | 7 |
+| `BackendPolicy` | `test/contract/BackendPolicyContract.h` | 3 |
+| `AllocatorPolicy` | `test/contract/AllocatorPolicyContract.h` | 3 |
+| `CullPolicy` | `test/contract/CullPolicyContract.h` | 4 |
+| `CommandPoolPolicy` | `test/contract/CommandPoolPolicyContract.h` | 3 |
+| `PresentPolicy` | `test/contract/PresentPolicyContract.h` | 3 |
 
 **暂缓项**：`RecordingPolicy` / `VisibilityPolicy` 不进入当前选择点集合 [ADR-011]。新增前必须走 ADR，并先证明现有 8 个策略无法组合出所需行为。

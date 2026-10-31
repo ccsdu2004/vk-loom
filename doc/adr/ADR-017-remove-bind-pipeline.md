@@ -60,7 +60,7 @@
 
 ## 8. 验收
 
-契约测试（`test/contract/command_buffer_contract.h`）：
+契约测试（`test/contract/CommandBufferContract.h`）：
 
 | 测试项 | 断言 |
 | --- | --- |

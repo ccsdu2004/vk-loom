@@ -1,5 +1,9 @@
 add_library(loom STATIC
-    platform/window_glfw.cpp
+    platform/WindowGlfw.cpp
+    Camera.cpp
+    resource/BoundingBox.cpp
+    resource/MeshData.cpp
+    resource/BuiltinMeshes.cpp
 )
 add_library(loom::loom ALIAS loom)
 

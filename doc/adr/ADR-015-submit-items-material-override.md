@@ -87,7 +87,7 @@ struct SubmitContext {
 
 ## 8. 验收
 
-契约测试（`test/contract/submit_policy_contract.h`）：
+契约测试（`test/contract/SubmitPolicyContract.h`）：
 
 | 测试项 | 断言 |
 | --- | --- |

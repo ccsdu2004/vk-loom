@@ -131,7 +131,7 @@ enum class VertexFormat : uint8_t {
 
 - 每个枚举值对应一个明确的 `VkFormat` 映射（映射表在实现内部，不在公开头文件）。
 - 映射表必须在 `compile_all.cpp` 里被 `static_assert` 检查完整性——**新增枚举值时必须同时补映射，否则编译失败**。
-- 框架提供 `uint32_t format_size(VertexFormat)` 工具函数，返回该格式的字节数。
+- 框架提供 `uint32_t formatSize(VertexFormat)` 工具函数，返回该格式的字节数。
 
 ### 1.2 `VertexAttribute` / `VertexLayout` / `VertexInputRate`
 
@@ -164,7 +164,7 @@ struct VertexLayout {
 **契约**：
 
 - `attributes` 非空。
-- `attributes` 内每个 `offset + format_size(format) <= stride`。
+- `attributes` 内每个 `offset + formatSize(format) <= stride`。
 - `location` 唯一。
 - 违反上述任一条，`create_mesh` 返回 `InvalidMeshLayout` 错误（不崩溃）。
 
@@ -178,15 +178,15 @@ struct BoundingBox {
     glm::vec3 min;
     glm::vec3 max;
 
-    bool is_valid() const noexcept;   // min <= max，且非 NaN
+    bool isValid() const noexcept;   // min <= max，且非 NaN
 
     // 空输入返回空盒
-    static BoundingBox from_positions(std::span<const glm::vec3> positions);
+    static BoundingBox fromPositions(std::span<const glm::vec3> positions);
 };
 
 // 工具函数：将 local bounds 变换到世界空间，重新计算 AABB
 // （变换 8 个角点后重新取 min/max，不是简单的角点变换）
-BoundingBox transform_bounds(const BoundingBox& local, const glm::mat4& transform);
+BoundingBox transformBounds(const BoundingBox& local, const glm::mat4& transform);
 
 } // namespace loom
 ```
@@ -195,10 +195,10 @@ BoundingBox transform_bounds(const BoundingBox& local, const glm::mat4& transfor
 
 **契约**：
 
-- 默认构造为"空盒"：`min = +inf`, `max = -inf`，`is_valid() == false`。
-- `BoundingBox::from_positions(span)` 对空输入返回空盒。
-- `transform_bounds(local, transform)` 对空盒输入返回空盒。
-- **`transform_bounds` 重新计算 AABB**：变换 8 个角点，取新的 min/max。AABB 经变换后不再是 AABB，必须重新计算。
+- 默认构造为"空盒"：`min = +inf`, `max = -inf`，`isValid() == false`。
+- `BoundingBox::fromPositions(span)` 对空输入返回空盒。
+- `transformBounds(local, transform)` 对空盒输入返回空盒。
+- **`transformBounds` 重新计算 AABB**：变换 8 个角点，取新的 min/max。AABB 经变换后不再是 AABB，必须重新计算。
 
 ### 1.4 `MeshData`
 
@@ -236,23 +236,23 @@ struct MeshData {
 ```
 namespace loom::mesh_data {
 
-MeshData from_positions(std::span<const glm::vec3> positions);
+MeshData fromPositions(std::span<const glm::vec3> positions);
 
-MeshData from_positions_normals(std::span<const glm::vec3> positions,
+MeshData fromPositionsNormals(std::span<const glm::vec3> positions,
                                 std::span<const glm::vec3> normals);
 
-MeshData from_positions_texcoords(std::span<const glm::vec3> positions,
+MeshData fromPositionsTexcoords(std::span<const glm::vec3> positions,
                                   std::span<const glm::vec2> texcoords);
 
-MeshData from_positions_normals_texcoords(std::span<const glm::vec3> positions,
+MeshData fromPositionsNormalsTexcoords(std::span<const glm::vec3> positions,
                                           std::span<const glm::vec3> normals,
                                           std::span<const glm::vec2> texcoords);
 
 template<typename V>
-MeshData from_interleaved(std::span<const V> vertices, VertexLayout layout);
+MeshData fromInterleaved(std::span<const V> vertices, VertexLayout layout);
 
 template<typename V>
-MeshData from_interleaved_indexed(std::span<const V> vertices,
+MeshData fromInterleavedIndexed(std::span<const V> vertices,
                                   std::span<const uint32_t> indices,
                                   VertexLayout layout);
 
@@ -264,16 +264,16 @@ MeshData from_interleaved_indexed(std::span<const V> vertices,
 **契约**：
 
 - 所有 `from_*` 返回的 `MeshData` 必须通过 `MeshData::validate()`。
-- `from_interleaved<V>` 的行为取决于 `sizeof(V)` 与 `layout.stride` 的关系：
+- `fromInterleaved<V>` 的行为取决于 `sizeof(V)` 与 `layout.stride` 的关系：
 
 | 条件                         | 行为                                                  |
 | ---------------------------- | ----------------------------------------------------- |
 | `sizeof(V) == layout.stride` | 一次 `memcpy`，零拷贝语义                             |
-| `sizeof(V) < layout.stride`  | 逐元素拷贝，尾部零填充；debug 模式打印警告            |
-| `sizeof(V) > layout.stride`  | **返回空 `MeshData`**（视为非法输入），debug 模式断言 |
+| `sizeof(V) < layout.stride`  | 逐元素拷贝，尾部零填充            |
+| `sizeof(V) > layout.stride`  | **返回空 `MeshData`**（视为非法输入） |
 
-- 输入数组长度不一致时（如 `positions.size() != normals.size()`），返回空 `MeshData` 并在 debug 模式断言。
-- **例外说明**：`mesh_data::from_*` 与 `builtin::meshes` 是纯值构造工具，失败返回空 `MeshData` + debug 断言，**不返回 `Expected`**。这是 §5.1 "所有可能失败的公开 API 返回 `Expected`" 的例外之一（见 §5.1）。
+- 输入数组长度不一致时（如 `positions.size() != normals.size()`），返回空 `MeshData`。
+- **例外说明**：`mesh_data::from_*` 与 `builtin::meshes` 是纯值构造工具，失败返回空 `MeshData`，**不返回 `Expected`**。这是 §5.1 "所有可能失败的公开 API 返回 `Expected`" 的例外之一（见 §5.1）。
 
 ### 1.6 `builtin::meshes`
 
@@ -291,7 +291,7 @@ MeshData cube();
 
 **契约**：
 
-- `triangle()` **等价于** `mesh_data::from_positions({...})`，两者产出的 `MeshData` 在 `create_mesh` 面前完全等价。
+- `triangle()` **等价于** `mesh_data::fromPositions({...})`，两者产出的 `MeshData` 在 `create_mesh` 面前完全等价。
 - `cube()` 的顶点法线按"每个面独立法线"生成（24 顶点），不是"共享顶点平滑法线"（8 顶点）。
 - `builtin::` 命名空间下的一切都是**示例/调试用途**，不承诺生产环境适用（见 `02-LOOM-NON-GOALS.md`）。
 
@@ -389,7 +389,7 @@ struct RenderItem {
 
 - `RenderItem` 是 POD-like：**可拷贝、可移动**。持有的是 `ResourceView<T>`（轻量引用），不是 `OwnedResource<T>`（所有者）。
 - **生命周期契约**：`RenderItem` 中的 `mesh` / `material` 引用的资源，必须比 `RenderItem` 活得更长。使用者保证（通常是 `OwnedResource` 在 `RenderItem` 提交完成前不销毁）。
-- `bounds` 是**世界空间**包围盒。`Renderer::draw` 的便捷 API 会自动计算；`Renderer::submit` 若 `bounds.is_valid() == false`，框架用 `transform_bounds(mesh->local_bounds(), world_transform)` 自动补全。
+- `bounds` 是**世界空间**包围盒。`Renderer::draw` 的便捷 API 会自动计算；`Renderer::submit` 若 `bounds.isValid() == false`，框架用 `transformBounds(mesh->localBounds(), world_transform)` 自动补全。
 - **`world_transform` 的 GPU 传递** [ADR-016]：由 `SubmitPolicy` 负责。策略在绘制前把 `world_transform` 写入 `MaterialDesc::uniform_buffers` 中声明的逐 item binding（默认 binding **1**，大小 `sizeof(glm::mat4)`）；材质未声明时策略跳过并记录警告。使用者不得对该 binding 调用 `Material::set_uniform`。
 - `sort_key` 和 `custom_data` 框架不解释，但 `SubmitPolicy` 可以读取。
 
@@ -442,9 +442,9 @@ namespace loom {
 
 class Mesh {
 public:
-    const BoundingBox& local_bounds() const noexcept;
-    size_t vertex_count() const noexcept;
-    size_t index_count() const noexcept;
+    const BoundingBox& localBounds() const noexcept;
+    size_t vertexCount() const noexcept;
+    size_t indexCount() const noexcept;
     // 明确不暴露：VkBuffer、VkDeviceMemory
 };
 
@@ -475,7 +475,7 @@ public:
 
 **契约**：
 
-- `Mesh::local_bounds()` 返回创建时传入的 `MeshData::local_bounds`。
+- `Mesh::localBounds()` 返回创建时传入的 `MeshData::local_bounds`。
 - `Material::set_texture` / `set_uniform` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
 - `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/texture，不触发管线重建。
 - `Material::pipeline()` 返回的句柄由 `CommandBuffer::bind_material` 使用；公开 API 不提供单独的 `bind_pipeline`（ADR-017）。
@@ -524,7 +524,7 @@ public:
 **契约**：
 
 - `Window` 不碰 Vulkan。职责止于"创建窗口 + 报告尺寸 + 轮询事件"。
-- `NativeWindowHandle` 是平台层的 opaque 句柄（通常包装 `GLFWwindow*`），定义在 `include/loom/window.h`，不引入 GLFW 或 Vulkan 头文件。
+- `NativeWindowHandle` 是平台层的 opaque 句柄（通常包装 `GLFWwindow*`），定义在 `include/loom/Window.h`，不引入 GLFW 或 Vulkan 头文件。
 - `NativeWindowHandle` 由 `Window` 拥有，`Renderer::create` 使用它创建 surface；使用者不得自行销毁或转移。
 - `Window` 可移动、不可拷贝；移动后源对象的 `nativeHandle()` 返回 `nullptr`，`isOpen()` 返回 `false`。
 - `isOpen()` 返回 `false` 后，不得再调用 `pollEvents()`。
@@ -539,8 +539,8 @@ namespace loom {
 
 class Camera {
 public:
-    void set_perspective(float fov_deg, float aspect, float near_plane, float far_plane);
-    void look_at(const glm::vec3& eye, const glm::vec3& target, const glm::vec3& up);
+    void setPerspective(float fov_deg, float aspect, float near_plane, float far_plane);
+    void lookAt(const glm::vec3& eye, const glm::vec3& target, const glm::vec3& up);
 
     const glm::mat4& view() const noexcept;
     const glm::mat4& projection() const noexcept;
@@ -559,7 +559,7 @@ public:
 - `Camera` 是**使用者状态**，不是框架资源。它不参与 `DeletionQueue`，`Renderer` 不拥有它。
 - `PassBuilder::set_camera(const Camera&)` 只是引用它，每帧读取当前矩阵。
 - `Camera` 的生命周期由使用者保证"在 `Renderer` 使用它的期间有效"。
-- **`Camera` 一旦被 `Renderer::set_camera` 注册，使用者修改它（`look_at` / `set_perspective`）在下一次 `begin_frame` 时生效。**
+- **`Camera` 一旦被 `Renderer::set_camera` 注册，使用者修改它（`lookAt` / `setPerspective`）在下一次 `begin_frame` 时生效。**
 
 ### 4.3 `FrameParams`
 
@@ -662,7 +662,7 @@ public:
     // 明确不暴露 VkCommandBuffer
 };
 
-// 定义在 include/loom/escape_hatch.h；Native* 均为 opaque 句柄，不引入 vulkan.h
+// 定义在 include/loom/EscapeHatch.h；Native* 均为 opaque 句柄，不引入 vulkan.h
 using NativeCommandBuffer = void*;
 using NativeDevice        = void*;
 using NativeSemaphoreHandle = void*;
@@ -894,7 +894,7 @@ public:
     size_t size() const noexcept;
 };
 
-// 内部接口（不进入 loom.h）：胶水层每帧设置 current_retire_value
+// 内部接口（不进入 Loom.h）：胶水层每帧设置 current_retire_value
 class ResourceManager {
 public:
     DeletionQueue& deletion_queue() noexcept;
@@ -922,7 +922,7 @@ public:
 ```
 namespace loom {
 
-// 定义在 include/loom/internal/external_semaphore.h，不进入 loom.h 聚合头
+// 定义在 include/loom/internal/ExternalSemaphore.h，不进入 Loom.h 聚合头
 class ExternalSemaphore {
 public:
     // 包装外部拥有的原生信号量；框架不销毁它
@@ -951,9 +951,9 @@ public:
 **契约**：
 
 - `ExternalSemaphore` 是**第五种所有权语义**（四种资源角色之外的外部同步对象）：外部拥有，框架协作。
-- **定义在 `internal/` 目录下**，不进入公开聚合头 `loom.h`。只有需要外部同步的高级使用者才 include 它。
+- **定义在 `internal/` 目录下**，不进入公开聚合头 `Loom.h`。只有需要外部同步的高级使用者才 include 它。
 - `create(handle)` 只包装原生句柄，不取得所有权；无效句柄返回 `VulkanCreationFailed`，`message` 包含句柄信息。
-- `NativeSemaphoreHandle` 是 `escape_hatch.h` 中的 opaque 句柄；其构造/解释由外部适配层负责，框架只透传；`ExternalSemaphore` 不引入 `<vulkan/vulkan.h>`。
+- `NativeSemaphoreHandle` 是 `EscapeHatch.h` 中的 opaque 句柄；其构造/解释由外部适配层负责，框架只透传；`ExternalSemaphore` 不引入 `<vulkan/vulkan.h>`。
 - 不可拷贝、可移动；移动后源对象失效，`handle()` 返回空句柄。
 - 框架**不销毁** `ExternalSemaphore` 的原生句柄。
 - `on_frame_submitted` 只保存一个回调，再次调用替换；框架在提交后以本帧时间线值调用它。
@@ -1010,9 +1010,9 @@ public:
 **契约**：
 
 - `create(window, profile)` 是**唯一**创建 `Renderer` 的方式。构造 `Renderer` 后，`Window` 的生命周期必须长于 `Renderer`。
-- `draw` 是 `submit` 的语法糖：`draw(mesh, material)` 等价于 `submit({RenderItem{mesh, material, identity, transform_bounds(mesh->local_bounds(), identity), 0, 0, 0}})`。
+- `draw` 是 `submit` 的语法糖：`draw(mesh, material)` 等价于 `submit({RenderItem{mesh, material, identity, transformBounds(mesh->localBounds(), identity), 0, 0, 0}})`。
 - `submit` 不立即发 draw，只把 items 推入本帧列表。
-- **`submit` 对 `bounds` 的处理**：若 `item.bounds.is_valid() == false`，框架用 `transform_bounds(item.mesh->local_bounds(), item.world_transform)` 自动补全；若 `is_valid() == true`，使用使用者提供的值。
+- **`submit` 对 `bounds` 的处理**：若 `item.bounds.isValid() == false`，框架用 `transformBounds(item.mesh->localBounds(), item.world_transform)` 自动补全；若 `isValid() == true`，使用使用者提供的值。
 - `graph()` 返回的引用在 `Renderer` 生命周期内有效，**不得跨帧持有**。
 - `set_*_policy` **返回 `Expected<void, Error>`**，在以下情况返回错误：
   - 帧中间调用（`begin_frame` 之后、`end_frame` 之前）→ `PolicyChangeMidFrame`
@@ -1271,14 +1271,14 @@ struct Profile {
 
 | 策略接口            | 定义位置                       | 依赖的数据契约                           | 契约测试                                       | 契约条款数 |
 | ------------------- | ------------------------------ | ---------------------------------------- | ---------------------------------------------- | ---------- |
-| `SyncPolicy`        | `policy/sync_policy.h`         | `FrameContext`、`ExternalSemaphore`      | `test/contract/sync_policy_contract.h`         | 8          |
-| `LifetimePolicy`    | `policy/lifetime_policy.h`     | `DeletionQueue`、`FrameContext`          | `test/contract/lifetime_policy_contract.h`     | 7          |
-| `SubmitPolicy`      | `policy/submit_policy.h`       | `SubmitContext`、`RenderItem`、`Material` | `test/contract/submit_policy_contract.h`       | 7          |
-| `BackendPolicy`     | `policy/backend_policy.h`      | `RenderGraph`、`PassBuilder`             | `test/contract/backend_policy_contract.h`      | 3          |
-| `AllocatorPolicy`   | `policy/allocator_policy.h`    | 无                                       | `test/contract/allocator_policy_contract.h`    | 3          |
-| `CullPolicy`        | `policy/cull_policy.h`         | `RenderItem`、`FrameContext`、`FrameParams` | `test/contract/cull_policy_contract.h`         | 4          |
-| `CommandPoolPolicy` | `policy/command_pool_policy.h` | `FrameContext`                           | `test/contract/command_pool_policy_contract.h` | 3          |
-| `PresentPolicy`     | `policy/present_policy.h`      | `Window`、`SwapChain`（内部）            | `test/contract/present_policy_contract.h`      | 3          |
+| `SyncPolicy`        | `policy/SyncPolicy.h`         | `FrameContext`、`ExternalSemaphore`      | `test/contract/SyncPolicyContract.h`         | 8          |
+| `LifetimePolicy`    | `policy/LifetimePolicy.h`     | `DeletionQueue`、`FrameContext`          | `test/contract/LifetimePolicyContract.h`     | 7          |
+| `SubmitPolicy`      | `policy/SubmitPolicy.h`       | `SubmitContext`、`RenderItem`、`Material` | `test/contract/SubmitPolicyContract.h`       | 7          |
+| `BackendPolicy`     | `policy/BackendPolicy.h`      | `RenderGraph`、`PassBuilder`             | `test/contract/BackendPolicyContract.h`      | 3          |
+| `AllocatorPolicy`   | `policy/AllocatorPolicy.h`    | 无                                       | `test/contract/AllocatorPolicyContract.h`    | 3          |
+| `CullPolicy`        | `policy/CullPolicy.h`         | `RenderItem`、`FrameContext`、`FrameParams` | `test/contract/CullPolicyContract.h`         | 4          |
+| `CommandPoolPolicy` | `policy/CommandPoolPolicy.h` | `FrameContext`                           | `test/contract/CommandPoolPolicyContract.h` | 3          |
+| `PresentPolicy`     | `policy/PresentPolicy.h`      | `Window`、`SwapChain`（内部）            | `test/contract/PresentPolicyContract.h`      | 3          |
 
 **每份 `test/contract/\*.h` 内部维护"契约条款编号 → TEST 名"的映射**，CI 检查条款数与测试项数一致。
 
@@ -1288,16 +1288,24 @@ struct Profile {
 
 | 契约条款                                                   | 位置 | 测试文件                                   | 测试项名                              |
 | ---------------------------------------------------------- | ---- | ------------------------------------------ | ------------------------------------- |
-| `MeshData::validate` 拒绝 stride 不对齐                    | §1.4 | `test/contract/mesh_data_contract.h`       | `RejectsUnalignedStride`              |
+| `MeshData::validate` 拒绝 stride 不对齐                    | §1.4 | `test/contract/MeshDataContract.h`       | `RejectsUnalignedStride`              |
 | `MeshData::validate` 拒绝 index 越界                       | §1.4 | 同上                                       | `RejectsOutOfRangeIndex`              |
-| `from_interleaved` 在 `sizeof(V) == stride` 时零拷贝       | §1.5 | 同上                                       | `ZeroCopyWhenSizeMatches`             |
-| `from_interleaved` 在 `sizeof(V) > stride` 时返回空        | §1.5 | 同上                                       | `EmptyWhenSizeExceedsStride`          |
-| `builtin::meshes::triangle` 等价于 `from_positions`        | §1.6 | `test/contract/builtin_meshes_contract.h`  | `TriangleEquivalentToFromPositions`   |
-| `MaterialDesc` 缺 shader 时 `create_material` 失败         | §2.1 | `test/contract/material_desc_contract.h`   | `FailsWhenShaderMissing`              |
+| `fromInterleaved` 在 `sizeof(V) == stride` 时零拷贝       | §1.5 | 同上                                       | `ZeroCopyWhenSizeMatches`             |
+| `fromInterleaved` 在 `sizeof(V) > stride` 时返回空        | §1.5 | 同上                                       | `EmptyWhenSizeExceedsStride`          |
+| `MeshData` 从 `fromPositions` 构造后通过验证              | §1.5 | 同上                                       | `MeshDataFromPositionsValidates`      |
+| `BoundingBox` 默认构造为空盒                              | §1.3 | `test/contract/BoundingBoxContract.h`      | `BoundingBoxDefaultIsEmpty`           |
+| `BoundingBox::fromPositions` 计算 min/max                 | §1.3 | 同上                                       | `BoundingBoxFromPositionsComputesMinMax` |
+| `transformBounds` 变换后重新计算 AABB                     | §1.3 | 同上                                       | `BoundingBoxTransformRecomputesAabb`  |
+| `transformBounds` 对空盒返回空盒                          | §1.3 | 同上                                       | `BoundingBoxTransformEmptyStaysEmpty` |
+| `builtin::meshes::triangle` 等价于 `fromPositions`        | §1.6 | `test/contract/BuiltinMeshesContract.h`  | `TriangleEquivalentToFromPositions`   |
+| `builtin::meshes::cube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
+| `Camera::setPerspective` 设置投影矩阵                     | §4.2 | `test/contract/CameraContract.h`           | `CameraPerspectiveSetsProjection`     |
+| `Camera::lookAt` 设置视图与位置                           | §4.2 | 同上                                       | `CameraLookAtSetsViewAndPosition`     |
+| `MaterialDesc` 缺 shader 时 `create_material` 失败         | §2.1 | `test/contract/MaterialDescContract.h`   | `FailsWhenShaderMissing`              |
 | `MaterialDesc` binding 重复时失败                          | §2.1 | 同上                                       | `FailsOnDuplicateBinding`             |
 | `MaterialDesc` shader 路径去重                             | §2.1 | 同上                                       | `SharesShaderModuleByPath`            |
-| `Material::set_texture` 未声明 binding 时失败              | §3.3 | `test/contract/material_contract.h`        | `SetTextureRejectsUndeclaredBinding`  |
-| `ResourceView` 从 `OwnedResource` 构造                     | §5.3 | `test/contract/resource_handle_contract.h` | `ViewFromOwner`                       |
+| `Material::set_texture` 未声明 binding 时失败              | §3.3 | `test/contract/MaterialContract.h`        | `SetTextureRejectsUndeclaredBinding`  |
+| `ResourceView` 从 `OwnedResource` 构造                     | §5.3 | `test/contract/ResourceHandleContract.h` | `ViewFromOwner`                       |
 | `OwnedResource` 析构推入 `DeletionQueue`                   | §5.2 | 同上                                       | `DestructorPushesToQueue`             |
 | `OwnedResource` 移动后源对象为空                           | §5.2 | 同上                                       | `MovedFromIsEmpty`                    |
 | `OwnedResource` 在 manager 过期时不崩溃                    | §5.2 | 同上                                       | `ExpiredManagerNoCrash`               |
@@ -1305,35 +1313,35 @@ struct Profile {
 | `DeletionQueue::process` 只处理 `retire_value <= timeline` | §5.5 | 同上                                       | `ProcessRespectsTimeline`             |
 | `DeletionQueue` 并发 push 安全                             | §5.5 | 同上                                       | `ConcurrentPushSafe`                  |
 | `ExternalSemaphore::notify_destroyed` 后不再访问           | §5.6 | 同上                                       | `NotifyDestroyedStopsAccess`          |
-| `Window::create` 对 0 尺寸返回 `PlatformInitFailed`        | §4.1 | `test/contract/window_contract.h`          | `WindowCreateRejectsZeroSize`         |
+| `Window::create` 对 0 尺寸返回 `PlatformInitFailed`        | §4.1 | `test/contract/WindowContract.h`          | `WindowCreateRejectsZeroSize`         |
 | `Window` 创建后报告非零 framebuffer 尺寸与有效 handle      | §4.1 | 同上                                       | `WindowCreateReportsFramebufferSize`  |
 | `Window` 移动后源对象为空、目标保留 handle                 | §4.1 | 同上                                       | `WindowMovePreservesHandle`           |
 | `pollEvents` 更新 framebuffer 尺寸                        | §4.1 | 同上                                       | `WindowResizeUpdatesFramebufferSize`  |
 | `isOpen` 在 close 后返回 `false`                          | §4.1 | 同上                                       | `WindowCloseSetsNotOpen`              |
-| `Renderer::draw` 等价于 `submit` 的单 item 版本            | §6.1 | `test/contract/renderer_contract.h`        | `DrawEquivalentToSubmitSingle`        |
+| `Renderer::draw` 等价于 `submit` 的单 item 版本            | §6.1 | `test/contract/RendererContract.h`        | `DrawEquivalentToSubmitSingle`        |
 | `Renderer::submit` 对无效 bounds 自动补全                  | §6.1 | 同上                                       | `SubmitFillsInvalidBounds`            |
 | `Renderer::set_*_policy` 帧中间调用返回错误                | §6.1 | 同上                                       | `SetPolicyRejectedMidFrame`           |
 | `Renderer::set_*_policy` 非法组合返回错误                  | §6.1 | 同上                                       | `SetPolicyRejectedInvalidCombination` |
 | `Renderer::set_camera` 后 `FrameParams` 使用相机矩阵       | §6.1 | 同上                                       | `CameraInformsFrameParams`            |
-| `CullPolicy` 使用 `Renderer` 注册的默认相机                | §7.0、06 §2.6 | `test/contract/cull_policy_contract.h`     | `CullUsesDefaultCamera`               |
-| `bind_material` 同时绑定 pipeline 与 descriptor           | §4.5 | `test/contract/command_buffer_contract.h`  | `BindMaterialBindsPipeline`           |
+| `CullPolicy` 使用 `Renderer` 注册的默认相机                | §7.0、06 §2.6 | `test/contract/CullPolicyContract.h`     | `CullUsesDefaultCamera`               |
+| `bind_material` 同时绑定 pipeline 与 descriptor           | §4.5 | `test/contract/CommandBufferContract.h`  | `BindMaterialBindsPipeline`           |
 | 公开头文件不存在 `CommandBuffer::bind_pipeline`           | §4.5 | 同上                                       | `NoSeparatePipelineBinding`           |
-| `RenderGraph::execute` 前必须 `compile`                    | §7.2 | `test/contract/render_graph_contract.h`    | `ExecuteRequiresCompile`              |
+| `RenderGraph::execute` 前必须 `compile`                    | §7.2 | `test/contract/RenderGraphContract.h`    | `ExecuteRequiresCompile`              |
 | `RenderGraph::compile` 检测依赖循环                        | §7.2 | 同上                                       | `DetectsDependencyCycle`              |
 | 两帧之间 `add_pass` 触发下一次 `begin_frame` 重新编译      | §7.2 | 同上                                       | `ModifyBetweenFramesTriggersRecompile` |
-| `write_swapchain()` 每图恰好一个输出                       | §7.1、§7.2 | `test/contract/render_graph_contract.h` | `RequiresSingleSwapchainOutput`       |
+| `write_swapchain()` 每图恰好一个输出                       | §7.1、§7.2 | `test/contract/RenderGraphContract.h` | `RequiresSingleSwapchainOutput`       |
 | `write_swapchain()` 零输出 / 多输出在 `compile` 失败       | §7.2 | 同上                                       | `RejectsMissingSwapchainOutput` / `RejectsDuplicateSwapchainOutput` |
 | `export_dot` / `export_json` 包含 swapchain 汇点与 present 边 | §7.1、§7.2 | 同上                                     | `ExportContainsSwapchainSink`         |
-| `Profile` 非法组合在 `create` 时返回错误                   | §8   | `test/contract/profile_contract.h`         | `RejectsInvalidCombination`           |
-| `SubmitPolicy` 把 `world_transform` 写入逐 item binding     | §3.1、06 §2.3 | `test/contract/submit_policy_contract.h` | `SubmitPolicyWritesWorldTransform` |
+| `Profile` 非法组合在 `create` 时返回错误                   | §8   | `test/contract/ProfileContract.h`         | `RejectsInvalidCombination`           |
+| `SubmitPolicy` 把 `world_transform` 写入逐 item binding     | §3.1、06 §2.3 | `test/contract/SubmitPolicyContract.h` | `SubmitPolicyWritesWorldTransform` |
 | `SubmitPolicy` 优先绑定 `override_material`                | §7.0、06 §2.3 | 同上                                       | `SubmitPolicyHonorsMaterialOverride`  |
 | `submit_items(override)` 不改变 items 集合                 | §7.1 | 同上                                       | `SubmitItemsKeepsItemSet`             |
 | `world_transform` 写入覆盖材质的逐 item binding            | §7.1、§3.1 | 同上                                       | `OverrideWritesPerItemBinding`        |
 | 覆盖材质未声明逐 item binding 时跳过并警告                 | §7.1、§3.1 | 同上                                       | `OverrideWithoutBindingWarns`         |
-| `ResourceView` 从 `BorrowedResource` 构造                   | §5.3、§5.4 | `test/contract/resource_handle_contract.h` | `ViewFromBorrowed`                    |
+| `ResourceView` 从 `BorrowedResource` 构造                   | §5.3、§5.4 | `test/contract/ResourceHandleContract.h` | `ViewFromBorrowed`                    |
 | `ResourceView` 从 `SharedResource` 构造                     | §5.3、§5.4 | 同上                                       | `ViewFromShared`                      |
 | `ExternalSemaphore::create` 包装原生句柄                    | §5.6 | 同上                                       | `ExternalSemaphoreCreateWrapsHandle`  |
-| `ExternalSyncPolicy` 只借用 `ExternalSemaphore`             | §5.6、06 §2.1 | `test/contract/sync_policy_contract.h` | `ExternalSyncPolicyBorrowsSemaphore` |
+| `ExternalSyncPolicy` 只借用 `ExternalSemaphore`             | §5.6、06 §2.1 | `test/contract/SyncPolicyContract.h` | `ExternalSyncPolicyBorrowsSemaphore` |
 | 策略契约 ①–⑧ / ①–⑦ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
 
 ------
@@ -1358,7 +1366,7 @@ struct Profile {
 | `Renderer::graph() -> RenderGraph&`                          | §6.1           |
 | `RenderGraph::clear()` / `add_pass` / `execute` / `export_dot` | §7.2           |
 | `MaterialDesc`                                               | §2.1           |
-| `MeshData` / `VertexLayout` / `mesh_data::from_positions` / `from_interleaved` | §1             |
+| `MeshData` / `VertexLayout` / `mesh_data::fromPositions` / `fromInterleaved` | §1             |
 | `builtin::meshes::triangle()` / `cube()`                     | §1.6           |
 | `FrameContext::elapsed_time()` / `timeline_value()` / `swapchain_image_index()` | §4.4           |
 | `Profile::Simple()` / `PresentPolicy` / `SubmitPolicy`       | §8 + §9        |
@@ -1416,7 +1424,7 @@ struct Profile {
 
 以下内容在本文档中**不定义**，只影响实现细节，不影响头文件形状：
 
-- `ResourceManager` 的内部数据结构（哈希表 / 池 / 其他）；其最小内部接口见 §5.5，不进入 `loom.h`
+- `ResourceManager` 的内部数据结构（哈希表 / 池 / 其他）；其最小内部接口见 §5.5，不进入 `Loom.h`
 - `DeletionQueue` 的内部实现（无锁队列 / 加锁 vector）
 - `RenderGraph` 的依赖分析算法（DFS / 拓扑排序 / 其他）
 - 屏障插入的具体策略（保守 / 精确）
@@ -1453,7 +1461,7 @@ struct Profile {
 | D6 | 深度附件归 `RenderGraph`，`requires_depth` 仅对默认 forward pass 生效 | §2.1 |
 | D7 | `Window` 不向 `Renderer` 通知 resize；`Renderer::begin_frame` 主动检测 | §4.1 |
 | D8 | `Profile` 保留 8 个策略点；`RecordingPolicy` / `VisibilityPolicy` 暂缓 | §8、§9 |
-| D9 | 补齐 `escape_hatch()`、`BoundingBox::from_positions`、`InvalidMeshLayout`、`PlatformInitFailed` | §1.3、§4.5、§5.1 |
+| D9 | 补齐 `escape_hatch()`、`BoundingBox::fromPositions`、`InvalidMeshLayout`、`PlatformInitFailed` | §1.3、§4.5、§5.1 |
 | D10 | 明确 §5.1 的四个例外，消除"所有失败 API 返回 Expected"的自相矛盾 | §1.5、§5.1、§7.2 |
 | D11 | ADR-016：`SubmitPolicy` 将 `world_transform` 写入材质声明的逐 item binding（默认 1）；材质用 `MaterialDesc::uniform_buffers` 声明 | §3.1、06 §2.3、08 G1 |
 | D12 | ADR-012：`ResourceView<T>` 可从 `BorrowedResource<T>` / `SharedResource<T>` 构造；视图不拥有底层对象 | §5.3、§5.4、08 G3 |
@@ -1461,5 +1469,5 @@ struct Profile {
 | D14 | ADR-014：`PassBuilder::write_swapchain()` 声明图的 swapchain 输出；每图恰好一个，零/多输出 `compile()` 失败 | §7.1、§7.2、§10、06 §2.9、08 G5 |
 | D15 | ADR-015：`submit_items(override_material)` 按 pass 覆盖材质；`SubmitContext::override_material` 传递；items 集合不变 | §7.0、§7.1、06 §2.3、08 G6 |
 | D16 | ADR-017：`bind_material` 同时绑定 pipeline 与 descriptor set；删除 `CommandBuffer::bind_pipeline`；原生绑定走 `escape_hatch()` | §3.3、§4.5、§10 |
-| D17 | ADR-018：成员函数 / 自由函数使用 camelCase；`Window` 的 `isOpen` / `pollEvents` / `nativeHandle` 已迁移；其余契约按模块迁移 | §4.1、09、adr/README |
+| D17 | ADR-018：成员函数 / 自由函数使用 camelCase；C++ 源/头文件使用 PascalCase；`Window` 与数据契约已迁移；其余契约按模块迁移 | §4.1、09、adr/README |
 | D18 | ADR-019：长期门面 / 资源类使用 pimpl；值类型与每帧上下文不使用 owning pimpl；`Window` 已改为 `unique_ptr<Impl>` | §4.1、09、src/platform |

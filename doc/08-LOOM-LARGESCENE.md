@@ -50,9 +50,9 @@ large_scene/
 ├── CMakeLists.txt
 ├── src/
 │   ├── main.cpp
-│   ├── scene.h              # 使用者代码：扁平数组生成
+│   ├── Scene.h              # 使用者代码：扁平数组生成
 │   ├── scene.cpp
-│   └── external.h           # 可选：外部资源/信号量适配
+│   └── External.h           # 可选：外部资源/信号量适配
 └── shaders/
     ├── mesh.vert
     └── mesh.frag
@@ -66,27 +66,27 @@ large_scene/
 
 | API | 定义位置 | 本文档用途 |
 | --- | --- | --- |
-| `loom::Profile::LargeScene()` / `Profile` 字段 | `include/loom/profile.h`；07 §8；06 §2.9 | 预设组合 |
-| `loom::Renderer::create(Window&, Profile)` | `include/loom/renderer.h`；07 §6.1 | 创建渲染器 |
+| `loom::Profile::LargeScene()` / `Profile` 字段 | `include/loom/Profile.h`；07 §8；06 §2.9 | 预设组合 |
+| `loom::Renderer::create(Window&, Profile)` | `include/loom/Renderer.h`；07 §6.1 | 创建渲染器 |
 | `Renderer::set_camera(Camera*)` | 07 §6.1 | 注册相机 |
 | `Renderer::submit(std::span<const RenderItem>)` | 07 §6.1 | 提交 100k items |
 | `Renderer::begin_frame()` / `end_frame()` | 07 §6.1 | 帧驱动 |
 | `Renderer::set_submit_policy` / `set_cull_policy` | 07 §6.1 | 帧边界切换策略 |
 | `Renderer::graph()` | 07 §6.1 | 图导出 |
-| `loom::Camera` | `include/loom/camera.h`；07 §4.2 | 视图 / 投影 |
-| `loom::RenderItem` / `BoundingBox` / `transform_bounds` | `include/loom/render_item.h`；07 §3.1、§1.3 | 场景数据 |
+| `loom::Camera` | `include/loom/Camera.h`；07 §4.2 | 视图 / 投影 |
+| `loom::RenderItem` / `BoundingBox` / `transformBounds` | `include/loom/RenderItem.h`；07 §3.1、§1.3 | 场景数据 |
 | `loom::MeshHandle` / `MaterialHandle` / `MeshOwner` / `MaterialOwner` | 07 §3.2 | 资源引用与所有者 |
 | `loom::MeshData` / `builtin::meshes::cube()` | 07 §1.4、§1.6 | 几何 |
 | `loom::MaterialDesc` / `Material::set_uniform` | 07 §2.1、§3.3 | 相机 UBO |
-| `loom::FrameContext` | `include/loom/frame_context.h`；07 §4.4 | 时间线、帧号、删除队列 |
+| `loom::FrameContext` | `include/loom/FrameContext.h`；07 §4.4 | 时间线、帧号、删除队列 |
 | `loom::DeletionQueue` | 07 §5.5 | 显式延迟销毁 |
 | `loom::BorrowedResource<T>` / `SharedResource<T>` / `ResourceView<T>` 转换 | 07 §5.3、§5.4 | 外部所有权与视图 |
-| `loom::ExternalSemaphore` / `ExternalSyncPolicy` | `include/loom/internal/external_semaphore.h` + `include/loom/policy/sync_policy.h`；07 §5.6、06 §2.1 | 外部同步与注入 |
+| `loom::ExternalSemaphore` / `ExternalSyncPolicy` | `include/loom/internal/ExternalSemaphore.h` + `include/loom/policy/SyncPolicy.h`；07 §5.6、06 §2.1 | 外部同步与注入 |
 | `loom::RenderGraph::export_dot` / `export_json` | 07 §7.2 | 可调试性 |
 | `loom::Error` / `Expected<T, Error>` | 07 §5.1 | 错误处理 |
 | `loom::Profile::Expert()` | 07 §8；06 §2.9 | 自定义组合（可选） |
 
-**注意**：`ExternalSemaphore` 定义在 `internal/` 下，**不进入** `loom.h` 聚合头。只有需要外部同步的高级使用者才显式 include `loom/internal/external_semaphore.h`（07 §5.6）。
+**注意**：`ExternalSemaphore` 定义在 `internal/` 下，**不进入** `Loom.h` 聚合头。只有需要外部同步的高级使用者才显式 include `loom/internal/ExternalSemaphore.h`（07 §5.6）。
 
 ------
 
@@ -142,7 +142,7 @@ std::vector<loom::RenderItem> build_items(
             .mesh            = mesh,
             .material        = material,
             .world_transform = model,
-            .bounds          = loom::transform_bounds(local_bounds, model),
+            .bounds          = loom::transformBounds(local_bounds, model),
             .layer_mask      = 0x1u,
             .sort_key        = 0,
             .custom_data     = i,
@@ -154,7 +154,7 @@ std::vector<loom::RenderItem> build_items(
 
 **契约**：
 
-- `bounds` 是**世界空间**包围盒。`transform_bounds` 会变换 8 个角点后重新取 min/max，不是简单变换两个角点（07 §1.3）。
+- `bounds` 是**世界空间**包围盒。`transformBounds` 会变换 8 个角点后重新取 min/max，不是简单变换两个角点（07 §1.3）。
 - `sort_key` / `custom_data` 框架不解释，供 `SubmitPolicy` 读取（07 §3.1）。本样例不依赖它们的语义。
 - `layer_mask` 框架不解释。若要用它做分层过滤，必须同时提供自定义 `CullPolicy` / `SubmitPolicy`，不能假设默认策略认识某一位。
 - `RenderItem` 是值语义；`mesh` / `material` 引用的资源必须比 items 活得更长（07 §3.1）。本样例中 `MeshOwner` / `MaterialOwner` 在 `main` 栈上持有到循环结束。
@@ -180,14 +180,14 @@ std::vector<loom::RenderItem> build_items(
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <loom/loom.h>
-#include <loom/window.h>
-#include <loom/renderer.h>
-#include <loom/camera.h>
-#include <loom/mesh_data.h>
-#include <loom/material.h>
-#include <loom/render_item.h>
-#include <loom/builtin/meshes.h>
+#include <loom/Loom.h>
+#include <loom/Window.h>
+#include <loom/Renderer.h>
+#include <loom/Camera.h>
+#include <loom/MeshData.h>
+#include <loom/Material.h>
+#include <loom/RenderItem.h>
+#include <loom/builtin/Meshes.h>
 
 struct CameraUniform {
     glm::mat4 view;
@@ -242,12 +242,12 @@ int main() {
     auto material = std::move(*material_result);
 
     loom::Camera camera;
-    camera.set_perspective(60.0f, 1600.0f / 900.0f, 0.1f, 500.0f);
-    camera.look_at({ 0.0f, 60.0f, 160.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f });
+    camera.setPerspective(60.0f, 1600.0f / 900.0f, 0.1f, 500.0f);
+    camera.lookAt({ 0.0f, 60.0f, 160.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f });
     renderer.set_camera(&camera);
 
     const auto instances = build_scene(100'000);
-    const auto items = build_items(instances, mesh, material, mesh->local_bounds());
+    const auto items = build_items(instances, mesh, material, mesh->localBounds());
 
     while (window.isOpen()) {
         window.pollEvents();
@@ -280,7 +280,7 @@ int main() {
 | `create_mesh(cube())` | 资源层 | 上传 24 顶点 + 36 索引；返回 `Expected<MeshOwner, Error>` |
 | `create_material({...})` | 资源层 | 加载两个 SPIR-V；声明 binding 0/1；不解析 reflection（ADR-003） |
 | `set_camera(&camera)` | 门面 + 相机 | 只保存指针；`begin_frame` 从相机读取矩阵填充 `FrameParams`，供 `CullPolicy` 使用 |
-| `build_items(...)` | 使用者代码 | 纯数据；`transform_bounds` 计算世界空间 AABB |
+| `build_items(...)` | 使用者代码 | 纯数据；`transformBounds` 计算世界空间 AABB |
 | `begin_frame()` | 帧驱动 | 等待帧同步、acquire、更新 `FrameContext`、注入 `current_retire_value`、按需 `compile()` |
 | `material->set_uniform(0, ...)` | 材质运行时绑定 | 写入 binding 0；不重建管线（ADR-005） |
 | `submit(items)` | 门面 | 只把 items 推入本帧列表，不立即 draw |

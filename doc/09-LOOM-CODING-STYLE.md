@@ -21,9 +21,11 @@
 | 枚举值 | PascalCase | `D32`、`RGBA8_SRGB`、`PlatformInitFailed` |
 | 编译期常量 | `k` + PascalCase | `kMaxFramesInFlight` |
 | 宏 | `LOOM_` + UPPER_SNAKE | `LOOM_TEST`、`LOOM_CHECK` |
-| 文件名 | snake_case | `window.h`、`window_glfw.cpp`、`window_contract.h` |
+| 文件名 | PascalCase（C++ 源/头） | `Window.h`、`WindowGlfw.cpp`、`BoundingBox.h`、`WindowContract.h` |
 | 测试用例 | PascalCase | `WindowMovePreservesHandle` |
 | ADR / 文档 | `ADR-NNN-*.md` / `NN-LOOM-*.md` | `ADR-018-naming-convention.md` |
+
+**目录名保持 snake_case**（`src/platform`、`test/contract`、`samples/loom_window`）；`CMakeLists.txt`、第三方库与工具脚本（如 `tools/doc_check/doc_check.py`）保持原名。
 
 **方法名不使用 snake_case。** `is_open`、`poll_events`、`native_handle` 是错误写法；对应写法是 `isOpen`、`pollEvents`、`nativeHandle`。数据字段仍使用 snake_case：`WindowDesc::width`、`RenderItem::world_transform`。
 
@@ -44,7 +46,7 @@
 - include 顺序：本模块头文件 → C++ 标准库 → 第三方库 → 项目其他头文件；组间空一行。
 
 ```cpp
-#include <loom/window.h>
+#include <loom/Window.h>
 
 #include <memory>
 
@@ -108,11 +110,12 @@ private:
 
 ADR-018 之前写的契约使用 snake_case 方法名（如 `begin_frame`、`create_mesh`、`set_camera`）。迁移策略：
 
-1. **Window 已迁移**：`isOpen`、`pollEvents`、`nativeHandle`。
-2. 其余契约在对应模块实现时，代码与契约文档**同一次提交**迁移到 camelCase；不得只改代码或只改文档。
-3. 新写的任何代码、示例、测试立即使用 camelCase，不等待全量迁移。
-4. 迁移期间，如果某个方法尚未改名，实现必须与当前契约文档逐字一致。
-5. 迁移完成后，`doc_check` / 代码评审应拒绝新的 snake_case 方法名。
+1. **Window 已迁移**：`isOpen`、`pollEvents`、`nativeHandle`；头文件改为 `Window.h`。
+2. **数据契约已迁移**：`BoundingBox.h`、`MeshData.h`、`Camera.h`；方法名与文件名同时迁移。
+3. 其余契约在对应模块实现时，代码与契约文档**同一次提交**迁移到 camelCase；不得只改代码或只改文档。
+4. 新写的任何代码、示例、测试立即使用 camelCase，不等待全量迁移。
+5. 迁移期间，如果某个方法尚未改名，实现必须与当前契约文档逐字一致。
+6. 迁移完成后，`doc_check` / 代码评审应拒绝新的 snake_case 方法名。
 
 ------
 

@@ -1,4 +1,4 @@
-#include <loom/window.h>
+#include <loom/Window.h>
 
 #include <cstdio>
 #include <cstdlib>

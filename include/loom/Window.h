@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loom/error.h>
+#include <loom/Error.h>
 
 #include <cstdint>
 #include <memory>

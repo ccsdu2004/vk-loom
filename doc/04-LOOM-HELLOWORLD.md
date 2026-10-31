@@ -41,24 +41,24 @@ hello_loom/
 
 | API | 定义位置 |
 | --- | --- |
-| `loom::App::create` / `create_mesh` / `create_material` / `draw` / `run` | `include/loom/app.h`；契约 §6.2 |
-| `loom::Window::create(WindowDesc)` / `isOpen` / `pollEvents` | `include/loom/window.h`；契约 §4.1 |
-| `loom::Renderer::create(Window&, Profile) -> Expected<Renderer, Error>` | `include/loom/renderer.h`；契约 §6.1 |
-| `loom::Renderer::create_mesh(MeshData) -> Expected<MeshOwner, Error>` | `include/loom/renderer.h`；契约 §6.1 |
-| `loom::Renderer::create_material(MaterialDesc) -> Expected<MaterialOwner, Error>` | `include/loom/renderer.h`；契约 §6.1 |
-| `loom::Renderer::draw(MeshHandle, MaterialHandle)` | `include/loom/renderer.h`；契约 §6.1 |
+| `loom::App::create` / `create_mesh` / `create_material` / `draw` / `run` | `include/loom/App.h`；契约 §6.2 |
+| `loom::Window::create(WindowDesc)` / `isOpen` / `pollEvents` | `include/loom/Window.h`；契约 §4.1 |
+| `loom::Renderer::create(Window&, Profile) -> Expected<Renderer, Error>` | `include/loom/Renderer.h`；契约 §6.1 |
+| `loom::Renderer::create_mesh(MeshData) -> Expected<MeshOwner, Error>` | `include/loom/Renderer.h`；契约 §6.1 |
+| `loom::Renderer::create_material(MaterialDesc) -> Expected<MaterialOwner, Error>` | `include/loom/Renderer.h`；契约 §6.1 |
+| `loom::Renderer::draw(MeshHandle, MaterialHandle)` | `include/loom/Renderer.h`；契约 §6.1 |
 | `loom::Renderer::draw(MeshHandle, MaterialHandle, const glm::mat4&)` | 同上 |
 | `loom::Renderer::submit(std::span<const RenderItem>)` | 同上 |
 | `loom::Renderer::begin_frame() -> FrameContext` | 同上 |
 | `loom::Renderer::end_frame()` | 同上 |
 | `loom::Renderer::set_submit_policy(std::unique_ptr<SubmitPolicy>) -> Expected<void, Error>` | 同上 |
 | `loom::Renderer::graph() -> RenderGraph&` | 同上 |
-| `loom::RenderGraph::clear()` / `add_pass` / `compile` / `execute` / `export_dot` | `include/loom/render_graph.h`；契约 §7.2 |
-| `loom::MaterialDesc`（`vertex_shader` / `fragment_shader` / `uniform_buffers` / `image_views` / `requires_depth` / `depth_test` / `depth_write` / `blend_mode` / `cull_mode`） | `include/loom/material.h`；契约 §2.1 |
-| `loom::MeshData` / `loom::VertexLayout` / `loom::mesh_data::from_positions` / `from_interleaved` | `include/loom/mesh_data.h`；契约 §1 |
-| `loom::builtin::meshes::triangle()` / `cube()` | `include/loom/builtin/meshes.h`；契约 §1.6 |
-| `loom::FrameContext::elapsed_time()` / `timeline_value()` / `swapchain_image_index()` | `include/loom/frame_context.h`；契约 §4.4 |
-| `loom::Profile::Simple()` / `PresentPolicy` / `SubmitPolicy` | `include/loom/profile.h` + `include/loom/policy/*.h`；契约 §8、`06-LOOM-CHOICE-POINTS.md` |
+| `loom::RenderGraph::clear()` / `add_pass` / `compile` / `execute` / `export_dot` | `include/loom/RenderGraph.h`；契约 §7.2 |
+| `loom::MaterialDesc`（`vertex_shader` / `fragment_shader` / `uniform_buffers` / `image_views` / `requires_depth` / `depth_test` / `depth_write` / `blend_mode` / `cull_mode`） | `include/loom/Material.h`；契约 §2.1 |
+| `loom::MeshData` / `loom::VertexLayout` / `loom::mesh_data::fromPositions` / `fromInterleaved` | `include/loom/MeshData.h`；契约 §1 |
+| `loom::builtin::meshes::triangle()` / `cube()` | `include/loom/builtin/Meshes.h`；契约 §1.6 |
+| `loom::FrameContext::elapsed_time()` / `timeline_value()` / `swapchain_image_index()` | `include/loom/FrameContext.h`；契约 §4.4 |
+| `loom::Profile::Simple()` / `PresentPolicy` / `SubmitPolicy` | `include/loom/Profile.h` + `include/loom/policy/*.h`；契约 §8、`06-LOOM-CHOICE-POINTS.md` |
 
 ------
 
@@ -112,9 +112,9 @@ glslangValidator -V shaders/triangle.frag -o shaders/triangle.frag.spv
 ### 5.1 最简版：`App` 封装（核心 6 行，含 include 共 12 行）
 
 ```
-#include <loom/loom.h>
-#include <loom/mesh_data.h>
-#include <loom/builtin/meshes.h>
+#include <loom/Loom.h>
+#include <loom/MeshData.h>
+#include <loom/builtin/Meshes.h>
 
 int main() {
     auto app = loom::App::create("Hello Loom");
@@ -136,11 +136,11 @@ int main() {
 ```
 #include <iostream>
 #include <utility>
-#include <loom/loom.h>
-#include <loom/window.h>
-#include <loom/renderer.h>
-#include <loom/mesh_data.h>
-#include <loom/builtin/meshes.h>
+#include <loom/Loom.h>
+#include <loom/Window.h>
+#include <loom/Renderer.h>
+#include <loom/MeshData.h>
+#include <loom/builtin/Meshes.h>
 
 int main() {
     auto window_result = loom::Window::create({
@@ -203,10 +203,10 @@ int main() {
 #include <array>
 #include <iostream>
 #include <utility>
-#include <loom/loom.h>
-#include <loom/window.h>
-#include <loom/renderer.h>
-#include <loom/mesh_data.h>
+#include <loom/Loom.h>
+#include <loom/Window.h>
+#include <loom/Renderer.h>
+#include <loom/MeshData.h>
 
 int main() {
     auto window_result = loom::Window::create({
@@ -229,7 +229,7 @@ int main() {
     }};
 
     // 值语义 MeshData：原始字节 + 布局描述
-    auto mesh_result = renderer.create_mesh(loom::mesh_data::from_positions(positions));
+    auto mesh_result = renderer.create_mesh(loom::mesh_data::fromPositions(positions));
     if (!mesh_result) { std::cerr << mesh_result.error().message << "\n"; return 1; }
     auto mesh = std::move(*mesh_result);
 
@@ -252,7 +252,7 @@ int main() {
 
 
 
-**这一层展示 `MeshData` 的形态**：`from_positions` 内部构造 `VertexLayout{ stride=12, attributes=[{location=0, format=FLOAT3, offset=0}], input_rate=PerVertex }`，`vertex_data` 是 36 字节连续内存，可直接 `memcpy` 上传。
+**这一层展示 `MeshData` 的形态**：`fromPositions` 内部构造 `VertexLayout{ stride=12, attributes=[{location=0, format=FLOAT3, offset=0}], input_rate=PerVertex }`，`vertex_data` 是 36 字节连续内存，可直接 `memcpy` 上传。
 
 ------
 
@@ -339,7 +339,7 @@ namespace loom::builtin::meshes {
 
 
 
-`triangle()` **内部等价于** `from_positions({...})`，两者产出的 `MeshData` 在 `create_mesh` 面前完全等价。内置函数只是减少手写顶点的样板。**返回 `MeshData`，不返回 GPU 资源。**
+`triangle()` **内部等价于** `fromPositions({...})`，两者产出的 `MeshData` 在 `create_mesh` 面前完全等价。内置函数只是减少手写顶点的样板。**返回 `MeshData`，不返回 GPU 资源。**
 
 ------
 
@@ -475,7 +475,7 @@ struct MyVertex {
     float uv[2];
 };
 
-auto mesh_result = renderer.create_mesh(loom::mesh_data::from_interleaved<MyVertex>(
+auto mesh_result = renderer.create_mesh(loom::mesh_data::fromInterleaved<MyVertex>(
     my_vertices,
     loom::VertexLayout{
         .stride = sizeof(MyVertex),
@@ -495,7 +495,7 @@ auto mesh = std::move(*mesh_result);
 
 **注意 GLM 对齐**：若使用 `glm::vec3` 且定义了 `GLM_FORCE_ALIGNED_GENTYPES`，`sizeof(MyVertex)` 会因 16 字节对齐而变大，`offsetof` 也不再是预期值。上述样例用 `float[3]` 规避。若坚持用 `glm::vec3`，需定义 `GLM_FORCE_PACKED`。
 
-**`from_interleaved` 的契约**：当 `sizeof(MyVertex) == layout.stride` 时，内部是一次 `memcpy`；否则逐元素按 `stride` 拷贝并零填充。**没有继承、没有虚函数、没有对象树。**
+**`fromInterleaved` 的契约**：当 `sizeof(MyVertex) == layout.stride` 时，内部是一次 `memcpy`；否则逐元素按 `stride` 拷贝并零填充。**没有继承、没有虚函数、没有对象树。**
 
 ### Q6：如果我要自定义渲染管线（比如加一个 shadow pass）怎么办？
 

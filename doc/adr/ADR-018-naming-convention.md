@@ -4,7 +4,7 @@
 | --- | --- |
 | 状态 | Accepted（2026-10-31） |
 | 决策 | 成员函数 / 自由函数使用 camelCase；类型 PascalCase；变量与数据成员 snake_case |
-| 影响 | `doc/09-LOOM-CODING-STYLE.md`、`include/loom/window.h`、`src/platform/window_glfw.cpp`、`samples/loom_window`、`test/contract/window_contract.h`、`03` / `04` / `07` / `08` 的 Window 引用 |
+| 影响 | `doc/09-LOOM-CODING-STYLE.md`、`include/loom/Window.h`、`src/platform/WindowGlfw.cpp`、`samples/loom_window`、`test/contract/WindowContract.h`、`03` / `04` / `07` / `08` 的 Window 引用 |
 
 ## 1. 背景
 
@@ -25,7 +25,7 @@
 - 命名空间：小写。
 - 枚举类型与枚举值：PascalCase。
 - 宏：`LOOM_UPPER_SNAKE`。
-- 文件名：snake_case。
+- 文件名：PascalCase（C++ 源/头）；目录名 snake_case；`CMakeLists.txt`、第三方库、工具脚本例外。
 
 ## 3. 备选方案
 
@@ -38,7 +38,8 @@
 
 ## 4. 迁移
 
-- `Window` 已迁移：`isOpen` / `pollEvents` / `nativeHandle`。
+- `Window` 已迁移：`isOpen` / `pollEvents` / `nativeHandle`；文件改为 `Window.h` / `WindowGlfw.cpp`。
+- 数据契约已迁移：`BoundingBox.h`、`MeshData.h`、`Camera.h`。
 - 其他契约（如 `begin_frame`、`create_mesh`、`set_camera`）在对应模块实现时，代码与契约文档**同一次提交**迁移。
 - 新代码、示例、测试立即使用 camelCase。
 - 迁移完成前，未迁移的方法在实现中必须与当前契约逐字一致。
@@ -50,6 +51,7 @@
 | --- | --- |
 | 公开 API | `Window::isOpen`、`Window::pollEvents`、`Window::nativeHandle` |
 | 数据契约 | 不变：`WindowDesc::width`、`RenderItem::world_transform` 等仍为 snake_case |
+| 文件 | C++ 源/头改为 PascalCase；目录名保持 snake_case |
 | 文档 | 新增 `09-LOOM-CODING-STYLE.md`；`03` / `04` / `07` / `08` 的 Window 方法名同步 |
 | 验收 | `window_contract` 覆盖重命名后的方法；构建与 CTest 通过 |
 

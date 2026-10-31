@@ -4,7 +4,7 @@
 | --- | --- |
 | 状态 | Accepted（2026-10-31） |
 | 决策 | 长期门面/资源类使用 `std::unique_ptr<Impl>`；值语义类型与每帧上下文不使用 owning pimpl |
-| 影响 | `doc/09-LOOM-CODING-STYLE.md`、`include/loom/window.h`、`src/platform/window_glfw.cpp` |
+| 影响 | `doc/09-LOOM-CODING-STYLE.md`、`include/loom/Window.h`、`src/platform/WindowGlfw.cpp` |
 
 ## 1. 背景
 
@@ -66,8 +66,8 @@ private:
 | 维度 | 影响 |
 | --- | --- |
 | 公开 API | 无变化；`Window` 的方法签名不变 |
-| 公开头文件 | `window.h` 移除 `void* handle_` / 宽高字段，改为 `std::unique_ptr<Impl>` |
-| 实现 | `window_glfw.cpp` 新增 `Window::Impl`；move 不再需要重绑 GLFW user pointer |
+| 公开头文件 | `Window.h` 移除 `void* handle_` / 宽高字段，改为 `std::unique_ptr<Impl>` |
+| 实现 | `WindowGlfw.cpp` 新增 `Window::Impl`；move 不再需要重绑 GLFW user pointer |
 | 性能 | 每个 `Window` 一次堆分配 + 一次间接访问；窗口生命周期长，可忽略 |
 | 验收 | `window_contract`、`loom_window`、构建与 CTest |
 

@@ -79,7 +79,7 @@ void write_swapchain();
 
 ## 8. 验收
 
-契约测试（`test/contract/render_graph_contract.h`）：
+契约测试（`test/contract/RenderGraphContract.h`）：
 
 | 测试项 | 断言 |
 | --- | --- |

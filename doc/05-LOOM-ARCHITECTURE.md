@@ -83,7 +83,7 @@
 | **R2** | 跨层通信只能通过公开接口，不允许直接访问实现类 | `loom::RenderGraph` 直接持有 `DeviceImpl*` |
 | **R3** | 实现类（`*Impl`）只能被同层或下层使用，不得出现在公开头文件中 | 公开头文件里出现 `class DeviceImpl` 前向声明 |
 | **R4** | 策略实现只能依赖策略接口定义的上下文，不得依赖具体策略。**CI 强制**：`src/policy/` 下禁止 include 其他策略的 `*_policy_impl.h` | `GpuDrivenSubmit` 里 `dynamic_cast<TimelineSyncPolicy*>` |
-| **R5** | 应用层需要原生 Vulkan 时必须通过 `escape_hatch()`（`include/loom/escape_hatch.h`），不得直接 include `<vulkan/vulkan.h>` | 使用者代码绕过框架直接 `vkCreateBuffer` |
+| **R5** | 应用层需要原生 Vulkan 时必须通过 `escape_hatch()`（`include/loom/EscapeHatch.h`），不得直接 include `<vulkan/vulkan.h>` | 使用者代码绕过框架直接 `vkCreateBuffer` |
 | **R6** | `DeletionQueue` 只能被参数化 `retire_value` 驱动，**不得查询**同步状态 | `DeletionQueue::process()` 内部调用 `SyncPolicy::current_timeline()` |
 | **R7** | 策略只能通过 `FrameContext` / `SubmitContext` 访问帧内状态，**不得持有 `Renderer` 或 `RenderGraph`** | `SubmitPolicy` 保存 `Renderer*` 以便查询 items |
 | **R8** | 公开类型只能定义在 `07-LOOM-DATA-CONTRACTS.md` 指定的头文件中；架构/指南文档不得重新定义 API | 在架构文档里另写一份 `Material` 头文件 |
@@ -111,33 +111,34 @@ loom/
 │   ├── ktx/                      # vendored libktx 3.0（reader 子集）
 │   └── glfw/                     # vendored GLFW 3.5.1 WIN64 静态库
 ├── include/loom/                 # 公开头文件
-│   ├── loom.h                    # 聚合头：App / Renderer / RenderGraph / RenderItem / Profile
-│   ├── error.h                   # Error / Expected
-│   ├── app.h
-│   ├── renderer.h
-│   ├── window.h
-│   ├── camera.h
-│   ├── render_item.h
-│   ├── mesh_data.h
-│   ├── material.h
-│   ├── resource_handle.h
-│   ├── render_graph.h
-│   ├── frame_context.h
-│   ├── escape_hatch.h            # R5 的唯一原生入口
-│   ├── profile.h
+│   ├── Loom.h                    # 聚合头：App / Renderer / RenderGraph / RenderItem / Profile
+│   ├── Error.h                   # Error / Expected
+│   ├── App.h
+│   ├── Renderer.h
+│   ├── Window.h
+│   ├── Camera.h
+│   ├── RenderItem.h
+│   ├── MeshData.h
+│   ├── BoundingBox.h
+│   ├── Material.h
+│   ├── ResourceHandle.h
+│   ├── RenderGraph.h
+│   ├── FrameContext.h
+│   ├── EscapeHatch.h            # R5 的唯一原生入口
+│   ├── Profile.h
 │   ├── builtin/
-│   │   └── meshes.h
+│   │   └── Meshes.h
 │   ├── policy/
-│   │   ├── sync_policy.h
-│   │   ├── lifetime_policy.h
-│   │   ├── submit_policy.h
-│   │   ├── backend_policy.h
-│   │   ├── allocator_policy.h
-│   │   ├── cull_policy.h
-│   │   ├── command_pool_policy.h
-│   │   └── present_policy.h
-│   └── internal/                 # 不进入 loom.h
-│       └── external_semaphore.h
+│   │   ├── SyncPolicy.h
+│   │   ├── LifetimePolicy.h
+│   │   ├── SubmitPolicy.h
+│   │   ├── BackendPolicy.h
+│   │   ├── AllocatorPolicy.h
+│   │   ├── CullPolicy.h
+│   │   ├── CommandPoolPolicy.h
+│   │   └── PresentPolicy.h
+│   └── internal/                 # 不进入 Loom.h
+│       └── ExternalSemaphore.h
 ├── src/
 │   ├── platform/                 # Window / 原生平台适配
 │   ├── device/
@@ -229,4 +230,6 @@ loom/
 
 2026-10-31：ADR-019 明确 pimpl 使用范围；`Window` 改为 `std::unique_ptr<Impl>`，GLFW user pointer 指向稳定的 `Impl`，move 不再重绑。
 
-2026-10-31：实现 `loom::Window`（GLFW 后端，`include/loom/window.h` + `src/platform/window_glfw.cpp`）；`width/height` 返回 framebuffer 像素尺寸；新增 `test/contract/window_contract.h` 与 CTest 入口。
+2026-10-31：实现 `BoundingBox` / `MeshData` / `Camera` 数据契约与 `data_contract` 测试；C++ 源/头文件改为 PascalCase（`BoundingBox.h`、`MeshData.h`、`Camera.h`），目录名保持 snake_case。
+
+2026-10-31：实现 `loom::Window`（GLFW 后端，`include/loom/Window.h` + `src/platform/WindowGlfw.cpp`）；`width/height` 返回 framebuffer 像素尺寸；新增 `test/contract/WindowContract.h` 与 CTest 入口。
