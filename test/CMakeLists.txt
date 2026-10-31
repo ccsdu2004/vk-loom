@@ -11,3 +11,11 @@ add_test(NAME data_contract COMMAND data_contract)
 add_executable(resource_contract contract/ResourceContract.cpp)
 target_link_libraries(resource_contract PRIVATE loom::loom)
 add_test(NAME resource_contract COMMAND resource_contract)
+
+add_executable(sync_policy_contract contract/SyncPolicyContract.cpp)
+target_link_libraries(sync_policy_contract PRIVATE loom::loom)
+add_test(NAME sync_policy_contract COMMAND sync_policy_contract)
+
+add_executable(lifetime_policy_contract contract/LifetimePolicyContract.cpp)
+target_link_libraries(lifetime_policy_contract PRIVATE loom::loom)
+add_test(NAME lifetime_policy_contract COMMAND lifetime_policy_contract)

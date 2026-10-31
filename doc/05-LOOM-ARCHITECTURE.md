@@ -193,6 +193,8 @@ loom/
 | `SubmitContext` / `PassBuilder` / `RenderGraph` / `TextureDesc` / `DepthDesc` / `BufferDesc` | §7 |
 | `Profile` | §8 |
 | 8 个策略接口 | `06-LOOM-CHOICE-POINTS.md` §2 + `include/loom/policy/*.h` |
+| `SyncPolicy` / `ExternalSyncPolicy` / `FrameSync` / `FrameSignal` | §9（`policy/SyncPolicy.h`；`ExternalSyncPolicy` 依赖 `internal/ExternalSemaphore.h`） |
+| `LifetimePolicy` / `AutoLifetimePolicy` / `ManualLifetimePolicy` / `LifetimeToken` | §9（`policy/LifetimePolicy.h`） |
 
 ------
 
@@ -238,5 +240,9 @@ loom/
 2026-10-31：实现资源所有权与 `DeletionQueue`（`ResourceHandle.h` / `DeletionQueue.h` / `internal/ResourceManager.h`）与 `resource_contract` 测试。
 
 2026-10-31：实现 `ExternalSemaphore`（`include/loom/internal/ExternalSemaphore.h`）与 `EscapeHatch.h` 的 opaque `Native*` 句柄；`notifyDestroyed` / `onFrameSubmitted` 迁移到 camelCase，并补充 `resource_contract` 契约测试。
+
+2026-10-31：冻结 `SyncPolicy` 接口（`include/loom/policy/SyncPolicy.h`），实现借用外部信号量的 `ExternalSyncPolicy`，新增 `sync_policy_contract` 测试。
+
+2026-10-31：冻结 `LifetimePolicy` 接口（`include/loom/policy/LifetimePolicy.h`），实现 `AutoLifetimePolicy` / `ManualLifetimePolicy`，新增 `lifetime_policy_contract` 测试与 `InvalidLifetimeToken` 错误码。
 
 2026-10-31：实现 `loom::Window`（GLFW 后端，`include/loom/Window.h` + `src/platform/WindowGlfw.cpp`）；`width/height` 返回 framebuffer 像素尺寸；新增 `test/contract/WindowContract.h` 与 CTest 入口。

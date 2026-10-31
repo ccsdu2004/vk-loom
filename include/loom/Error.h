@@ -28,6 +28,7 @@ struct Error {
         // Policy
         InvalidPolicyCombination,
         PolicyChangeMidFrame,
+        InvalidLifetimeToken,
         // General
         OutOfMemory,
         NotImplemented,

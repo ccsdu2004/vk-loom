@@ -115,7 +115,7 @@ while (window.isOpen()) {
 
 - 1–2 个“教学用”的简单策略实现（如 `AlwaysFenceSyncPolicy`），可以读懂、可以模仿；
 - 契约测试的报错指向“违反了第几条契约”，不是 `assert failed`；
-- debug 模式下，运行时检查在违反契约时立刻断言，并提示“参考 `TimelineSyncPolicy` 的 `wait_for_frame` 实现”。
+- debug 模式下，运行时检查在违反契约时立刻断言，并提示“参考 `TimelineSyncPolicy` 的 `waitForFrame` 实现”。
 
 **升级的成本**：中到高。**这是真实的断崖，不是营销语言。** 框架能做的是放好梯子，不能假装断崖不存在。
 

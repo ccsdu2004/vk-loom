@@ -716,6 +716,7 @@ struct Error {
         // 策略
         InvalidPolicyCombination,
         PolicyChangeMidFrame,
+        InvalidLifetimeToken,
         // 通用
         OutOfMemory,
         NotImplemented,
@@ -1272,6 +1273,105 @@ struct Profile {
 
 策略的完整契约见 `06-LOOM-CHOICE-POINTS.md` 和对应的 `include/loom/policy/*.h`。本文档只列出**接口签名**和**与数据契约的依赖关系**。
 
+策略接口的完整签名在实现阶段确定（§13.2）。`SyncPolicy` 的已冻结版本：
+
+```
+namespace loom {
+
+class ExternalSemaphore;
+
+// 每帧同步令牌，由策略拥有；在 destroyFrameSync() 之前有效
+struct FrameSync {
+    uint32_t frame_index = 0;
+    uint64_t timeline_value = 0;
+    NativeSemaphoreHandle signal_semaphore = nullptr;
+    NativeSemaphoreHandle wait_semaphore = nullptr;
+};
+
+// submitAndSignal() 返回的可等待值：timeline 或外部信号量
+struct FrameSignal {
+    uint64_t timeline_value = 0;
+    NativeSemaphoreHandle semaphore = nullptr;
+};
+
+class SyncPolicy {
+public:
+    virtual ~SyncPolicy() = default;
+
+    // 06 §2.10：每个策略类必须提供 name()
+    virtual const char* name() const noexcept = 0;
+
+    virtual Expected<FrameSync, Error> createFrameSync(uint32_t frame_index) = 0;
+    virtual void destroyFrameSync(FrameSync& frame_sync) noexcept = 0;
+
+    virtual Expected<FrameSignal, Error> submitAndSignal(FrameSync& frame_sync) = 0;
+    virtual void waitForFrame(const FrameSync& frame_sync) = 0;
+
+    virtual bool supportsTimeline() const noexcept = 0;
+    virtual bool supportsExternalInjection() const noexcept = 0;
+};
+
+// policy/SyncPolicy.h 只前向声明 ExternalSemaphore；使用 ExternalSyncPolicy
+// 时必须同时 include internal/ExternalSemaphore.h。
+class ExternalSyncPolicy final : public SyncPolicy {
+public:
+    explicit ExternalSyncPolicy(ExternalSemaphore& semaphore) noexcept;
+
+    const char* name() const noexcept override;
+
+    Expected<FrameSync, Error> createFrameSync(uint32_t frame_index) override;
+    void destroyFrameSync(FrameSync& frame_sync) noexcept override;
+    Expected<FrameSignal, Error> submitAndSignal(FrameSync& frame_sync) override;
+    void waitForFrame(const FrameSync& frame_sync) override;
+
+    bool supportsTimeline() const noexcept override;
+    bool supportsExternalInjection() const noexcept override;
+
+private:
+    ExternalSemaphore& semaphore_;
+};
+
+} // namespace loom
+```
+
+`ExternalSyncPolicy` 不拥有 `ExternalSemaphore`，构造时断言原生句柄非空；`notifyDestroyed()` 后 `createFrameSync` / `submitAndSignal` 返回 `VulkanCreationFailed`，`waitForFrame` 是空操作（外部系统自己等待）。`TimelineSyncPolicy` / `FenceArraySyncPolicy` 需要 Vulkan 设备，待渲染后端实现时补充。
+
+`LifetimePolicy` 的已冻结版本：
+
+```
+namespace loom {
+
+using LifetimeToken = uint64_t;
+
+inline constexpr LifetimeToken kInvalidLifetimeToken = 0;
+
+class LifetimePolicy {
+public:
+    virtual ~LifetimePolicy() = default;
+
+    virtual const char* name() const noexcept = 0;
+
+    // acquire 返回的 token 在 retire 之前有效；token 由策略生成，保证唯一
+    virtual Expected<LifetimeToken, Error> acquire() = 0;
+
+    // 停止框架使用该 token，并把 deleter 推入 deletion_queue
+    virtual Expected<void, Error> retire(LifetimeToken token,
+                                         DeletionQueue& deletion_queue,
+                                         std::function<void()> deleter) = 0;
+
+    // 只销毁 retire_value <= gpu_timeline_value 的资源
+    virtual void collectGarbage(DeletionQueue& deletion_queue,
+                                uint64_t gpu_timeline_value) = 0;
+};
+
+class AutoLifetimePolicy final : public LifetimePolicy { /* ... */ };
+class ManualLifetimePolicy final : public LifetimePolicy { /* ... */ };
+
+} // namespace loom
+```
+
+`acquire` / `retire` 的 token 由策略生成；对未知或已 retire 的 token 调用 `retire` 返回 `InvalidLifetimeToken`。`AutoLifetimePolicy` 与 `ManualLifetimePolicy` 共用 token 跟踪机制，区别是 retire 时机：前者由框架的依赖分析决定，后者由使用者显式调用。`RefCountLifetimePolicy` 需要 `retain` / `release` 接口，待 `Texture` / `Buffer` 共享路径实现时补充。
+
 | 策略接口            | 定义位置                       | 依赖的数据契约                           | 契约测试                                       | 契约条款数 |
 | ------------------- | ------------------------------ | ---------------------------------------- | ---------------------------------------------- | ---------- |
 | `SyncPolicy`        | `policy/SyncPolicy.h`         | `FrameContext`、`ExternalSemaphore`      | `test/contract/SyncPolicyContract.h`         | 8          |
@@ -1349,6 +1449,15 @@ struct Profile {
 | `ExternalSemaphore::create` 拒绝空句柄                      | §5.6 | 同上                                       | `ExternalSemaphoreRejectsNullHandle`  |
 | `onFrameSubmitted` 再次设置时替换回调                       | §5.6 | 同上                                       | `OnFrameSubmittedReplacesCallback`    |
 | `ExternalSyncPolicy` 只借用 `ExternalSemaphore`             | §5.6、06 §2.1 | `test/contract/SyncPolicyContract.h` | `ExternalSyncPolicyBorrowsSemaphore` |
+| `SyncPolicy::createFrameSync` 令牌在 `destroyFrameSync` 前有效 | §9、06 §2.1 | 同上 | `CreateFrameSyncReturnsValidToken` |
+| `SyncPolicy::submitAndSignal` 返回可等待值                 | §9、06 §2.1 | 同上 | `SubmitAndSignalReturnsWaitableValue` |
+| `destroyFrameSync` 清除令牌                                | §9、06 §2.1 | 同上 | `DestroyFrameSyncClearsToken` |
+| `waitForFrame` 在 `submitAndSignal` 之后调用               | §9、06 §2.1 | 同上 | `WaitForFrameAfterSubmit` |
+| `ExternalSyncPolicy` 不销毁外部信号量                      | §5.6、06 §2.1 | 同上 | `ExternalSyncPolicyDoesNotDestroySemaphore` |
+| `LifetimePolicy::acquire` 返回唯一 token                   | §9、06 §2.2 | `test/contract/LifetimePolicyContract.h` | `AcquireReturnsUniqueTokens` |
+| `retire` 安排延迟删除                                      | §9、06 §2.2 | 同上 | `RetireSchedulesDeletion` |
+| 未知或重复 `retire` 返回 `InvalidLifetimeToken`            | §9、06 §2.2 | 同上 | `RetireUnknownTokenFails` / `RetireTwiceFails` |
+| `collectGarbage` 只销毁越过 retire_value 的资源             | §9、06 §2.2 | 同上 | `CollectGarbageRespectsTimeline` |
 | 策略契约 ①–⑧ / ①–⑦ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
 
 ------

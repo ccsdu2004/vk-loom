@@ -8,6 +8,8 @@ add_library(loom STATIC
     resource/ExternalSemaphore.cpp
     resource/ResourceHandle.cpp
     resource/ResourceManager.cpp
+    policy/SyncPolicies.cpp
+    policy/LifetimePolicies.cpp
 )
 add_library(loom::loom ALIAS loom)
 
