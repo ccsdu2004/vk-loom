@@ -23,7 +23,7 @@
 
 - 场景图 / ECS / 物理 / 动画系统（`02-LOOM-NON-GOALS.md` §1）；
 - 绝对帧率数字（见 §7.3，数字必须由基准工具生成）；
-- 多 pass 的材质分配（当前 `submit_items()` 不提供按 pass 过滤，见 §11 G6）。
+- 多 pass 的材质分配：用 `submit_items(override_material)` 按 pass 覆盖材质（ADR-015，见 §11 G6）。
 
 ------
 
@@ -546,7 +546,7 @@ GPU 计时不在公开契约中。需要 GPU 时间时，用 `CommandBuffer::esc
 
 ## 11. 契约缺口
 
-本样例在实现前暴露了 6 个缺口；其中 G1 ~ G4 已在本轮同步中关闭，剩余 2 个。**这不是文档的失败，是验收样本的职责**：如果样例需要某个接口、而契约里找不到定义，应在契约里补齐，而不是在样例里发明 API（04 开头的规则）。
+本样例在实现前暴露了 6 个缺口；**G1 ~ G6 均已关闭**。**这不是文档的失败，是验收样本的职责**：如果样例需要某个接口、而契约里找不到定义，应在契约里补齐，而不是在样例里发明 API（04 开头的规则）。
 
 | 编号 | 缺口 | 影响 | 建议 |
 | --- | --- | --- | --- |
@@ -554,14 +554,37 @@ GPU 计时不在公开契约中。需要 GPU 时间时，用 `CommandBuffer::esc
 | **G2（已关闭）** | `LargeScene` 是否注入默认 forward pass；`requires_depth` 是否适用 | — | 已由 07 §2.1 / 06 §2.9 明确：Simple / Compatible / LargeScene 注入，Expert 不注入 |
 | **G3（已关闭）** | `BorrowedResource` / `SharedResource` 无法转成 `ResourceView<T>`，也没有 `Renderer` 注册入口 | — | ADR-012 Accepted：`ResourceView<T>` 可从两种包装构造；视图不拥有底层对象；无需 `Renderer` 注册 |
 | **G4（已关闭）** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | — | ADR-013 Accepted：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`；需 `ManualLifetimePolicy` |
-| **G5** | 自定义图没有 swapchain 输出声明 | 多 pass 后续样本无法表达“最后写屏” | 提案 ADR-014：`PassBuilder::write_swapchain()` 或等价约定 |
-| **G6** | `submit_items()` 不支持按 pass 过滤材质 | 多 pass 后续样本无法把 shadow / forward 分成不同材质 | 提案 ADR-015：`submit_items(filter)` 或 per-pass material |
+| **G5（已关闭）** | 自定义图没有 swapchain 输出声明 | — | ADR-014 Accepted：`PassBuilder::write_swapchain()`；每图恰好一个输出，零/多输出 `compile()` 失败 |
+| **G6（已关闭）** | `submit_items()` 不支持按 pass 过滤材质 | — | ADR-015 Accepted：`submit_items(override_material)` + `SubmitContext::override_material`；items 集合不变 |
+
+**关闭后的多 pass 写法**（示意，完整契约见 `07` §7.1 / §7.2）：
+
+```cpp
+loom::TextureHandle  shadow_map;
+loom::MaterialHandle shadow_material;   // depth-only 材质（ADR-001：显式 shader）
+loom::Camera         light_camera;      // 光源视角
+
+renderer.graph().add_pass("shadow", [&](loom::PassBuilder& p) {
+    shadow_map = p.create_depth("shadow_map", { .format = loom::DepthFormat::D32 });
+    p.write(shadow_map);
+    p.set_camera(light_camera);
+    p.submit_items(shadow_material);   // ADR-015：整批换成 depth-only 材质
+});
+
+renderer.graph().add_pass("forward", [&](loom::PassBuilder& p) {
+    p.read(shadow_map);
+    auto depth = p.create_depth("depth", { .format = loom::DepthFormat::D32 });
+    p.write(depth);
+    p.write_swapchain();               // ADR-014：声明最后写屏
+    p.submit_items();                  // 使用 item.material
+});
+```
 
 **阻塞关系**：
 
-- **G5 / G6** 阻塞多 pass 后续样本，不阻塞本样例。
+- G1 ~ G6 均已关闭；多 pass 后续样本的契约已就绪。
 
-G1 ~ G4 已关闭；在实现落地前，`08` 的状态是 **“API 验收设计 + 可编译子集”**，不是“已跑通样本”。这与 `05-LOOM-ARCHITECTURE.md` §6 的冻结门槛一致：冻结前必须把“待拍板”条目清零。
+G1 ~ G6 已关闭；在实现落地前，`08` 的状态是 **“API 验收设计 + 可编译子集”**，不是“已跑通样本”。这与 `05-LOOM-ARCHITECTURE.md` §6 的冻结门槛一致：冻结前必须把“待拍板”条目清零。
 
 ------
 
@@ -584,8 +607,8 @@ G1 ~ G4 已关闭；在实现落地前，`08` 的状态是 **“API 验收设计
 后续验收样本（不属于 08）：
 
 1. **带纹理的立方体**：验证 `MaterialDesc::image_views`、`Material::set_texture`、descriptor 系统激活；
-2. **shadow + forward 双 pass**：依赖 G5 / G6 关闭；
+2. **shadow + forward 双 pass**：G5 / G6 已由 ADR-014 / ADR-015 关闭，可直接作为下一个样本；
 3. **自定义 `SyncPolicy`**：验证策略替换与契约测试；
 4. **基准工具 `tools/bench/large_scene`**：把 §7.3 的方法固化成可重复命令。
 
-**08 的完成条件**：G1 ~ G4 已关闭；100k 集成测试通过、无验证层错误、基准可重复。G5 / G6 属于多 pass 后续样本，不阻塞 08。缺一项都不算完成——这是 `02-LOOM-NON-GOALS.md` §9 的镜像：没有调试导出、文档与示例的核心特性，不算完成。
+**08 的完成条件**：G1 ~ G4 已关闭；100k 集成测试通过、无验证层错误、基准可重复。G5 / G6 也已关闭，但属于多 pass 后续样本，不阻塞 08。缺一项都不算完成——这是 `02-LOOM-NON-GOALS.md` §9 的镜像：没有调试导出、文档与示例的核心特性，不算完成。

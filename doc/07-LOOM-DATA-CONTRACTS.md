@@ -32,7 +32,7 @@
 
 ### 0.3 ADR 引用
 
-本文档中标注 `[ADR-xxx]` 的决策，摘要与状态见 `adr/README.md`（单条 ADR 文件待拆分）。当前相关 ADR：
+本文档中标注 `[ADR-xxx]` 的决策，摘要与状态见 `adr/README.md`（001–013、016 的单条文件待拆分；014 / 015 已有单条文件）。当前相关 ADR：
 
 - `ADR-001`：不内置默认 shader，`MaterialDesc` 强制显式提供
 - `ADR-002`：`MeshData` 用值语义 + 布局描述，不用继承
@@ -47,7 +47,8 @@
 - `ADR-011`：`RecordingPolicy` / `VisibilityPolicy` 暂缓，可见性由 `CullPolicy` 承担
 - `ADR-012`：`ResourceView<T>` 可从 `BorrowedResource<T>` / `SharedResource<T>` 构造（Accepted，关闭 `08` G3）
 - `ADR-013`：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`（Accepted，关闭 `08` G4）
-- `ADR-014` ~ `ADR-015`：`08-LOOM-LARGESCENE.md` 暴露的 swapchain 输出/per-pass 过滤缺口，状态为 Proposed，摘要见 `adr/README.md`
+- `ADR-014`：`PassBuilder::write_swapchain()` 声明当前帧的 swapchain 输出（Accepted，关闭 `08` G5）
+- `ADR-015`：`submit_items(override_material)` 的 per-pass 材质覆盖（Accepted，关闭 `08` G6）
 - `ADR-016`：逐实例 `world_transform` 的 binding 约定（Accepted，关闭 `08` G1）
 
 ### 0.4 数据流概览
@@ -1059,6 +1060,7 @@ struct SubmitContext {
     const FrameParams&         frame_params;   // pass 级生效版本
     const FrameContext&        frame;
     std::span<const RenderItem> items;          // 本帧 items（已剔除后的可见集）
+    MaterialHandle             override_material; // ADR-015；空视图 = 使用 item.material
 };
 
 class SubmitPolicy {
@@ -1074,8 +1076,9 @@ public:
 **契约**：
 
 - `SubmitContext` 仅在单次 `submit` 调用内有效，策略不得保存其引用或其中的 span。
-- `items` 是 `CullPolicy` 处理后的可见集；若未启用剔除，则是 `Renderer::submit` 推入的原始列表。
+- `items` 是 `CullPolicy` 处理后的可见集；若未启用剔除，则是 `Renderer::submit` 推入的原始列表。材质覆盖不改变这个集合。
 - `command_buffer` 已处于录制状态（`RenderGraph` 负责 begin/end），策略只追加命令。
+- `override_material` [ADR-015] 由 `PassBuilder::submit_items()` 的实参填充；空视图表示逐个使用 `item.material`，非空表示本批全部使用它。策略不得改写 `items` 或 `override_material`。
 
 ### 7.1 `PassBuilder`
 
@@ -1095,8 +1098,11 @@ public:
     void write(ResourceHandle);
     void read_write(ResourceHandle);
 
-    // 将本帧的 RenderItem 列表喂入图
-    void submit_items();
+    // 输出声明：本 pass 写入当前帧 swapchain 图像，并成为图的呈现源（ADR-014）
+    void write_swapchain();
+
+    // 将本帧的 RenderItem 列表喂入图；可选整批材质覆盖（ADR-015）
+    void submit_items(MaterialHandle override_material = {});
 
     // 相机（每 pass 可以指定不同相机）
     void set_camera(const Camera&);
@@ -1115,9 +1121,12 @@ public:
 - `PassBuilder` 的方法**只在定义期**（`add_pass` 的 lambda 内）被调用。
 - `create_texture` / `create_depth` / `create_buffer` 返回的句柄**归 `RenderGraph` 所有**。句柄的生命周期从 `create_*` 调用开始，到 `RenderGraph::clear()` 或 `Renderer` 销毁时结束。**`compile()` 不会使句柄失效**；`clear()` 之后所有句柄失效，需重新 `add_pass`。
 - 跨 pass 引用资源时，在 `add_pass` 之前声明句柄变量，由先执行的 `add_pass` lambda 赋值、后执行的 lambda 读取（定义期按声明顺序执行，见 §7.2）。
-- `submit_items()` 无参：消费本帧经 `CullPolicy` 过滤后的 items，用当前 `SubmitPolicy` 提交。items 由 `RenderGraph::execute` 的第三个参数提供，**不通过 `Renderer` 反查**。
+- `write_swapchain()` [ADR-014]：声明当前帧的 swapchain 图像是本 pass 的颜色附件，且本 pass 是图的呈现源。每个图**恰好一个** pass 调用它；零个或多个 → `compile()` 返回 `false`。不返回句柄，swapchain 图像不可被 `read()` / `write()` / 采样。声明与 swapchain 图像索引无关，resize / 重建后无需重新 `add_pass`。
+- `submit_items()` [ADR-015]：消费本帧经 `CullPolicy` 过滤后的 items，用当前 `SubmitPolicy` 提交。items 由 `RenderGraph::execute` 的第三个参数提供，**不通过 `Renderer` 反查**。
+- `submit_items(override_material)` [ADR-015]：`override_material` 非空时，本次调用中的所有 item 都以它绘制；空视图时逐个使用 `item.material`。只影响材质绑定，不改变 items 的集合、数量、顺序或内容。同一 pass 可多次调用，每次是独立批次。
+- 覆盖材质必须与 mesh 的 `VertexLayout` 兼容；若当前 `SubmitPolicy` 写入逐 item `world_transform`（ADR-016），覆盖材质必须声明同一 binding。
 - `set_camera(camera)` 覆盖 `Renderer` 注册的默认相机，仅对本 pass 生效。
-- `set_callback` 的回调**每帧执行一次**，签名带 `FrameParams`。**禁止**通过闭包捕获每帧变化的参数。
+- `set_callback` 的回调**每帧执行一次**，签名带 `FrameParams`。**禁止**通过闭包捕获每帧变化的参数。与 `write_swapchain()` 组合时，框架仍负责附件绑定与布局转换，回调只录制绘制命令。
 
 ### 7.2 `RenderGraph`
 
@@ -1156,9 +1165,10 @@ public:
 - **修改时机**：`add_pass` / `clear` 只能在 `Renderer::begin_frame` 之前调用，或在两帧之间调用。`compile()` 之后、`execute()` 之前调用 `add_pass` 是未定义行为（debug 断言）。
 - `Renderer::begin_frame` 内部会检测图是否被修改（通过版本号），若被修改则自动重新 `compile()`。
 - `execute` 之前必须 `compile()`。`compile` 之前调用 `execute` 是未定义行为（debug 断言）。
-- `compile()` 返回 `false` 表示图定义有误（如依赖循环、资源未声明），此时 `execute` 不得调用。这是 §5.1 的例外：定义期错误返回 `bool` + 日志，不进入运行时 `Expected` 通道。
-- `items` 由 `Renderer::end_frame` 传入，是 `Renderer::submit` / `draw` 收集并经 `CullPolicy` 过滤后的列表；pass 内通过 `submit_items()` 消费。
-- `export_dot` / `export_json` 在 `compile()` 之后、`execute()` 之前可调用，输出包含 pass 依赖边、资源存活区间、插入的屏障。
+- `compile()` 返回 `false` 表示图定义有误（如依赖循环、资源未声明、swapchain 输出数量不是恰好一个），此时 `execute` 不得调用。这是 §5.1 的例外：定义期错误返回 `bool` + 日志，不进入运行时 `Expected` 通道。
+- `items` 由 `Renderer::end_frame` 传入，是 `Renderer::submit` / `draw` 收集并经 `CullPolicy` 过滤后的列表；pass 内通过 `submit_items()` 消费。`submit_items(override_material)` 只覆盖材质，不改变该列表。
+- **呈现**：`Renderer` 在 `write_swapchain()` [ADR-014] 声明的 pass 完成后才提交 present。该 pass 之前，框架把 swapchain 图像转为 `COLOR_ATTACHMENT_OPTIMAL`；之后转为 `PRESENT_SRC_KHR`。呈现源 pass 不必是定义顺序中的最后一个。
+- `export_dot` / `export_json` 在 `compile()` 之后、`execute()` 之前可调用，输出包含 pass 依赖边、资源存活区间、插入的屏障，以及 swapchain 汇点与 present 边（ADR-014）。
 - `clear()` 之后，所有之前 `add_pass` 的声明失效，需要重新 `add_pass`。
 
 ### 7.3 资源描述类型
@@ -1252,7 +1262,7 @@ struct Profile {
 | ------------------- | ------------------------------ | ---------------------------------------- | ---------------------------------------------- | ---------- |
 | `SyncPolicy`        | `policy/sync_policy.h`         | `FrameContext`、`ExternalSemaphore`      | `test/contract/sync_policy_contract.h`         | 8          |
 | `LifetimePolicy`    | `policy/lifetime_policy.h`     | `DeletionQueue`、`FrameContext`          | `test/contract/lifetime_policy_contract.h`     | 7          |
-| `SubmitPolicy`      | `policy/submit_policy.h`       | `SubmitContext`、`RenderItem`、`Material` | `test/contract/submit_policy_contract.h`       | 6          |
+| `SubmitPolicy`      | `policy/submit_policy.h`       | `SubmitContext`、`RenderItem`、`Material` | `test/contract/submit_policy_contract.h`       | 7          |
 | `BackendPolicy`     | `policy/backend_policy.h`      | `RenderGraph`、`PassBuilder`             | `test/contract/backend_policy_contract.h`      | 3          |
 | `AllocatorPolicy`   | `policy/allocator_policy.h`    | 无                                       | `test/contract/allocator_policy_contract.h`    | 3          |
 | `CullPolicy`        | `policy/cull_policy.h`         | `RenderItem`、`FrameContext`、`FrameParams` | `test/contract/cull_policy_contract.h`         | 3          |
@@ -1292,13 +1302,20 @@ struct Profile {
 | `RenderGraph::execute` 前必须 `compile`                    | §7.2 | `test/contract/render_graph_contract.h`    | `ExecuteRequiresCompile`              |
 | `RenderGraph::compile` 检测依赖循环                        | §7.2 | 同上                                       | `DetectsDependencyCycle`              |
 | 两帧之间 `add_pass` 触发下一次 `begin_frame` 重新编译      | §7.2 | 同上                                       | `ModifyBetweenFramesTriggersRecompile` |
+| `write_swapchain()` 每图恰好一个输出                       | §7.1、§7.2 | `test/contract/render_graph_contract.h` | `RequiresSingleSwapchainOutput`       |
+| `write_swapchain()` 零输出 / 多输出在 `compile` 失败       | §7.2 | 同上                                       | `RejectsMissingSwapchainOutput` / `RejectsDuplicateSwapchainOutput` |
+| `export_dot` / `export_json` 包含 swapchain 汇点与 present 边 | §7.1、§7.2 | 同上                                     | `ExportContainsSwapchainSink`         |
 | `Profile` 非法组合在 `create` 时返回错误                   | §8   | `test/contract/profile_contract.h`         | `RejectsInvalidCombination`           |
 | `SubmitPolicy` 把 `world_transform` 写入逐 item binding     | §3.1、06 §2.3 | `test/contract/submit_policy_contract.h` | `SubmitPolicyWritesWorldTransform` |
+| `SubmitPolicy` 优先绑定 `override_material`                | §7.0、06 §2.3 | 同上                                       | `SubmitPolicyHonorsMaterialOverride`  |
+| `submit_items(override)` 不改变 items 集合                 | §7.1 | 同上                                       | `SubmitItemsKeepsItemSet`             |
+| `world_transform` 写入覆盖材质的逐 item binding            | §7.1、§3.1 | 同上                                       | `OverrideWritesPerItemBinding`        |
+| 覆盖材质未声明逐 item binding 时跳过并警告                 | §7.1、§3.1 | 同上                                       | `OverrideWithoutBindingWarns`         |
 | `ResourceView` 从 `BorrowedResource` 构造                   | §5.3、§5.4 | `test/contract/resource_handle_contract.h` | `ViewFromBorrowed`                    |
 | `ResourceView` 从 `SharedResource` 构造                     | §5.3、§5.4 | 同上                                       | `ViewFromShared`                      |
 | `ExternalSemaphore::create` 包装原生句柄                    | §5.6 | 同上                                       | `ExternalSemaphoreCreateWrapsHandle`  |
 | `ExternalSyncPolicy` 只借用 `ExternalSemaphore`             | §5.6、06 §2.1 | `test/contract/sync_policy_contract.h` | `ExternalSyncPolicyBorrowsSemaphore` |
-| 策略契约 ①–⑧ / ①–⑥ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
+| 策略契约 ①–⑧ / ①–⑦ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
 
 ------
 
@@ -1327,7 +1344,7 @@ struct Profile {
 | `FrameContext::elapsed_time()` / `timeline_value()` / `swapchain_image_index()` | §4.4           |
 | `Profile::Simple()` / `PresentPolicy` / `SubmitPolicy`       | §8 + §9        |
 
-**反向说明**：本文档定义的以下类型**不出现在 Hello World 中**，它们服务于 `LargeScene` profile 和高级用法，验收样本在 `08-LOOM-LARGESCENE.md`（当前为可编译子集；G1/G2 已关闭）：
+**反向说明**：本文档定义的以下类型**不出现在 Hello World 中**，它们服务于 `LargeScene` profile 和高级用法，验收样本在 `08-LOOM-LARGESCENE.md`（当前为可编译子集；G1 ~ G6 已关闭）：
 
 - `ExternalSemaphore`（外部同步）
 - `BorrowedResource` / `SharedResource`（外部借用 / 引用计数）
@@ -1354,7 +1371,7 @@ struct Profile {
 | `Renderer::set_*_policy`               | 帧中间调用                | 同上                             | `PolicyChangeMidFrame`                    |
 | `Material::set_texture`                | binding 未声明            | `Expected<void, Error>`          | `InvalidMaterialBinding`                  |
 | `Material::set_uniform`                | binding 未声明            | 同上                             | `InvalidMaterialBinding`                  |
-| `RenderGraph::compile`                 | 依赖循环、资源未声明      | `bool`（`false` 表示失败）       | 错误详情通过日志输出                      |
+| `RenderGraph::compile`                 | 依赖循环、资源未声明、swapchain 输出不是恰好一个 | `bool`（`false` 表示失败）       | 错误详情通过日志输出                      |
 | `App::create`                          | 窗口/设备/策略失败        | `App`（**不返回 Expected**）     | 打印错误并退出                            |
 | `App::create_mesh` / `create_material` | 同 `Renderer` 对应方法    | `MeshOwner` / `MaterialOwner`    | 打印错误并退出                            |
 
@@ -1388,9 +1405,9 @@ struct Profile {
 
 **冻结纪律**：13.1 中的类型在扩展后**必须回写本文档并走 ADR**。13.2 中的内容在实现阶段确定后，如果影响了公开 API 形状，同样必须回写本文档。
 
-### 13.3 LargeScene 验收暴露的公开 API 缺口（G5/G6 待 ADR）
+### 13.3 LargeScene 验收暴露的公开 API 缺口（已清零）
 
-`08-LOOM-LARGESCENE.md` §11 在编写验收样本时暴露了以下缺口。它们**影响公开 API 或 shader ABI**，必须在冻结前关闭；完整描述与建议见该文档 §11。**G1 ~ G4 已在本轮同步关闭**，其余 2 个仍待处理。
+`08-LOOM-LARGESCENE.md` §11 在编写验收样本时暴露了以下缺口。它们**影响公开 API 或 shader ABI**，必须在冻结前关闭；完整描述与建议见该文档 §11。**G1 ~ G6 均已关闭。**
 
 | 编号 | 缺口 | 阻塞范围 | 建议 |
 | --- | --- | --- | --- |
@@ -1398,14 +1415,14 @@ struct Profile {
 | **G2（已关闭）** | `LargeScene` 是否注入默认 forward pass；`requires_depth` 是否适用 | — | 已由本文档 §2.1 / `06` §2.9 明确：Simple / Compatible / LargeScene 注入，Expert 不注入 |
 | **G3（已关闭）** | `BorrowedResource` / `SharedResource` 没有到 `ResourceView<T>` 的转换或注册入口 | — | ADR-012 Accepted：`ResourceView<T>` 可从两种包装构造；视图不拥有底层对象 |
 | **G4（已关闭）** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | — | ADR-013 Accepted：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`；需 `ManualLifetimePolicy` |
-| **G5** | 自定义图无 swapchain 输出声明 | 多 pass 后续样本 | 提案 ADR-014 |
-| **G6** | `submit_items()` 不支持按 pass 过滤材质 | 多 pass 后续样本 | 提案 ADR-015 |
+| **G5（已关闭）** | 自定义图无 swapchain 输出声明 | — | ADR-014 Accepted：`PassBuilder::write_swapchain()`；每图恰好一个输出，零/多输出 `compile()` 失败 |
+| **G6（已关闭）** | `submit_items()` 不支持按 pass 过滤材质 | — | ADR-015 Accepted：`submit_items(override_material)` + `SubmitContext::override_material`；items 集合不变 |
 
 ------
 
 ## 14. 同步决议记录（2026-10-30）
 
-本轮以本文档为唯一基准，对全部文档做了同步。影响公开 API 的决议已登记为 ADR-006 ~ ADR-011 与 ADR-016，摘要见 `adr/README.md`。
+本轮以本文档为唯一基准，对全部文档做了同步。影响公开 API 的决议已登记为 ADR-006 ~ ADR-016，摘要见 `adr/README.md`。D14 / D15 于 2026-10-31 追加（ADR-014 / ADR-015 已拆为单条文件）。
 
 | 决议 | 内容 | 影响位置 |
 | ---- | ---- | -------- |
@@ -1422,3 +1439,5 @@ struct Profile {
 | D11 | ADR-016：`SubmitPolicy` 将 `world_transform` 写入材质声明的逐 item binding（默认 1）；材质用 `MaterialDesc::uniform_buffers` 声明 | §3.1、06 §2.3、08 G1 |
 | D12 | ADR-012：`ResourceView<T>` 可从 `BorrowedResource<T>` / `SharedResource<T>` 构造；视图不拥有底层对象 | §5.3、§5.4、08 G3 |
 | D13 | ADR-013：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`；策略只借用 | §5.6、06 §2.1、08 G4 |
+| D14 | ADR-014：`PassBuilder::write_swapchain()` 声明图的 swapchain 输出；每图恰好一个，零/多输出 `compile()` 失败 | §7.1、§7.2、§10、06 §2.9、08 G5 |
+| D15 | ADR-015：`submit_items(override_material)` 按 pass 覆盖材质；`SubmitContext::override_material` 传递；items 集合不变 | §7.0、§7.1、06 §2.3、08 G6 |

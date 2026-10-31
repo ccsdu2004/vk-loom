@@ -265,7 +265,7 @@ int main() {
 | `MaterialDesc`、`BlendMode`、`CullMode` | `07-LOOM-DATA-CONTRACTS.md` §2.1 |
 | `Renderer::create` / `create_mesh` / `create_material` / `draw` / `submit` / `graph` | §6.1 |
 | `App` | §6.2 |
-| `PassBuilder`、`RenderGraph::clear` / `add_pass` / `compile` / `execute` | §7.1、§7.2 |
+| `PassBuilder`、`RenderGraph::clear` / `add_pass` / `compile` / `execute`、`write_swapchain` / `submit_items` | §7.1、§7.2 |
 | `SubmitContext`（策略的 items 输入） | §7.0 |
 | `Expected` / `Error` | §5.1 |
 
@@ -509,23 +509,25 @@ auto mesh = std::move(*mesh_result);
 renderer.graph().clear();   // 清空 Profile::Simple 注入的默认 forward pass
 
 // 句柄有效到下一次 clear()；add_pass 的 lambda 在定义期按声明顺序执行
-loom::TextureHandle shadow_map;
+loom::TextureHandle  shadow_map;
+loom::MaterialHandle shadow_material;   // 使用者创建的 depth-only 材质（ADR-001）
 
 renderer.graph().add_pass("shadow", [&](loom::PassBuilder& p) {
     shadow_map = p.create_depth("shadow_map", { .format = loom::DepthFormat::D32 });
     p.write(shadow_map);
-    // ... 配置 shadow 的提交策略
+    p.submit_items(shadow_material);   // ADR-015：整批换成 depth-only 材质
 });
 
 renderer.graph().add_pass("forward", [&](loom::PassBuilder& p) {
     p.read(shadow_map);
-    auto color = p.create_texture("color", { .format = loom::TextureFormat::RGBA8_SRGB });
-    p.write(color);
-    p.submit_items();
+    auto depth = p.create_depth("depth", { .format = loom::DepthFormat::D32 });
+    p.write(depth);
+    p.write_swapchain();               // ADR-014：声明最后写屏
+    p.submit_items();                  // 使用各自 item.material
 });
 ```
 
-
+`shadow_material` 是使用者创建的 depth-only 材质；ADR-001 要求材质显式提供 shader，框架不内置默认材质。`write_swapchain()` 不返回句柄，swapchain 图像不能被当作普通纹理读写；需要后处理时先渲染到 `create_texture` 的中间纹理，再由最终 pass 读取并写屏。
 
 默认 forward pass 是 `Profile::Simple` 注入的，`clear()` 后可以完全自定义。这是"默认值有主见，但可覆盖"的体现。
 
@@ -560,7 +562,7 @@ auto mesh = std::move(*mesh_result);   // Owner 是 move-only
 这个样例跑通后，下一个验收样本应该是：
 
 1. **带纹理的立方体**：验证 descriptor 系统激活、`MaterialDesc::image_views` 路径、`builtin::meshes::cube()` 的索引绘制；
-2. **两个 pass（shadow + forward）**：验证 `RenderGraph` 的依赖分析、资源别名、屏障插入；
+2. **两个 pass（shadow + forward）**：验证 `RenderGraph` 的依赖分析、资源别名、屏障插入、`write_swapchain()` 与 per-pass 材质覆盖（ADR-014 / ADR-015）；
 3. **自定义 `SyncPolicy`**：验证策略替换和契约测试；
 4. **1000 个物体的性能对比**：验证 `CpuSorted` vs `GpuDriven` 的切换。
 

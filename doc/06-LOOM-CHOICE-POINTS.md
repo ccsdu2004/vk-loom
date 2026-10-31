@@ -60,12 +60,12 @@
 | --- | --- |
 | 接口 | `loom::SubmitPolicy` |
 | 内置实现 | **`CpuSortedSubmitPolicy`（默认）**、`IndirectSubmitPolicy`、`GpuDrivenSubmitPolicy`、`ImmediateSubmitPolicy`（每 item 立即发 draw，不做排序） |
-| 输入 | `const SubmitContext&`（`command_buffer` / `frame_params` / `frame` / `items`），见契约 §7.0 |
-| 契约 | ① 输入是 `SubmitContext`，items 已由 `CullPolicy` 过滤；② 不得假设描述符绑定模型；③ 输出命令必须可在当前 `CommandBuffer` 中录制；④ 不得持有跨帧的 `RenderItem` 引用或 `SubmitContext` 引用；⑤ **由 `RenderGraph` 内部调用**，不直接暴露给 `Renderer`，也不得持有 `Renderer` / `RenderGraph` 指针；⑥ 对每个 `RenderItem`，必须在绘制前把 `world_transform` 写入材质声明的逐 item binding（默认 binding **1**，大小 `sizeof(glm::mat4)`）；材质未声明时跳过并记录警告 |
+| 输入 | `const SubmitContext&`（`command_buffer` / `frame_params` / `frame` / `items` / `override_material`），见契约 §7.0 |
+| 契约 | ① 输入是 `SubmitContext`，items 已由 `CullPolicy` 过滤；② 不得假设描述符绑定模型；③ 输出命令必须可在当前 `CommandBuffer` 中录制；④ 不得持有跨帧的 `RenderItem` 引用或 `SubmitContext` 引用；⑤ **由 `RenderGraph` 内部调用**，不直接暴露给 `Renderer`，也不得持有 `Renderer` / `RenderGraph` 指针；⑥ 对每个 `RenderItem`，必须在绘制前把 `world_transform` 写入材质声明的逐 item binding（默认 binding **1**，大小 `sizeof(glm::mat4)`）；材质未声明时跳过并记录警告；⑦ **必须遵守 `SubmitContext::override_material`** [ADR-015]：非空时整批绑定它并忽略 `item.material`，空视图时使用 `item.material`；覆盖不改变 items 的数量或顺序 |
 | 组合约束 | 需要 `RenderItem` 提供 `bounds` 和 `sort_key`；`GpuDrivenSubmitPolicy` 需要 `BackendPolicy::supports_compute_passes()` |
-| 绑定模型 | 逐对象绑定、bindless 数组索引都是本策略的内部实现；`Material::bindings()` 提供已解析值，`SubmitPolicy` 负责落实到 `VkWriteDescriptorSet` |
+| 绑定模型 | 逐对象绑定、bindless 数组索引都是本策略的内部实现；`Material::bindings()` 提供已解析值，`SubmitPolicy` 负责落实到 `VkWriteDescriptorSet`。绑定哪个材质由 `SubmitContext::override_material` 决定（ADR-015） |
 
-**逐 item binding 约定** [ADR-016]：内置策略的构造函数接受可选的 `per_item_transform_binding`（默认 `1`），用于与 shader 约定对齐；材质必须在 `MaterialDesc::uniform_buffers` 中声明同一 binding。该约定不改变 `MaterialDesc` 的声明方式，也不新增公开类型。使用者不得对该 binding 调用 `Material::set_uniform`；策略写入的值覆盖它。
+**逐 item binding 约定** [ADR-016]：内置策略的构造函数接受可选的 `per_item_transform_binding`（默认 `1`），用于与 shader 约定对齐；材质必须在 `MaterialDesc::uniform_buffers` 中声明同一 binding。该约定不改变 `MaterialDesc` 的声明方式，也不新增公开类型。使用者不得对该 binding 调用 `Material::set_uniform`；策略写入的值覆盖它。`SubmitContext::override_material` [ADR-015] 非空时，`world_transform` 写入覆盖材质。
 
 ## 2.4 BackendPolicy（渲染后端策略）
 
@@ -123,7 +123,7 @@
 | **LargeScene**（规模优先） | Timeline | Auto | GpuDriven | DynamicRendering | VMA | Gpu | PerThread | Mailbox |
 | **Expert**（全暴露） | 全部可选 | 全部可选 | 全部可选 | 全部可选 | 全部可选 | 全部可选 | 全部可选 | 全部可选 |
 
-**默认 forward pass**：`Simple` / `Compatible` / `LargeScene` 注入一个默认 forward pass（`requires_depth` 只对它生效）；`Expert` 不注入，使用者必须显式 `add_pass`。这一列不是策略点，不改变 8 个策略的计数。
+**默认 forward pass**：`Simple` / `Compatible` / `LargeScene` 注入一个默认 forward pass（`requires_depth` 只对它生效），并在内部调用 `PassBuilder::write_swapchain()` [ADR-014]；`Expert` 不注入，使用者必须显式 `add_pass` 并自己声明 swapchain 输出。这一列不是策略点，不改变 8 个策略的计数。
 
 **Profile 语义**：
 
@@ -158,7 +158,7 @@ auto renderer = loom::Renderer::create(window, std::move(profile));
 | --- | --- | --- |
 | `SyncPolicy` | `test/contract/sync_policy_contract.h` | 8 |
 | `LifetimePolicy` | `test/contract/lifetime_policy_contract.h` | 7 |
-| `SubmitPolicy` | `test/contract/submit_policy_contract.h` | 6 |
+| `SubmitPolicy` | `test/contract/submit_policy_contract.h` | 7 |
 | `BackendPolicy` | `test/contract/backend_policy_contract.h` | 3 |
 | `AllocatorPolicy` | `test/contract/allocator_policy_contract.h` | 3 |
 | `CullPolicy` | `test/contract/cull_policy_contract.h` | 3 |

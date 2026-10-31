@@ -186,7 +186,7 @@ loom/
 | `06-LOOM-CHOICE-POINTS.md` | L1 | 策略契约、兼容性矩阵、Profile |
 | `07-LOOM-DATA-CONTRACTS.md` | L1 / 实现者 | 公开类型与契约（唯一来源） |
 | `05-LOOM-ARCHITECTURE.md` | L1 / 实现者 | 分层与依赖规则（本文档） |
-| `08-LOOM-LARGESCENE.md` | L1 / 实现者 | 规模验收样本（可编译子集；缺口见 07 §13.3） |
+| `08-LOOM-LARGESCENE.md` | L1 / 实现者 | 规模验收样本（可编译子集；G1 ~ G6 已关闭，见 07 §13.3） |
 | `adr/` | 实现者 | 决策及其论证 |
 
 **冻结门槛**（全部满足才可进入“纯虚头文件 + 契约测试”阶段）：
@@ -202,3 +202,5 @@ loom/
 ## 7. 同步记录
 
 2026-10-30：本文档删除原先内嵌的 `06-LOOM-CHOICE-POINTS.md` 与“核心头文件草案”两节，改为指向独立文档与契约；同时修正 Profile 数量、Renderer 签名、`DeletionQueue`、`Material`、`SubmitContext`、`escape_hatch()` 等漂移。决议摘要见 `07-LOOM-DATA-CONTRACTS.md` §14 与 `adr/README.md`。
+
+2026-10-31：ADR-014 / ADR-015 关闭 `08` G5 / G6。`PassBuilder` 新增 `write_swapchain()` 与 `submit_items(override_material)`；`SubmitContext` 增加 `override_material`；无新增公开类型，公开类型归属不变。
