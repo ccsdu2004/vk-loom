@@ -524,8 +524,10 @@ public:
 - `Window` 不碰 Vulkan。职责止于"创建窗口 + 报告尺寸 + 轮询事件"。
 - `NativeWindowHandle` 是平台层的 opaque 句柄（通常包装 `GLFWwindow*`），定义在 `include/loom/window.h`，不引入 GLFW 或 Vulkan 头文件。
 - `NativeWindowHandle` 由 `Window` 拥有，`Renderer::create` 使用它创建 surface；使用者不得自行销毁或转移。
+- `Window` 可移动、不可拷贝；移动后源对象的 `native_handle()` 返回 `nullptr`，`is_open()` 返回 `false`。
 - `is_open()` 返回 `false` 后，不得再调用 `poll_events()`。
 - `poll_events()` 触发的 resize 回调会更新 `width()` / `height()`，**不直接通知 `Renderer`**。`Renderer` 在 `begin_frame` 中主动检查尺寸变化。
+- `width()` / `height()` 返回 **framebuffer 像素尺寸**，供 swapchain 使用；`WindowDesc::width` / `height` 是窗口逻辑尺寸。
 
 ### 4.2 `Camera`
 
@@ -1301,6 +1303,11 @@ struct Profile {
 | `DeletionQueue::process` 只处理 `retire_value <= timeline` | §5.5 | 同上                                       | `ProcessRespectsTimeline`             |
 | `DeletionQueue` 并发 push 安全                             | §5.5 | 同上                                       | `ConcurrentPushSafe`                  |
 | `ExternalSemaphore::notify_destroyed` 后不再访问           | §5.6 | 同上                                       | `NotifyDestroyedStopsAccess`          |
+| `Window::create` 对 0 尺寸返回 `PlatformInitFailed`        | §4.1 | `test/contract/window_contract.h`          | `WindowCreateRejectsZeroSize`         |
+| `Window` 创建后报告非零 framebuffer 尺寸与有效 handle      | §4.1 | 同上                                       | `WindowCreateReportsFramebufferSize`  |
+| `Window` 移动后源对象为空、目标保留 handle                 | §4.1 | 同上                                       | `WindowMovePreservesHandle`           |
+| `poll_events` 更新 framebuffer 尺寸                        | §4.1 | 同上                                       | `WindowResizeUpdatesFramebufferSize`  |
+| `is_open` 在 close 后返回 `false`                          | §4.1 | 同上                                       | `WindowCloseSetsNotOpen`              |
 | `Renderer::draw` 等价于 `submit` 的单 item 版本            | §6.1 | `test/contract/renderer_contract.h`        | `DrawEquivalentToSubmitSingle`        |
 | `Renderer::submit` 对无效 bounds 自动补全                  | §6.1 | 同上                                       | `SubmitFillsInvalidBounds`            |
 | `Renderer::set_*_policy` 帧中间调用返回错误                | §6.1 | 同上                                       | `SetPolicyRejectedMidFrame`           |

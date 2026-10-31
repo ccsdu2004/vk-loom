@@ -112,6 +112,7 @@ loom/
 │   └── glfw/                     # vendored GLFW 3.5.1 WIN64 静态库
 ├── include/loom/                 # 公开头文件
 │   ├── loom.h                    # 聚合头：App / Renderer / RenderGraph / RenderItem / Profile
+│   ├── error.h                   # Error / Expected
 │   ├── app.h
 │   ├── renderer.h
 │   ├── window.h
@@ -138,12 +139,14 @@ loom/
 │   └── internal/                 # 不进入 loom.h
 │       └── external_semaphore.h
 ├── src/
+│   ├── platform/                 # Window / 原生平台适配
 │   ├── device/
 │   ├── resource/
 │   ├── graph/
 │   └── policy/
 ├── samples/
-│   └── glfw_window/              # 依赖 smoke test：创建 GLFW 窗口
+│   ├── glfw_window/              # 依赖 smoke test：直接使用 GLFW
+│   └── loom_window/              # 使用 loom::Window 创建窗口
 ├── test/
 │   ├── contract/                 # 契约测试，条款编号 → TEST 映射
 │   ├── integration/
@@ -219,3 +222,5 @@ loom/
 2026-10-31：ADR-014 / ADR-015 关闭 `08` G5 / G6。`PassBuilder` 新增 `write_swapchain()` 与 `submit_items(override_material)`；`SubmitContext` 增加 `override_material`；无新增公开类型，公开类型归属不变。
 
 2026-10-31：ADR-017 删除 `CommandBuffer::bind_pipeline`，`bind_material` 同时绑定 pipeline 与 descriptor set；`07` §4.1 补齐 `NativeWindowHandle` 的 opaque 定义与所有权契约；`06` §2.6 明确剔除使用 `Renderer` 注册的默认相机。
+
+2026-10-31：实现 `loom::Window`（GLFW 后端，`include/loom/window.h` + `src/platform/window_glfw.cpp`）；`width/height` 返回 framebuffer 像素尺寸；新增 `test/contract/window_contract.h` 与 CTest 入口。

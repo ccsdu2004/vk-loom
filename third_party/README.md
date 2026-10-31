@@ -51,11 +51,13 @@ out/build/samples/Release/loom_glfw_window.exe --frames 1
 
 可选开关：
 
-- `LOOM_FETCH_DEPS`（默认 `ON`）：VMA / GLFW 找不到本地副本时用 FetchContent 拉取。
+- `LOOM_FETCH_DEPS`（默认 `OFF`）：VMA / GLFW 找不到本地副本时用 FetchContent 拉取。
   离线环境设为 `OFF`，并通过 `find_package` / `find_path` 提供本地副本。
 - `LOOM_GLFW_STATIC_RUNTIME`（默认 `OFF`）：使用 `/MT` 静态 CRT 的 `glfw3_mt.lib`；
   同时把全局 `CMAKE_MSVC_RUNTIME_LIBRARY` 设为静态运行时。
 - `LOOM_BUILD_SAMPLES`（默认 `ON`）：构建 `samples/` 下的依赖 smoke 程序。
+- `LOOM_BUILD_TESTS`（默认 `ON`）：构建 `test/` 契约测试；`window_contract` 标记
+  为 `requires_display`，可用 `ctest -LE requires_display` 跳过。
 - Vulkan SDK 缺失时配置会给出警告，vendored 库仍可单独构建；等实现渲染层时
   再安装 Vulkan SDK。
 

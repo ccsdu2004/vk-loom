@@ -1,0 +1,107 @@
+#pragma once
+
+#include <cassert>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <variant>
+
+namespace loom {
+
+struct Error {
+    enum class Code : uint8_t {
+        // Resource creation
+        ShaderFileNotFound,
+        ShaderCompileFailed,
+        VulkanCreationFailed,
+        PlatformInitFailed,
+        // Mesh
+        InvalidMeshLayout,
+        InvalidMeshStride,
+        InvalidMeshIndexRange,
+        InvalidMeshEmptyAttributes,
+        InvalidMeshBoundsMismatch,
+        // Material
+        InvalidMaterialMissingShader,
+        InvalidMaterialDuplicateBinding,
+        InvalidMaterialBinding,
+        // Policy
+        InvalidPolicyCombination,
+        PolicyChangeMidFrame,
+        // General
+        OutOfMemory,
+        NotImplemented,
+    };
+
+    Code        code;
+    std::string message;
+};
+
+template <typename T, typename E>
+class Expected {
+public:
+    Expected(T value) : value_(std::move(value)) {}
+    Expected(E error) : value_(std::move(error)) {}
+
+    explicit operator bool() const noexcept {
+        return std::holds_alternative<T>(value_);
+    }
+
+    T& operator*() {
+        assert(*this);
+        return std::get<T>(value_);
+    }
+
+    const T& operator*() const {
+        assert(*this);
+        return std::get<T>(value_);
+    }
+
+    T* operator->() {
+        return &**this;
+    }
+
+    const T* operator->() const {
+        return &**this;
+    }
+
+    E& error() {
+        assert(!*this);
+        return std::get<E>(value_);
+    }
+
+    const E& error() const {
+        assert(!*this);
+        return std::get<E>(value_);
+    }
+
+private:
+    std::variant<T, E> value_;
+};
+
+template <typename E>
+class Expected<void, E> {
+public:
+    Expected() noexcept = default;
+    Expected(E error) : error_(std::move(error)), has_error_(true) {}
+
+    explicit operator bool() const noexcept {
+        return !has_error_;
+    }
+
+    E& error() {
+        assert(has_error_);
+        return error_;
+    }
+
+    const E& error() const {
+        assert(has_error_);
+        return error_;
+    }
+
+private:
+    E    error_{};
+    bool has_error_ = false;
+};
+
+}  // namespace loom
