@@ -257,7 +257,7 @@ int main() {
         CameraUniform camera_uniform{
             .view                 = camera.view(),
             .projection           = camera.projection(),
-            .camera_position_time = glm::vec4(camera.position(), frame.elapsed_time()),
+            .camera_position_time = glm::vec4(camera.position(), frame.elapsedTime()),
         };
         auto uniform_result = material->setUniform(
             0, std::as_bytes(std::span<const CameraUniform>(&camera_uniform, 1)));
@@ -429,7 +429,7 @@ if (!cull_result) {
 auto frame = renderer.begin_frame();
 
 auto& queue = frame.deletionQueue();
-queue.push(frame.timeline_value(), [native = external_handle] {
+queue.push(frame.timelineValue(), [native = external_handle] {
     destroy_external(native);
 });
 ```
@@ -437,7 +437,7 @@ queue.push(frame.timeline_value(), [native = external_handle] {
 **契约**：
 
 - `push(retire_value, deleter)` 只在 `gpu_timeline_value >= retire_value` 时调用 `deleter`（07 §5.5）。
-- `push(deleter)` 使用 `ResourceManager::currentRetireValue()`；显式传 `frame.timeline_value()` 更清楚，因为它表达“这个对象被当前帧使用，最早下一帧才能销毁”。
+- `push(deleter)` 使用 `ResourceManager::currentRetireValue()`；显式传 `frame.timelineValue()` 更清楚，因为它表达“这个对象被当前帧使用，最早下一帧才能销毁”。
 - 不要自己调用 `process()`；由 `LifetimePolicy` / 胶水层驱动。
 - `push` 线程安全；`process` 同一时刻只能有一个线程调用。
 - 对 `OwnedResource` 管理的资源，**不要**再手动 push 一次；析构已经入队，重复入队会双重销毁。
@@ -502,7 +502,7 @@ renderer.end_frame();
 
 ### 9.2 帧统计
 
-`FrameContext` 提供 `frame_index()` / `timeline_value()` / `elapsed_time()` / `swapchain_image_index()`（07 §4.4）。本样例用它们记录：
+`FrameContext` 提供 `frameIndex()` / `timelineValue()` / `elapsedTime()` / `swapchainImageIndex()`（07 §4.4）。本样例用它们记录：
 
 ```
 struct FrameStats {

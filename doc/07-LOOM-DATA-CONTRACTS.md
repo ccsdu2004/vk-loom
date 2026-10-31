@@ -593,13 +593,13 @@ namespace loom {
 class FrameContext {
 public:
     // 只读视图
-    uint64_t timeline_value() const noexcept;
-    uint32_t swapchain_image_index() const noexcept;
-    uint32_t frame_index() const noexcept;
-    float    elapsed_time() const noexcept;
+    uint64_t timelineValue() const noexcept;
+    uint32_t swapchainImageIndex() const noexcept;
+    uint32_t frameIndex() const noexcept;
+    float    elapsedTime() const noexcept;
 
     // 有限写接口
-    CommandBuffer& command_buffer() noexcept;
+    CommandBuffer& commandBuffer() noexcept;
     DeletionQueue& deletionQueue() noexcept;
 
     // 禁止：暴露 Device / SwapChain / Renderer
@@ -614,7 +614,7 @@ public:
 
 - `FrameContext` 由 `Renderer::begin_frame()` 返回，生命周期止于 `end_frame()`。
 - **不得跨帧持有** `FrameContext` 的引用、指针或拷贝。
-- `elapsed_time()` 返回从 `Renderer` 创建到当前帧的秒数（单调递增）。
+- `elapsedTime()` 返回从 `Renderer` 创建到当前帧的秒数（单调递增）。
 
 ### 4.5 `CommandBuffer`（最小接口）
 
@@ -1370,6 +1370,31 @@ class ManualLifetimePolicy final : public LifetimePolicy { /* ... */ };
 
 `acquire` / `retire` 的 token 由策略生成；对未知或已 retire 的 token 调用 `retire` 返回 `InvalidLifetimeToken`。`AutoLifetimePolicy` 与 `ManualLifetimePolicy` 共用 token 跟踪机制，区别是 retire 时机：前者由框架的依赖分析决定，后者由使用者显式调用。`RefCountLifetimePolicy` 需要 `retain` / `release` 接口，待 `Texture` / `Buffer` 共享路径实现时补充。
 
+`CullPolicy` 的已冻结版本：
+
+```
+namespace loom {
+
+class CullPolicy {
+public:
+    virtual ~CullPolicy() = default;
+
+    virtual const char* name() const noexcept = 0;
+
+    // 返回输入顺序的可见子集；不得修改 items
+    virtual std::vector<RenderItem> cull(std::span<const RenderItem> items,
+                                         const FrameContext& frame,
+                                         const FrameParams& params) = 0;
+};
+
+class NoneCullPolicy final : public CullPolicy { /* ... */ };
+class FrustumCullPolicy final : public CullPolicy { /* ... */ };
+
+} // namespace loom
+```
+
+`FrustumCullPolicy` 用 `projection_matrix * view_matrix` 提取 6 个裁剪平面；`bounds` 无效的 item 保守保留。`GpuCullPolicy` 需要 compute pass，待后端实现时补充。
+
 | 策略接口            | 定义位置                       | 依赖的数据契约                           | 契约测试                                       | 契约条款数 |
 | ------------------- | ------------------------------ | ---------------------------------------- | ---------------------------------------------- | ---------- |
 | `SyncPolicy`        | `policy/SyncPolicy.h`         | `FrameContext`、`ExternalSemaphore`      | `test/contract/SyncPolicyContract.h`         | 8          |
@@ -1429,7 +1454,10 @@ class ManualLifetimePolicy final : public LifetimePolicy { /* ... */ };
 | `Renderer::set_*_policy` 帧中间调用返回错误                | §6.1 | 同上                                       | `SetPolicyRejectedMidFrame`           |
 | `Renderer::set_*_policy` 非法组合返回错误                  | §6.1 | 同上                                       | `SetPolicyRejectedInvalidCombination` |
 | `Renderer::set_camera` 后 `FrameParams` 使用相机矩阵       | §6.1 | 同上                                       | `CameraInformsFrameParams`            |
-| `CullPolicy` 使用 `Renderer` 注册的默认相机                | §7.0、06 §2.6 | `test/contract/CullPolicyContract.h`     | `CullUsesDefaultCamera`               |
+| `NoneCullPolicy` 保留全部 item                          | §9、06 §2.6 | `test/contract/CullPolicyContract.h`     | `NoneCullReturnsAll`                  |
+| `FrustumCullPolicy` 剔除视锥外 item                     | §9、06 §2.6 | 同上                                       | `FrustumCullsItemBehindCamera` / `FrustumCullsItemOutsideSide` |
+| `FrustumCullPolicy` 使用 `FrameParams` 的相机矩阵       | §9、06 §2.6 | 同上                                       | `FrustumUsesFrameParamsCamera`        |
+| `CullPolicy` 不修改输入 items                           | §9、06 §2.6 | 同上                                       | `DoesNotModifyInput`                  |
 | `bind_material` 同时绑定 pipeline 与 descriptor           | §4.5 | `test/contract/CommandBufferContract.h`  | `BindMaterialBindsPipeline`           |
 | 公开头文件不存在 `CommandBuffer::bind_pipeline`           | §4.5 | 同上                                       | `NoSeparatePipelineBinding`           |
 | `RenderGraph::execute` 前必须 `compile`                    | §7.2 | `test/contract/RenderGraphContract.h`    | `ExecuteRequiresCompile`              |
@@ -1485,7 +1513,7 @@ class ManualLifetimePolicy final : public LifetimePolicy { /* ... */ };
 | `MaterialDesc`                                               | §2.1           |
 | `MeshData` / `VertexLayout` / `mesh_data::fromPositions` / `fromInterleaved` | §1             |
 | `builtin::meshes::triangle()` / `cube()`                     | §1.6           |
-| `FrameContext::elapsed_time()` / `timeline_value()` / `swapchain_image_index()` | §4.4           |
+| `FrameContext::elapsedTime()` / `timelineValue()` / `swapchainImageIndex()` | §4.4           |
 | `Profile::Simple()` / `PresentPolicy` / `SubmitPolicy`       | §8 + §9        |
 
 **反向说明**：本文档定义的以下类型**不出现在 Hello World 中**，它们服务于 `LargeScene` profile 和高级用法，验收样本在 `08-LOOM-LARGESCENE.md`（当前为可编译子集；G1 ~ G6 已关闭）：

@@ -257,4 +257,6 @@ loom/
 
 2026-10-31：实现 `RenderItem` / `MaterialDesc` / `FrameParams` 与最小 `Mesh` / `Material`（`RenderItem.h` / `Material.h` / `Mesh.h` / `FrameContext.h`）；句柄别名集中到 `ResourceHandle.h`，内部构造走 `internal/ResourceFactory.h`；新增 `render_contract` 测试。
 
+2026-10-31：实现 `FrameContext` 只读接口与 `CullPolicy`（`policy/CullPolicy.h` 的 `NoneCullPolicy` / `FrustumCullPolicy`）；新增 `cull_policy_contract` 测试。
+
 2026-10-31：实现 `loom::Window`（GLFW 后端，`include/loom/Window.h` + `src/platform/WindowGlfw.cpp`）；`width/height` 返回 framebuffer 像素尺寸；新增 `test/contract/WindowContract.h` 与 CTest 入口。

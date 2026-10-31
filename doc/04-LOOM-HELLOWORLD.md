@@ -57,7 +57,7 @@ hello_loom/
 | `loom::MaterialDesc`（`vertex_shader` / `fragment_shader` / `uniform_buffers` / `image_views` / `requires_depth` / `depth_test` / `depth_write` / `blend_mode` / `cull_mode`） | `include/loom/Material.h`；契约 §2.1 |
 | `loom::MeshData` / `loom::VertexLayout` / `loom::mesh_data::fromPositions` / `fromInterleaved` | `include/loom/MeshData.h`；契约 §1 |
 | `loom::builtin::meshes::triangle()` / `cube()` | `include/loom/builtin/Meshes.h`；契约 §1.6 |
-| `loom::FrameContext::elapsed_time()` / `timeline_value()` / `swapchain_image_index()` | `include/loom/FrameContext.h`；契约 §4.4 |
+| `loom::FrameContext::elapsedTime()` / `timelineValue()` / `swapchainImageIndex()` | `include/loom/FrameContext.h`；契约 §4.4 |
 | `loom::Profile::Simple()` / `PresentPolicy` / `SubmitPolicy` | `include/loom/Profile.h` + `include/loom/policy/*.h`；契约 §8、`06-LOOM-CHOICE-POINTS.md` |
 
 ------
@@ -442,7 +442,7 @@ while (window.isOpen()) {
     window.pollEvents();
     auto frame = renderer.begin_frame();
 
-    float t = frame.elapsed_time();
+    float t = frame.elapsedTime();
     for (int i = 0; i < 1000; ++i) {
         renderer.draw(mesh, material, compute_transform(i, t));
     }

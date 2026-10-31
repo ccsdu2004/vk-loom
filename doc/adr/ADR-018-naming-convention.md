@@ -43,6 +43,7 @@
 - 资源所有权已迁移：`ResourceHandle.h`、`DeletionQueue.h`、`internal/ResourceManager.h`、`internal/ExternalSemaphore.h`、`EscapeHatch.h`。
 - `SyncPolicy` 在实现时冻结为 camelCase：`policy/SyncPolicy.h` 的 `createFrameSync` / `destroyFrameSync` / `submitAndSignal` / `waitForFrame` / `supportsTimeline` / `supportsExternalInjection`。
 - `LifetimePolicy` 在实现时冻结为 camelCase：`policy/LifetimePolicy.h` 的 `acquire` / `retire` / `collectGarbage`。
+- `CullPolicy` 在实现时冻结为 camelCase：`policy/CullPolicy.h` 的 `cull`；`FrameContext` 的 `timelineValue` / `swapchainImageIndex` / `frameIndex` / `elapsedTime` / `commandBuffer`。
 - 其他契约（如 `begin_frame`、`create_mesh`、`set_camera`）在对应模块实现时，代码与契约文档**同一次提交**迁移。
 - 新代码、示例、测试立即使用 camelCase。
 - 迁移完成前，未迁移的方法在实现中必须与当前契约逐字一致。

@@ -6,12 +6,14 @@ add_library(loom STATIC
     resource/BuiltinMeshes.cpp
     resource/DeletionQueue.cpp
     resource/ExternalSemaphore.cpp
+    resource/FrameContext.cpp
     resource/Material.cpp
     resource/Mesh.cpp
     resource/ResourceHandle.cpp
     resource/ResourceManager.cpp
     policy/SyncPolicies.cpp
     policy/LifetimePolicies.cpp
+    policy/CullPolicies.cpp
 )
 add_library(loom::loom ALIAS loom)
 
