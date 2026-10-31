@@ -5,7 +5,7 @@
 
 #include <cstdint>
 #include <functional>
-#include <unordered_set>
+#include <memory>
 
 namespace loom {
 
@@ -32,55 +32,11 @@ public:
                                 uint64_t gpu_timeline_value) = 0;
 };
 
-namespace detail {
-
-class LifetimeTokenTracker {
-public:
-    Expected<LifetimeToken, Error> acquire();
-    Expected<void, Error> retire(LifetimeToken token,
-                                 std::function<void()> deleter,
-                                 DeletionQueue& deletion_queue);
-    void collectGarbage(DeletionQueue& deletion_queue,
-                        uint64_t gpu_timeline_value);
-
-private:
-    LifetimeToken next_token_ = 1;
-    std::unordered_set<LifetimeToken> live_tokens_;
-};
-
-}  // namespace detail
-
 // Dependency analysis is the framework's job; retire() is called when the
 // resource's last known use has been submitted.
-class AutoLifetimePolicy final : public LifetimePolicy {
-public:
-    const char* name() const noexcept override;
-
-    Expected<LifetimeToken, Error> acquire() override;
-    Expected<void, Error> retire(LifetimeToken token,
-                                 DeletionQueue& deletion_queue,
-                                 std::function<void()> deleter) override;
-    void collectGarbage(DeletionQueue& deletion_queue,
-                        uint64_t gpu_timeline_value) override;
-
-private:
-    detail::LifetimeTokenTracker tracker_;
-};
+std::unique_ptr<LifetimePolicy> createAutoLifetimePolicy();
 
 // The caller chooses the retire point explicitly.
-class ManualLifetimePolicy final : public LifetimePolicy {
-public:
-    const char* name() const noexcept override;
-
-    Expected<LifetimeToken, Error> acquire() override;
-    Expected<void, Error> retire(LifetimeToken token,
-                                 DeletionQueue& deletion_queue,
-                                 std::function<void()> deleter) override;
-    void collectGarbage(DeletionQueue& deletion_queue,
-                        uint64_t gpu_timeline_value) override;
-
-private:
-    detail::LifetimeTokenTracker tracker_;
-};
+std::unique_ptr<LifetimePolicy> createManualLifetimePolicy();
 
 }  // namespace loom

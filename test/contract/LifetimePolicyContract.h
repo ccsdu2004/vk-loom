@@ -19,7 +19,9 @@ concept HasSyncPolicyAccess = requires(T& value) { value.syncPolicy(); };
 }  // namespace
 
 TEST(LifetimePolicy, AcquireReturnsLiveToken) {
-    loom::AutoLifetimePolicy policy;
+    auto policy_ptr = loom::createAutoLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::LifetimePolicy& policy = *policy_ptr;
     auto token = policy.acquire();
     ASSERT_TRUE(token);
     ASSERT_TRUE(*token != loom::kInvalidLifetimeToken);
@@ -27,7 +29,9 @@ TEST(LifetimePolicy, AcquireReturnsLiveToken) {
 }
 
 TEST(LifetimePolicy, AcquireReturnsUniqueTokens) {
-    loom::AutoLifetimePolicy policy;
+    auto policy_ptr = loom::createAutoLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::LifetimePolicy& policy = *policy_ptr;
     auto first = policy.acquire();
     auto second = policy.acquire();
     ASSERT_TRUE(first);
@@ -40,7 +44,9 @@ TEST(LifetimePolicy, RetireSchedulesDeletion) {
     loom::DeletionQueue queue;
     queue.setCurrentRetireValue(5);
 
-    loom::AutoLifetimePolicy policy;
+    auto policy_ptr = loom::createAutoLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::LifetimePolicy& policy = *policy_ptr;
     auto token = policy.acquire();
     ASSERT_TRUE(token);
 
@@ -61,7 +67,9 @@ TEST(LifetimePolicy, RetireSchedulesDeletion) {
 
 TEST(LifetimePolicy, RetireUnknownTokenFails) {
     loom::DeletionQueue queue;
-    loom::AutoLifetimePolicy policy;
+    auto policy_ptr = loom::createAutoLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::LifetimePolicy& policy = *policy_ptr;
 
     auto retired = policy.retire(999, queue, [] {});
     ASSERT_TRUE(!retired);
@@ -71,7 +79,9 @@ TEST(LifetimePolicy, RetireUnknownTokenFails) {
 
 TEST(LifetimePolicy, RetireTwiceFails) {
     loom::DeletionQueue queue;
-    loom::AutoLifetimePolicy policy;
+    auto policy_ptr = loom::createAutoLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::LifetimePolicy& policy = *policy_ptr;
 
     auto token = policy.acquire();
     ASSERT_TRUE(token);
@@ -85,7 +95,9 @@ TEST(LifetimePolicy, RetireTwiceFails) {
 
 TEST(LifetimePolicy, CollectGarbageRespectsTimeline) {
     loom::DeletionQueue queue;
-    loom::AutoLifetimePolicy policy;
+    auto policy_ptr = loom::createAutoLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::LifetimePolicy& policy = *policy_ptr;
 
     queue.setCurrentRetireValue(5);
     auto early = policy.acquire();
@@ -111,7 +123,9 @@ TEST(LifetimePolicy, ManualLifetimePolicyRetiresExplicitly) {
     loom::DeletionQueue queue;
     queue.setCurrentRetireValue(3);
 
-    loom::ManualLifetimePolicy policy;
+    auto policy_ptr = loom::createManualLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::LifetimePolicy& policy = *policy_ptr;
     ASSERT_TRUE(std::string_view(policy.name()) == "ManualLifetimePolicy");
 
     auto token = policy.acquire();

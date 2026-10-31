@@ -8,20 +8,19 @@
 namespace loom {
 
 struct FrameParams {
-    glm::mat4 view_matrix;
-    glm::mat4 projection_matrix;
-    glm::vec3 camera_position;
-    float     time_seconds;
+    glm::mat4 view_matrix{1.0f};
+    glm::mat4 projection_matrix{1.0f};
+    glm::vec3 camera_position{0.0f};
+    float     time_seconds = 0.0f;
 };
 
 namespace detail {
 struct FrameContextState;
+class ResourceFactory;
 }
 
 class FrameContext {
 public:
-    FrameContext() noexcept = default;
-
     uint64_t timelineValue() const noexcept;
     uint32_t swapchainImageIndex() const noexcept;
     uint32_t frameIndex() const noexcept;
@@ -32,6 +31,7 @@ public:
 
 private:
     friend class Renderer;
+    friend class detail::ResourceFactory;
 
     explicit FrameContext(detail::FrameContextState* state) noexcept;
 

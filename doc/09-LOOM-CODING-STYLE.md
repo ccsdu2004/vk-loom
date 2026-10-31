@@ -103,6 +103,7 @@ private:
 - **前置声明集中管理**：跨模块的 Loom 类型前置声明统一写在 `include/loom/Predef.h`；头文件需要时 `#include <loom/Predef.h>`，不得在 `namespace loom` 内重复声明同一类型。`Predef.h` 只放 `class` / `struct` / 模板前置声明，不放定义、不放标准库头。新增公开类型时，同一次提交补充 `Predef.h`。
 - 资源所有权遵循 `07` §5：`OwnedResource` / `ResourceView` / `BorrowedResource` / `SharedResource` 在类型上可见。
 - 策略接口不持有 `Renderer` / `RenderGraph`；只通过 `FrameContext` / `SubmitContext` 接收帧内状态。
+- **策略实现不进入公开头文件**：内置策略具体类定义在 `src/policy/`，公开头文件只声明接口与 `create*Policy()` 工厂（ADR-020）；具体类型名不导出。
 - 公开 API 的参数和返回值必须能在 `07-LOOM-DATA-CONTRACTS.md` 中找到定义。
 
 ------

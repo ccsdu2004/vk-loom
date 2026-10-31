@@ -8,7 +8,7 @@ namespace loom {
 
 struct ExternalSemaphore::Impl {
     std::atomic<NativeSemaphoreHandle> handle{nullptr};
-    std::mutex mutex;
+    std::recursive_mutex mutex;
     std::function<void(uint64_t)> on_frame_submitted;
 };
 
@@ -42,7 +42,7 @@ void ExternalSemaphore::onFrameSubmitted(std::function<void(uint64_t)> callback)
     if (impl_ == nullptr) {
         return;
     }
-    std::lock_guard<std::mutex> lock(impl_->mutex);
+    std::lock_guard<std::recursive_mutex> lock(impl_->mutex);
     impl_->on_frame_submitted = std::move(callback);
 }
 
@@ -51,13 +51,12 @@ void ExternalSemaphore::notifyFrameSubmitted(uint64_t timeline_value) {
         return;
     }
 
-    std::function<void(uint64_t)> callback;
-    {
-        std::lock_guard<std::mutex> lock(impl_->mutex);
-        callback = impl_->on_frame_submitted;
+    std::lock_guard<std::recursive_mutex> lock(impl_->mutex);
+    if (impl_->handle.load() == nullptr) {
+        return;
     }
-    if (callback) {
-        callback(timeline_value);
+    if (impl_->on_frame_submitted) {
+        impl_->on_frame_submitted(timeline_value);
     }
 }
 
@@ -66,7 +65,7 @@ void ExternalSemaphore::notifyDestroyed() {
         return;
     }
     impl_->handle.store(nullptr);
-    std::lock_guard<std::mutex> lock(impl_->mutex);
+    std::lock_guard<std::recursive_mutex> lock(impl_->mutex);
     impl_->on_frame_submitted = nullptr;
 }
 

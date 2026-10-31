@@ -4,6 +4,8 @@
 
 #include <loom/FrameContext.h>
 #include <loom/RenderItem.h>
+#include <loom/internal/FrameContextState.h>
+#include <loom/internal/ResourceFactory.h>
 #include <loom/policy/CullPolicy.h>
 
 #include <glm/glm.hpp>
@@ -15,7 +17,7 @@
 namespace {
 
 loom::FrameParams makeCamera() {
-    loom::FrameParams params{};
+    loom::FrameParams params;
     params.view_matrix = glm::lookAt(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f),
                                      glm::vec3(0.0f, 1.0f, 0.0f));
     params.projection_matrix =
@@ -35,47 +37,77 @@ loom::RenderItem makeItem(float x, float z) {
 }  // namespace
 
 TEST(CullPolicy, NoneCullReturnsAll) {
-    loom::NoneCullPolicy policy;
+    auto policy_ptr = loom::createNoneCullPolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::CullPolicy& policy = *policy_ptr;
     std::vector<loom::RenderItem> items = {
         makeItem(0.0f, -2.0f),
         makeItem(100.0f, -2.0f),
         makeItem(0.0f, 2.0f),
     };
 
-    auto visible = policy.cull(items, loom::FrameContext{}, makeCamera());
-    EXPECT_EQ(visible.size(), 3u);
+    loom::detail::FrameContextState state;
+    auto frame = loom::detail::ResourceFactory::makeFrameContext(state);
+    std::vector<uint32_t> visible;
+    policy.cull(items, frame, makeCamera(), visible);
+
+    ASSERT_EQ(visible.size(), 3u);
+    EXPECT_EQ(visible[0], 0u);
+    EXPECT_EQ(visible[1], 1u);
+    EXPECT_EQ(visible[2], 2u);
     EXPECT_STREQ(policy.name(), "NoneCullPolicy");
 }
 
 TEST(CullPolicy, FrustumKeepsItemInside) {
-    loom::FrustumCullPolicy policy;
+    auto policy_ptr = loom::createFrustumCullPolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::CullPolicy& policy = *policy_ptr;
     std::vector<loom::RenderItem> items = {makeItem(0.0f, -2.0f)};
 
-    auto visible = policy.cull(items, loom::FrameContext{}, makeCamera());
+    loom::detail::FrameContextState state;
+    auto frame = loom::detail::ResourceFactory::makeFrameContext(state);
+    std::vector<uint32_t> visible;
+    policy.cull(items, frame, makeCamera(), visible);
+
     ASSERT_EQ(visible.size(), 1u);
+    EXPECT_EQ(visible[0], 0u);
     EXPECT_STREQ(policy.name(), "FrustumCullPolicy");
 }
 
 TEST(CullPolicy, FrustumCullsItemBehindCamera) {
-    loom::FrustumCullPolicy policy;
+    auto policy_ptr = loom::createFrustumCullPolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::CullPolicy& policy = *policy_ptr;
     std::vector<loom::RenderItem> items = {makeItem(0.0f, -2.0f),
                                            makeItem(0.0f, 2.0f)};
 
-    auto visible = policy.cull(items, loom::FrameContext{}, makeCamera());
+    loom::detail::FrameContextState state;
+    auto frame = loom::detail::ResourceFactory::makeFrameContext(state);
+    std::vector<uint32_t> visible;
+    policy.cull(items, frame, makeCamera(), visible);
+
     ASSERT_EQ(visible.size(), 1u);
-    EXPECT_EQ(visible[0].bounds.min.z, items[0].bounds.min.z);
+    EXPECT_EQ(visible[0], 0u);
 }
 
 TEST(CullPolicy, FrustumCullsItemOutsideSide) {
-    loom::FrustumCullPolicy policy;
+    auto policy_ptr = loom::createFrustumCullPolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::CullPolicy& policy = *policy_ptr;
     std::vector<loom::RenderItem> items = {makeItem(100.0f, -2.0f)};
 
-    auto visible = policy.cull(items, loom::FrameContext{}, makeCamera());
+    loom::detail::FrameContextState state;
+    auto frame = loom::detail::ResourceFactory::makeFrameContext(state);
+    std::vector<uint32_t> visible;
+    policy.cull(items, frame, makeCamera(), visible);
+
     EXPECT_TRUE(visible.empty());
 }
 
 TEST(CullPolicy, FrustumUsesFrameParamsCamera) {
-    loom::FrustumCullPolicy policy;
+    auto policy_ptr = loom::createFrustumCullPolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::CullPolicy& policy = *policy_ptr;
     std::vector<loom::RenderItem> items = {makeItem(0.0f, -2.0f)};
 
     loom::FrameParams reversed = makeCamera();
@@ -83,24 +115,41 @@ TEST(CullPolicy, FrustumUsesFrameParamsCamera) {
         glm::lookAt(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 1.0f),
                     glm::vec3(0.0f, 1.0f, 0.0f));
 
-    auto visible = policy.cull(items, loom::FrameContext{}, reversed);
+    loom::detail::FrameContextState state;
+    auto frame = loom::detail::ResourceFactory::makeFrameContext(state);
+    std::vector<uint32_t> visible;
+    policy.cull(items, frame, reversed, visible);
+
     EXPECT_TRUE(visible.empty());
 }
 
 TEST(CullPolicy, FrustumKeepsInvalidBounds) {
-    loom::FrustumCullPolicy policy;
+    auto policy_ptr = loom::createFrustumCullPolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::CullPolicy& policy = *policy_ptr;
     std::vector<loom::RenderItem> items = {loom::RenderItem{}};
 
-    auto visible = policy.cull(items, loom::FrameContext{}, makeCamera());
+    loom::detail::FrameContextState state;
+    auto frame = loom::detail::ResourceFactory::makeFrameContext(state);
+    std::vector<uint32_t> visible;
+    policy.cull(items, frame, makeCamera(), visible);
+
     ASSERT_EQ(visible.size(), 1u);
+    EXPECT_EQ(visible[0], 0u);
 }
 
 TEST(CullPolicy, DoesNotModifyInput) {
-    loom::FrustumCullPolicy policy;
+    auto policy_ptr = loom::createFrustumCullPolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::CullPolicy& policy = *policy_ptr;
     std::vector<loom::RenderItem> items = {makeItem(0.0f, -2.0f)};
     const loom::BoundingBox before = items[0].bounds;
 
-    auto visible = policy.cull(items, loom::FrameContext{}, makeCamera());
+    loom::detail::FrameContextState state;
+    auto frame = loom::detail::ResourceFactory::makeFrameContext(state);
+    std::vector<uint32_t> visible;
+    policy.cull(items, frame, makeCamera(), visible);
+
     EXPECT_EQ(items[0].bounds.min, before.min);
     EXPECT_EQ(items[0].bounds.max, before.max);
     EXPECT_EQ(visible.size(), 1u);

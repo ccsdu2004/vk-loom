@@ -1,6 +1,6 @@
 # Loom ADR 索引
 
-> 本目录记录影响公开 API 或架构边界的决策。每条 ADR 的完整论证在 `ADR-NNN-*.md`；当前 001–013、016 以本索引的摘要为准，待拆分单文件；014 / 015 / 017 / 018 / 019 已有单条文件。
+> 本目录记录影响公开 API 或架构边界的决策。每条 ADR 的完整论证在 `ADR-NNN-*.md`；当前 001–013、016 以本索引的摘要为准，待拆分单文件；014 / 015 / 017 / 018 / 019 / 020 已有单条文件。
 >
 > 命名约定：文档文件名使用 `-` 分隔，序号保持三位；新增 ADR 必须追加到本表，并回写 `07-LOOM-DATA-CONTRACTS.md` §14。
 
@@ -18,13 +18,14 @@
 | ADR-010 | `Material` 声明与值分离 | Accepted | `MaterialDesc` 声明 binding；`Material::bindings()` 返回已解析值快照 |
 | ADR-011 | 暂缓 `RecordingPolicy` / `VisibilityPolicy` | Deferred | 可见性由 `CullPolicy` 承担；新增策略点前必须先证明现有 8 个策略无法组合 |
 | ADR-012 | `BorrowedResource` / `SharedResource` 转 `ResourceView` | Accepted | `ResourceView<T>` 可从两种包装构造；视图不拥有底层对象；关闭 `08` G3 |
-| ADR-013 | `ExternalSemaphore` 构造与 `ExternalSyncPolicy` 注入接口 | Accepted | `ExternalSemaphore::create(NativeSemaphoreHandle)`；`ExternalSyncPolicy(ExternalSemaphore&)` 只借用；关闭 `08` G4 |
+| ADR-013 | `ExternalSemaphore` 构造与 `ExternalSyncPolicy` 注入接口 | Accepted | `ExternalSemaphore::create(NativeSemaphoreHandle)`；`createExternalSyncPolicy(ExternalSemaphore&)` 只借用；关闭 `08` G4 |
 | ADR-014 | 自定义图的 swapchain 输出声明 | Accepted | `PassBuilder::write_swapchain()`；每图恰好一个输出，零/多输出 `compile()` 失败；关闭 `08` G5（见 `ADR-014-graph-swapchain-output.md`） |
 | ADR-015 | `submit_items()` 的 per-pass 材质覆盖 | Accepted | `submit_items(override_material)` + `SubmitContext::override_material`；items 不被改写；关闭 `08` G6（见 `ADR-015-submit-items-material-override.md`） |
 | ADR-016 | 逐实例 `world_transform` 的 binding 约定 | Accepted | 材质在 `MaterialDesc::uniform_buffers` 声明逐 item binding（默认 1）；`SubmitPolicy` 每 item 写入 `world_transform`；关闭 `08` G1 |
 | ADR-017 | `Material` 负责 pipeline 绑定，移除 `CommandBuffer::bind_pipeline` | Accepted | `bind_material` 同时绑定 pipeline 与 descriptor set；原生绑定走 `escape_hatch()`（见 `ADR-017-remove-bind-pipeline.md`） |
 | ADR-018 | 公共方法命名采用 camelCase | Accepted | 成员函数 / 自由函数 camelCase；类型 PascalCase；变量与数据成员 snake_case（见 `ADR-018-naming-convention.md`、`09-LOOM-CODING-STYLE.md`） |
 | ADR-019 | Pimpl 的使用范围 | Accepted | 长期门面/资源类用 `unique_ptr<Impl>`；值类型与每帧上下文不用 owning pimpl（见 `ADR-019-pimpl-usage.md`） |
+| ADR-020 | 策略实现隐藏与工厂构造 | Accepted | 公开头文件只保留接口与 `create*Policy()`；内置实现放 `src/policy`（见 `ADR-020-policy-factory.md`） |
 
 ------
 

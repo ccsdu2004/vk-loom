@@ -25,6 +25,7 @@ struct Error {
         InvalidMaterialMissingShader,
         InvalidMaterialDuplicateBinding,
         InvalidMaterialBinding,
+        InvalidMaterialUniformSize,
         // Policy
         InvalidPolicyCombination,
         PolicyChangeMidFrame,

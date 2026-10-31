@@ -1,23 +1,12 @@
 #include <loom/FrameContext.h>
 
 #include <loom/DeletionQueue.h>
+#include <loom/internal/FrameContextState.h>
+#include <loom/internal/ResourceFactory.h>
 
 #include <cassert>
 
 namespace loom {
-
-namespace detail {
-
-struct FrameContextState {
-    uint64_t timeline_value = 0;
-    uint32_t swapchain_image_index = 0;
-    uint32_t frame_index = 0;
-    float    elapsed_time = 0.0f;
-    CommandBuffer* command_buffer = nullptr;
-    DeletionQueue* deletion_queue = nullptr;
-};
-
-}  // namespace detail
 
 FrameContext::FrameContext(detail::FrameContextState* state) noexcept
     : state_(state) {}
@@ -47,5 +36,13 @@ DeletionQueue& FrameContext::deletionQueue() noexcept {
     assert(state_ != nullptr && state_->deletion_queue != nullptr);
     return *state_->deletion_queue;
 }
+
+namespace detail {
+
+FrameContext ResourceFactory::makeFrameContext(FrameContextState& state) {
+    return FrameContext(&state);
+}
+
+}  // namespace detail
 
 }  // namespace loom

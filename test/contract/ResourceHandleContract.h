@@ -220,3 +220,16 @@ TEST(Resource, OnFrameSubmittedReplacesCallback) {
     ASSERT_TRUE(first_calls == 0);
     ASSERT_TRUE(second_calls == 1);
 }
+
+TEST(Resource, CallbackMayDestroySemaphore) {
+    int native = 0;
+    auto created = loom::ExternalSemaphore::create(&native);
+    ASSERT_TRUE(created);
+
+    loom::ExternalSemaphore& semaphore = *created;
+    semaphore.onFrameSubmitted(
+        [&semaphore](uint64_t) { semaphore.notifyDestroyed(); });
+
+    semaphore.notifyFrameSubmitted(1);
+    ASSERT_TRUE(semaphore.handle() == nullptr);
+}

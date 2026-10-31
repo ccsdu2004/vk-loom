@@ -96,10 +96,16 @@ Expected<void, Error> Material::setUniform(uint32_t binding,
     }
 
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    if (impl_->findUniform(binding) == nullptr) {
+    const UniformBufferDesc* desc = impl_->findUniform(binding);
+    if (desc == nullptr) {
         return Error{Error::Code::InvalidMaterialBinding,
                      "Material::setUniform: binding is not declared in "
                      "MaterialDesc::uniform_buffers"};
+    }
+    if (desc->size != data.size()) {
+        return Error{Error::Code::InvalidMaterialUniformSize,
+                     "Material::setUniform: data size does not match the "
+                     "declared UniformBufferDesc::size"};
     }
 
     Impl::Entry& entry = impl_->entries[binding];

@@ -360,7 +360,7 @@ glslangValidator -V shaders/mesh.frag -o shaders/mesh.frag.spv
 
 ```
 auto baseline = loom::Profile::LargeScene();
-baseline.submit = std::make_unique<loom::CpuSortedSubmitPolicy>();
+baseline.submit = loom::createCpuSortedSubmitPolicy();
 auto renderer = loom::Renderer::create(window, std::move(baseline));
 ```
 
@@ -370,14 +370,14 @@ auto renderer = loom::Renderer::create(window, std::move(baseline));
 
 ```
 auto switch_result = renderer.set_submit_policy(
-    std::make_unique<loom::GpuDrivenSubmitPolicy>());
+    loom::createGpuDrivenSubmitPolicy());
 if (!switch_result) {
     std::cerr << "set_submit_policy failed: " << switch_result.error().message << "\n";
     return 1;
 }
 
 auto cull_result = renderer.set_cull_policy(
-    std::make_unique<loom::GpuCullPolicy>());
+    loom::createGpuCullPolicy());
 if (!cull_result) {
     std::cerr << "set_cull_policy failed: " << cull_result.error().message << "\n";
     return 1;
@@ -448,7 +448,7 @@ queue.push(frame.timelineValue(), [native = external_handle] {
 | --- | --- | --- | --- | --- |
 | `BorrowedResource<T>` | 外部拥有，框架借用 | 否；析构只调用 `on_release` | `BorrowedResource<T>(T*, on_release)` + `ResourceView<T>` 构造 | 无（G3 已关闭） |
 | `SharedResource<T>` | 共享引用计数 | 最后一个 `shared_ptr` 销毁 | `SharedResource<T>(std::shared_ptr<T>)` + `get()` + `ResourceView<T>` 构造 | 无（G3 已关闭） |
-| `ExternalSemaphore` | 外部同步对象 | 否 | `ExternalSemaphore::create(NativeSemaphoreHandle)` + `ExternalSyncPolicy(ExternalSemaphore&)` | 无（G4 已关闭） |
+| `ExternalSemaphore` | 外部同步对象 | 否 | `ExternalSemaphore::create(NativeSemaphoreHandle)` + `createExternalSyncPolicy(ExternalSemaphore&)` | 无（G4 已关闭） |
 
 **生命周期契约**：
 
@@ -553,7 +553,7 @@ GPU 计时不在公开契约中。需要 GPU 时间时，用 `CommandBuffer::esc
 | **G1（已关闭）** | 逐实例 `model` 的 shader / `SubmitPolicy` 约定未写入契约 | — | ADR-016 Accepted：默认 binding 1，`SubmitPolicy` 写入 `world_transform`；已写入 06 §2.3 / 07 §3.1；契约测试 `SubmitPolicyWritesWorldTransform` |
 | **G2（已关闭）** | `LargeScene` 是否注入默认 forward pass；`requires_depth` 是否适用 | — | 已由 07 §2.1 / 06 §2.9 明确：Simple / Compatible / LargeScene 注入，Expert 不注入 |
 | **G3（已关闭）** | `BorrowedResource` / `SharedResource` 无法转成 `ResourceView<T>`，也没有 `Renderer` 注册入口 | — | ADR-012 Accepted：`ResourceView<T>` 可从两种包装构造；视图不拥有底层对象；无需 `Renderer` 注册 |
-| **G4（已关闭）** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | — | ADR-013 Accepted：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`；需 `ManualLifetimePolicy` |
+| **G4（已关闭）** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | — | ADR-013 Accepted：`ExternalSemaphore::create` + `createExternalSyncPolicy(ExternalSemaphore&)`；需 `ManualLifetimePolicy` |
 | **G5（已关闭）** | 自定义图没有 swapchain 输出声明 | — | ADR-014 Accepted：`PassBuilder::write_swapchain()`；每图恰好一个输出，零/多输出 `compile()` 失败 |
 | **G6（已关闭）** | `submit_items()` 不支持按 pass 过滤材质 | — | ADR-015 Accepted：`submit_items(override_material)` + `SubmitContext::override_material`；items 集合不变 |
 

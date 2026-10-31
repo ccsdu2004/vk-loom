@@ -123,7 +123,8 @@ TEST(SyncPolicy, ExternalSyncPolicyBorrowsSemaphore) {
     auto created = loom::ExternalSemaphore::create(&native);
     ASSERT_TRUE(created);
 
-    auto policy = std::make_unique<loom::ExternalSyncPolicy>(*created);
+    auto policy = loom::createExternalSyncPolicy(*created);
+    ASSERT_TRUE(policy);
     ASSERT_TRUE(policy->supportsExternalInjection());
     ASSERT_TRUE(!policy->supportsTimeline());
 
@@ -149,7 +150,10 @@ TEST(SyncPolicy, ExternalSyncPolicyDoesNotDestroySemaphore) {
     ASSERT_TRUE(created);
 
     {
-        loom::ExternalSyncPolicy policy(*created);
+        auto policy_ptr = loom::createExternalSyncPolicy(*created);
+        ASSERT_TRUE(policy_ptr);
+        loom::SyncPolicy& policy = *policy_ptr;
+
         auto frame_sync = policy.createFrameSync(0);
         ASSERT_TRUE(frame_sync);
         policy.destroyFrameSync(*frame_sync);
@@ -163,7 +167,9 @@ TEST(SyncPolicy, ExternalSubmitNotifiesCallback) {
     auto created = loom::ExternalSemaphore::create(&native);
     ASSERT_TRUE(created);
 
-    loom::ExternalSyncPolicy policy(*created);
+    auto policy_ptr = loom::createExternalSyncPolicy(*created);
+    ASSERT_TRUE(policy_ptr);
+    loom::SyncPolicy& policy = *policy_ptr;
     auto frame_sync = policy.createFrameSync(3);
     ASSERT_TRUE(frame_sync);
     frame_sync->timeline_value = 42;

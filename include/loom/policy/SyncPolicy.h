@@ -5,6 +5,7 @@
 #include <loom/Predef.h>
 
 #include <cstdint>
+#include <memory>
 
 namespace loom {
 
@@ -41,22 +42,7 @@ public:
 };
 
 // Borrows an externally owned semaphore. Pair with ManualLifetimePolicy.
-class ExternalSyncPolicy final : public SyncPolicy {
-public:
-    explicit ExternalSyncPolicy(ExternalSemaphore& semaphore) noexcept;
-
-    const char* name() const noexcept override;
-
-    Expected<FrameSync, Error> createFrameSync(uint32_t frame_index) override;
-    void destroyFrameSync(FrameSync& frame_sync) noexcept override;
-    Expected<FrameSignal, Error> submitAndSignal(FrameSync& frame_sync) override;
-    void waitForFrame(const FrameSync& frame_sync) override;
-
-    bool supportsTimeline() const noexcept override;
-    bool supportsExternalInjection() const noexcept override;
-
-private:
-    ExternalSemaphore& semaphore_;
-};
+std::unique_ptr<SyncPolicy> createExternalSyncPolicy(
+    ExternalSemaphore& semaphore);
 
 }  // namespace loom

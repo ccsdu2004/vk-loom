@@ -56,6 +56,19 @@ TEST(Material, SetTextureRecordsBinding) {
     EXPECT_TRUE(bindings[0].uniform_data.empty());
 }
 
+TEST(Material, SetUniformRejectsWrongSize) {
+    loom::MaterialDesc desc = makeValidDesc();
+    desc.uniform_buffers.push_back({1, 16});
+    auto material = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_TRUE(material);
+
+    std::byte data[8]{};
+    auto result = (*material)->setUniform(1, std::span<const std::byte>(data));
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code,
+              loom::Error::Code::InvalidMaterialUniformSize);
+}
+
 TEST(Material, SetUniformCopiesData) {
     loom::MaterialDesc desc = makeValidDesc();
     desc.uniform_buffers.push_back({1, 16});

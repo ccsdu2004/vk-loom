@@ -32,6 +32,14 @@ TEST(RenderItem, HandlesAreStronglyTyped) {
     static_assert(!std::is_convertible_v<loom::MaterialHandle, loom::MeshHandle>);
 }
 
+TEST(FrameParams, DefaultsAreIdentity) {
+    loom::FrameParams params;
+    EXPECT_TRUE(params.view_matrix == glm::mat4(1.0f));
+    EXPECT_TRUE(params.projection_matrix == glm::mat4(1.0f));
+    EXPECT_EQ(params.camera_position, glm::vec3(0.0f));
+    EXPECT_FLOAT_EQ(params.time_seconds, 0.0f);
+}
+
 TEST(FrameParams, HoldsCameraData) {
     loom::FrameParams params{};
     params.view_matrix = glm::mat4(1.0f);

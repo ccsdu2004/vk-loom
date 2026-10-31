@@ -4,9 +4,9 @@
 
 #include <array>
 #include <cmath>
+#include <memory>
 
 namespace loom {
-
 namespace {
 
 glm::vec4 matrixRow(const glm::mat4& matrix, int row) {
@@ -36,37 +36,57 @@ bool isOutside(const glm::vec4& plane, const BoundingBox& bounds) {
     return distance + radius < 0.0f;
 }
 
-}  // namespace
+class NoneCullPolicy final : public CullPolicy {
+public:
+    const char* name() const noexcept override;
+    void cull(std::span<const RenderItem> items, const FrameContext& frame,
+              const FrameParams& params,
+              std::vector<uint32_t>& visible_indices) override;
+};
+
+class FrustumCullPolicy final : public CullPolicy {
+public:
+    const char* name() const noexcept override;
+    void cull(std::span<const RenderItem> items, const FrameContext& frame,
+              const FrameParams& params,
+              std::vector<uint32_t>& visible_indices) override;
+};
 
 const char* NoneCullPolicy::name() const noexcept {
     return "NoneCullPolicy";
 }
 
-std::vector<RenderItem> NoneCullPolicy::cull(
-    std::span<const RenderItem> items, const FrameContext& frame,
-    const FrameParams& params) {
+void NoneCullPolicy::cull(std::span<const RenderItem> items,
+                          const FrameContext& frame, const FrameParams& params,
+                          std::vector<uint32_t>& visible_indices) {
     (void)frame;
     (void)params;
-    return std::vector<RenderItem>(items.begin(), items.end());
+
+    visible_indices.clear();
+    visible_indices.reserve(items.size());
+    for (uint32_t index = 0; index < items.size(); ++index) {
+        visible_indices.push_back(index);
+    }
 }
 
 const char* FrustumCullPolicy::name() const noexcept {
     return "FrustumCullPolicy";
 }
 
-std::vector<RenderItem> FrustumCullPolicy::cull(
-    std::span<const RenderItem> items, const FrameContext& frame,
-    const FrameParams& params) {
+void FrustumCullPolicy::cull(std::span<const RenderItem> items,
+                             const FrameContext& frame, const FrameParams& params,
+                             std::vector<uint32_t>& visible_indices) {
     (void)frame;
 
     const std::array<glm::vec4, 6> planes =
         extractFrustumPlanes(params.projection_matrix * params.view_matrix);
 
-    std::vector<RenderItem> visible;
-    visible.reserve(items.size());
-    for (const RenderItem& item : items) {
+    visible_indices.clear();
+    visible_indices.reserve(items.size());
+    for (uint32_t index = 0; index < items.size(); ++index) {
+        const RenderItem& item = items[index];
         if (!item.bounds.isValid()) {
-            visible.push_back(item);
+            visible_indices.push_back(index);
             continue;
         }
 
@@ -78,10 +98,19 @@ std::vector<RenderItem> FrustumCullPolicy::cull(
             }
         }
         if (!culled) {
-            visible.push_back(item);
+            visible_indices.push_back(index);
         }
     }
-    return visible;
+}
+
+}  // namespace
+
+std::unique_ptr<CullPolicy> createNoneCullPolicy() {
+    return std::make_unique<NoneCullPolicy>();
+}
+
+std::unique_ptr<CullPolicy> createFrustumCullPolicy() {
+    return std::make_unique<FrustumCullPolicy>();
 }
 
 }  // namespace loom

@@ -1,10 +1,30 @@
 #include <loom/policy/SyncPolicy.h>
 
 #include <cassert>
+#include <memory>
 
 #include <loom/internal/ExternalSemaphore.h>
 
 namespace loom {
+namespace {
+
+class ExternalSyncPolicy final : public SyncPolicy {
+public:
+    explicit ExternalSyncPolicy(ExternalSemaphore& semaphore) noexcept;
+
+    const char* name() const noexcept override;
+
+    Expected<FrameSync, Error> createFrameSync(uint32_t frame_index) override;
+    void destroyFrameSync(FrameSync& frame_sync) noexcept override;
+    Expected<FrameSignal, Error> submitAndSignal(FrameSync& frame_sync) override;
+    void waitForFrame(const FrameSync& frame_sync) override;
+
+    bool supportsTimeline() const noexcept override;
+    bool supportsExternalInjection() const noexcept override;
+
+private:
+    ExternalSemaphore& semaphore_;
+};
 
 ExternalSyncPolicy::ExternalSyncPolicy(ExternalSemaphore& semaphore) noexcept
     : semaphore_(semaphore) {
@@ -64,6 +84,13 @@ bool ExternalSyncPolicy::supportsTimeline() const noexcept {
 
 bool ExternalSyncPolicy::supportsExternalInjection() const noexcept {
     return true;
+}
+
+}  // namespace
+
+std::unique_ptr<SyncPolicy> createExternalSyncPolicy(
+    ExternalSemaphore& semaphore) {
+    return std::make_unique<ExternalSyncPolicy>(semaphore);
 }
 
 }  // namespace loom

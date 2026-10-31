@@ -197,7 +197,7 @@ L3 用户不需要读策略文档，但**当你遇到问题时，必须能查到
 
 ```
 auto profile = loom::Profile::Simple();
-profile.present = std::make_unique<loom::UnlimitedPresentPolicy>();   // 覆盖
+profile.present = loom::createUnlimitedPresentPolicy();   // 覆盖
 
 // 回到默认：重新构造 Profile::Simple()
 profile = loom::Profile::Simple();

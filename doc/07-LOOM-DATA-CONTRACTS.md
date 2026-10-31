@@ -46,7 +46,7 @@
 - `ADR-010`：`Material` 的声明式描述来自 `MaterialDesc`，运行时值通过 `set_*` 写入、`bindings()` 读取
 - `ADR-011`：`RecordingPolicy` / `VisibilityPolicy` 暂缓，可见性由 `CullPolicy` 承担
 - `ADR-012`：`ResourceView<T>` 可从 `BorrowedResource<T>` / `SharedResource<T>` 构造（Accepted，关闭 `08` G3）
-- `ADR-013`：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`（Accepted，关闭 `08` G4）
+- `ADR-013`：`ExternalSemaphore::create` + `createExternalSyncPolicy(ExternalSemaphore&)`（Accepted，关闭 `08` G4）
 - `ADR-014`：`PassBuilder::write_swapchain()` 声明当前帧的 swapchain 输出（Accepted，关闭 `08` G5）
 - `ADR-015`：`submit_items(override_material)` 的 per-pass 材质覆盖（Accepted，关闭 `08` G6）
 - `ADR-016`：逐实例 `world_transform` 的 binding 约定（Accepted，关闭 `08` G1）
@@ -475,11 +475,13 @@ public:
 
 - `Mesh::localBounds()` 返回创建时传入的 `MeshData::local_bounds`。
 - `Material::setTexture` / `setUniform` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
+- `Material::setUniform` 的数据长度必须等于 `UniformBufferDesc::size`，否则返回 `InvalidMaterialUniformSize`。
 - `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/texture，不触发管线重建。
 - `Material::pipeline()` 返回的句柄由 `CommandBuffer::bind_material` 使用；公开 API 不提供单独的 `bind_pipeline`（ADR-017）。
 - `bindings()` 返回当前值的**只读快照**，有效期到下一次 `set_*` 或 `Material` 销毁；`SubmitPolicy` 不得跨帧持有该 span。
 - `MaterialDesc` 是**声明式**的（需要哪些 binding），`Material::bindings()` 是**已解析值**（当前绑了什么）。两者不重复定义同一件事 [ADR-010]。
 - `Material` 的 `set_*` 是线程安全的（使用者可以在更新线程和渲染线程同时访问），内部加锁。该条为**实现保证**，契约测试不覆盖（§0.1 的例外）。
+- `bindings()` 的快照不提供并发保护：读取快照期间若有其他线程调用 `set_*`，快照会失效；调用方必须自行串行化读取与写入。
 
 ------
 
@@ -566,10 +568,10 @@ public:
 namespace loom {
 
 struct FrameParams {
-    glm::mat4 view_matrix;
-    glm::mat4 projection_matrix;
-    glm::vec3 camera_position;
-    float     time_seconds;
+    glm::mat4 view_matrix{1.0f};
+    glm::mat4 projection_matrix{1.0f};
+    glm::vec3 camera_position{0.0f};
+    float     time_seconds = 0.0f;
 };
 
 } // namespace loom
@@ -613,6 +615,7 @@ public:
 **契约**：
 
 - `FrameContext` 由 `Renderer::begin_frame()` 返回，生命周期止于 `end_frame()`。
+- 构造由 `Renderer` / 内部工厂完成（状态定义在 `internal/FrameContextState.h`），使用者不能自行创建。
 - **不得跨帧持有** `FrameContext` 的引用、指针或拷贝。
 - `elapsedTime()` 返回从 `Renderer` 创建到当前帧的秒数（单调递增）。
 
@@ -711,6 +714,7 @@ struct Error {
         InvalidMaterialMissingShader,
         InvalidMaterialDuplicateBinding,
         InvalidMaterialBinding,           // setTexture/setUniform 的 binding 未声明
+        InvalidMaterialUniformSize,       // setUniform 的数据长度与声明不符
         // 策略
         InvalidPolicyCombination,
         PolicyChangeMidFrame,
@@ -960,7 +964,7 @@ public:
 - 框架**不销毁** `ExternalSemaphore` 的原生句柄。
 - `onFrameSubmitted` 只保存一个回调，再次调用替换；框架在提交后经 `notifyFrameSubmitted(timeline_value)` 以本帧时间线值调用它。
 - `notifyDestroyed()` 之后，框架不得再访问该信号量；`handle()` 返回空句柄。
-- 注入方式：`ExternalSyncPolicy(ExternalSemaphore&)`（06 §2.1）。策略只持有引用，不拥有；包装必须比策略活得长。`ExternalSyncPolicy` 必须与 `ManualLifetimePolicy` 组合（06 §2.0）。
+- 注入方式：`createExternalSyncPolicy(ExternalSemaphore&)`（06 §2.1）。策略只持有引用，不拥有；包装必须比策略活得长。外部同步策略必须与 `ManualLifetimePolicy` 组合（06 §2.0）。
 
 ------
 
@@ -1309,30 +1313,14 @@ public:
     virtual bool supportsExternalInjection() const noexcept = 0;
 };
 
-// policy/SyncPolicy.h 只前向声明 ExternalSemaphore；使用 ExternalSyncPolicy
-// 时必须同时 include internal/ExternalSemaphore.h。
-class ExternalSyncPolicy final : public SyncPolicy {
-public:
-    explicit ExternalSyncPolicy(ExternalSemaphore& semaphore) noexcept;
-
-    const char* name() const noexcept override;
-
-    Expected<FrameSync, Error> createFrameSync(uint32_t frame_index) override;
-    void destroyFrameSync(FrameSync& frame_sync) noexcept override;
-    Expected<FrameSignal, Error> submitAndSignal(FrameSync& frame_sync) override;
-    void waitForFrame(const FrameSync& frame_sync) override;
-
-    bool supportsTimeline() const noexcept override;
-    bool supportsExternalInjection() const noexcept override;
-
-private:
-    ExternalSemaphore& semaphore_;
-};
+// policy/SyncPolicy.h 只前向声明 ExternalSemaphore；使用外部同步时必须同时
+// include internal/ExternalSemaphore.h。具体实现定义在 src/policy/SyncPolicies.cpp。
+std::unique_ptr<SyncPolicy> createExternalSyncPolicy(ExternalSemaphore& semaphore);
 
 } // namespace loom
 ```
 
-`ExternalSyncPolicy` 不拥有 `ExternalSemaphore`，构造时断言原生句柄非空；`notifyDestroyed()` 后 `createFrameSync` / `submitAndSignal` 返回 `VulkanCreationFailed`，`waitForFrame` 是空操作（外部系统自己等待）。`TimelineSyncPolicy` / `FenceArraySyncPolicy` 需要 Vulkan 设备，待渲染后端实现时补充。
+工厂返回的策略不拥有 `ExternalSemaphore`，构造时断言原生句柄非空；`notifyDestroyed()` 后 `createFrameSync` / `submitAndSignal` 返回 `VulkanCreationFailed`，`waitForFrame` 是空操作（外部系统自己等待）。`TimelineSyncPolicy` / `FenceArraySyncPolicy` 需要 Vulkan 设备，待渲染后端实现时补充。
 
 `LifetimePolicy` 的已冻结版本：
 
@@ -1362,13 +1350,14 @@ public:
                                 uint64_t gpu_timeline_value) = 0;
 };
 
-class AutoLifetimePolicy final : public LifetimePolicy { /* ... */ };
-class ManualLifetimePolicy final : public LifetimePolicy { /* ... */ };
+// 具体实现定义在 src/policy/LifetimePolicies.cpp
+std::unique_ptr<LifetimePolicy> createAutoLifetimePolicy();
+std::unique_ptr<LifetimePolicy> createManualLifetimePolicy();
 
 } // namespace loom
 ```
 
-`acquire` / `retire` 的 token 由策略生成；对未知或已 retire 的 token 调用 `retire` 返回 `InvalidLifetimeToken`。`AutoLifetimePolicy` 与 `ManualLifetimePolicy` 共用 token 跟踪机制，区别是 retire 时机：前者由框架的依赖分析决定，后者由使用者显式调用。`RefCountLifetimePolicy` 需要 `retain` / `release` 接口，待 `Texture` / `Buffer` 共享路径实现时补充。
+`acquire` / `retire` 的 token 由策略生成；对未知或已 retire 的 token 调用 `retire` 返回 `InvalidLifetimeToken`。自动与手动策略共用 token 跟踪机制，区别是 retire 时机：前者由框架（Renderer 的依赖分析）决定，后者由使用者显式调用。`RefCountLifetimePolicy` 需要 `retain` / `release` 接口，待 `Texture` / `Buffer` 共享路径实现时补充。
 
 `CullPolicy` 的已冻结版本：
 
@@ -1381,19 +1370,21 @@ public:
 
     virtual const char* name() const noexcept = 0;
 
-    // 返回输入顺序的可见子集；不得修改 items
-    virtual std::vector<RenderItem> cull(std::span<const RenderItem> items,
-                                         const FrameContext& frame,
-                                         const FrameParams& params) = 0;
+    // 返回输入顺序的可见索引；先清空 visible_indices
+    virtual void cull(std::span<const RenderItem> items,
+                      const FrameContext& frame,
+                      const FrameParams& params,
+                      std::vector<uint32_t>& visible_indices) = 0;
 };
 
-class NoneCullPolicy final : public CullPolicy { /* ... */ };
-class FrustumCullPolicy final : public CullPolicy { /* ... */ };
+// 具体实现定义在 src/policy/CullPolicies.cpp
+std::unique_ptr<CullPolicy> createNoneCullPolicy();
+std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 
 } // namespace loom
 ```
 
-`FrustumCullPolicy` 用 `projection_matrix * view_matrix` 提取 6 个裁剪平面；`bounds` 无效的 item 保守保留。`GpuCullPolicy` 需要 compute pass，待后端实现时补充。
+`createFrustumCullPolicy()` 返回的策略用 `projection_matrix * view_matrix` 提取 6 个裁剪平面；`bounds` 无效的 item 保守保留。可见集以索引输出，调用方复用缓冲，避免每帧复制 `RenderItem`。`GpuCullPolicy` 需要 compute pass，待后端实现时补充。
 
 | 策略接口            | 定义位置                       | 依赖的数据契约                           | 契约测试                                       | 契约条款数 |
 | ------------------- | ------------------------------ | ---------------------------------------- | ---------------------------------------------- | ---------- |
@@ -1432,8 +1423,10 @@ class FrustumCullPolicy final : public CullPolicy { /* ... */ };
 | `MaterialDesc` shader 路径去重                             | §2.1 | 同上                                       | `SharesShaderModuleByPath`            |
 | `Material::setTexture` 未声明 binding 时失败             | §3.3 | `test/contract/MaterialContract.h`        | `SetTextureRejectsUndeclaredBinding`  |
 | `Material::setUniform` 未声明 binding 时失败             | §3.3 | 同上                                       | `SetUniformRejectsUndeclaredBinding`  |
+| `Material::setUniform` 数据长度不符时失败                | §3.3 | 同上                                       | `SetUniformRejectsWrongSize`          |
 | `Mesh` 的数量与包围盒来自 `MeshData`                     | §3.3 | `test/contract/MeshContract.h`            | `CountsAndBoundsMatchMeshData`        |
 | `RenderItem` 默认为空句柄与单位变换                      | §3.1 | `test/contract/RenderItemContract.h`      | `DefaultsAreEmptyAndIdentity`         |
+| `FrameParams` 默认单位矩阵与零值                         | §4.3 | 同上                                       | `DefaultsAreIdentity`                 |
 | `ResourceView` 从 `OwnedResource` 构造                     | §5.3 | `test/contract/ResourceHandleContract.h` | `ViewFromOwner`                       |
 | `ResourceView` 默认构造为空视图                           | §5.3 | 同上                                       | `EmptyViewIsFalse`                    |
 | `OwnedResource` 析构推入 `DeletionQueue`                   | §5.2 | 同上                                       | `DestructorPushesToQueue`             |
@@ -1475,6 +1468,7 @@ class FrustumCullPolicy final : public CullPolicy { /* ... */ };
 | `ResourceView` 从 `BorrowedResource` 构造                   | §5.3、§5.4 | `test/contract/ResourceHandleContract.h` | `ViewFromBorrowed`                    |
 | `ResourceView` 从 `SharedResource` 构造                     | §5.3、§5.4 | 同上                                       | `ViewFromShared`                      |
 | `ExternalSemaphore::create` 包装原生句柄                    | §5.6 | 同上                                       | `ExternalSemaphoreCreateWrapsHandle`  |
+| 回调内可安全调用 `notifyDestroyed`                         | §5.6 | 同上                                       | `CallbackMayDestroySemaphore`         |
 | `ExternalSemaphore::create` 拒绝空句柄                      | §5.6 | 同上                                       | `ExternalSemaphoreRejectsNullHandle`  |
 | `onFrameSubmitted` 再次设置时替换回调                       | §5.6 | 同上                                       | `OnFrameSubmittedReplacesCallback`    |
 | `ExternalSyncPolicy` 只借用 `ExternalSemaphore`             | §5.6、06 §2.1 | `test/contract/SyncPolicyContract.h` | `ExternalSyncPolicyBorrowsSemaphore` |
@@ -1543,6 +1537,7 @@ class FrustumCullPolicy final : public CullPolicy { /* ... */ };
 | `Renderer::set_*_policy`               | 帧中间调用                | 同上                             | `PolicyChangeMidFrame`                    |
 | `Material::setTexture`                | binding 未声明            | `Expected<void, Error>`          | `InvalidMaterialBinding`                  |
 | `Material::setUniform`                | binding 未声明            | 同上                             | `InvalidMaterialBinding`                  |
+| `Material::setUniform`                | 数据长度与声明不符        | 同上                             | `InvalidMaterialUniformSize`              |
 | `RenderGraph::compile`                 | 依赖循环、资源未声明、swapchain 输出不是恰好一个 | `bool`（`false` 表示失败）       | 错误详情通过日志输出                      |
 | `App::create`                          | 窗口/设备/策略失败        | `App`（**不返回 Expected**）     | 打印错误并退出                            |
 | `App::create_mesh` / `create_material` | 同 `Renderer` 对应方法    | `MeshOwner` / `MaterialOwner`    | 打印错误并退出                            |
@@ -1586,7 +1581,7 @@ class FrustumCullPolicy final : public CullPolicy { /* ... */ };
 | **G1（已关闭）** | 逐实例 `model` 的 shader / `SubmitPolicy` 约定未写入契约 | — | 已由 `06` §2.3 + 本文档 §3.1 明确：默认 binding 1，策略写入 `world_transform`；契约测试 `SubmitPolicyWritesWorldTransform` |
 | **G2（已关闭）** | `LargeScene` 是否注入默认 forward pass；`requires_depth` 是否适用 | — | 已由本文档 §2.1 / `06` §2.9 明确：Simple / Compatible / LargeScene 注入，Expert 不注入 |
 | **G3（已关闭）** | `BorrowedResource` / `SharedResource` 没有到 `ResourceView<T>` 的转换或注册入口 | — | ADR-012 Accepted：`ResourceView<T>` 可从两种包装构造；视图不拥有底层对象 |
-| **G4（已关闭）** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | — | ADR-013 Accepted：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`；需 `ManualLifetimePolicy` |
+| **G4（已关闭）** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | — | ADR-013 Accepted：`ExternalSemaphore::create` + `createExternalSyncPolicy(ExternalSemaphore&)`；需 `ManualLifetimePolicy` |
 | **G5（已关闭）** | 自定义图无 swapchain 输出声明 | — | ADR-014 Accepted：`PassBuilder::write_swapchain()`；每图恰好一个输出，零/多输出 `compile()` 失败 |
 | **G6（已关闭）** | `submit_items()` 不支持按 pass 过滤材质 | — | ADR-015 Accepted：`submit_items(override_material)` + `SubmitContext::override_material`；items 集合不变 |
 
@@ -1610,9 +1605,10 @@ class FrustumCullPolicy final : public CullPolicy { /* ... */ };
 | D10 | 明确 §5.1 的四个例外，消除"所有失败 API 返回 Expected"的自相矛盾 | §1.5、§5.1、§7.2 |
 | D11 | ADR-016：`SubmitPolicy` 将 `world_transform` 写入材质声明的逐 item binding（默认 1）；材质用 `MaterialDesc::uniform_buffers` 声明 | §3.1、06 §2.3、08 G1 |
 | D12 | ADR-012：`ResourceView<T>` 可从 `BorrowedResource<T>` / `SharedResource<T>` 构造；视图不拥有底层对象 | §5.3、§5.4、08 G3 |
-| D13 | ADR-013：`ExternalSemaphore::create` + `ExternalSyncPolicy(ExternalSemaphore&)`；策略只借用 | §5.6、06 §2.1、08 G4 |
+| D13 | ADR-013：`ExternalSemaphore::create` + `createExternalSyncPolicy(ExternalSemaphore&)`；策略只借用 | §5.6、06 §2.1、08 G4 |
 | D14 | ADR-014：`PassBuilder::write_swapchain()` 声明图的 swapchain 输出；每图恰好一个，零/多输出 `compile()` 失败 | §7.1、§7.2、§10、06 §2.9、08 G5 |
 | D15 | ADR-015：`submit_items(override_material)` 按 pass 覆盖材质；`SubmitContext::override_material` 传递；items 集合不变 | §7.0、§7.1、06 §2.3、08 G6 |
 | D16 | ADR-017：`bind_material` 同时绑定 pipeline 与 descriptor set；删除 `CommandBuffer::bind_pipeline`；原生绑定走 `escape_hatch()` | §3.3、§4.5、§10 |
 | D17 | ADR-018：成员函数 / 自由函数使用 camelCase；C++ 源/头文件使用 PascalCase；`Window` 与数据契约已迁移；其余契约按模块迁移 | §4.1、09、adr/README |
 | D18 | ADR-019：长期门面 / 资源类使用 pimpl；值类型与每帧上下文不使用 owning pimpl；`Window` 已改为 `unique_ptr<Impl>` | §4.1、09、src/platform |
+| D19 | ADR-020：策略实现不进入公开头文件；内置策略由 `create*Policy()` 返回 `unique_ptr<Interface>`，实现放 `src/policy` | §9、06 §2.10、adr/README |

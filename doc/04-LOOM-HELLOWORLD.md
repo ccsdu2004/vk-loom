@@ -458,7 +458,7 @@ while (window.isOpen()) {
 当物体数量增长到 CPU 排序成为瓶颈时，在帧边界切换提交策略：
 
 ```
-auto change = renderer.set_submit_policy(std::make_unique<loom::GpuDrivenSubmitPolicy>());
+auto change = renderer.set_submit_policy(loom::createGpuDrivenSubmitPolicy());
 if (!change) {
     std::cerr << "set_submit_policy failed: " << change.error().message << "\n";
 }

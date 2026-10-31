@@ -3,6 +3,8 @@
 #include <loom/FrameContext.h>
 #include <loom/RenderItem.h>
 
+#include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -14,28 +16,14 @@ public:
 
     virtual const char* name() const noexcept = 0;
 
-    // Returns the visible subset in input order. Must not modify `items`.
-    virtual std::vector<RenderItem> cull(std::span<const RenderItem> items,
-                                         const FrameContext& frame,
-                                         const FrameParams& params) = 0;
+    // Appends visible input indices to `visible_indices` (cleared first).
+    // Must not modify `items`.
+    virtual void cull(std::span<const RenderItem> items,
+                      const FrameContext& frame, const FrameParams& params,
+                      std::vector<uint32_t>& visible_indices) = 0;
 };
 
-class NoneCullPolicy final : public CullPolicy {
-public:
-    const char* name() const noexcept override;
-
-    std::vector<RenderItem> cull(std::span<const RenderItem> items,
-                                 const FrameContext& frame,
-                                 const FrameParams& params) override;
-};
-
-class FrustumCullPolicy final : public CullPolicy {
-public:
-    const char* name() const noexcept override;
-
-    std::vector<RenderItem> cull(std::span<const RenderItem> items,
-                                 const FrameContext& frame,
-                                 const FrameParams& params) override;
-};
+std::unique_ptr<CullPolicy> createNoneCullPolicy();
+std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 
 }  // namespace loom

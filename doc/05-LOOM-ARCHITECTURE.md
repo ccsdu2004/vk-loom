@@ -143,6 +143,7 @@ loom/
 │   │   └── PresentPolicy.h
 │   └── internal/                 # 不进入 Loom.h
 │       ├── ExternalSemaphore.h
+│       ├── FrameContextState.h
 │       ├── ResourceFactory.h
 │       └── ResourceManager.h
 ├── src/
@@ -150,7 +151,7 @@ loom/
 │   ├── device/
 │   ├── resource/
 │   ├── graph/
-│   └── policy/
+│   └── policy/                   # Sync / Lifetime / Cull 等内置实现
 ├── samples/
 │   ├── glfw_window/              # 依赖 smoke test：直接使用 GLFW
 │   └── loom_window/              # 使用 loom::Window 创建窗口
@@ -199,8 +200,8 @@ loom/
 | `SubmitContext` / `PassBuilder` / `RenderGraph` / `TextureDesc` / `DepthDesc` / `BufferDesc` | §7 |
 | `Profile` | §8 |
 | 8 个策略接口 | `06-LOOM-CHOICE-POINTS.md` §2 + `include/loom/policy/*.h` |
-| `SyncPolicy` / `ExternalSyncPolicy` / `FrameSync` / `FrameSignal` | §9（`policy/SyncPolicy.h`；`ExternalSyncPolicy` 依赖 `internal/ExternalSemaphore.h`） |
-| `LifetimePolicy` / `AutoLifetimePolicy` / `ManualLifetimePolicy` / `LifetimeToken` | §9（`policy/LifetimePolicy.h`） |
+| `SyncPolicy` / `FrameSync` / `FrameSignal` | §9（`policy/SyncPolicy.h`；外部同步由 `createExternalSyncPolicy()` 构造，依赖 `internal/ExternalSemaphore.h`） |
+| `LifetimePolicy` / `LifetimeToken` | §9（`policy/LifetimePolicy.h`；内置实现由 `createAutoLifetimePolicy()` / `createManualLifetimePolicy()` 构造） |
 
 ------
 
@@ -258,5 +259,9 @@ loom/
 2026-10-31：实现 `RenderItem` / `MaterialDesc` / `FrameParams` 与最小 `Mesh` / `Material`（`RenderItem.h` / `Material.h` / `Mesh.h` / `FrameContext.h`）；句柄别名集中到 `ResourceHandle.h`，内部构造走 `internal/ResourceFactory.h`；新增 `render_contract` 测试。
 
 2026-10-31：实现 `FrameContext` 只读接口与 `CullPolicy`（`policy/CullPolicy.h` 的 `NoneCullPolicy` / `FrustumCullPolicy`）；新增 `cull_policy_contract` 测试。
+
+2026-10-31：审查修整：`FrameContextState` 移入 `internal/` 供 Renderer 构造；`CullPolicy` 改为输出可见索引以复用缓冲；`Material::setUniform` 校验声明长度；`FrameParams` 默认单位矩阵；外部信号量回调用递归锁串行化。
+
+2026-10-31：ADR-020：策略具体实现移入 `src/policy/`，公开头文件只保留接口与 `create*Policy()` 工厂；契约测试改用工厂。
 
 2026-10-31：实现 `loom::Window`（GLFW 后端，`include/loom/Window.h` + `src/platform/WindowGlfw.cpp`）；`width/height` 返回 framebuffer 像素尺寸；新增 `test/contract/WindowContract.h` 与 CTest 入口。

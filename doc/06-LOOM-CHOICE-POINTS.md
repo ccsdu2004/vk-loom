@@ -39,7 +39,7 @@
 | 内置实现 | **`TimelineSyncPolicy`（默认，Vulkan 1.2+）**、`FenceArraySyncPolicy`、`ExternalSyncPolicy` |
 | 契约 | ① `createFrameSync` 返回的对象在 `destroyFrameSync` 之前有效；② `submitAndSignal` 返回可被等待的时间线值/信号量；③ 不得在 `destroyFrameSync` 之外销毁同步对象；④ 同一帧的 `waitForFrame` 必须在 `submitAndSignal` 之后调用；⑤ **只管理自身的同步对象**，不触碰资源层资源；⑥ 通过 `FrameContext` 暴露本帧时间线值，不得让 `SubmitPolicy` 直接持有 `SyncPolicy` 指针；⑦ `ExternalSyncPolicy` 不拥有外部信号量，外部销毁前必须 `notifyDestroyed()`；⑧ `ExternalSyncPolicy` 的构造必须接收有效的 `ExternalSemaphore&`，策略只持有引用、不拥有；`notifyDestroyed()` 后不得再访问 |
 | 能力查询 | `supportsTimeline()` / `supportsExternalInjection()` |
-| 构造 / 注入 | `ExternalSyncPolicy(ExternalSemaphore&)`；信号量由使用者拥有，必须比策略活得长；与 `ManualLifetimePolicy` 组合（2.0） |
+| 构造 / 注入 | `createExternalSyncPolicy(ExternalSemaphore&)`；信号量由使用者拥有，必须比策略活得长；与 `ManualLifetimePolicy` 组合（2.0） |
 | 与胶水层 | 每帧把 `timeline_value` 写入 `FrameContext` 与 `ResourceManager::currentRetireValue()` |
 
 `policy/SyncPolicy.h` 只前向声明 `ExternalSemaphore`；完整定义在 `internal/ExternalSemaphore.h`，不进入 `Loom.h`。使用 `ExternalSyncPolicy` 时必须显式 include 两者。
@@ -53,6 +53,8 @@
 | 契约 | ① `acquire` 返回的句柄在 `retire` 之前保证有效；② 同一句柄不得被 acquire 两次；③ `retire` 后框架不再使用该句柄；④ 资源只能在 GPU 时间线越过所有 `retire_value` 后销毁；⑤ **只管理资源层的资源**，不触碰同步对象；⑥ `collectGarbage` 之外不得销毁任何资源；⑦ **不得查询 `SyncPolicy` 的状态**，时间线值由胶水层经 `ResourceManager::currentRetireValue()` 注入 |
 | 组合约束 | 与 `ExternalSyncPolicy` + `AutoLifetimePolicy` 不兼容；与 `ManualLifetimePolicy` 可组合（见 2.0） |
 | 与所有权的关系 | `AutoLifetimePolicy` 只管理框架拥有的资源；`BorrowedResource` / `SharedResource` / `ExternalSemaphore` 不走此策略 |
+
+`AutoLifetimePolicy` 的依赖分析由 `Renderer` 的提交/图执行阶段完成；策略本身只做 token 跟踪与延迟销毁，`retire` 的调用时机由框架决定。`ManualLifetimePolicy` 由使用者显式调用 `retire`。
 
 ## 2.3 SubmitPolicy（绘制提交策略）
 
@@ -136,17 +138,18 @@
 
 ## 2.10 策略构造约定
 
-- 内置策略是**具体类**，统一用 `std::make_unique<ConcretePolicy>(...)` 构造：
+- 内置策略的**实现不进入公开头文件**；公开头文件只声明接口与 `create*Policy()` 工厂（ADR-020），工厂返回 `std::unique_ptr<Interface>`：
 
 ```cpp
 auto profile = loom::Profile::Simple();
-profile.present = std::make_unique<loom::UnlimitedPresentPolicy>();
+profile.present = loom::createUnlimitedPresentPolicy();
 auto renderer = loom::Renderer::create(window, std::move(profile));
 ```
 
-- 自定义策略实现对应纯虚接口后同样用 `std::make_unique` 注入；不接受 `std::shared_ptr`，避免所有权歧义。
+- 内置策略的具体类定义在 `src/policy/`，使用者不能按具体类型 `make_unique`；需要参数时由对应工厂重载接收。
+- 自定义策略实现对应纯虚接口后用 `std::make_unique` 注入；不接受 `std::shared_ptr`，避免所有权歧义。
 - 策略实例**不可跨 `Renderer` 复用**：`Profile` 的所有权转移给 `Renderer`。
-- 每个策略类必须提供 `const char* name() const noexcept`，用于日志、`export_json()` 与兼容性错误信息。
+- 每个策略接口必须提供 `const char* name() const noexcept`，用于日志、`export_json()` 与兼容性错误信息。
 
 ------
 
