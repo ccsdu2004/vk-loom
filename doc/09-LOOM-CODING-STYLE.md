@@ -118,6 +118,8 @@ ADR-018 之前写的契约使用 snake_case 方法名（如 `begin_frame`、`cre
    `SyncPolicy`（`policy/SyncPolicy.h`）在实现时冻结为 camelCase：`createFrameSync` / `destroyFrameSync` / `submitAndSignal` / `waitForFrame` / `supportsTimeline` / `supportsExternalInjection`。
    `LifetimePolicy`（`policy/LifetimePolicy.h`）同时冻结：`acquire` / `retire` / `collectGarbage`。
    `CullPolicy`（`policy/CullPolicy.h`）冻结：`cull`；`FrameContext` 的 `timelineValue` / `swapchainImageIndex` / `frameIndex` / `elapsedTime` / `commandBuffer` 已迁移。
+   `CommandBuffer` / `PassBuilder` / `RenderGraph` 已迁移：`bindMaterial` / `drawIndexed` / `setViewport` / `createTexture` / `writeSwapchain` / `addPass` / `exportDot` / `exportJson`。
+   新增策略接口（`BackendPolicy` / `AllocatorPolicy` / `CommandPoolPolicy` / `PresentPolicy`）直接使用 camelCase。
 4. 其余契约在对应模块实现时，代码与契约文档**同一次提交**迁移到 camelCase；不得只改代码或只改文档。
 5. 新写的任何代码、示例、测试立即使用 camelCase，不等待全量迁移。
 6. 迁移期间，如果某个方法尚未改名，实现必须与当前契约文档逐字一致。

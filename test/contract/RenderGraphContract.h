@@ -1,0 +1,540 @@
+#pragma once
+
+#include <gtest/gtest.h>
+
+#include <loom/Loom.h>
+#include <loom/internal/RenderGraphBackend.h>
+#include <loom/internal/ResourceFactory.h>
+#include <loom/policy/SubmitPolicy.h>
+
+#include <glm/glm.hpp>
+
+#include <concepts>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+template <typename T>
+concept HasPassBuilderApi = requires(T& builder, std::string_view name,
+                                     loom::TextureDesc texture,
+                                     loom::DepthDesc depth,
+                                     loom::BufferDesc buffer,
+                                     loom::ResourceHandle resource,
+                                     loom::MaterialHandle material,
+                                     const loom::Camera& camera) {
+    { builder.createTexture(name, texture) } -> std::same_as<loom::TextureHandle>;
+    { builder.createDepth(name, depth) } -> std::same_as<loom::TextureHandle>;
+    { builder.createBuffer(name, buffer) } -> std::same_as<loom::BufferHandle>;
+    builder.read(resource);
+    builder.write(resource);
+    builder.readWrite(resource);
+    builder.writeSwapchain();
+    builder.submitItems(material);
+    builder.setCamera(camera);
+    builder.setCallback(std::function<void(loom::CommandBuffer&,
+                                           const loom::FrameParams&)>{});
+};
+
+template <typename T>
+concept HasRenderGraphApi = requires(T& graph, std::string_view name,
+                                     std::function<void(loom::PassBuilder&)> declare,
+                                     loom::CommandBuffer& command_buffer,
+                                     const loom::FrameParams& params,
+                                     std::span<const loom::RenderItem> items) {
+    graph.clear();
+    graph.addPass(name, declare);
+    { graph.compile() } -> std::same_as<bool>;
+    graph.execute(command_buffer, params, items);
+    { graph.exportDot() } -> std::same_as<std::string>;
+    { graph.exportJson() } -> std::same_as<std::string>;
+};
+
+class NullCommandBuffer final : public loom::CommandBuffer {
+public:
+    void bindVertexBuffer(uint32_t binding, loom::BufferHandle buffer,
+                          uint64_t offset) override {
+        (void)binding;
+        (void)buffer;
+        (void)offset;
+    }
+
+    void bindIndexBuffer(loom::BufferHandle buffer, uint64_t offset) override {
+        (void)buffer;
+        (void)offset;
+    }
+
+    void bindMaterial(loom::MaterialHandle material) override {
+        (void)material;
+    }
+
+    void draw(uint32_t vertex_count, uint32_t instance_count,
+              uint32_t first_vertex, uint32_t first_instance) override {
+        (void)vertex_count;
+        (void)instance_count;
+        (void)first_vertex;
+        (void)first_instance;
+    }
+
+    void drawIndexed(uint32_t index_count, uint32_t instance_count,
+                     uint32_t first_index, int32_t vertex_offset,
+                     uint32_t first_instance) override {
+        (void)index_count;
+        (void)instance_count;
+        (void)first_index;
+        (void)vertex_offset;
+        (void)first_instance;
+    }
+
+    void setViewport(const loom::Viewport& viewport) override {
+        (void)viewport;
+    }
+
+    void setScissor(const loom::Rect2D& scissor) override { (void)scissor; }
+
+    void debugMarkerBegin(const char* name, glm::vec4 color) override {
+        (void)name;
+        (void)color;
+    }
+
+    void debugMarkerEnd() override {}
+
+    loom::EscapeHatch escapeHatch() noexcept override { return {}; }
+};
+
+class CountingSubmitPolicy final : public loom::SubmitPolicy {
+public:
+    const char* name() const noexcept override {
+        return "CountingSubmitPolicy";
+    }
+
+    void submit(const loom::SubmitContext& context) override {
+        ++calls;
+        items += context.items.size();
+        last_override = context.override_material;
+    }
+
+    int calls = 0;
+    size_t items = 0;
+    loom::MaterialHandle last_override;
+};
+
+class RecordingGraphBackend final : public loom::detail::RenderGraphBackend {
+public:
+    struct Transition {
+        const void* token = nullptr;
+        bool        buffer = false;
+        loom::detail::GraphResourceUsage from =
+            loom::detail::GraphResourceUsage::Undefined;
+        loom::detail::GraphResourceUsage to =
+            loom::detail::GraphResourceUsage::Undefined;
+    };
+
+    bool createTexture(const void* token,
+                       const loom::TextureDesc&) override {
+        ++textures_created;
+        tokens.push_back(token);
+        return true;
+    }
+
+    bool createDepth(const void* token, const loom::DepthDesc&) override {
+        ++textures_created;
+        tokens.push_back(token);
+        return true;
+    }
+
+    bool createBuffer(const void* token,
+                      const loom::BufferDesc&) override {
+        ++buffers_created;
+        tokens.push_back(token);
+        return true;
+    }
+
+    void destroyTexture(const void* token) noexcept override {
+        ++textures_destroyed;
+        tokens.push_back(token);
+    }
+
+    void destroyBuffer(const void* token) noexcept override {
+        ++buffers_destroyed;
+        tokens.push_back(token);
+    }
+
+    void transition(loom::CommandBuffer&, const void* token, bool buffer,
+                    loom::detail::GraphResourceUsage from,
+                    loom::detail::GraphResourceUsage to) override {
+        transitions.push_back(Transition{token, buffer, from, to});
+    }
+
+    int textures_created = 0;
+    int textures_destroyed = 0;
+    int buffers_created = 0;
+    int buffers_destroyed = 0;
+    std::vector<const void*> tokens;
+    std::vector<Transition> transitions;
+};
+
+loom::RenderGraph makeGraph(CountingSubmitPolicy& policy,
+                            loom::detail::RenderGraphBackend* backend = nullptr) {
+    return loom::detail::ResourceFactory::makeRenderGraph(policy, backend);
+}
+
+}  // namespace
+
+TEST(PassBuilder, ApiIsDeclared) {
+    static_assert(HasPassBuilderApi<loom::PassBuilder>);
+    EXPECT_TRUE(true);
+}
+
+TEST(RenderGraph, ApiIsDeclared) {
+    static_assert(HasRenderGraphApi<loom::RenderGraph>);
+    EXPECT_TRUE(true);
+}
+
+TEST(RenderGraph, AddPassRunsDeclarationOnce) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    int declarations = 0;
+    graph.addPass("forward", [&declarations](loom::PassBuilder& builder) {
+        ++declarations;
+        const loom::TextureHandle color =
+            builder.createTexture("color", loom::TextureDesc{});
+        builder.write(loom::ResourceHandle{color});
+        builder.writeSwapchain();
+    });
+
+    EXPECT_EQ(declarations, 1);
+    EXPECT_TRUE(graph.compile());
+    EXPECT_EQ(declarations, 1);
+}
+
+TEST(RenderGraph, ExecuteRequiresCompile) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    NullCommandBuffer command_buffer;
+
+    int callbacks = 0;
+    graph.addPass("forward", [&callbacks](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+        builder.setCallback(
+            [&callbacks](loom::CommandBuffer&, const loom::FrameParams&) {
+                ++callbacks;
+            });
+    });
+
+    const loom::FrameParams params;
+    graph.execute(command_buffer, params, {});
+    EXPECT_EQ(callbacks, 0);
+}
+
+TEST(RenderGraph, RequiresSingleSwapchainOutput) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    graph.addPass("forward", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+    });
+    EXPECT_TRUE(graph.compile());
+}
+
+TEST(RenderGraph, RejectsMissingSwapchainOutput) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    graph.addPass("no-output", [](loom::PassBuilder&) {});
+    EXPECT_FALSE(graph.compile());
+}
+
+TEST(RenderGraph, RejectsDuplicateSwapchainOutput) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    graph.addPass("first-output", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+    });
+    graph.addPass("second-output", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+    });
+    EXPECT_FALSE(graph.compile());
+}
+
+TEST(RenderGraph, DetectsDependencyCycle) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    loom::TextureHandle first;
+    loom::TextureHandle second;
+    graph.addPass("cycle-a", [&](loom::PassBuilder& builder) {
+        first = builder.createTexture("first", {});
+        second = builder.createTexture("second", {});
+        builder.write(loom::ResourceHandle{first});
+        builder.read(loom::ResourceHandle{second});
+    });
+    graph.addPass("cycle-b", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{first});
+        builder.write(loom::ResourceHandle{second});
+        builder.writeSwapchain();
+    });
+
+    EXPECT_FALSE(graph.compile());
+}
+
+TEST(RenderGraph, ExecutesInDependencyOrder) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    NullCommandBuffer command_buffer;
+
+    loom::TextureHandle shared;
+    std::vector<int> order;
+
+    graph.addPass("resources", [&](loom::PassBuilder& builder) {
+        shared = builder.createTexture("shared", {});
+    });
+    graph.addPass("consumer", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{shared});
+        builder.setCallback(
+            [&order](loom::CommandBuffer&, const loom::FrameParams&) {
+                order.push_back(1);
+            });
+    });
+    graph.addPass("producer", [&](loom::PassBuilder& builder) {
+        builder.write(loom::ResourceHandle{shared});
+        builder.writeSwapchain();
+        builder.setCallback(
+            [&order](loom::CommandBuffer&, const loom::FrameParams&) {
+                order.push_back(2);
+            });
+    });
+
+    ASSERT_TRUE(graph.compile());
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+
+    ASSERT_EQ(order.size(), 2u);
+    EXPECT_EQ(order[0], 2);
+    EXPECT_EQ(order[1], 1);
+}
+
+TEST(RenderGraph, ModifyBetweenFramesTriggersRecompile) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    NullCommandBuffer command_buffer;
+
+    int callbacks = 0;
+    graph.addPass("forward", [&callbacks](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+        builder.setCallback(
+            [&callbacks](loom::CommandBuffer&, const loom::FrameParams&) {
+                ++callbacks;
+            });
+    });
+    ASSERT_TRUE(graph.compile());
+
+    graph.addPass("extra", [&callbacks](loom::PassBuilder& builder) {
+        builder.setCallback(
+            [&callbacks](loom::CommandBuffer&, const loom::FrameParams&) {
+                ++callbacks;
+            });
+    });
+
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+    EXPECT_EQ(callbacks, 0);
+
+    ASSERT_TRUE(graph.compile());
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+    EXPECT_EQ(callbacks, 2);
+}
+
+TEST(RenderGraph, SubmitItemsUsesSubmitPolicy) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    NullCommandBuffer command_buffer;
+
+    graph.addPass("forward", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+        builder.submitItems();
+    });
+    ASSERT_TRUE(graph.compile());
+
+    std::vector<loom::RenderItem> items(3);
+    graph.execute(command_buffer, loom::FrameParams{}, items);
+
+    EXPECT_EQ(policy.calls, 1);
+    EXPECT_EQ(policy.items, 3u);
+    EXPECT_FALSE(policy.last_override);
+}
+
+TEST(RenderGraph, RejectsUndeclaredResource) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    graph.addPass("forward", [](loom::PassBuilder& builder) {
+        builder.read(loom::TextureHandle{});
+        builder.writeSwapchain();
+    });
+
+    EXPECT_FALSE(graph.compile());
+}
+
+TEST(RenderGraph, PassCameraOverridesFrameParams) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    NullCommandBuffer command_buffer;
+
+    loom::Camera camera;
+    camera.setPerspective(60.0f, 1.5f, 0.1f, 100.0f);
+    camera.lookAt(glm::vec3(3.0f, 4.0f, 5.0f), glm::vec3(0.0f),
+                  glm::vec3(0.0f, 1.0f, 0.0f));
+
+    glm::mat4 seen_view{1.0f};
+    glm::mat4 seen_projection{1.0f};
+    glm::vec3 seen_position{0.0f};
+
+    graph.addPass("camera", [&](loom::PassBuilder& builder) {
+        builder.setCamera(camera);
+        builder.writeSwapchain();
+        builder.setCallback([&](loom::CommandBuffer&,
+                                const loom::FrameParams& params) {
+            seen_view = params.view_matrix;
+            seen_projection = params.projection_matrix;
+            seen_position = params.camera_position;
+        });
+    });
+
+    ASSERT_TRUE(graph.compile());
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+
+    EXPECT_TRUE(seen_view == camera.view());
+    EXPECT_TRUE(seen_projection == camera.projection());
+    EXPECT_EQ(seen_position, camera.position());
+}
+
+TEST(RenderGraph, SubmitItemsPassesOverrideMaterial) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    NullCommandBuffer command_buffer;
+
+    loom::MaterialDesc desc;
+    desc.vertex_shader = "basic.vert.spv";
+    desc.fragment_shader = "basic.frag.spv";
+    auto material_result = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_TRUE(material_result);
+    auto material = std::shared_ptr<loom::Material>(std::move(*material_result));
+    loom::SharedResource<loom::Material> material_resource(material);
+    const loom::MaterialHandle override_material = material_resource;
+
+    graph.addPass("forward", [&](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+        builder.submitItems(override_material);
+    });
+    ASSERT_TRUE(graph.compile());
+
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+
+    EXPECT_EQ(policy.calls, 1);
+    EXPECT_EQ(policy.last_override.get(), material.get());
+}
+
+TEST(RenderGraph, ExportContainsSwapchainSink) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    graph.addPass("forward", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+    });
+    ASSERT_TRUE(graph.compile());
+
+    const std::string dot = graph.exportDot();
+    const std::string json = graph.exportJson();
+
+    EXPECT_NE(dot.find("swapchain"), std::string::npos);
+    EXPECT_NE(dot.find("present"), std::string::npos);
+    EXPECT_NE(json.find("\"swapchain_pass\""), std::string::npos);
+    EXPECT_NE(json.find("\"present\": true"), std::string::npos);
+}
+
+TEST(RenderGraph, CompileCreatesBackendResourcesAndPlansBarriers) {
+    CountingSubmitPolicy policy;
+    RecordingGraphBackend backend;
+    auto graph = makeGraph(policy, &backend);
+    NullCommandBuffer command_buffer;
+
+    loom::TextureHandle color;
+    graph.addPass("producer", [&](loom::PassBuilder& builder) {
+        color = builder.createTexture("color", loom::TextureDesc{});
+        builder.write(loom::ResourceHandle{color});
+    });
+    graph.addPass("consumer", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{color});
+        builder.writeSwapchain();
+    });
+
+    ASSERT_TRUE(graph.compile());
+    EXPECT_EQ(backend.textures_created, 1);
+
+    const std::string json = graph.exportJson();
+    EXPECT_NE(json.find("color_attachment"), std::string::npos);
+    EXPECT_NE(json.find("sampled"), std::string::npos);
+
+    const std::string dot = graph.exportDot();
+    EXPECT_NE(dot.find("color_attachment->sampled"), std::string::npos);
+
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+
+    ASSERT_EQ(backend.transitions.size(), 2u);
+    EXPECT_EQ(backend.transitions[0].token, color.get());
+    EXPECT_TRUE(backend.transitions[0].from ==
+                loom::detail::GraphResourceUsage::Undefined);
+    EXPECT_TRUE(backend.transitions[0].to ==
+                loom::detail::GraphResourceUsage::ColorAttachment);
+    EXPECT_TRUE(backend.transitions[1].from ==
+                loom::detail::GraphResourceUsage::ColorAttachment);
+    EXPECT_TRUE(backend.transitions[1].to ==
+                loom::detail::GraphResourceUsage::Sampled);
+
+    graph.clear();
+    EXPECT_EQ(backend.textures_destroyed, 1);
+}
+
+TEST(RenderGraph, DepthAndBufferBarriersArePlanned) {
+    CountingSubmitPolicy policy;
+    RecordingGraphBackend backend;
+    auto graph = makeGraph(policy, &backend);
+
+    loom::TextureHandle depth;
+    loom::BufferHandle buffer;
+    graph.addPass("forward", [&](loom::PassBuilder& builder) {
+        depth = builder.createDepth("depth", loom::DepthDesc{});
+        buffer = builder.createBuffer(
+            "indices", loom::BufferDesc{.size_bytes = 256});
+        builder.write(loom::ResourceHandle{depth});
+        builder.read(loom::ResourceHandle{buffer});
+        builder.writeSwapchain();
+    });
+
+    ASSERT_TRUE(graph.compile());
+    EXPECT_EQ(backend.textures_created, 1);
+    EXPECT_EQ(backend.buffers_created, 1);
+
+    const std::string json = graph.exportJson();
+    EXPECT_NE(json.find("depth_attachment"), std::string::npos);
+    EXPECT_NE(json.find("shader_read"), std::string::npos);
+}
+
+TEST(RenderGraph, ClearInvalidatesGraph) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    graph.addPass("forward", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+    });
+    ASSERT_TRUE(graph.compile());
+
+    graph.clear();
+    EXPECT_FALSE(graph.compile());
+}

@@ -28,3 +28,39 @@ gtest_discover_tests(render_contract)
 add_executable(cull_policy_contract contract/CullPolicyContract.cpp)
 target_link_libraries(cull_policy_contract PRIVATE loom::loom loom::gtest)
 gtest_discover_tests(cull_policy_contract)
+
+add_executable(submit_policy_contract contract/SubmitPolicyContract.cpp)
+target_link_libraries(submit_policy_contract PRIVATE loom::loom loom::gtest)
+gtest_discover_tests(submit_policy_contract)
+
+add_executable(backend_policy_contract contract/BackendPolicyContract.cpp)
+target_link_libraries(backend_policy_contract PRIVATE loom::loom loom::gtest)
+gtest_discover_tests(backend_policy_contract)
+
+add_executable(allocator_policy_contract contract/AllocatorPolicyContract.cpp)
+target_link_libraries(allocator_policy_contract PRIVATE loom::loom loom::gtest)
+gtest_discover_tests(allocator_policy_contract)
+
+add_executable(command_pool_policy_contract contract/CommandPoolPolicyContract.cpp)
+target_link_libraries(command_pool_policy_contract PRIVATE loom::loom loom::gtest)
+gtest_discover_tests(command_pool_policy_contract)
+
+add_executable(present_policy_contract contract/PresentPolicyContract.cpp)
+target_link_libraries(present_policy_contract PRIVATE loom::loom loom::gtest)
+gtest_discover_tests(present_policy_contract)
+
+add_executable(profile_contract contract/ProfileContract.cpp)
+target_link_libraries(profile_contract PRIVATE loom::loom loom::gtest)
+gtest_discover_tests(profile_contract)
+
+add_executable(render_graph_contract contract/RenderGraphContract.cpp)
+target_link_libraries(render_graph_contract PRIVATE loom::loom loom::gtest)
+gtest_discover_tests(render_graph_contract)
+
+if(LOOM_VULKAN_FOUND)
+    add_executable(renderer_contract contract/RendererContract.cpp)
+    target_link_libraries(renderer_contract PRIVATE loom::loom loom::gtest)
+    # Requires a windowing session and a Vulkan device; skip with
+    # `ctest -LE requires_display`.
+    gtest_discover_tests(renderer_contract PROPERTIES LABELS "requires_display")
+endif()

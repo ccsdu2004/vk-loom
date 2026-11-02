@@ -47,10 +47,10 @@
 - `ADR-011`：`RecordingPolicy` / `VisibilityPolicy` 暂缓，可见性由 `CullPolicy` 承担
 - `ADR-012`：`ResourceView<T>` 可从 `BorrowedResource<T>` / `SharedResource<T>` 构造（Accepted，关闭 `08` G3）
 - `ADR-013`：`ExternalSemaphore::create` + `createExternalSyncPolicy(ExternalSemaphore&)`（Accepted，关闭 `08` G4）
-- `ADR-014`：`PassBuilder::write_swapchain()` 声明当前帧的 swapchain 输出（Accepted，关闭 `08` G5）
-- `ADR-015`：`submit_items(override_material)` 的 per-pass 材质覆盖（Accepted，关闭 `08` G6）
+- `ADR-014`：`PassBuilder::writeSwapchain()` 声明当前帧的 swapchain 输出（Accepted，关闭 `08` G5）
+- `ADR-015`：`submitItems(override_material)` 的 per-pass 材质覆盖（Accepted，关闭 `08` G6）
 - `ADR-016`：逐实例 `world_transform` 的 binding 约定（Accepted，关闭 `08` G1）
-- `ADR-017`：`bind_material` 同时绑定 pipeline 与 descriptor，移除 `bind_pipeline`（Accepted）
+- `ADR-017`：`bindMaterial` 同时绑定 pipeline 与 descriptor，移除 `bindPipeline`（Accepted）
 - `ADR-018`：成员函数 / 自由函数使用 camelCase，类型 PascalCase，变量与数据成员 snake_case（Accepted）
 - `ADR-019`：长期门面 / 资源类使用 pimpl，值类型与每帧上下文不使用 owning pimpl（Accepted）
 
@@ -336,7 +336,7 @@ struct MaterialDesc {
     std::vector<ImageViewDesc>     image_views;
 
     // 管线状态（全部有默认值，覆盖常见场景）
-    bool      requires_depth = false;      // 仅提示 Simple / Compatible / LargeScene 的默认 forward pass；自定义图以 create_depth 为准
+    bool      requires_depth = false;      // 仅提示 Simple / Compatible / LargeScene 的默认 forward pass；自定义图以 createDepth 为准
     bool      depth_test     = true;       // 仅 requires_depth=true 时生效
     bool      depth_write    = true;       // 仅 requires_depth=true 时生效
     BlendMode blend_mode     = BlendMode::Opaque;
@@ -355,7 +355,7 @@ struct MaterialDesc {
 - **`vertex_shader` / `fragment_shader` 是路径引用，不是 shader 代码本身**。框架按路径去重缓存 `VkShaderModule`；两个 `MaterialDesc` 引用同一路径时，共享同一个模块。`Material` 不拥有 shader 模块的所有权。
 - **框架不解析 SPIR-V reflection** [ADR-003]：descriptor 绑定完全依赖 `MaterialDesc` 的显式声明。shader 里用了某个 binding 但 `MaterialDesc` 未声明，运行时验证层会报错，**框架不做补全**。
 - `uniform_buffers` / `image_views` 声明的是"**需要的 binding**"，具体数据通过 `Material::setUniform` / `Material::setTexture` 提供（见 §3.3，ADR-005）。
-- **depth 归属 [ADR-006]**：深度附件由 `RenderGraph` 的 pass 通过 `PassBuilder::create_depth` 拥有。`MaterialDesc::requires_depth` **只影响** `Simple` / `Compatible` / `LargeScene` 注入的默认 forward pass；一旦使用者 `graph().clear()` 并自定义 pass，该字段被忽略，不得据此隐式创建附件。`Expert` 不注入默认 pass，必须显式 `add_pass`。
+- **depth 归属 [ADR-006]**：深度附件由 `RenderGraph` 的 pass 通过 `PassBuilder::createDepth` 拥有。`MaterialDesc::requires_depth` **只影响** `Simple` / `Compatible` / `LargeScene` 注入的默认 forward pass；一旦使用者 `graph().clear()` 并自定义 pass，该字段被忽略，不得据此隐式创建附件。`Expert` 不注入默认 pass，必须显式 `addPass`。
 - **字段变更纪律**：后续新增管线状态字段（如 stencil、多边形模式）时，必须带默认值，且走 ADR。**不允许删除已有字段**。
 
 **为什么用 `std::string` 而非 `std::string_view`**：`MaterialDesc` 可能被拷贝、被存储，`string_view` 的生命周期无法保证。
@@ -477,7 +477,7 @@ public:
 - `Material::setTexture` / `setUniform` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
 - `Material::setUniform` 的数据长度必须等于 `UniformBufferDesc::size`，否则返回 `InvalidMaterialUniformSize`。
 - `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/texture，不触发管线重建。
-- `Material::pipeline()` 返回的句柄由 `CommandBuffer::bind_material` 使用；公开 API 不提供单独的 `bind_pipeline`（ADR-017）。
+- `Material::pipeline()` 返回的句柄由 `CommandBuffer::bindMaterial` 使用；公开 API 不提供单独的 `bindPipeline`（ADR-017）。
 - `bindings()` 返回当前值的**只读快照**，有效期到下一次 `set_*` 或 `Material` 销毁；`SubmitPolicy` 不得跨帧持有该 span。
 - `MaterialDesc` 是**声明式**的（需要哪些 binding），`Material::bindings()` 是**已解析值**（当前绑了什么）。两者不重复定义同一件事 [ADR-010]。
 - `Material` 的 `set_*` 是线程安全的（使用者可以在更新线程和渲染线程同时访问），内部加锁。该条为**实现保证**，契约测试不覆盖（§0.1 的例外）。
@@ -626,39 +626,43 @@ public:
 namespace loom {
 
 struct Viewport {
-    float x, y, width, height;
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
     float min_depth = 0.0f, max_depth = 1.0f;
 };
 
 struct Rect2D {
-    int32_t  x, y;
-    uint32_t width, height;
+    int32_t  x = 0, y = 0;
+    uint32_t width = 0, height = 0;
 };
 
+// 抽象接口：后端实现定义在 src/，契约测试使用 recording fake。
 class CommandBuffer {
 public:
-    // 顶点 / 索引 / 材质绑定；bind_material 同时绑定 pipeline 与 descriptor set（ADR-017）
-    void bind_vertex_buffer(uint32_t binding, BufferHandle, uint64_t offset = 0);
-    void bind_index_buffer(BufferHandle, uint64_t offset = 0);
-    void bind_material(MaterialHandle);
+    virtual ~CommandBuffer() = default;
+
+    // 顶点 / 索引 / 材质绑定；bindMaterial 同时绑定 pipeline 与 descriptor set（ADR-017）
+    virtual void bindVertexBuffer(uint32_t binding, BufferHandle, uint64_t offset = 0) = 0;
+    virtual void bindIndexBuffer(BufferHandle, uint64_t offset = 0) = 0;
+    virtual void bindMaterial(MaterialHandle) = 0;
 
     // 绘制
-    void draw(uint32_t vertex_count, uint32_t instance_count = 1,
-              uint32_t first_vertex = 0, uint32_t first_instance = 0);
-    void draw_indexed(uint32_t index_count, uint32_t instance_count = 1,
-                      uint32_t first_index = 0, int32_t vertex_offset = 0,
-                      uint32_t first_instance = 0);
+    virtual void draw(uint32_t vertex_count, uint32_t instance_count = 1,
+                      uint32_t first_vertex = 0,
+                      uint32_t first_instance = 0) = 0;
+    virtual void drawIndexed(uint32_t index_count, uint32_t instance_count = 1,
+                             uint32_t first_index = 0, int32_t vertex_offset = 0,
+                             uint32_t first_instance = 0) = 0;
 
     // 动态状态
-    void set_viewport(const Viewport&);
-    void set_scissor(const Rect2D&);
+    virtual void setViewport(const Viewport&) = 0;
+    virtual void setScissor(const Rect2D&) = 0;
 
     // 调试
-    void debug_marker_begin(const char* name, glm::vec4 color);
-    void debug_marker_end();
+    virtual void debugMarkerBegin(const char* name, glm::vec4 color) = 0;
+    virtual void debugMarkerEnd() = 0;
 
-    // 逃生舱：需要原生 Vulkan 时通过 escape_hatch() 获取
-    EscapeHatch escape_hatch() noexcept;
+    // 逃生舱：需要原生 Vulkan 时通过 escapeHatch() 获取
+    virtual EscapeHatch escapeHatch() noexcept = 0;
 
     // 明确不暴露 VkCommandBuffer
 };
@@ -681,11 +685,11 @@ public:
 
 **契约**：
 
-- `CommandBuffer` 只在 `FrameContext` 或 `PassBuilder::set_callback` 的有效期内可用。
-- 所有 `bind_*` / `draw*` / `set_*` 方法只是转发到内部的 `VkCommandBuffer`，**不做状态追踪**（状态追踪由 `RenderGraph` 负责）。
-- `bind_material(MaterialHandle)` 原子地绑定该材质的 pipeline 与全部 descriptor set [ADR-017]；下一次 draw 使用它，直到下一次 `bind_material`。公开 API 不提供单独的 pipeline 绑定；需要原生 pipeline 时使用 `escape_hatch()`。
-- `debug_marker_begin` / `debug_marker_end` 自动打 `VkDebugUtilsLabel`，必须在同一次 `execute` 内成对调用。
-- `escape_hatch()` 是 R5 指定的唯一原生 Vulkan 入口。通过它录制的屏障、绑定、提交，**同步责任由使用者承担**，框架不为其补屏障。
+- `CommandBuffer` 只在 `FrameContext` 或 `PassBuilder::setCallback` 的有效期内可用。
+- `CommandBuffer` 是抽象接口；所有 `bind*` / `draw*` / `set*` 方法只是转发到后端的 `VkCommandBuffer`，**不做状态追踪**（状态追踪由 `RenderGraph` 负责）。契约测试用 recording fake 实现该接口。
+- `bindMaterial(MaterialHandle)` 原子地绑定该材质的 pipeline 与全部 descriptor set [ADR-017]；下一次 draw 使用它，直到下一次 `bindMaterial`。公开 API 不提供单独的 pipeline 绑定；需要原生 pipeline 时使用 `escapeHatch()`。
+- `debugMarkerBegin` / `debugMarkerEnd` 自动打 `VkDebugUtilsLabel`，必须在同一次 `execute` 内成对调用。
+- `escapeHatch()` 是 R5 指定的唯一原生 Vulkan 入口。通过它录制的屏障、绑定、提交，**同步责任由使用者承担**，框架不为其补屏障。
 
 ------
 
@@ -719,6 +723,8 @@ struct Error {
         InvalidPolicyCombination,
         PolicyChangeMidFrame,
         InvalidLifetimeToken,
+        CommandPoolInUse,
+        InvalidAllocationRequest,
         // 通用
         OutOfMemory,
         NotImplemented,
@@ -936,7 +942,7 @@ public:
     ExternalSemaphore(ExternalSemaphore&&) noexcept;
     ExternalSemaphore& operator=(ExternalSemaphore&&) noexcept;
 
-    // opaque 句柄，通过 escape_hatch() 转为原生类型
+    // opaque 句柄，通过 escapeHatch() 转为原生类型
     NativeSemaphoreHandle handle() const noexcept;
 
     // 框架提交后调用，通知外部；再次设置会替换上一个回调
@@ -1087,6 +1093,12 @@ public:
     virtual const char* name() const noexcept = 0;
 };
 
+// 具体实现定义在 src/policy/SubmitPolicies.cpp（ADR-020）
+std::unique_ptr<SubmitPolicy> createCpuSortedSubmitPolicy(
+    uint32_t per_item_transform_binding = 1);
+std::unique_ptr<SubmitPolicy> createImmediateSubmitPolicy(
+    uint32_t per_item_transform_binding = 1);
+
 } // namespace loom
 ```
 
@@ -1095,7 +1107,7 @@ public:
 - `SubmitContext` 仅在单次 `submit` 调用内有效，策略不得保存其引用或其中的 span。
 - `items` 是 `CullPolicy` 处理后的可见集；若未启用剔除，则是 `Renderer::submit` 推入的原始列表。材质覆盖不改变这个集合。剔除发生在 pass 执行之前，使用 `Renderer::set_camera` 注册的默认相机；pass 级 `PassBuilder::set_camera` 不改变剔除结果（06 §2.6）。
 - `command_buffer` 已处于录制状态（`RenderGraph` 负责 begin/end），策略只追加命令。
-- `override_material` [ADR-015] 由 `PassBuilder::submit_items()` 的实参填充；空视图表示逐个使用 `item.material`，非空表示本批全部使用它。策略不得改写 `items` 或 `override_material`。
+- `override_material` [ADR-015] 由 `PassBuilder::submitItems()` 的实参填充；空视图表示逐个使用 `item.material`，非空表示本批全部使用它。策略不得改写 `items` 或 `override_material`。
 
 ### 7.1 `PassBuilder`
 
@@ -1106,26 +1118,26 @@ namespace loom {
 class PassBuilder {
 public:
     // 资源声明
-    TextureHandle create_texture(std::string_view name, TextureDesc);
-    TextureHandle create_depth(std::string_view name, DepthDesc);
-    BufferHandle  create_buffer(std::string_view name, BufferDesc);
+    TextureHandle createTexture(std::string_view name, TextureDesc);
+    TextureHandle createDepth(std::string_view name, DepthDesc);
+    BufferHandle  createBuffer(std::string_view name, BufferDesc);
 
     // 依赖声明
     void read(ResourceHandle);
     void write(ResourceHandle);
-    void read_write(ResourceHandle);
+    void readWrite(ResourceHandle);
 
     // 输出声明：本 pass 写入当前帧 swapchain 图像，并成为图的呈现源（ADR-014）
-    void write_swapchain();
+    void writeSwapchain();
 
     // 将本帧的 RenderItem 列表喂入图；可选整批材质覆盖（ADR-015）
-    void submit_items(MaterialHandle override_material = {});
+    void submitItems(MaterialHandle override_material = {});
 
     // 相机（每 pass 可以指定不同相机）
-    void set_camera(const Camera&);
+    void setCamera(const Camera&);
 
     // 原始命令录制（逃生舱）
-    void set_callback(std::function<void(CommandBuffer&, const FrameParams&)>);
+    void setCallback(std::function<void(CommandBuffer&, const FrameParams&)>);
 };
 
 } // namespace loom
@@ -1135,15 +1147,15 @@ public:
 
 **契约**：
 
-- `PassBuilder` 的方法**只在定义期**（`add_pass` 的 lambda 内）被调用。
-- `create_texture` / `create_depth` / `create_buffer` 返回的句柄**归 `RenderGraph` 所有**。句柄的生命周期从 `create_*` 调用开始，到 `RenderGraph::clear()` 或 `Renderer` 销毁时结束。**`compile()` 不会使句柄失效**；`clear()` 之后所有句柄失效，需重新 `add_pass`。
-- 跨 pass 引用资源时，在 `add_pass` 之前声明句柄变量，由先执行的 `add_pass` lambda 赋值、后执行的 lambda 读取（定义期按声明顺序执行，见 §7.2）。
-- `write_swapchain()` [ADR-014]：声明当前帧的 swapchain 图像是本 pass 的颜色附件，且本 pass 是图的呈现源。每个图**恰好一个** pass 调用它；零个或多个 → `compile()` 返回 `false`。不返回句柄，swapchain 图像不可被 `read()` / `write()` / 采样。声明与 swapchain 图像索引无关，resize / 重建后无需重新 `add_pass`。
-- `submit_items()` [ADR-015]：消费本帧经 `CullPolicy` 过滤后的 items，用当前 `SubmitPolicy` 提交。items 由 `RenderGraph::execute` 的第三个参数提供，**不通过 `Renderer` 反查**。
-- `submit_items(override_material)` [ADR-015]：`override_material` 非空时，本次调用中的所有 item 都以它绘制；空视图时逐个使用 `item.material`。只影响材质绑定，不改变 items 的集合、数量、顺序或内容。同一 pass 可多次调用，每次是独立批次。
+- `PassBuilder` 的方法**只在定义期**（`addPass` 的 lambda 内）被调用。
+- `createTexture` / `createDepth` / `createBuffer` 返回的句柄**归 `RenderGraph` 所有**。句柄的生命周期从 `create_*` 调用开始，到 `RenderGraph::clear()` 或 `Renderer` 销毁时结束。**`compile()` 不会使句柄失效**；`clear()` 之后所有句柄失效，需重新 `addPass`。
+- 跨 pass 引用资源时，在 `addPass` 之前声明句柄变量，由先执行的 `addPass` lambda 赋值、后执行的 lambda 读取（定义期按声明顺序执行，见 §7.2）。
+- `writeSwapchain()` [ADR-014]：声明当前帧的 swapchain 图像是本 pass 的颜色附件，且本 pass 是图的呈现源。每个图**恰好一个** pass 调用它；零个或多个 → `compile()` 返回 `false`。不返回句柄，swapchain 图像不可被 `read()` / `write()` / 采样。声明与 swapchain 图像索引无关，resize / 重建后无需重新 `addPass`。
+- `submitItems()` [ADR-015]：消费本帧经 `CullPolicy` 过滤后的 items，用当前 `SubmitPolicy` 提交。items 由 `RenderGraph::execute` 的第三个参数提供，**不通过 `Renderer` 反查**。
+- `submitItems(override_material)` [ADR-015]：`override_material` 非空时，本次调用中的所有 item 都以它绘制；空视图时逐个使用 `item.material`。只影响材质绑定，不改变 items 的集合、数量、顺序或内容。同一 pass 可多次调用，每次是独立批次。
 - 覆盖材质必须与 mesh 的 `VertexLayout` 兼容；若当前 `SubmitPolicy` 写入逐 item `world_transform`（ADR-016），覆盖材质必须声明同一 binding。
 - `set_camera(camera)` 覆盖 `Renderer` 注册的默认相机，仅对本 pass 生效。
-- `set_callback` 的回调**每帧执行一次**，签名带 `FrameParams`。**禁止**通过闭包捕获每帧变化的参数。与 `write_swapchain()` 组合时，框架仍负责附件绑定与布局转换，回调只录制绘制命令。
+- `setCallback` 的回调**每帧执行一次**，签名带 `FrameParams`。**禁止**通过闭包捕获每帧变化的参数。与 `writeSwapchain()` 组合时，框架仍负责附件绑定与布局转换，回调只录制绘制命令。
 
 ### 7.2 `RenderGraph`
 
@@ -1156,19 +1168,19 @@ public:
     // 清除所有已声明的 pass 和资源，回到空图状态
     void clear();
 
-    // 定义期：只描述"要什么"；lambda 在 add_pass 时执行一次
-    void add_pass(std::string_view name,
-                  std::function<void(PassBuilder&)> declare);
+    // 定义期：只描述"要什么"；lambda 在 addPass 时执行一次
+    void addPass(std::string_view name,
+                 std::function<void(PassBuilder&)> declare);
 
-    // 编译期：依赖分析、屏障插入、资源生命周期推断；图被修改后由 begin_frame 自动重编译
+    // 编译期：依赖分析、屏障插入、资源生命周期推断；图被修改后由 beginFrame 自动重编译
     bool compile();
 
     // 执行期：每帧调用；items 为本帧 Renderer 收集的列表
     void execute(CommandBuffer&, const FrameParams&, std::span<const RenderItem> items);
 
     // 可调试性：compile() 之后、execute() 之前可调用
-    std::string export_dot() const;
-    std::string export_json() const;
+    std::string exportDot() const;
+    std::string exportJson() const;
 };
 
 } // namespace loom
@@ -1178,15 +1190,17 @@ public:
 
 **契约**：
 
-- `add_pass` 的 lambda 只在**定义期**调用一次。
-- **修改时机**：`add_pass` / `clear` 只能在 `Renderer::begin_frame` 之前调用，或在两帧之间调用。`compile()` 之后、`execute()` 之前调用 `add_pass` 是未定义行为（debug 断言）。
+- `addPass` 的 lambda 只在**定义期**调用一次。
+- **修改时机**：`addPass` / `clear` 只能在 `Renderer::begin_frame` 之前调用，或在两帧之间调用。`compile()` 之后、`execute()` 之前调用 `addPass` 是未定义行为（debug 断言）。
 - `Renderer::begin_frame` 内部会检测图是否被修改（通过版本号），若被修改则自动重新 `compile()`。
 - `execute` 之前必须 `compile()`。`compile` 之前调用 `execute` 是未定义行为（debug 断言）。
 - `compile()` 返回 `false` 表示图定义有误（如依赖循环、资源未声明、swapchain 输出数量不是恰好一个），此时 `execute` 不得调用。这是 §5.1 的例外：定义期错误返回 `bool` + 日志，不进入运行时 `Expected` 通道。
-- `items` 由 `Renderer::end_frame` 传入，是 `Renderer::submit` / `draw` 收集并经 `CullPolicy` 过滤后的列表；pass 内通过 `submit_items()` 消费。`submit_items(override_material)` 只覆盖材质，不改变该列表。
-- **呈现**：`Renderer` 在 `write_swapchain()` [ADR-014] 声明的 pass 完成后才提交 present。该 pass 之前，框架把 swapchain 图像转为 `COLOR_ATTACHMENT_OPTIMAL`；之后转为 `PRESENT_SRC_KHR`。呈现源 pass 不必是定义顺序中的最后一个。
-- `export_dot` / `export_json` 在 `compile()` 之后、`execute()` 之前可调用，输出包含 pass 依赖边、资源存活区间、插入的屏障，以及 swapchain 汇点与 present 边（ADR-014）。
-- `clear()` 之后，所有之前 `add_pass` 的声明失效，需要重新 `add_pass`。
+- `items` 由 `Renderer::end_frame` 传入，是 `Renderer::submit` / `draw` 收集并经 `CullPolicy` 过滤后的列表；pass 内通过 `submitItems()` 消费。`submitItems(override_material)` 只覆盖材质，不改变该列表。
+- **呈现**：`Renderer` 在 `writeSwapchain()` [ADR-014] 声明的 pass 完成后才提交 present。该 pass 之前，框架把 swapchain 图像转为 `COLOR_ATTACHMENT_OPTIMAL`；之后转为 `PRESENT_SRC_KHR`。呈现源 pass 不必是定义顺序中的最后一个。
+- `exportDot` / `exportJson` 在 `compile()` 之后、`execute()` 之前可调用，输出包含 pass 依赖边、资源存活区间、插入的屏障，以及 swapchain 汇点与 present 边（ADR-014）。
+- `clear()` 之后，所有之前 `addPass` 的声明失效，需要重新 `addPass`。
+
+**当前实现**：`addPass` 在定义期立即执行一次；`compile()` 建立 writer → reader 依赖边，用稳定拓扑排序（声明序号作为同层顺序），检测依赖环、未声明资源与 swapchain 输出数量；同时规划图资源（color / depth / buffer）的屏障与布局，交给 `RenderGraphBackend` 在 `execute()` 的 pass 前注入。`execute()` 按拓扑序执行，应用 pass 级 `Camera`，先调用 callback，再按 `submitItems()` 批次调用注入的 `SubmitPolicy`。`exportDot()` / `exportJson()` 已包含 pass 依赖边、资源存活区间、屏障计划与 swapchain 汇点 / present 边。Vulkan 后端通过 `VulkanGraphBackend` 创建 / 销毁图资源并录制屏障；swapchain 的最终 `PRESENT_SRC_KHR` 转换仍由 `VulkanContext::endFrame` 负责。
 
 ### 7.3 资源描述类型
 
@@ -1229,7 +1243,7 @@ struct BufferDesc {
 
 **契约**：
 
-- `width` / `height` 为 0 时，`create_texture` / `create_depth` 自动使用 swapchain 尺寸。
+- `width` / `height` 为 0 时，`createTexture` / `createDepth` 自动使用 swapchain 尺寸。
 - `BufferDesc::usage_flags` 的具体位定义由实现阶段确定，走 ADR。
 - **这些类型的最小定义满足了 `PassBuilder` 的签名需求。字段扩展走 ADR，不破坏已有字段。**
 
@@ -1267,6 +1281,7 @@ struct Profile {
 - `Profile` 的所有权转移给 `Renderer`。`Renderer::create` 之后，使用者不得再持有 `Profile` 的成员指针。
 - 策略点共 **8 个**（sync / lifetime / submit / backend / allocator / cull / command_pool / present）；预设组合见 `06-LOOM-CHOICE-POINTS.md` §2.9。
 - `Profile` 是纯数据 struct，**自身不做校验**；兼容性矩阵（`06-LOOM-CHOICE-POINTS.md` §2.0）在 `Renderer::create` 与 `set_*_policy` 时校验，非法组合返回 `InvalidPolicyCombination`。
+- `Profile::Simple()` / `Compatible()` / `LargeScene()` 当前会填入占位同步 / GPU 策略；`Expert()` 的 8 个字段全为空，由使用者显式填充。
 - `RecordingPolicy` / `VisibilityPolicy` 为暂缓项 [ADR-011]，不进入 `Profile`；可见性由 `CullPolicy` 承担。
 
 ------
@@ -1386,6 +1401,84 @@ std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 
 `createFrustumCullPolicy()` 返回的策略用 `projection_matrix * view_matrix` 提取 6 个裁剪平面；`bounds` 无效的 item 保守保留。可见集以索引输出，调用方复用缓冲，避免每帧复制 `RenderItem`。`GpuCullPolicy` 需要 compute pass，待后端实现时补充。
 
+剩余策略的接口签名（具体实现定义在 `src/policy/*.cpp`）：
+
+```
+namespace loom {
+
+class BackendPolicy {
+public:
+    virtual ~BackendPolicy() = default;
+    virtual const char* name() const noexcept = 0;
+    virtual bool supportsComputePasses() const noexcept = 0;
+    virtual bool supportsSubpassInput() const noexcept = 0;
+    virtual bool supportsDynamicRendering() const noexcept = 0;
+};
+
+struct AllocationRequest {
+    uint64_t size_bytes = 0;
+    uint64_t alignment = 1;
+    uint32_t usage_flags = 0;
+};
+
+struct Allocation {
+    void*    handle = nullptr;
+    void*    mapped = nullptr;
+    uint64_t size_bytes = 0;
+    uint64_t alignment = 1;
+};
+
+class AllocatorPolicy {
+public:
+    virtual ~AllocatorPolicy() = default;
+    virtual const char* name() const noexcept = 0;
+    virtual Expected<Allocation, Error> allocate(const AllocationRequest&) = 0;
+    virtual void free(Allocation&) noexcept = 0;
+    virtual bool supportsExternalMemory() const noexcept = 0;
+};
+
+using CommandPoolToken = uint64_t;
+inline constexpr CommandPoolToken kInvalidCommandPoolToken = 0;
+
+class CommandPoolPolicy {
+public:
+    virtual ~CommandPoolPolicy() = default;
+    virtual const char* name() const noexcept = 0;
+    virtual Expected<CommandPoolToken, Error> acquire(uint32_t frame_index) = 0;
+    virtual void markSubmitted(CommandPoolToken token, uint64_t retire_value) noexcept = 0;
+    virtual Expected<void, Error> reset(CommandPoolToken token,
+                                        uint64_t gpu_timeline_value) = 0;
+    virtual void release(CommandPoolToken token) noexcept = 0;
+};
+
+enum class PresentMode : uint8_t { Fifo, FifoRelaxed, Mailbox, Immediate };
+
+class PresentPolicy {
+public:
+    virtual ~PresentPolicy() = default;
+    virtual const char* name() const noexcept = 0;
+    virtual PresentMode preferredMode() const noexcept = 0;
+    virtual PresentMode resolveMode(
+        std::span<const PresentMode> supported) const noexcept = 0;
+    virtual uint32_t frameRateLimit() const noexcept = 0;
+};
+
+std::unique_ptr<BackendPolicy> createDynamicRenderingBackend();
+std::unique_ptr<BackendPolicy> createLegacyRenderPassBackend();
+std::unique_ptr<AllocatorPolicy> createVmaAllocatorPolicy();
+std::unique_ptr<AllocatorPolicy> createCustomAllocatorPolicy();
+std::unique_ptr<AllocatorPolicy> createExternalMemoryPolicy();
+std::unique_ptr<CommandPoolPolicy> createPerFrameCommandPool();
+std::unique_ptr<CommandPoolPolicy> createPerThreadCommandPool();
+std::unique_ptr<CommandPoolPolicy> createPerPassCommandPool();
+std::unique_ptr<PresentPolicy> createVSyncPresentPolicy();
+std::unique_ptr<PresentPolicy> createMailboxPresentPolicy();
+std::unique_ptr<PresentPolicy> createFixedRatePresentPolicy(uint32_t frames_per_second);
+std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
+
+} // namespace loom
+```
+
 | 策略接口            | 定义位置                       | 依赖的数据契约                           | 契约测试                                       | 契约条款数 |
 | ------------------- | ------------------------------ | ---------------------------------------- | ---------------------------------------------- | ---------- |
 | `SyncPolicy`        | `policy/SyncPolicy.h`         | `FrameContext`、`ExternalSemaphore`      | `test/contract/SyncPolicyContract.h`         | 8          |
@@ -1396,6 +1489,8 @@ std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 | `CullPolicy`        | `policy/CullPolicy.h`         | `RenderItem`、`FrameContext`、`FrameParams` | `test/contract/CullPolicyContract.h`         | 4          |
 | `CommandPoolPolicy` | `policy/CommandPoolPolicy.h` | `FrameContext`                           | `test/contract/CommandPoolPolicyContract.h` | 3          |
 | `PresentPolicy`     | `policy/PresentPolicy.h`      | `Window`、`SwapChain`（内部）            | `test/contract/PresentPolicyContract.h`      | 3          |
+
+`createTimelineSyncPolicy()` / `createFenceArraySyncPolicy()` / `createGpuDrivenSubmitPolicy()` / `createGpuCullPolicy()` 目前是 CPU 占位实现：它们保留文档中的名称与能力查询，但尚未分配 GPU 对象；Vulkan 后端落地后替换内部实现，不改变工厂签名。
 
 **每份 `test/contract/\*.h` 内部维护"契约条款编号 → TEST 名"的映射**，CI 检查条款数与测试项数一致。
 
@@ -1451,18 +1546,18 @@ std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 | `FrustumCullPolicy` 剔除视锥外 item                     | §9、06 §2.6 | 同上                                       | `FrustumCullsItemBehindCamera` / `FrustumCullsItemOutsideSide` |
 | `FrustumCullPolicy` 使用 `FrameParams` 的相机矩阵       | §9、06 §2.6 | 同上                                       | `FrustumUsesFrameParamsCamera`        |
 | `CullPolicy` 不修改输入 items                           | §9、06 §2.6 | 同上                                       | `DoesNotModifyInput`                  |
-| `bind_material` 同时绑定 pipeline 与 descriptor           | §4.5 | `test/contract/CommandBufferContract.h`  | `BindMaterialBindsPipeline`           |
-| 公开头文件不存在 `CommandBuffer::bind_pipeline`           | §4.5 | 同上                                       | `NoSeparatePipelineBinding`           |
+| `bindMaterial` 同时绑定 pipeline 与 descriptor           | §4.5 | `test/contract/CommandBufferContract.h`  | `BindMaterialBindsPipeline`           |
+| 公开头文件不存在 `CommandBuffer::bindPipeline`           | §4.5 | 同上                                       | `NoSeparatePipelineBinding`           |
 | `RenderGraph::execute` 前必须 `compile`                    | §7.2 | `test/contract/RenderGraphContract.h`    | `ExecuteRequiresCompile`              |
 | `RenderGraph::compile` 检测依赖循环                        | §7.2 | 同上                                       | `DetectsDependencyCycle`              |
-| 两帧之间 `add_pass` 触发下一次 `begin_frame` 重新编译      | §7.2 | 同上                                       | `ModifyBetweenFramesTriggersRecompile` |
-| `write_swapchain()` 每图恰好一个输出                       | §7.1、§7.2 | `test/contract/RenderGraphContract.h` | `RequiresSingleSwapchainOutput`       |
-| `write_swapchain()` 零输出 / 多输出在 `compile` 失败       | §7.2 | 同上                                       | `RejectsMissingSwapchainOutput` / `RejectsDuplicateSwapchainOutput` |
-| `export_dot` / `export_json` 包含 swapchain 汇点与 present 边 | §7.1、§7.2 | 同上                                     | `ExportContainsSwapchainSink`         |
+| 两帧之间 `addPass` 触发下一次 `begin_frame` 重新编译      | §7.2 | 同上                                       | `ModifyBetweenFramesTriggersRecompile` |
+| `writeSwapchain()` 每图恰好一个输出                       | §7.1、§7.2 | `test/contract/RenderGraphContract.h` | `RequiresSingleSwapchainOutput`       |
+| `writeSwapchain()` 零输出 / 多输出在 `compile` 失败       | §7.2 | 同上                                       | `RejectsMissingSwapchainOutput` / `RejectsDuplicateSwapchainOutput` |
+| `exportDot` / `exportJson` 包含 swapchain 汇点与 present 边 | §7.1、§7.2 | 同上                                     | `ExportContainsSwapchainSink`         |
 | `Profile` 非法组合在 `create` 时返回错误                   | §8   | `test/contract/ProfileContract.h`         | `RejectsInvalidCombination`           |
 | `SubmitPolicy` 把 `world_transform` 写入逐 item binding     | §3.1、06 §2.3 | `test/contract/SubmitPolicyContract.h` | `SubmitPolicyWritesWorldTransform` |
 | `SubmitPolicy` 优先绑定 `override_material`                | §7.0、06 §2.3 | 同上                                       | `SubmitPolicyHonorsMaterialOverride`  |
-| `submit_items(override)` 不改变 items 集合                 | §7.1 | 同上                                       | `SubmitItemsKeepsItemSet`             |
+| `submitItems(override)` 不改变 items 集合                 | §7.1 | 同上                                       | `SubmitItemsKeepsItemSet`             |
 | `world_transform` 写入覆盖材质的逐 item binding            | §7.1、§3.1 | 同上                                       | `OverrideWritesPerItemBinding`        |
 | 覆盖材质未声明逐 item binding 时跳过并警告                 | §7.1、§3.1 | 同上                                       | `OverrideWithoutBindingWarns`         |
 | `ResourceView` 从 `BorrowedResource` 构造                   | §5.3、§5.4 | `test/contract/ResourceHandleContract.h` | `ViewFromBorrowed`                    |
@@ -1503,7 +1598,7 @@ std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 | `Renderer::end_frame()`                                      | §6.1           |
 | `Renderer::set_submit_policy(...)`                           | §6.1           |
 | `Renderer::graph() -> RenderGraph&`                          | §6.1           |
-| `RenderGraph::clear()` / `add_pass` / `execute` / `export_dot` | §7.2           |
+| `RenderGraph::clear()` / `addPass` / `execute` / `exportDot` | §7.2           |
 | `MaterialDesc`                                               | §2.1           |
 | `MeshData` / `VertexLayout` / `mesh_data::fromPositions` / `fromInterleaved` | §1             |
 | `builtin::meshes::triangle()` / `cube()`                     | §1.6           |
@@ -1537,7 +1632,10 @@ std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 | `Renderer::set_*_policy`               | 帧中间调用                | 同上                             | `PolicyChangeMidFrame`                    |
 | `Material::setTexture`                | binding 未声明            | `Expected<void, Error>`          | `InvalidMaterialBinding`                  |
 | `Material::setUniform`                | binding 未声明            | 同上                             | `InvalidMaterialBinding`                  |
-| `Material::setUniform`                | 数据长度与声明不符        | 同上                             | `InvalidMaterialUniformSize`              |
+| `Material::setUniform`                | 数据长度与声明不符       | 同上                             | `InvalidMaterialUniformSize`              |
+| `AllocatorPolicy::allocate`           | size 为 0 / alignment 非 2 的幂 | `Expected<Allocation, Error>` | `InvalidAllocationRequest`                 |
+| `AllocatorPolicy::allocate`           | 底层分配失败             | 同上                             | `OutOfMemory`                             |
+| `CommandPoolPolicy::reset`            | 未知 token / 跨线程 / GPU 未消费 / 未提交 | `Expected<void, Error>` | `CommandPoolInUse`                        |
 | `RenderGraph::compile`                 | 依赖循环、资源未声明、swapchain 输出不是恰好一个 | `bool`（`false` 表示失败）       | 错误详情通过日志输出                      |
 | `App::create`                          | 窗口/设备/策略失败        | `App`（**不返回 Expected**）     | 打印错误并退出                            |
 | `App::create_mesh` / `create_material` | 同 `Renderer` 对应方法    | `MeshOwner` / `MaterialOwner`    | 打印错误并退出                            |
@@ -1582,8 +1680,8 @@ std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 | **G2（已关闭）** | `LargeScene` 是否注入默认 forward pass；`requires_depth` 是否适用 | — | 已由本文档 §2.1 / `06` §2.9 明确：Simple / Compatible / LargeScene 注入，Expert 不注入 |
 | **G3（已关闭）** | `BorrowedResource` / `SharedResource` 没有到 `ResourceView<T>` 的转换或注册入口 | — | ADR-012 Accepted：`ResourceView<T>` 可从两种包装构造；视图不拥有底层对象 |
 | **G4（已关闭）** | `ExternalSemaphore` 无构造 / 注入 `ExternalSyncPolicy` 的路径 | — | ADR-013 Accepted：`ExternalSemaphore::create` + `createExternalSyncPolicy(ExternalSemaphore&)`；需 `ManualLifetimePolicy` |
-| **G5（已关闭）** | 自定义图无 swapchain 输出声明 | — | ADR-014 Accepted：`PassBuilder::write_swapchain()`；每图恰好一个输出，零/多输出 `compile()` 失败 |
-| **G6（已关闭）** | `submit_items()` 不支持按 pass 过滤材质 | — | ADR-015 Accepted：`submit_items(override_material)` + `SubmitContext::override_material`；items 集合不变 |
+| **G5（已关闭）** | 自定义图无 swapchain 输出声明 | — | ADR-014 Accepted：`PassBuilder::writeSwapchain()`；每图恰好一个输出，零/多输出 `compile()` 失败 |
+| **G6（已关闭）** | `submitItems()` 不支持按 pass 过滤材质 | — | ADR-015 Accepted：`submitItems(override_material)` + `SubmitContext::override_material`；items 集合不变 |
 
 ------
 
@@ -1601,14 +1699,14 @@ std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 | D6 | 深度附件归 `RenderGraph`，`requires_depth` 仅对默认 forward pass 生效 | §2.1 |
 | D7 | `Window` 不向 `Renderer` 通知 resize；`Renderer::begin_frame` 主动检测 | §4.1 |
 | D8 | `Profile` 保留 8 个策略点；`RecordingPolicy` / `VisibilityPolicy` 暂缓 | §8、§9 |
-| D9 | 补齐 `escape_hatch()`、`BoundingBox::fromPositions`、`InvalidMeshLayout`、`PlatformInitFailed` | §1.3、§4.5、§5.1 |
+| D9 | 补齐 `escapeHatch()`、`BoundingBox::fromPositions`、`InvalidMeshLayout`、`PlatformInitFailed` | §1.3、§4.5、§5.1 |
 | D10 | 明确 §5.1 的四个例外，消除"所有失败 API 返回 Expected"的自相矛盾 | §1.5、§5.1、§7.2 |
 | D11 | ADR-016：`SubmitPolicy` 将 `world_transform` 写入材质声明的逐 item binding（默认 1）；材质用 `MaterialDesc::uniform_buffers` 声明 | §3.1、06 §2.3、08 G1 |
 | D12 | ADR-012：`ResourceView<T>` 可从 `BorrowedResource<T>` / `SharedResource<T>` 构造；视图不拥有底层对象 | §5.3、§5.4、08 G3 |
 | D13 | ADR-013：`ExternalSemaphore::create` + `createExternalSyncPolicy(ExternalSemaphore&)`；策略只借用 | §5.6、06 §2.1、08 G4 |
-| D14 | ADR-014：`PassBuilder::write_swapchain()` 声明图的 swapchain 输出；每图恰好一个，零/多输出 `compile()` 失败 | §7.1、§7.2、§10、06 §2.9、08 G5 |
-| D15 | ADR-015：`submit_items(override_material)` 按 pass 覆盖材质；`SubmitContext::override_material` 传递；items 集合不变 | §7.0、§7.1、06 §2.3、08 G6 |
-| D16 | ADR-017：`bind_material` 同时绑定 pipeline 与 descriptor set；删除 `CommandBuffer::bind_pipeline`；原生绑定走 `escape_hatch()` | §3.3、§4.5、§10 |
+| D14 | ADR-014：`PassBuilder::writeSwapchain()` 声明图的 swapchain 输出；每图恰好一个，零/多输出 `compile()` 失败 | §7.1、§7.2、§10、06 §2.9、08 G5 |
+| D15 | ADR-015：`submitItems(override_material)` 按 pass 覆盖材质；`SubmitContext::override_material` 传递；items 集合不变 | §7.0、§7.1、06 §2.3、08 G6 |
+| D16 | ADR-017：`bindMaterial` 同时绑定 pipeline 与 descriptor set；删除 `CommandBuffer::bindPipeline`；原生绑定走 `escapeHatch()` | §3.3、§4.5、§10 |
 | D17 | ADR-018：成员函数 / 自由函数使用 camelCase；C++ 源/头文件使用 PascalCase；`Window` 与数据契约已迁移；其余契约按模块迁移 | §4.1、09、adr/README |
 | D18 | ADR-019：长期门面 / 资源类使用 pimpl；值类型与每帧上下文不使用 owning pimpl；`Window` 已改为 `unique_ptr<Impl>` | §4.1、09、src/platform |
 | D19 | ADR-020：策略实现不进入公开头文件；内置策略由 `create*Policy()` 返回 `unique_ptr<Interface>`，实现放 `src/policy` | §9、06 §2.10、adr/README |

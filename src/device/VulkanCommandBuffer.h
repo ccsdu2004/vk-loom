@@ -1,0 +1,40 @@
+#pragma once
+
+#include <loom/CommandBuffer.h>
+
+#include <vulkan/vulkan.h>
+
+namespace loom::detail {
+
+class VulkanCommandBuffer final : public CommandBuffer {
+public:
+    VulkanCommandBuffer(VkCommandBuffer command_buffer, VkDevice device) noexcept;
+
+    void bindVertexBuffer(uint32_t binding, BufferHandle buffer,
+                          uint64_t offset = 0) override;
+    void bindIndexBuffer(BufferHandle buffer, uint64_t offset = 0) override;
+
+    void bindMaterial(MaterialHandle material) override;
+
+    void draw(uint32_t vertex_count, uint32_t instance_count = 1,
+              uint32_t first_vertex = 0,
+              uint32_t first_instance = 0) override;
+    void drawIndexed(uint32_t index_count, uint32_t instance_count = 1,
+                     uint32_t first_index = 0, int32_t vertex_offset = 0,
+                     uint32_t first_instance = 0) override;
+
+    void setViewport(const Viewport& viewport) override;
+    void setScissor(const Rect2D& scissor) override;
+
+    void debugMarkerBegin(const char* name, glm::vec4 color) override;
+    void debugMarkerEnd() override;
+
+    EscapeHatch escapeHatch() noexcept override;
+
+private:
+    VkCommandBuffer command_buffer_ = VK_NULL_HANDLE;
+    VkDevice        device_ = VK_NULL_HANDLE;
+    bool            pipeline_bound_ = false;
+};
+
+}  // namespace loom::detail

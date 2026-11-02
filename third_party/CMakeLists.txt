@@ -52,6 +52,7 @@ endif()
 # --- Vulkan -----------------------------------------------------------------
 find_package(Vulkan QUIET)
 if(Vulkan_FOUND)
+    set(LOOM_VULKAN_FOUND TRUE PARENT_SCOPE)
     target_link_libraries(loom_third_party INTERFACE Vulkan::Vulkan)
     message(STATUS "Loom: using Vulkan from ${Vulkan_INCLUDE_DIRS}")
 else()

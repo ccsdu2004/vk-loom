@@ -1,0 +1,57 @@
+#pragma once
+
+#include <loom/EscapeHatch.h>
+#include <loom/ResourceHandle.h>
+
+#include <cstdint>
+
+#include <glm/glm.hpp>
+
+namespace loom {
+
+struct Viewport {
+    float x = 0.0f;
+    float y = 0.0f;
+    float width = 0.0f;
+    float height = 0.0f;
+    float min_depth = 0.0f;
+    float max_depth = 1.0f;
+};
+
+struct Rect2D {
+    int32_t  x = 0;
+    int32_t  y = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+};
+
+// Minimal frame-local recording interface. Backends implement this in src/;
+// tests use a recording fake. No state tracking happens here.
+class CommandBuffer {
+public:
+    virtual ~CommandBuffer() = default;
+
+    virtual void bindVertexBuffer(uint32_t binding, BufferHandle buffer,
+                                  uint64_t offset = 0) = 0;
+    virtual void bindIndexBuffer(BufferHandle buffer, uint64_t offset = 0) = 0;
+
+    // Binds the material's pipeline and descriptor sets atomically (ADR-017).
+    virtual void bindMaterial(MaterialHandle material) = 0;
+
+    virtual void draw(uint32_t vertex_count, uint32_t instance_count = 1,
+                      uint32_t first_vertex = 0,
+                      uint32_t first_instance = 0) = 0;
+    virtual void drawIndexed(uint32_t index_count, uint32_t instance_count = 1,
+                             uint32_t first_index = 0, int32_t vertex_offset = 0,
+                             uint32_t first_instance = 0) = 0;
+
+    virtual void setViewport(const Viewport& viewport) = 0;
+    virtual void setScissor(const Rect2D& scissor) = 0;
+
+    virtual void debugMarkerBegin(const char* name, glm::vec4 color) = 0;
+    virtual void debugMarkerEnd() = 0;
+
+    virtual EscapeHatch escapeHatch() noexcept = 0;
+};
+
+}  // namespace loom

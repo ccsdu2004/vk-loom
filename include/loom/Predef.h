@@ -18,6 +18,7 @@ class FrameContext;
 class LifetimePolicy;
 class Material;
 class Mesh;
+class PassBuilder;
 class Pipeline;
 class PresentPolicy;
 class Renderer;
@@ -29,14 +30,23 @@ class Texture;
 class Window;
 
 struct BoundingBox;
+struct BufferDesc;
+struct DepthDesc;
 struct FrameParams;
 struct FrameSignal;
 struct FrameSync;
 struct MaterialDesc;
 struct MeshData;
+struct Profile;
+struct Rect2D;
 struct RenderItem;
 struct SubmitContext;
+struct TextureDesc;
+struct Viewport;
 struct WindowDesc;
+
+enum class DepthFormat : unsigned char;
+enum class TextureFormat : unsigned char;
 
 template <typename T>
 class BorrowedResource;

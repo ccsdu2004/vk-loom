@@ -30,6 +30,8 @@ struct Error {
         InvalidPolicyCombination,
         PolicyChangeMidFrame,
         InvalidLifetimeToken,
+        CommandPoolInUse,
+        InvalidAllocationRequest,
         // General
         OutOfMemory,
         NotImplemented,

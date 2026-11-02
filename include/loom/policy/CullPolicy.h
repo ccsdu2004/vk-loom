@@ -26,4 +26,8 @@ public:
 std::unique_ptr<CullPolicy> createNoneCullPolicy();
 std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 
+// Placeholder until compute-driven culling lands; currently uses CPU frustum
+// culling so LargeScene can still be constructed.
+std::unique_ptr<CullPolicy> createGpuCullPolicy();
+
 }  // namespace loom

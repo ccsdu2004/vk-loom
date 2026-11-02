@@ -125,7 +125,7 @@
 | **LargeScene**（规模优先） | Timeline | Auto | GpuDriven | DynamicRendering | VMA | Gpu | PerThread | Mailbox |
 | **Expert**（全暴露） | 全部可选 | 全部可选 | 全部可选 | 全部可选 | 全部可选 | 全部可选 | 全部可选 | 全部可选 |
 
-**默认 forward pass**：`Simple` / `Compatible` / `LargeScene` 注入一个默认 forward pass（`requires_depth` 只对它生效），并在内部调用 `PassBuilder::write_swapchain()` [ADR-014]；`Expert` 不注入，使用者必须显式 `add_pass` 并自己声明 swapchain 输出。这一列不是策略点，不改变 8 个策略的计数。
+**默认 forward pass**：`Simple` / `Compatible` / `LargeScene` 注入一个默认 forward pass（`requires_depth` 只对它生效），并在内部调用 `PassBuilder::writeSwapchain()` [ADR-014]；`Expert` 不注入，使用者必须显式 `addPass` 并自己声明 swapchain 输出。这一列不是策略点，不改变 8 个策略的计数。
 
 **Profile 语义**：
 
@@ -133,6 +133,8 @@
 - `Compatible`：面向 Vulkan 1.0/1.1 与旧驱动；不假设 compute / timeline。
 - `LargeScene`：面向数万级可见物体；需要 compute 支持，否则 `Renderer::create` 返回 `InvalidPolicyCombination`。
 - `Expert`：所有字段由使用者填充；未填字段在 `Renderer::create` 时被拒绝，不会静默使用默认值。
+
+**当前实现状态**：`TimelineSyncPolicy` / `FenceArraySyncPolicy` / `GpuDrivenSubmitPolicy` / `GpuCullPolicy` 为 CPU 占位实现，保留名称与能力查询；Vulkan 后端落地后替换内部实现，工厂签名不变（见 `07-LOOM-DATA-CONTRACTS.md` §9）。
 
 ------
 
@@ -149,7 +151,7 @@ auto renderer = loom::Renderer::create(window, std::move(profile));
 - 内置策略的具体类定义在 `src/policy/`，使用者不能按具体类型 `make_unique`；需要参数时由对应工厂重载接收。
 - 自定义策略实现对应纯虚接口后用 `std::make_unique` 注入；不接受 `std::shared_ptr`，避免所有权歧义。
 - 策略实例**不可跨 `Renderer` 复用**：`Profile` 的所有权转移给 `Renderer`。
-- 每个策略接口必须提供 `const char* name() const noexcept`，用于日志、`export_json()` 与兼容性错误信息。
+- 每个策略接口必须提供 `const char* name() const noexcept`，用于日志、`exportJson()` 与兼容性错误信息。
 
 ------
 

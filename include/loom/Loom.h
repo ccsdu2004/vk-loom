@@ -4,6 +4,7 @@
 
 #include <loom/BoundingBox.h>
 #include <loom/Camera.h>
+#include <loom/CommandBuffer.h>
 #include <loom/DeletionQueue.h>
 #include <loom/Error.h>
 #include <loom/EscapeHatch.h>
@@ -11,6 +12,9 @@
 #include <loom/Material.h>
 #include <loom/Mesh.h>
 #include <loom/MeshData.h>
+#include <loom/Profile.h>
+#include <loom/RenderGraph.h>
 #include <loom/RenderItem.h>
+#include <loom/Renderer.h>
 #include <loom/ResourceHandle.h>
 #include <loom/Window.h>

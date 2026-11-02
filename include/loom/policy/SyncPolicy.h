@@ -45,4 +45,8 @@ public:
 std::unique_ptr<SyncPolicy> createExternalSyncPolicy(
     ExternalSemaphore& semaphore);
 
+// Placeholder implementations until the Vulkan device layer exists.
+std::unique_ptr<SyncPolicy> createTimelineSyncPolicy();
+std::unique_ptr<SyncPolicy> createFenceArraySyncPolicy();
+
 }  // namespace loom

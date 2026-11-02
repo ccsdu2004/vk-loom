@@ -52,32 +52,16 @@ public:
               std::vector<uint32_t>& visible_indices) override;
 };
 
-const char* NoneCullPolicy::name() const noexcept {
-    return "NoneCullPolicy";
-}
+class GpuCullPolicy final : public CullPolicy {
+public:
+    const char* name() const noexcept override;
+    void cull(std::span<const RenderItem> items, const FrameContext& frame,
+              const FrameParams& params,
+              std::vector<uint32_t>& visible_indices) override;
+};
 
-void NoneCullPolicy::cull(std::span<const RenderItem> items,
-                          const FrameContext& frame, const FrameParams& params,
-                          std::vector<uint32_t>& visible_indices) {
-    (void)frame;
-    (void)params;
-
-    visible_indices.clear();
-    visible_indices.reserve(items.size());
-    for (uint32_t index = 0; index < items.size(); ++index) {
-        visible_indices.push_back(index);
-    }
-}
-
-const char* FrustumCullPolicy::name() const noexcept {
-    return "FrustumCullPolicy";
-}
-
-void FrustumCullPolicy::cull(std::span<const RenderItem> items,
-                             const FrameContext& frame, const FrameParams& params,
-                             std::vector<uint32_t>& visible_indices) {
-    (void)frame;
-
+void cullFrustum(std::span<const RenderItem> items, const FrameParams& params,
+                 std::vector<uint32_t>& visible_indices) {
     const std::array<glm::vec4, 6> planes =
         extractFrustumPlanes(params.projection_matrix * params.view_matrix);
 
@@ -103,6 +87,45 @@ void FrustumCullPolicy::cull(std::span<const RenderItem> items,
     }
 }
 
+const char* NoneCullPolicy::name() const noexcept {
+    return "NoneCullPolicy";
+}
+
+void NoneCullPolicy::cull(std::span<const RenderItem> items,
+                          const FrameContext& frame, const FrameParams& params,
+                          std::vector<uint32_t>& visible_indices) {
+    (void)frame;
+    (void)params;
+
+    visible_indices.clear();
+    visible_indices.reserve(items.size());
+    for (uint32_t index = 0; index < items.size(); ++index) {
+        visible_indices.push_back(index);
+    }
+}
+
+const char* FrustumCullPolicy::name() const noexcept {
+    return "FrustumCullPolicy";
+}
+
+void FrustumCullPolicy::cull(std::span<const RenderItem> items,
+                             const FrameContext& frame, const FrameParams& params,
+                             std::vector<uint32_t>& visible_indices) {
+    (void)frame;
+    cullFrustum(items, params, visible_indices);
+}
+
+const char* GpuCullPolicy::name() const noexcept {
+    return "GpuCullPolicy";
+}
+
+void GpuCullPolicy::cull(std::span<const RenderItem> items,
+                         const FrameContext& frame, const FrameParams& params,
+                         std::vector<uint32_t>& visible_indices) {
+    (void)frame;
+    cullFrustum(items, params, visible_indices);
+}
+
 }  // namespace
 
 std::unique_ptr<CullPolicy> createNoneCullPolicy() {
@@ -111,6 +134,10 @@ std::unique_ptr<CullPolicy> createNoneCullPolicy() {
 
 std::unique_ptr<CullPolicy> createFrustumCullPolicy() {
     return std::make_unique<FrustumCullPolicy>();
+}
+
+std::unique_ptr<CullPolicy> createGpuCullPolicy() {
+    return std::make_unique<GpuCullPolicy>();
 }
 
 }  // namespace loom

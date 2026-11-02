@@ -14,7 +14,24 @@ add_library(loom STATIC
     policy/SyncPolicies.cpp
     policy/LifetimePolicies.cpp
     policy/CullPolicies.cpp
+    policy/SubmitPolicies.cpp
+    policy/BackendPolicies.cpp
+    policy/AllocatorPolicies.cpp
+    policy/CommandPoolPolicies.cpp
+    policy/PresentPolicies.cpp
+    Profile.cpp
+    RenderGraph.cpp
 )
+
+if(LOOM_VULKAN_FOUND)
+    target_sources(loom PRIVATE
+        Renderer.cpp
+        device/VulkanCommandBuffer.cpp
+        device/VulkanContext.cpp
+        device/VulkanGraphBackend.cpp
+    )
+endif()
+
 add_library(loom::loom ALIAS loom)
 
 target_compile_features(loom PUBLIC cxx_std_20)

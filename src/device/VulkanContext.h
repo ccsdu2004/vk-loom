@@ -1,0 +1,100 @@
+#pragma once
+
+#include <loom/Error.h>
+#include <loom/policy/PresentPolicy.h>
+
+#include <vulkan/vulkan.h>
+
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+namespace loom::detail {
+
+class VulkanContext {
+public:
+    static constexpr uint32_t kMaxFramesInFlight = 2;
+
+    static Expected<std::unique_ptr<VulkanContext>, Error> create(
+        void* native_window, uint32_t width, uint32_t height,
+        PresentMode present_mode);
+    ~VulkanContext();
+
+    VulkanContext(const VulkanContext&) = delete;
+    VulkanContext& operator=(const VulkanContext&) = delete;
+
+    VkInstance instance() const noexcept { return instance_; }
+    VkPhysicalDevice physicalDevice() const noexcept { return physical_device_; }
+    VkDevice device() const noexcept { return device_; }
+    VkSurfaceKHR surface() const noexcept { return surface_; }
+    VkQueue graphicsQueue() const noexcept { return graphics_queue_; }
+    VkQueue presentQueue() const noexcept { return present_queue_; }
+    uint32_t graphicsQueueFamily() const noexcept { return graphics_family_; }
+    VkFormat swapchainFormat() const noexcept { return swapchain_format_; }
+    VkExtent2D extent() const noexcept { return extent_; }
+    VkSwapchainKHR swapchain() const noexcept { return swapchain_; }
+    const std::vector<VkImage>& images() const noexcept { return images_; }
+    const std::vector<VkImageView>& imageViews() const noexcept {
+        return image_views_;
+    }
+    uint32_t imageCount() const noexcept {
+        return static_cast<uint32_t>(images_.size());
+    }
+    VkCommandBuffer commandBuffer(uint32_t slot) const noexcept {
+        return slot < command_buffers_.size() ? command_buffers_[slot]
+                                              : VK_NULL_HANDLE;
+    }
+    bool recreatePending() const noexcept { return recreate_pending_; }
+
+    Expected<void, Error> recreate(uint32_t width, uint32_t height);
+    void setPresentMode(PresentMode mode) noexcept { present_mode_ = mode; }
+
+    Expected<uint32_t, Error> beginFrame(uint32_t slot);
+    Expected<void, Error> endFrame(uint32_t slot, uint32_t image_index);
+
+private:
+    VulkanContext() = default;
+
+    Expected<void, Error> createInstance();
+    Expected<void, Error> createSurface(void* native_window);
+    Expected<void, Error> pickPhysicalDevice();
+    Expected<void, Error> createDevice();
+    Expected<void, Error> createSwapchain(uint32_t width, uint32_t height);
+    Expected<void, Error> createCommandResources();
+    Expected<void, Error> createSyncResources();
+    void destroySwapchainResources() noexcept;
+    void destroy() noexcept;
+
+    uint32_t clampExtent(uint32_t value, uint32_t minimum,
+                         uint32_t maximum) const noexcept;
+
+    VkInstance       instance_ = VK_NULL_HANDLE;
+    VkSurfaceKHR     surface_ = VK_NULL_HANDLE;
+    VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
+    VkDevice         device_ = VK_NULL_HANDLE;
+    VkQueue          graphics_queue_ = VK_NULL_HANDLE;
+    VkQueue          present_queue_ = VK_NULL_HANDLE;
+    uint32_t         graphics_family_ = 0;
+    uint32_t         present_family_ = 0;
+
+    VkSwapchainKHR           swapchain_ = VK_NULL_HANDLE;
+    VkFormat                 swapchain_format_ = VK_FORMAT_UNDEFINED;
+    VkColorSpaceKHR          swapchain_color_space_ = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+    VkExtent2D               extent_{0, 0};
+    std::vector<VkImage>     images_;
+    std::vector<VkImageView> image_views_;
+    std::vector<VkImageLayout> image_layouts_;
+
+    std::vector<VkCommandPool>   command_pools_;
+    std::vector<VkCommandBuffer> command_buffers_;
+    std::vector<VkSemaphore>     image_available_;
+    std::vector<VkSemaphore>     render_finished_;
+    std::vector<VkFence>         in_flight_;
+
+    PresentMode present_mode_ = PresentMode::Fifo;
+    uint32_t    width_ = 0;
+    uint32_t    height_ = 0;
+    bool        recreate_pending_ = false;
+};
+
+}  // namespace loom::detail

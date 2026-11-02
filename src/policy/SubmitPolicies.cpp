@@ -1,0 +1,186 @@
+#include <loom/policy/SubmitPolicy.h>
+
+#include <loom/Material.h>
+#include <loom/Mesh.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <functional>
+#include <span>
+#include <vector>
+
+namespace loom {
+namespace {
+
+MaterialHandle effectiveMaterial(const SubmitContext& context,
+                                 const RenderItem& item) {
+    return context.override_material ? context.override_material : item.material;
+}
+
+void writeWorldTransform(MaterialHandle material, uint32_t binding,
+                         const glm::mat4& world_transform) {
+    if (!material) {
+        return;
+    }
+
+    const std::span<const glm::mat4> transform(&world_transform, 1);
+    auto written =
+        material.get()->setUniform(binding, std::as_bytes(transform));
+    if (!written) {
+        std::fprintf(stderr,
+                     "loom: SubmitPolicy: material does not declare per-item "
+                     "transform binding %u; skipping world_transform\n",
+                     binding);
+    }
+}
+
+void drawItem(CommandBuffer& command_buffer, const RenderItem& item) {
+    if (!item.mesh) {
+        return;
+    }
+
+    const uint32_t index_count =
+        static_cast<uint32_t>(item.mesh.get()->indexCount());
+    if (index_count > 0) {
+        command_buffer.drawIndexed(index_count);
+        return;
+    }
+
+    const uint32_t vertex_count =
+        static_cast<uint32_t>(item.mesh.get()->vertexCount());
+    if (vertex_count > 0) {
+        command_buffer.draw(vertex_count);
+    }
+}
+
+void submitItem(const SubmitContext& context, const RenderItem& item,
+                uint32_t per_item_transform_binding) {
+    const MaterialHandle material = effectiveMaterial(context, item);
+    if (!material) {
+        return;
+    }
+
+    writeWorldTransform(material, per_item_transform_binding,
+                        item.world_transform);
+    context.command_buffer.bindMaterial(material);
+    drawItem(context.command_buffer, item);
+}
+
+class ImmediateSubmitPolicy final : public SubmitPolicy {
+public:
+    explicit ImmediateSubmitPolicy(uint32_t per_item_transform_binding)
+        : per_item_transform_binding_(per_item_transform_binding) {}
+
+    const char* name() const noexcept override;
+    void submit(const SubmitContext& context) override;
+
+private:
+    uint32_t per_item_transform_binding_;
+};
+
+class CpuSortedSubmitPolicy final : public SubmitPolicy {
+public:
+    explicit CpuSortedSubmitPolicy(uint32_t per_item_transform_binding)
+        : per_item_transform_binding_(per_item_transform_binding) {}
+
+    const char* name() const noexcept override;
+    void submit(const SubmitContext& context) override;
+
+private:
+    struct Entry {
+        uint32_t        index = 0;
+        const Pipeline* pipeline = nullptr;
+        uint64_t        sort_key = 0;
+    };
+
+    uint32_t           per_item_transform_binding_;
+    std::vector<Entry> entries_;
+};
+
+class GpuDrivenSubmitPolicy final : public SubmitPolicy {
+public:
+    explicit GpuDrivenSubmitPolicy(uint32_t per_item_transform_binding)
+        : fallback_(per_item_transform_binding) {}
+
+    const char* name() const noexcept override;
+    void submit(const SubmitContext& context) override;
+
+private:
+    CpuSortedSubmitPolicy fallback_;
+};
+
+const char* ImmediateSubmitPolicy::name() const noexcept {
+    return "ImmediateSubmitPolicy";
+}
+
+void ImmediateSubmitPolicy::submit(const SubmitContext& context) {
+    for (const RenderItem& item : context.items) {
+        submitItem(context, item, per_item_transform_binding_);
+    }
+}
+
+const char* CpuSortedSubmitPolicy::name() const noexcept {
+    return "CpuSortedSubmitPolicy";
+}
+
+void CpuSortedSubmitPolicy::submit(const SubmitContext& context) {
+    entries_.clear();
+    entries_.reserve(context.items.size());
+    for (uint32_t index = 0; index < context.items.size(); ++index) {
+        const RenderItem& item = context.items[index];
+        const MaterialHandle material = effectiveMaterial(context, item);
+        entries_.push_back(
+            {index, material ? material.get()->pipeline().get() : nullptr,
+             item.sort_key});
+    }
+
+    std::stable_sort(entries_.begin(), entries_.end(),
+                     [](const Entry& lhs, const Entry& rhs) {
+                         if (std::less<const Pipeline*>()(lhs.pipeline,
+                                                          rhs.pipeline)) {
+                             return true;
+                         }
+                         if (std::less<const Pipeline*>()(rhs.pipeline,
+                                                          lhs.pipeline)) {
+                             return false;
+                         }
+                         if (lhs.sort_key != rhs.sort_key) {
+                             return lhs.sort_key < rhs.sort_key;
+                         }
+                         return lhs.index < rhs.index;
+                     });
+
+    for (const Entry& entry : entries_) {
+        submitItem(context, context.items[entry.index],
+                   per_item_transform_binding_);
+    }
+
+    entries_.clear();
+}
+
+const char* GpuDrivenSubmitPolicy::name() const noexcept {
+    return "GpuDrivenSubmitPolicy";
+}
+
+void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
+    fallback_.submit(context);
+}
+
+}  // namespace
+
+std::unique_ptr<SubmitPolicy> createCpuSortedSubmitPolicy(
+    uint32_t per_item_transform_binding) {
+    return std::make_unique<CpuSortedSubmitPolicy>(per_item_transform_binding);
+}
+
+std::unique_ptr<SubmitPolicy> createImmediateSubmitPolicy(
+    uint32_t per_item_transform_binding) {
+    return std::make_unique<ImmediateSubmitPolicy>(per_item_transform_binding);
+}
+
+std::unique_ptr<SubmitPolicy> createGpuDrivenSubmitPolicy(
+    uint32_t per_item_transform_binding) {
+    return std::make_unique<GpuDrivenSubmitPolicy>(per_item_transform_binding);
+}
+
+}  // namespace loom
