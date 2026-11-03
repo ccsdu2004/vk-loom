@@ -59,6 +59,9 @@ Expected<void, Error> validateProfile(const Profile& profile) {
 
 void addDefaultForwardPass(RenderGraph& graph) {
     graph.addPass("forward", [](PassBuilder& builder) {
+        const TextureHandle depth =
+            builder.createDepth("depth", DepthDesc{});
+        builder.write(ResourceHandle{depth});
         builder.writeSwapchain();
         builder.submitItems();
     });

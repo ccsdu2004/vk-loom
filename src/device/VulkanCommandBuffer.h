@@ -37,6 +37,9 @@ public:
     EscapeHatch escapeHatch() noexcept override;
 
     void setRenderingActive(bool active) noexcept { rendering_active_ = active; }
+    void setDepthAttachment(bool present) noexcept {
+        depth_attachment_ = present;
+    }
 
 private:
     VkCommandBuffer      command_buffer_ = VK_NULL_HANDLE;
@@ -44,6 +47,7 @@ private:
     VulkanPipelineCache* pipeline_cache_ = nullptr;
     bool                 pipeline_bound_ = false;
     bool                 rendering_active_ = false;
+    bool                 depth_attachment_ = false;
 };
 
 }  // namespace loom::detail

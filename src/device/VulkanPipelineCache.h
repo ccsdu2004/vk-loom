@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <map>
+#include <tuple>
 #include <utility>
 
 namespace loom::detail {
@@ -22,7 +23,7 @@ public:
     VulkanPipelineCache& operator=(const VulkanPipelineCache&) = delete;
 
     VkPipeline getOrCreate(const MaterialGpuData& material,
-                           const VertexLayout& layout);
+                           const VertexLayout& layout, bool has_depth);
     void removeMaterial(const void* material_key);
 
 private:
@@ -30,10 +31,12 @@ private:
     static VkFormat toVulkanFormat(VertexFormat format) noexcept;
     static VkCullModeFlags toVulkanCull(CullMode mode) noexcept;
     VkPipeline createPipeline(const MaterialGpuData& material,
-                              const VertexLayout& layout);
+                              const VertexLayout& layout, bool has_depth);
+
+    using PipelineKey = std::tuple<const void*, uint64_t, bool>;
 
     VulkanContext& context_;
-    std::map<std::pair<const void*, uint64_t>, VkPipeline> pipelines_;
+    std::map<PipelineKey, VkPipeline> pipelines_;
     VkPipelineCache cache_ = VK_NULL_HANDLE;
 };
 

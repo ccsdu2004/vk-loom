@@ -136,7 +136,8 @@ VkCullModeFlags VulkanPipelineCache::toVulkanCull(CullMode mode) noexcept {
 }
 
 VkPipeline VulkanPipelineCache::createPipeline(
-    const MaterialGpuData& material, const VertexLayout& layout) {
+    const MaterialGpuData& material, const VertexLayout& layout,
+    bool has_depth) {
     const VkDevice device = context_.device();
 
     VkPipelineShaderStageCreateInfo stages[2]{};
@@ -248,7 +249,7 @@ VkPipeline VulkanPipelineCache::createPipeline(
     rendering.colorAttachmentCount = 1;
     rendering.pColorAttachmentFormats = &color_format;
     rendering.depthAttachmentFormat =
-        material.requires_depth ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_UNDEFINED;
+        has_depth ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_UNDEFINED;
 
     VkGraphicsPipelineCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
@@ -276,7 +277,8 @@ VkPipeline VulkanPipelineCache::createPipeline(
 }
 
 VkPipeline VulkanPipelineCache::getOrCreate(const MaterialGpuData& material,
-                                            const VertexLayout& layout) {
+                                            const VertexLayout& layout,
+                                            bool has_depth) {
     if (context_.device() == VK_NULL_HANDLE ||
         material.vertex_shader == nullptr ||
         material.fragment_shader == nullptr ||
@@ -284,13 +286,13 @@ VkPipeline VulkanPipelineCache::getOrCreate(const MaterialGpuData& material,
         return VK_NULL_HANDLE;
     }
 
-    const std::pair<const void*, uint64_t> key{&material, hashLayout(layout)};
+    const PipelineKey key{&material, hashLayout(layout), has_depth};
     auto found = pipelines_.find(key);
     if (found != pipelines_.end()) {
         return found->second;
     }
 
-    VkPipeline pipeline = createPipeline(material, layout);
+    VkPipeline pipeline = createPipeline(material, layout, has_depth);
     if (pipeline != VK_NULL_HANDLE) {
         pipelines_.emplace(key, pipeline);
     }
@@ -302,7 +304,7 @@ void VulkanPipelineCache::removeMaterial(const void* material_key) {
         vkDeviceWaitIdle(context_.device());
     }
     for (auto it = pipelines_.begin(); it != pipelines_.end();) {
-        if (it->first.first == material_key) {
+        if (std::get<0>(it->first) == material_key) {
             if (context_.device() != VK_NULL_HANDLE) {
                 vkDestroyPipeline(context_.device(), it->second, nullptr);
             }

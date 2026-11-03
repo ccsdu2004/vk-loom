@@ -64,7 +64,8 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     const Material& material_ref = *material.get();
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
-    const VkPipeline pipeline = pipeline_cache_->getOrCreate(gpu, layout);
+    const VkPipeline pipeline =
+        pipeline_cache_->getOrCreate(gpu, layout, depth_attachment_);
     if (pipeline == VK_NULL_HANDLE) {
         return;
     }

@@ -625,6 +625,7 @@ bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
     if (auto* vk_command_buffer =
             dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
         vk_command_buffer->setRenderingActive(true);
+        vk_command_buffer->setDepthAttachment(depth_view != VK_NULL_HANDLE);
     }
 
     Viewport viewport{};
@@ -657,6 +658,7 @@ void VulkanGraphBackend::endPass(CommandBuffer& command_buffer) {
     if (auto* vk_command_buffer =
             dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
         vk_command_buffer->setRenderingActive(false);
+        vk_command_buffer->setDepthAttachment(false);
     }
 
     rendering_active_ = false;
