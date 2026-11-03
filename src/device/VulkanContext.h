@@ -57,6 +57,9 @@ public:
     bool supportsDynamicRendering() const noexcept {
         return dynamic_rendering_;
     }
+    bool supportsTimelineSemaphore() const noexcept {
+        return timeline_semaphore_;
+    }
     PFN_vkCmdBeginRenderingKHR cmdBeginRendering() const noexcept {
         return begin_rendering_;
     }
@@ -67,8 +70,13 @@ public:
     Expected<void, Error> recreate(uint32_t width, uint32_t height);
     void setPresentMode(PresentMode mode) noexcept { present_mode_ = mode; }
 
-    Expected<uint32_t, Error> beginFrame(uint32_t slot);
-    Expected<void, Error> endFrame(uint32_t slot, uint32_t image_index);
+    Expected<uint32_t, Error> beginFrame(
+        uint32_t slot, VkFence wait_fence = VK_NULL_HANDLE);
+    Expected<void, Error> endFrame(
+        uint32_t slot, uint32_t image_index,
+        VkSemaphore signal_timeline = VK_NULL_HANDLE,
+        uint64_t signal_value = 0,
+        VkFence signal_fence = VK_NULL_HANDLE);
 
     Expected<BufferAllocation, Error> uploadBuffer(
         std::span<const std::byte> data, VkBufferUsageFlags usage);
@@ -130,6 +138,7 @@ private:
     uint32_t    height_ = 0;
     bool        recreate_pending_ = false;
     bool        dynamic_rendering_ = false;
+    bool        timeline_semaphore_ = false;
     PFN_vkCmdBeginRenderingKHR begin_rendering_ = nullptr;
     PFN_vkCmdEndRenderingKHR end_rendering_ = nullptr;
 };

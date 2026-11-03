@@ -134,7 +134,7 @@
 - `LargeScene`：面向数万级可见物体；需要 compute 支持，否则 `Renderer::create` 返回 `InvalidPolicyCombination`。
 - `Expert`：所有字段由使用者填充；未填字段在 `Renderer::create` 时被拒绝，不会静默使用默认值。
 
-**当前实现状态**：`TimelineSyncPolicy` / `FenceArraySyncPolicy` / `GpuDrivenSubmitPolicy` / `GpuCullPolicy` 为 CPU 占位实现，保留名称与能力查询；Vulkan 后端落地后替换内部实现，工厂签名不变（见 `07-LOOM-DATA-CONTRACTS.md` §9）。
+**当前实现状态**：`TimelineSyncPolicy` 已接入真实 Vulkan timeline semaphore，`FenceArraySyncPolicy` 已接入真实 VkFence 数组（均由 `Renderer` 初始化并用于帧回收）；`GpuDrivenSubmitPolicy` / `GpuCullPolicy` 仍为 CPU 占位，保留名称与能力查询；工厂签名不变（见 `07-LOOM-DATA-CONTRACTS.md` §9）。
 
 ------
 

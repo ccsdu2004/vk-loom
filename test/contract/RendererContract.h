@@ -100,6 +100,79 @@ TEST(Renderer, SimpleProfileRunsFrames) {
     }
 }
 
+TEST(Renderer, FenceArrayProfileRunsFrames) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer fence array",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Compatible());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+    });
+    ASSERT_TRUE(material);
+
+    for (uint32_t frame = 1; frame <= 4; ++frame) {
+        loom::FrameContext context = renderer.beginFrame();
+        ASSERT_TRUE(context.frameIndex() == frame);
+        ASSERT_TRUE(context.timelineValue() == frame);
+        renderer.draw(mesh->view(), material->view());
+        renderer.endFrame();
+    }
+}
+
+TEST(Renderer, SwitchSyncPolicyTimelineToFenceArray) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer switch sync",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+    });
+    ASSERT_TRUE(material);
+
+    for (uint32_t frame = 1; frame <= 2; ++frame) {
+        loom::FrameContext context = renderer.beginFrame();
+        ASSERT_TRUE(context.frameIndex() == frame);
+        renderer.draw(mesh->view(), material->view());
+        renderer.endFrame();
+    }
+
+    auto replaced = renderer.setSyncPolicy(loom::createFenceArraySyncPolicy());
+    ASSERT_TRUE(replaced);
+
+    for (uint32_t frame = 3; frame <= 4; ++frame) {
+        loom::FrameContext context = renderer.beginFrame();
+        ASSERT_TRUE(context.frameIndex() == frame);
+        renderer.draw(mesh->view(), material->view());
+        renderer.endFrame();
+    }
+}
+
 TEST(Renderer, MeshUploadsVertexBuffer) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer mesh upload",

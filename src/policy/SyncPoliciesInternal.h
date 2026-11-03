@@ -1,0 +1,22 @@
+#pragma once
+
+#include <loom/policy/SyncPolicy.h>
+
+#include <vulkan/vulkan.h>
+
+namespace loom::detail {
+
+class VulkanSyncPolicy {
+public:
+    virtual ~VulkanSyncPolicy() = default;
+    virtual bool initialize(VkDevice device, uint32_t frame_count) = 0;
+    virtual bool ready() const noexcept = 0;
+    virtual VkFence fenceForSlot(uint32_t slot) const noexcept {
+        (void)slot;
+        return VK_NULL_HANDLE;
+    }
+};
+
+VulkanSyncPolicy* asVulkanSyncPolicy(SyncPolicy& policy) noexcept;
+
+}  // namespace loom::detail

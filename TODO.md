@@ -36,12 +36,13 @@
 - [x] Debug Vulkan validation layer（`LOOM_VULKAN_VALIDATION`）与 debug messenger；sample / renderer tests 无 validation 报错
 - [x] 跨帧屏障使用 backend 记录的 `last_usage`；`BufferDesc::usage_flags` 白名单过滤
 - [x] swapchain 尺寸图资源在 resize 时重建；Mesh / Material GPU 资源注册到 Renderer，Renderer 先销毁时也能释放
+- [x] `TimelineSyncPolicy` 接入真实 Vulkan timeline semaphore：信号随 queue submit、复用时等待、销毁前 reset
+- [x] `FenceArraySyncPolicy` 接入真实 VkFence 数组：slot 复用时等待、提交时信号，`Renderer` 支持 timeline ↔ fence 运行时切换
 
 ## 下一步
 
 ### 1. Vulkan 后端
 
-- [ ] 用真实 Vulkan 实现替换 `TimelineSyncPolicy` / `FenceArraySyncPolicy` 占位
 - [ ] 默认 forward pass 的 `requires_depth` 深度附件与 `PassBuilder::createDepth` 联动
 - [ ] `MaterialDesc::image_views` 的 sampled image / sampler 绑定（当前只建 descriptor layout/pool）
 - [ ] `GpuDrivenSubmitPolicy` / `GpuCullPolicy` 的 compute 路径

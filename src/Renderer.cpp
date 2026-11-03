@@ -12,7 +12,9 @@
 #include "device/VulkanGraphBackend.h"
 #include "device/VulkanMaterial.h"
 #include "device/VulkanPipelineCache.h"
+#include "policy/SyncPoliciesInternal.h"
 
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -109,6 +111,16 @@ struct Renderer::Impl {
             resource->release();
         }
         gpu_resources.clear();
+
+        if (profile.sync) {
+            for (size_t index = 0; index < frame_sync_valid.size(); ++index) {
+                if (frame_sync_valid[index]) {
+                    profile.sync->destroyFrameSync(frame_syncs[index]);
+                    frame_sync_valid[index] = false;
+                }
+            }
+            profile.sync.reset();
+        }
     }
 
     Window*                          window = nullptr;
@@ -125,6 +137,10 @@ struct Renderer::Impl {
     std::vector<RenderItem>  items;
     detail::FrameContextState frame_state;
     FrameParams               frame_params;
+    std::array<FrameSync, detail::VulkanContext::kMaxFramesInFlight>
+        frame_syncs{};
+    std::array<bool, detail::VulkanContext::kMaxFramesInFlight>
+        frame_sync_valid{};
 
     std::chrono::steady_clock::time_point start_time;
     uint32_t frame_index = 0;
@@ -169,6 +185,14 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::create: dynamic rendering is unavailable on "
                      "this device"};
+    }
+    if (auto* sync = detail::asVulkanSyncPolicy(*impl->profile.sync)) {
+        if (!sync->initialize(impl->context->device(),
+                              detail::VulkanContext::kMaxFramesInFlight)) {
+            std::fprintf(stderr,
+                         "loom: Renderer::create: failed to initialize the "
+                         "Vulkan sync policy; using CPU timing\n");
+        }
     }
     impl->backend =
         std::make_unique<detail::VulkanGraphBackend>(*impl->context);
@@ -349,12 +373,32 @@ Expected<void, Error> Renderer::setSyncPolicy(
                      "Renderer::setSyncPolicy: policy is null"};
     }
 
+    if (impl_->profile.sync) {
+        for (size_t index = 0; index < impl_->frame_sync_valid.size();
+             ++index) {
+            if (!impl_->frame_sync_valid[index]) {
+                continue;
+            }
+            impl_->profile.sync->waitForFrame(impl_->frame_syncs[index]);
+            impl_->profile.sync->destroyFrameSync(impl_->frame_syncs[index]);
+            impl_->frame_sync_valid[index] = false;
+        }
+    }
+
     std::unique_ptr<SyncPolicy> previous = std::move(impl_->profile.sync);
     impl_->profile.sync = std::move(policy);
     auto validation = validateProfile(impl_->profile);
     if (!validation) {
         impl_->profile.sync = std::move(previous);
         return validation.error();
+    }
+    if (auto* sync = detail::asVulkanSyncPolicy(*impl_->profile.sync)) {
+        if (!sync->initialize(impl_->context->device(),
+                              detail::VulkanContext::kMaxFramesInFlight)) {
+            std::fprintf(stderr,
+                         "loom: Renderer::setSyncPolicy: failed to initialize "
+                         "the Vulkan sync policy\n");
+        }
     }
     return {};
 }
@@ -527,11 +571,34 @@ FrameContext Renderer::beginFrame() {
 
     self.slot = self.frame_index %
                 detail::VulkanContext::kMaxFramesInFlight;
-    auto image_index = self.context->beginFrame(self.slot);
+    if (self.frame_sync_valid[self.slot]) {
+        self.profile.sync->waitForFrame(self.frame_syncs[self.slot]);
+        self.profile.sync->destroyFrameSync(self.frame_syncs[self.slot]);
+        self.frame_sync_valid[self.slot] = false;
+    }
+
+    VkFence wait_fence = VK_NULL_HANDLE;
+    if (auto* sync = detail::asVulkanSyncPolicy(*self.profile.sync)) {
+        wait_fence = sync->fenceForSlot(self.slot);
+    }
+
+    auto image_index = self.context->beginFrame(self.slot, wait_fence);
     if (!image_index) {
         std::fprintf(stderr, "loom: Renderer::beginFrame: %s\n",
                      image_index.error().message.c_str());
         return FrameContext(nullptr);
+    }
+
+    uint64_t timeline_value = static_cast<uint64_t>(self.frame_index) + 1;
+    auto frame_sync =
+        self.profile.sync->createFrameSync(static_cast<uint32_t>(self.slot));
+    if (frame_sync) {
+        self.frame_syncs[self.slot] = *frame_sync;
+        self.frame_sync_valid[self.slot] = true;
+        timeline_value = self.frame_syncs[self.slot].timeline_value;
+    } else {
+        std::fprintf(stderr, "loom: Renderer::beginFrame: %s\n",
+                     frame_sync.error().message.c_str());
     }
 
     self.image_index = *image_index;
@@ -551,14 +618,14 @@ FrameContext Renderer::beginFrame() {
             self.context->commandBuffer(self.slot), self.context->device(),
             self.pipeline_cache.get());
 
-    self.frame_state.timeline_value = self.frame_index;
+    self.frame_state.timeline_value = timeline_value;
     self.frame_state.swapchain_image_index = self.image_index;
     self.frame_state.frame_index = self.frame_index;
     self.frame_state.elapsed_time = elapsed;
     self.frame_state.command_buffer = self.active_command_buffer.get();
     self.frame_state.deletion_queue =
         &self.resource_manager->deletionQueue();
-    self.resource_manager->setCurrentRetireValue(self.frame_index);
+    self.resource_manager->setCurrentRetireValue(timeline_value);
 
     return detail::ResourceFactory::makeFrameContext(self.frame_state);
 }
@@ -599,16 +666,41 @@ void Renderer::endFrame() {
         self.backend->preparePresent(*self.active_command_buffer,
                                      self.image_index);
 
-        auto submitted = self.context->endFrame(self.slot, self.image_index);
+        VkSemaphore signal_timeline = VK_NULL_HANDLE;
+        uint64_t signal_value = 0;
+        if (self.frame_sync_valid[self.slot]) {
+            signal_timeline = reinterpret_cast<VkSemaphore>(
+                self.frame_syncs[self.slot].signal_semaphore);
+            signal_value = self.frame_syncs[self.slot].timeline_value;
+        }
+
+        VkFence signal_fence = VK_NULL_HANDLE;
+        if (auto* sync = detail::asVulkanSyncPolicy(*self.profile.sync)) {
+            signal_fence = sync->fenceForSlot(self.slot);
+        }
+
+        auto submitted = self.context->endFrame(
+            self.slot, self.image_index, signal_timeline, signal_value,
+            signal_fence);
         if (!submitted) {
             std::fprintf(stderr, "loom: Renderer::endFrame: %s\n",
                          submitted.error().message.c_str());
+            if (self.frame_sync_valid[self.slot]) {
+                self.profile.sync->destroyFrameSync(
+                    self.frame_syncs[self.slot]);
+                self.frame_sync_valid[self.slot] = false;
+            }
+        } else if (self.frame_sync_valid[self.slot]) {
+            (void)self.profile.sync->submitAndSignal(
+                self.frame_syncs[self.slot]);
         }
         self.frame_begun = false;
     }
 
     const uint64_t retired_before =
-        self.frame_index > 0 ? self.frame_index - 1 : 0;
+        self.frame_state.timeline_value > 0
+            ? self.frame_state.timeline_value - 1
+            : 0;
     self.profile.lifetime->collectGarbage(
         self.resource_manager->deletionQueue(), retired_before);
 

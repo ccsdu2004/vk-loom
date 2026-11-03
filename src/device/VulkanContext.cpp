@@ -453,9 +453,14 @@ Expected<void, Error> VulkanContext::createDevice() {
 
     std::vector<const char*> extensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
+    VkPhysicalDeviceTimelineSemaphoreFeatures timeline_features{};
+    timeline_features.sType =
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
+
     VkPhysicalDeviceDynamicRenderingFeatures dynamic_rendering_features{};
     dynamic_rendering_features.sType =
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES;
+    dynamic_rendering_features.pNext = &timeline_features;
 
     VkPhysicalDeviceFeatures2 features{};
     features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
@@ -471,8 +476,9 @@ Expected<void, Error> VulkanContext::createDevice() {
         dynamic_rendering_ = true;
     } else {
         dynamic_rendering_features.dynamicRendering = VK_FALSE;
-        features.pNext = nullptr;
+        features.pNext = &timeline_features;
     }
+    timeline_semaphore_ = timeline_features.timelineSemaphore == VK_TRUE;
 
     VkDeviceCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
@@ -1044,7 +1050,6 @@ void VulkanContext::destroySwapchainResources() noexcept {
     }
     image_views_.clear();
     images_.clear();
-    image_layouts_.clear();
 
     if (swapchain_ != VK_NULL_HANDLE) {
         vkDestroySwapchainKHR(device_, swapchain_, nullptr);
@@ -1074,14 +1079,17 @@ Expected<void, Error> VulkanContext::recreate(uint32_t width,
     return createSwapchain(width, height);
 }
 
-Expected<uint32_t, Error> VulkanContext::beginFrame(uint32_t slot) {
+Expected<uint32_t, Error> VulkanContext::beginFrame(uint32_t slot,
+                                                    VkFence wait_fence) {
     if (slot >= kMaxFramesInFlight || swapchain_ == VK_NULL_HANDLE) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::beginFrame: invalid frame slot or "
                      "swapchain"};
     }
 
-    VkResult result = vkWaitForFences(device_, 1, &in_flight_[slot], VK_TRUE,
+    VkFence frame_fence =
+        wait_fence != VK_NULL_HANDLE ? wait_fence : in_flight_[slot];
+    VkResult result = vkWaitForFences(device_, 1, &frame_fence, VK_TRUE,
                                       std::numeric_limits<uint64_t>::max());
     if (result != VK_SUCCESS) {
         return vulkanError("vkWaitForFences", result);
@@ -1100,7 +1108,7 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(uint32_t slot) {
         return vulkanError("vkAcquireNextImageKHR", result);
     }
 
-    result = vkResetFences(device_, 1, &in_flight_[slot]);
+    result = vkResetFences(device_, 1, &frame_fence);
     if (result != VK_SUCCESS) {
         return vulkanError("vkResetFences", result);
     }
@@ -1121,8 +1129,9 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(uint32_t slot) {
     return image_index;
 }
 
-Expected<void, Error> VulkanContext::endFrame(uint32_t slot,
-                                              uint32_t image_index) {
+Expected<void, Error> VulkanContext::endFrame(
+    uint32_t slot, uint32_t image_index, VkSemaphore signal_timeline,
+    uint64_t signal_value, VkFence signal_fence) {
     if (slot >= kMaxFramesInFlight || image_index >= images_.size()) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::endFrame: invalid frame or image index"};
@@ -1137,18 +1146,37 @@ Expected<void, Error> VulkanContext::endFrame(uint32_t slot,
 
     const VkPipelineStageFlags wait_stage =
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    VkSemaphore wait_semaphore = image_available_[slot];
+    VkSemaphore signal_semaphores[2] = {render_finished_[image_index],
+                                        signal_timeline};
+    const uint32_t signal_count = signal_timeline != VK_NULL_HANDLE ? 2u : 1u;
+
     VkSubmitInfo submit_info{};
     submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submit_info.waitSemaphoreCount = 1;
-    submit_info.pWaitSemaphores = &image_available_[slot];
+    submit_info.pWaitSemaphores = &wait_semaphore;
     submit_info.pWaitDstStageMask = &wait_stage;
     submit_info.commandBufferCount = 1;
     submit_info.pCommandBuffers = &command_buffer;
-    submit_info.signalSemaphoreCount = 1;
-    submit_info.pSignalSemaphores = &render_finished_[image_index];
+    submit_info.signalSemaphoreCount = signal_count;
+    submit_info.pSignalSemaphores = signal_semaphores;
 
-    result = vkQueueSubmit(graphics_queue_, 1, &submit_info,
-                           in_flight_[slot]);
+    VkTimelineSemaphoreSubmitInfo timeline_info{};
+    if (signal_timeline != VK_NULL_HANDLE && signal_value != 0) {
+        const uint64_t wait_value = 0;
+        const uint64_t signal_values[2] = {0, signal_value};
+        timeline_info.sType =
+            VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
+        timeline_info.waitSemaphoreValueCount = 1;
+        timeline_info.pWaitSemaphoreValues = &wait_value;
+        timeline_info.signalSemaphoreValueCount = signal_count;
+        timeline_info.pSignalSemaphoreValues = signal_values;
+        submit_info.pNext = &timeline_info;
+    }
+
+    VkFence frame_fence =
+        signal_fence != VK_NULL_HANDLE ? signal_fence : in_flight_[slot];
+    result = vkQueueSubmit(graphics_queue_, 1, &submit_info, frame_fence);
     if (result != VK_SUCCESS) {
         return vulkanError("vkQueueSubmit", result);
     }

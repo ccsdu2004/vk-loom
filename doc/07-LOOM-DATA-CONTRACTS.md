@@ -1291,7 +1291,7 @@ struct Profile {
 - `Profile` 的所有权转移给 `Renderer`。`Renderer::create` 之后，使用者不得再持有 `Profile` 的成员指针。
 - 策略点共 **8 个**（sync / lifetime / submit / backend / allocator / cull / command_pool / present）；预设组合见 `06-LOOM-CHOICE-POINTS.md` §2.9。
 - `Profile` 是纯数据 struct，**自身不做校验**；兼容性矩阵（`06-LOOM-CHOICE-POINTS.md` §2.0）在 `Renderer::create` 与 `set_*_policy` 时校验，非法组合返回 `InvalidPolicyCombination`。
-- `Profile::Simple()` / `Compatible()` / `LargeScene()` 当前会填入占位同步 / GPU 策略；`Expert()` 的 8 个字段全为空，由使用者显式填充。
+- `Profile::Simple()` / `Compatible()` / `LargeScene()` 当前会填入同步 / GPU 策略；`TimelineSyncPolicy` 会在设备支持时初始化为真实 Vulkan timeline semaphore，其余占位策略保持 CPU 行为；`Expert()` 的 8 个字段全为空，由使用者显式填充。
 - `RecordingPolicy` / `VisibilityPolicy` 为暂缓项 [ADR-011]，不进入 `Profile`；可见性由 `CullPolicy` 承担。
 
 ------
@@ -1345,7 +1345,7 @@ std::unique_ptr<SyncPolicy> createExternalSyncPolicy(ExternalSemaphore& semaphor
 } // namespace loom
 ```
 
-工厂返回的策略不拥有 `ExternalSemaphore`，构造时断言原生句柄非空；`notifyDestroyed()` 后 `createFrameSync` / `submitAndSignal` 返回 `VulkanCreationFailed`，`waitForFrame` 是空操作（外部系统自己等待）。`TimelineSyncPolicy` / `FenceArraySyncPolicy` 需要 Vulkan 设备，待渲染后端实现时补充。
+工厂返回的策略不拥有 `ExternalSemaphore`，构造时断言原生句柄非空；`notifyDestroyed()` 后 `createFrameSync` / `submitAndSignal` 返回 `VulkanCreationFailed`，`waitForFrame` 是空操作（外部系统自己等待）。`TimelineSyncPolicy` 在设备支持 timeline semaphore 时由 `Renderer` 注入设备并分配真实信号量；`FenceArraySyncPolicy` 由 `Renderer` 创建每帧 VkFence 数组，`fenceForSlot()` 提供给 `VulkanContext` 等待 / 提交。
 
 `LifetimePolicy` 的已冻结版本：
 
@@ -1500,7 +1500,7 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `CommandPoolPolicy` | `policy/CommandPoolPolicy.h` | `FrameContext`                           | `test/contract/CommandPoolPolicyContract.h` | 3          |
 | `PresentPolicy`     | `policy/PresentPolicy.h`      | `Window`、`SwapChain`（内部）            | `test/contract/PresentPolicyContract.h`      | 3          |
 
-`createTimelineSyncPolicy()` / `createFenceArraySyncPolicy()` / `createGpuDrivenSubmitPolicy()` / `createGpuCullPolicy()` 目前是 CPU 占位实现：它们保留文档中的名称与能力查询，但尚未分配 GPU 对象；Vulkan 后端落地后替换内部实现，不改变工厂签名。
+`createTimelineSyncPolicy()` / `createFenceArraySyncPolicy()` 现在会返回可由 `Renderer` 绑定设备的 Vulkan 实现；`createGpuDrivenSubmitPolicy()` / `createGpuCullPolicy()` 仍是 CPU 占位实现。工厂签名不变。
 
 **每份 `test/contract/\*.h` 内部维护"契约条款编号 → TEST 名"的映射**，CI 检查条款数与测试项数一致。
 
