@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -61,6 +62,20 @@ void addDefaultForwardPass(RenderGraph& graph) {
     });
 }
 
+struct GpuResourceLifetime {
+    ~GpuResourceLifetime() { release(); }
+
+    void release() noexcept {
+        if (destroy) {
+            std::function<void()> action = std::move(destroy);
+            destroy = nullptr;
+            action();
+        }
+    }
+
+    std::function<void()> destroy;
+};
+
 FrameParams makeFrameParams(const Camera* camera, float elapsed_time) {
     FrameParams params;
     if (camera != nullptr) {
@@ -82,12 +97,27 @@ struct Renderer::Impl {
           graph(detail::ResourceFactory::makeRenderGraph(*profile.submit)),
           start_time(std::chrono::steady_clock::now()) {}
 
+    ~Impl() {
+        if (context != nullptr) {
+            (void)context->waitIdle();
+        }
+        if (resource_manager != nullptr) {
+            resource_manager->deletionQueue().process(
+                std::numeric_limits<uint64_t>::max());
+        }
+        for (const auto& resource : gpu_resources) {
+            resource->release();
+        }
+        gpu_resources.clear();
+    }
+
     Window*                          window = nullptr;
     Profile                          profile;
     std::shared_ptr<ResourceManager> resource_manager;
     std::shared_ptr<detail::VulkanContext> context;
     std::unique_ptr<detail::VulkanGraphBackend> backend;
     std::shared_ptr<detail::VulkanPipelineCache> pipeline_cache;
+    std::vector<std::shared_ptr<GpuResourceLifetime>> gpu_resources;
     RenderGraph                      graph;
     std::unique_ptr<detail::VulkanCommandBuffer> active_command_buffer;
 
@@ -203,13 +233,16 @@ Expected<MeshOwner, Error> Renderer::createMesh(MeshData mesh_data) {
     gpu.index_bytes = index_buffer.size;
 
     std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
-    gpu.destroy = [weak_context, vertex_buffer, index_buffer]() mutable {
+    auto lifetime = std::make_shared<GpuResourceLifetime>();
+    lifetime->destroy = [weak_context, vertex_buffer, index_buffer]() mutable {
         if (auto context = weak_context.lock()) {
             (void)context->waitIdle();
             context->destroyBuffer(vertex_buffer);
             context->destroyBuffer(index_buffer);
         }
     };
+    gpu.destroy = [lifetime]() { lifetime->release(); };
+    impl_->gpu_resources.push_back(lifetime);
 
     detail::ResourceFactory::attachMeshGpuData(**mesh, std::move(gpu));
     return impl_->resource_manager->adopt(mesh->release());
@@ -240,7 +273,8 @@ Expected<MaterialOwner, Error> Renderer::createMaterial(MaterialDesc desc) {
     std::weak_ptr<detail::VulkanPipelineCache> weak_cache =
         impl_->pipeline_cache;
     const void* material_key = &stored_gpu;
-    stored_gpu.destroy = [weak_cache, material_key, previous_destroy]() {
+    auto lifetime = std::make_shared<GpuResourceLifetime>();
+    lifetime->destroy = [weak_cache, material_key, previous_destroy]() {
         if (auto cache = weak_cache.lock()) {
             cache->removeMaterial(material_key);
         }
@@ -248,6 +282,8 @@ Expected<MaterialOwner, Error> Renderer::createMaterial(MaterialDesc desc) {
             previous_destroy();
         }
     };
+    stored_gpu.destroy = [lifetime]() { lifetime->release(); };
+    impl_->gpu_resources.push_back(lifetime);
 
     return impl_->resource_manager->adopt(material->release());
 }

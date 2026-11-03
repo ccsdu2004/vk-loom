@@ -165,6 +165,8 @@ bool VulkanGraphBackend::createTexture(const void* token,
     data.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
     data.width = width;
     data.height = height;
+    data.follow_swapchain = desc.width == 0 || desc.height == 0;
+    data.texture_desc = desc;
 
     VkImageCreateInfo image_info{};
     image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -245,6 +247,8 @@ bool VulkanGraphBackend::createDepth(const void* token,
     data.depth = true;
     data.width = width;
     data.height = height;
+    data.follow_swapchain = desc.width == 0 || desc.height == 0;
+    data.depth_desc = desc;
     const VkFormat format = toVulkanFormat(desc.format);
     data.aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
     if (format == VK_FORMAT_D24_UNORM_S8_UINT ||
@@ -328,14 +332,21 @@ bool VulkanGraphBackend::createBuffer(const void* token,
     VkBufferCreateInfo buffer_info{};
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     buffer_info.size = data.size;
-    buffer_info.usage = desc.usage_flags != 0
-                            ? desc.usage_flags
-                            : (VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
-                               VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-                               VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
-                               VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                               VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-                               VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    constexpr VkBufferUsageFlags kAllowedUsage =
+        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
+        VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
+        VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+        VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
+        VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+        VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+
+    VkBufferUsageFlags requested =
+        static_cast<VkBufferUsageFlags>(desc.usage_flags) & kAllowedUsage;
+    if (requested == 0) {
+        requested = kAllowedUsage;
+    }
+    buffer_info.usage = requested | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
     VkResult result =
@@ -431,7 +442,7 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
         return;
     }
 
-    const VkPipelineStageFlags source_stage = stagesFor(from);
+    (void)from;
     const VkPipelineStageFlags destination_stage = stagesFor(to);
 
     if (is_buffer) {
@@ -439,17 +450,21 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
         if (found == buffers_.end()) {
             return;
         }
+        BufferData& data = found->second;
+        const GraphResourceUsage effective_from = data.last_usage;
         VkBufferMemoryBarrier barrier{};
         barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
-        barrier.srcAccessMask = accessFor(from, false);
+        barrier.srcAccessMask = accessFor(effective_from, false);
         barrier.dstAccessMask = accessFor(to, false);
         barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.buffer = found->second.buffer;
+        barrier.buffer = data.buffer;
         barrier.offset = 0;
         barrier.size = VK_WHOLE_SIZE;
-        vkCmdPipelineBarrier(native, source_stage, destination_stage, 0, 0,
-                             nullptr, 1, &barrier, 0, nullptr);
+        vkCmdPipelineBarrier(native, stagesFor(effective_from),
+                             destination_stage, 0, 0, nullptr, 1, &barrier, 0,
+                             nullptr);
+        data.last_usage = to;
         return;
     }
 
@@ -458,10 +473,11 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
         return;
     }
     TextureData& data = found->second;
+    const GraphResourceUsage effective_from = data.last_usage;
 
     VkImageMemoryBarrier barrier{};
     barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    barrier.srcAccessMask = accessFor(from, data.depth);
+    barrier.srcAccessMask = accessFor(effective_from, data.depth);
     barrier.dstAccessMask = accessFor(to, data.depth);
     barrier.oldLayout = data.layout;
     barrier.newLayout = layoutFor(to, data.aspect);
@@ -474,9 +490,10 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
     barrier.subresourceRange.baseArrayLayer = 0;
     barrier.subresourceRange.layerCount = VK_REMAINING_ARRAY_LAYERS;
 
-    vkCmdPipelineBarrier(native, source_stage, destination_stage, 0, 0,
-                         nullptr, 0, nullptr, 1, &barrier);
+    vkCmdPipelineBarrier(native, stagesFor(effective_from), destination_stage,
+                         0, 0, nullptr, 0, nullptr, 1, &barrier);
     data.layout = barrier.newLayout;
+    data.last_usage = to;
 }
 
 void VulkanGraphBackend::transitionSwapchain(
@@ -710,6 +727,37 @@ void VulkanGraphBackend::onSwapchainRecreated() {
     rendering_active_ = false;
     active_is_swapchain_ = false;
     present_prepared_ = false;
+
+    struct PendingTexture {
+        const void* token = nullptr;
+        bool        depth = false;
+        TextureDesc texture_desc;
+        DepthDesc   depth_desc;
+    };
+    std::vector<PendingTexture> pending;
+
+    for (auto it = textures_.begin(); it != textures_.end();) {
+        if (!it->second.follow_swapchain) {
+            ++it;
+            continue;
+        }
+        PendingTexture entry;
+        entry.token = it->first;
+        entry.depth = it->second.depth;
+        entry.texture_desc = it->second.texture_desc;
+        entry.depth_desc = it->second.depth_desc;
+        pending.push_back(entry);
+        destroyTextureData(it->second);
+        it = textures_.erase(it);
+    }
+
+    for (const PendingTexture& entry : pending) {
+        if (entry.depth) {
+            createDepth(entry.token, entry.depth_desc);
+        } else {
+            createTexture(entry.token, entry.texture_desc);
+        }
+    }
 }
 
 void VulkanGraphBackend::setFrameImage(uint32_t image_index) {

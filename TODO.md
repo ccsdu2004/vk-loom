@@ -33,6 +33,9 @@
 - [x] Material GPU：SPIR-V 文件加载、shader module、descriptor set layout/pool/set、pipeline layout、按 `VertexLayout` 缓存的 graphics pipeline
 - [x] Dynamic rendering：device 扩展/feature、pass begin/end、swapchain color attachment、viewport/scissor、present 布局转换
 - [x] `samples/hello_loom`：预编译 `triangle.vert.spv` / `triangle.frag.spv`，默认 forward pass 实际绘制三角形
+- [x] Debug Vulkan validation layer（`LOOM_VULKAN_VALIDATION`）与 debug messenger；sample / renderer tests 无 validation 报错
+- [x] 跨帧屏障使用 backend 记录的 `last_usage`；`BufferDesc::usage_flags` 白名单过滤
+- [x] swapchain 尺寸图资源在 resize 时重建；Mesh / Material GPU 资源注册到 Renderer，Renderer 先销毁时也能释放
 
 ## 下一步
 

@@ -58,6 +58,21 @@ bool supportsExtension(const std::vector<VkExtensionProperties>& extensions,
     return false;
 }
 
+#ifdef LOOM_VULKAN_VALIDATION_ENABLED
+VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
+    VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+    VkDebugUtilsMessageTypeFlagsEXT,
+    const VkDebugUtilsMessengerCallbackDataEXT* data, void*) {
+    if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) {
+        std::fprintf(stderr, "loom: Vulkan validation: %s\n",
+                     data != nullptr && data->pMessage != nullptr
+                         ? data->pMessage
+                         : "(no message)");
+    }
+    return VK_FALSE;
+}
+#endif
+
 }  // namespace
 
 Expected<std::unique_ptr<VulkanContext>, Error> VulkanContext::create(
@@ -156,6 +171,18 @@ void VulkanContext::destroy() noexcept {
         surface_ = VK_NULL_HANDLE;
     }
     if (instance_ != VK_NULL_HANDLE) {
+#ifdef LOOM_VULKAN_VALIDATION_ENABLED
+        if (debug_messenger_ != VK_NULL_HANDLE) {
+            auto destroy_messenger =
+                reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
+                    vkGetInstanceProcAddr(instance_,
+                                          "vkDestroyDebugUtilsMessengerEXT"));
+            if (destroy_messenger != nullptr) {
+                destroy_messenger(instance_, debug_messenger_, nullptr);
+            }
+            debug_messenger_ = VK_NULL_HANDLE;
+        }
+#endif
         vkDestroyInstance(instance_, nullptr);
         instance_ = VK_NULL_HANDLE;
     }
@@ -174,6 +201,39 @@ Expected<void, Error> VulkanContext::createInstance() {
     std::vector<const char*> extensions(required_extensions,
                                         required_extensions + extension_count);
 
+#ifdef LOOM_VULKAN_VALIDATION_ENABLED
+    bool validation_available = false;
+    uint32_t layer_count = 0;
+    vkEnumerateInstanceLayerProperties(&layer_count, nullptr);
+    std::vector<VkLayerProperties> layers(layer_count);
+    if (layer_count > 0) {
+        vkEnumerateInstanceLayerProperties(&layer_count, layers.data());
+        for (const VkLayerProperties& layer : layers) {
+            if (std::strcmp(layer.layerName,
+                            "VK_LAYER_KHRONOS_validation") == 0) {
+                validation_available = true;
+                break;
+            }
+        }
+    }
+
+    uint32_t instance_extension_count = 0;
+    vkEnumerateInstanceExtensionProperties(nullptr, &instance_extension_count,
+                                           nullptr);
+    std::vector<VkExtensionProperties> instance_extensions(
+        instance_extension_count);
+    if (instance_extension_count > 0) {
+        vkEnumerateInstanceExtensionProperties(
+            nullptr, &instance_extension_count, instance_extensions.data());
+    }
+
+    const bool debug_utils_available =
+        supportsExtension(instance_extensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+    if (debug_utils_available) {
+        extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+    }
+#endif
+
     VkApplicationInfo application{};
     application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     application.pApplicationName = "Loom";
@@ -189,11 +249,43 @@ Expected<void, Error> VulkanContext::createInstance() {
         static_cast<uint32_t>(extensions.size());
     create_info.ppEnabledExtensionNames = extensions.data();
 
+#ifdef LOOM_VULKAN_VALIDATION_ENABLED
+    const char* validation_layers[] = {"VK_LAYER_KHRONOS_validation"};
+    if (validation_available) {
+        create_info.enabledLayerCount = 1;
+        create_info.ppEnabledLayerNames = validation_layers;
+    }
+#endif
+
     const VkResult result =
         vkCreateInstance(&create_info, nullptr, &instance_);
     if (result != VK_SUCCESS) {
         return vulkanError("vkCreateInstance", result);
     }
+
+#ifdef LOOM_VULKAN_VALIDATION_ENABLED
+    if (debug_utils_available) {
+        auto create_messenger =
+            reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
+                vkGetInstanceProcAddr(instance_,
+                                      "vkCreateDebugUtilsMessengerEXT"));
+        if (create_messenger != nullptr) {
+            VkDebugUtilsMessengerCreateInfoEXT messenger_info{};
+            messenger_info.sType =
+                VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
+            messenger_info.messageSeverity =
+                VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
+                VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+            messenger_info.messageType =
+                VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
+                VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+            messenger_info.pfnUserCallback = debugCallback;
+            create_messenger(instance_, &messenger_info, nullptr,
+                             &debug_messenger_);
+        }
+    }
+#endif
     return {};
 }
 

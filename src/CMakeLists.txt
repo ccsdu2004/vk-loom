@@ -32,6 +32,12 @@ if(LOOM_VULKAN_FOUND)
         device/VulkanMaterial.cpp
         device/VulkanPipelineCache.cpp
     )
+    if(LOOM_VULKAN_VALIDATION)
+        target_compile_definitions(
+            loom PRIVATE
+            $<$<CONFIG:Debug>:LOOM_VULKAN_VALIDATION_ENABLED>
+        )
+    endif()
 endif()
 
 add_library(loom::loom ALIAS loom)

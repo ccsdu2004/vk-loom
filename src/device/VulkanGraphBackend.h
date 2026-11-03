@@ -48,12 +48,17 @@ private:
         uint32_t           width = 0;
         uint32_t           height = 0;
         bool               depth = false;
+        bool               follow_swapchain = false;
+        TextureDesc        texture_desc;
+        DepthDesc          depth_desc;
+        GraphResourceUsage last_usage = GraphResourceUsage::Undefined;
     };
 
     struct BufferData {
         VkBuffer       buffer = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
         VkDeviceSize   size = 0;
+        GraphResourceUsage last_usage = GraphResourceUsage::Undefined;
     };
 
     static VkFormat toVulkanFormat(TextureFormat format) noexcept;

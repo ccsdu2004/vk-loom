@@ -9,6 +9,7 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
 option(LOOM_FETCH_DEPS "Fetch VMA/GLFW with FetchContent when no local copy is found" OFF)
+option(LOOM_VULKAN_VALIDATION "Enable the Vulkan validation layer in Debug builds" ON)
 option(LOOM_GLFW_STATIC_RUNTIME "Link GLFW built with the static CRT (/MT)" OFF)
 option(LOOM_BUILD_SAMPLES "Build sample programs" ON)
 option(LOOM_BUILD_TESTS "Build contract tests" ON)
