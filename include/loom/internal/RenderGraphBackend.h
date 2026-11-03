@@ -32,6 +32,28 @@ public:
     virtual void transition(CommandBuffer& command_buffer, const void* token,
                             bool is_buffer, GraphResourceUsage from,
                             GraphResourceUsage to) = 0;
+
+    virtual bool beginPass(CommandBuffer& command_buffer, bool swapchain,
+                           const void* color, const void* depth) {
+        (void)command_buffer;
+        (void)swapchain;
+        (void)color;
+        (void)depth;
+        return false;
+    }
+
+    virtual void endPass(CommandBuffer& command_buffer) {
+        (void)command_buffer;
+    }
+
+    virtual void preparePresent(CommandBuffer& command_buffer,
+                                uint32_t image_index) {
+        (void)command_buffer;
+        (void)image_index;
+    }
+
+    virtual void onSwapchainRecreated() {}
+    virtual void setFrameImage(uint32_t image_index) { (void)image_index; }
 };
 
 }  // namespace loom::detail

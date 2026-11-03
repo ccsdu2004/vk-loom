@@ -7,17 +7,56 @@
 #include <loom/Predef.h>
 #include <loom/RenderGraph.h>
 
+#include <cstdint>
+#include <functional>
 #include <memory>
+#include <vector>
 
 namespace loom::detail {
 
 class RenderGraphBackend;
+
+struct MeshGpuData {
+    void*    vertex_buffer = nullptr;
+    void*    index_buffer = nullptr;
+    uint64_t vertex_bytes = 0;
+    uint64_t index_bytes = 0;
+    std::function<void()> destroy;
+};
+
+struct MaterialUniformBuffer {
+    uint32_t binding = 0;
+    void*    buffer = nullptr;
+    void*    memory = nullptr;
+    void*    mapped = nullptr;
+    uint64_t size = 0;
+};
+
+struct MaterialGpuData {
+    void* vertex_shader = nullptr;
+    void* fragment_shader = nullptr;
+    void* descriptor_set_layout = nullptr;
+    void* pipeline_layout = nullptr;
+    void* descriptor_pool = nullptr;
+    void* descriptor_set = nullptr;
+    std::vector<MaterialUniformBuffer> uniform_buffers;
+    bool  requires_depth = false;
+    bool  depth_test = true;
+    bool  depth_write = true;
+    uint32_t blend_mode = 0;
+    uint32_t cull_mode = 0;
+    std::function<void()> destroy;
+};
 
 class ResourceFactory {
 public:
     static Expected<std::unique_ptr<Mesh>, Error> makeMesh(const MeshData& data);
     static Expected<std::unique_ptr<Material>, Error> makeMaterial(
         const MaterialDesc& desc);
+    static void attachMeshGpuData(Mesh& mesh, MeshGpuData data);
+    static const MeshGpuData& meshGpuData(const Mesh& mesh);
+    static void attachMaterialGpuData(Material& material, MaterialGpuData data);
+    static const MaterialGpuData& materialGpuData(const Material& material);
     static FrameContext makeFrameContext(FrameContextState& state);
     static RenderGraph makeRenderGraph(
         SubmitPolicy& submit_policy,

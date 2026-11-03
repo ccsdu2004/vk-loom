@@ -2,6 +2,7 @@
 
 #include <loom/Camera.h>
 #include <loom/DeletionQueue.h>
+#include <loom/internal/Buffer.h>
 #include <loom/internal/FrameContextState.h>
 #include <loom/internal/RenderGraphBackend.h>
 #include <loom/internal/ResourceFactory.h>
@@ -28,16 +29,6 @@ namespace loom {
 class Texture {
 public:
     explicit Texture(std::string name) : name_(std::move(name)) {}
-
-    const std::string& name() const noexcept { return name_; }
-
-private:
-    std::string name_;
-};
-
-class Buffer {
-public:
-    explicit Buffer(std::string name) : name_(std::move(name)) {}
 
     const std::string& name() const noexcept { return name_; }
 
@@ -605,6 +596,42 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
             }
         }
 
+        const void* color_attachment = nullptr;
+        const void* depth_attachment = nullptr;
+        for (uint32_t resource : pass.writes) {
+            const Impl::ResourceRecord& record = impl_->resources[resource];
+            if (record.kind != Impl::ResourceKind::Texture) {
+                continue;
+            }
+            if (record.is_depth) {
+                if (depth_attachment == nullptr) {
+                    depth_attachment = record.pointer;
+                }
+            } else if (color_attachment == nullptr) {
+                color_attachment = record.pointer;
+            }
+        }
+        for (uint32_t resource : pass.read_writes) {
+            const Impl::ResourceRecord& record = impl_->resources[resource];
+            if (record.kind != Impl::ResourceKind::Texture) {
+                continue;
+            }
+            if (record.is_depth) {
+                if (depth_attachment == nullptr) {
+                    depth_attachment = record.pointer;
+                }
+            } else if (color_attachment == nullptr) {
+                color_attachment = record.pointer;
+            }
+        }
+
+        bool rendering = false;
+        if (impl_->backend != nullptr) {
+            rendering = impl_->backend->beginPass(
+                command_buffer, pass.write_swapchain, color_attachment,
+                depth_attachment);
+        }
+
         FrameParams pass_params = params;
         if (pass.camera.has_value()) {
             pass_params.view_matrix = pass.camera->view();
@@ -616,14 +643,17 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
             pass.callback(command_buffer, pass_params);
         }
 
-        if (impl_->submit_policy == nullptr) {
-            continue;
+        if (impl_->submit_policy != nullptr) {
+            for (const MaterialHandle& override_material :
+                 pass.submit_batches) {
+                SubmitContext context{command_buffer, pass_params, frame,
+                                      items, override_material};
+                impl_->submit_policy->submit(context);
+            }
         }
 
-        for (const MaterialHandle& override_material : pass.submit_batches) {
-            SubmitContext context{command_buffer, pass_params, frame, items,
-                                  override_material};
-            impl_->submit_policy->submit(context);
+        if (rendering) {
+            impl_->backend->endPass(command_buffer);
         }
     }
 }

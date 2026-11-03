@@ -4,7 +4,9 @@
 
 #include <vulkan/vulkan.h>
 
+#include <cstdint>
 #include <unordered_map>
+#include <vector>
 
 namespace loom::detail {
 
@@ -28,14 +30,24 @@ public:
                     bool is_buffer, GraphResourceUsage from,
                     GraphResourceUsage to) override;
 
+    bool beginPass(CommandBuffer& command_buffer, bool swapchain,
+                   const void* color, const void* depth) override;
+    void endPass(CommandBuffer& command_buffer) override;
+    void preparePresent(CommandBuffer& command_buffer,
+                        uint32_t image_index) override;
+    void onSwapchainRecreated() override;
+    void setFrameImage(uint32_t image_index) override;
+
 private:
     struct TextureData {
-        VkImage        image = VK_NULL_HANDLE;
-        VkImageView    view = VK_NULL_HANDLE;
-        VkDeviceMemory memory = VK_NULL_HANDLE;
-        VkImageLayout  layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        VkImage            image = VK_NULL_HANDLE;
+        VkImageView        view = VK_NULL_HANDLE;
+        VkDeviceMemory     memory = VK_NULL_HANDLE;
+        VkImageLayout      layout = VK_IMAGE_LAYOUT_UNDEFINED;
         VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
-        bool           depth = false;
+        uint32_t           width = 0;
+        uint32_t           height = 0;
+        bool               depth = false;
     };
 
     struct BufferData {
@@ -52,10 +64,20 @@ private:
 
     void destroyTextureData(TextureData& data) noexcept;
     void destroyBufferData(BufferData& data) noexcept;
+    void transitionSwapchain(CommandBuffer& command_buffer,
+                             VkImageLayout new_layout, VkAccessFlags src_access,
+                             VkPipelineStageFlags src_stage,
+                             VkPipelineStageFlags dst_stage,
+                             VkAccessFlags dst_access);
 
     VulkanContext& context_;
     std::unordered_map<const void*, TextureData> textures_;
     std::unordered_map<const void*, BufferData> buffers_;
+    std::vector<VkImageLayout> swapchain_layouts_;
+    uint32_t current_image_ = 0;
+    bool     rendering_active_ = false;
+    bool     active_is_swapchain_ = false;
+    bool     present_prepared_ = false;
 };
 
 }  // namespace loom::detail

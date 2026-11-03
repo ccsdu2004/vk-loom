@@ -42,6 +42,7 @@ struct Rect2D;
 struct RenderItem;
 struct SubmitContext;
 struct TextureDesc;
+struct VertexLayout;
 struct Viewport;
 struct WindowDesc;
 

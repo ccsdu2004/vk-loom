@@ -5,11 +5,20 @@
 
 #include <vulkan/vulkan.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace loom::detail {
+
+struct BufferAllocation {
+    VkBuffer       buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    uint64_t       size = 0;
+    void*          mapped = nullptr;
+};
 
 class VulkanContext {
 public:
@@ -45,12 +54,28 @@ public:
                                               : VK_NULL_HANDLE;
     }
     bool recreatePending() const noexcept { return recreate_pending_; }
+    bool supportsDynamicRendering() const noexcept {
+        return dynamic_rendering_;
+    }
+    PFN_vkCmdBeginRenderingKHR cmdBeginRendering() const noexcept {
+        return begin_rendering_;
+    }
+    PFN_vkCmdEndRenderingKHR cmdEndRendering() const noexcept {
+        return end_rendering_;
+    }
 
     Expected<void, Error> recreate(uint32_t width, uint32_t height);
     void setPresentMode(PresentMode mode) noexcept { present_mode_ = mode; }
 
     Expected<uint32_t, Error> beginFrame(uint32_t slot);
     Expected<void, Error> endFrame(uint32_t slot, uint32_t image_index);
+
+    Expected<BufferAllocation, Error> uploadBuffer(
+        std::span<const std::byte> data, VkBufferUsageFlags usage);
+    Expected<BufferAllocation, Error> createMappedBuffer(
+        uint64_t size, VkBufferUsageFlags usage);
+    void destroyBuffer(BufferAllocation& allocation) noexcept;
+    Expected<void, Error> waitIdle();
 
 private:
     VulkanContext() = default;
@@ -67,6 +92,11 @@ private:
 
     uint32_t clampExtent(uint32_t value, uint32_t minimum,
                          uint32_t maximum) const noexcept;
+    uint32_t findMemoryType(uint32_t type_bits,
+                            VkMemoryPropertyFlags properties) const noexcept;
+    Expected<BufferAllocation, Error> createBuffer(
+        uint64_t size, VkBufferUsageFlags usage,
+        VkMemoryPropertyFlags memory_properties);
 
     VkInstance       instance_ = VK_NULL_HANDLE;
     VkSurfaceKHR     surface_ = VK_NULL_HANDLE;
@@ -91,10 +121,16 @@ private:
     std::vector<VkSemaphore>     render_finished_;
     std::vector<VkFence>         in_flight_;
 
+    VkCommandPool upload_pool_ = VK_NULL_HANDLE;
+    VkFence       upload_fence_ = VK_NULL_HANDLE;
+
     PresentMode present_mode_ = PresentMode::Fifo;
     uint32_t    width_ = 0;
     uint32_t    height_ = 0;
     bool        recreate_pending_ = false;
+    bool        dynamic_rendering_ = false;
+    PFN_vkCmdBeginRenderingKHR begin_rendering_ = nullptr;
+    PFN_vkCmdEndRenderingKHR end_rendering_ = nullptr;
 };
 
 }  // namespace loom::detail

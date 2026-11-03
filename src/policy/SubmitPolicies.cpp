@@ -2,6 +2,7 @@
 
 #include <loom/Material.h>
 #include <loom/Mesh.h>
+#include <loom/MeshData.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -53,6 +54,20 @@ void drawItem(CommandBuffer& command_buffer, const RenderItem& item) {
     }
 }
 
+void bindMesh(CommandBuffer& command_buffer, const RenderItem& item) {
+    if (!item.mesh) {
+        return;
+    }
+
+    const Mesh& mesh = *item.mesh.get();
+    if (const BufferHandle vertex_buffer = mesh.vertexBuffer()) {
+        command_buffer.bindVertexBuffer(0, vertex_buffer);
+    }
+    if (const BufferHandle index_buffer = mesh.indexBuffer()) {
+        command_buffer.bindIndexBuffer(index_buffer);
+    }
+}
+
 void submitItem(const SubmitContext& context, const RenderItem& item,
                 uint32_t per_item_transform_binding) {
     const MaterialHandle material = effectiveMaterial(context, item);
@@ -60,9 +75,15 @@ void submitItem(const SubmitContext& context, const RenderItem& item,
         return;
     }
 
+    bindMesh(context.command_buffer, item);
     writeWorldTransform(material, per_item_transform_binding,
                         item.world_transform);
-    context.command_buffer.bindMaterial(material);
+    if (item.mesh) {
+        context.command_buffer.bindMaterial(
+            material, item.mesh.get()->vertexLayout());
+    } else {
+        context.command_buffer.bindMaterial(material, VertexLayout{});
+    }
     drawItem(context.command_buffer, item);
 }
 

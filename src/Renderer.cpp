@@ -10,10 +10,13 @@
 #include "device/VulkanCommandBuffer.h"
 #include "device/VulkanContext.h"
 #include "device/VulkanGraphBackend.h"
+#include "device/VulkanMaterial.h"
+#include "device/VulkanPipelineCache.h"
 
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -82,8 +85,9 @@ struct Renderer::Impl {
     Window*                          window = nullptr;
     Profile                          profile;
     std::shared_ptr<ResourceManager> resource_manager;
-    std::unique_ptr<detail::VulkanContext> context;
+    std::shared_ptr<detail::VulkanContext> context;
     std::unique_ptr<detail::VulkanGraphBackend> backend;
+    std::shared_ptr<detail::VulkanPipelineCache> pipeline_cache;
     RenderGraph                      graph;
     std::unique_ptr<detail::VulkanCommandBuffer> active_command_buffer;
 
@@ -129,9 +133,18 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     }
 
     auto impl = std::make_unique<Impl>(window, std::move(profile));
-    impl->context = std::move(*context);
+    impl->context = std::shared_ptr<detail::VulkanContext>(
+        std::move(*context));
+    if (!impl->context->supportsDynamicRendering()) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::create: dynamic rendering is unavailable on "
+                     "this device"};
+    }
     impl->backend =
         std::make_unique<detail::VulkanGraphBackend>(*impl->context);
+    impl->pipeline_cache =
+        std::make_shared<detail::VulkanPipelineCache>(*impl->context);
+    impl->backend->onSwapchainRecreated();
     impl->graph = detail::ResourceFactory::makeRenderGraph(
         *impl->profile.submit, impl->backend.get());
     addDefaultForwardPass(impl->graph);
@@ -154,6 +167,51 @@ Expected<MeshOwner, Error> Renderer::createMesh(MeshData mesh_data) {
     if (!mesh) {
         return mesh.error();
     }
+
+    detail::BufferAllocation vertex_buffer;
+    detail::BufferAllocation index_buffer;
+
+    if (!mesh_data.vertex_data.empty()) {
+        auto uploaded = impl_->context->uploadBuffer(
+            std::span<const std::byte>(mesh_data.vertex_data),
+            VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        if (!uploaded) {
+            return uploaded.error();
+        }
+        vertex_buffer = *uploaded;
+    }
+
+    if (!mesh_data.indices.empty()) {
+        const auto* index_bytes =
+            reinterpret_cast<const std::byte*>(mesh_data.indices.data());
+        auto uploaded = impl_->context->uploadBuffer(
+            std::span<const std::byte>(
+                index_bytes,
+                mesh_data.indices.size() * sizeof(uint32_t)),
+            VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        if (!uploaded) {
+            impl_->context->destroyBuffer(vertex_buffer);
+            return uploaded.error();
+        }
+        index_buffer = *uploaded;
+    }
+
+    detail::MeshGpuData gpu;
+    gpu.vertex_buffer = reinterpret_cast<void*>(vertex_buffer.buffer);
+    gpu.index_buffer = reinterpret_cast<void*>(index_buffer.buffer);
+    gpu.vertex_bytes = vertex_buffer.size;
+    gpu.index_bytes = index_buffer.size;
+
+    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
+    gpu.destroy = [weak_context, vertex_buffer, index_buffer]() mutable {
+        if (auto context = weak_context.lock()) {
+            (void)context->waitIdle();
+            context->destroyBuffer(vertex_buffer);
+            context->destroyBuffer(index_buffer);
+        }
+    };
+
+    detail::ResourceFactory::attachMeshGpuData(**mesh, std::move(gpu));
     return impl_->resource_manager->adopt(mesh->release());
 }
 
@@ -167,6 +225,30 @@ Expected<MaterialOwner, Error> Renderer::createMaterial(MaterialDesc desc) {
     if (!material) {
         return material.error();
     }
+
+    auto gpu = detail::createVulkanMaterial(*impl_->context, desc,
+                                            impl_->context);
+    if (!gpu) {
+        return gpu.error();
+    }
+    detail::ResourceFactory::attachMaterialGpuData(**material,
+                                                   std::move(*gpu));
+
+    auto& stored_gpu = const_cast<detail::MaterialGpuData&>(
+        detail::ResourceFactory::materialGpuData(**material));
+    std::function<void()> previous_destroy = stored_gpu.destroy;
+    std::weak_ptr<detail::VulkanPipelineCache> weak_cache =
+        impl_->pipeline_cache;
+    const void* material_key = &stored_gpu;
+    stored_gpu.destroy = [weak_cache, material_key, previous_destroy]() {
+        if (auto cache = weak_cache.lock()) {
+            cache->removeMaterial(material_key);
+        }
+        if (previous_destroy) {
+            previous_destroy();
+        }
+    };
+
     return impl_->resource_manager->adopt(material->release());
 }
 
@@ -404,6 +486,7 @@ FrameContext Renderer::beginFrame() {
                          recreated.error().message.c_str());
             return FrameContext(nullptr);
         }
+        self.backend->onSwapchainRecreated();
     }
 
     self.slot = self.frame_index %
@@ -416,6 +499,7 @@ FrameContext Renderer::beginFrame() {
     }
 
     self.image_index = *image_index;
+    self.backend->setFrameImage(self.image_index);
     ++self.frame_index;
     self.in_frame = true;
     self.frame_begun = true;
@@ -428,7 +512,8 @@ FrameContext Renderer::beginFrame() {
 
     self.active_command_buffer =
         std::make_unique<detail::VulkanCommandBuffer>(
-            self.context->commandBuffer(self.slot), self.context->device());
+            self.context->commandBuffer(self.slot), self.context->device(),
+            self.pipeline_cache.get());
 
     self.frame_state.timeline_value = self.frame_index;
     self.frame_state.swapchain_image_index = self.image_index;
@@ -474,6 +559,9 @@ void Renderer::endFrame() {
             self.graph.execute(*self.active_command_buffer, self.frame_params,
                                visible_items);
         }
+
+        self.backend->preparePresent(*self.active_command_buffer,
+                                     self.image_index);
 
         auto submitted = self.context->endFrame(self.slot, self.image_index);
         if (!submitted) {

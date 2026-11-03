@@ -63,7 +63,7 @@
 | 接口 | `loom::SubmitPolicy` |
 | 内置实现 | **`CpuSortedSubmitPolicy`（默认）**、`IndirectSubmitPolicy`、`GpuDrivenSubmitPolicy`、`ImmediateSubmitPolicy`（每 item 立即发 draw，不做排序） |
 | 输入 | `const SubmitContext&`（`command_buffer` / `frame_params` / `frame` / `items` / `override_material`），见契约 §7.0 |
-| 契约 | ① 输入是 `SubmitContext`，items 已由 `CullPolicy` 过滤；② 不得假设描述符绑定模型；③ 输出命令必须可在当前 `CommandBuffer` 中录制；④ 不得持有跨帧的 `RenderItem` 引用或 `SubmitContext` 引用；⑤ **由 `RenderGraph` 内部调用**，不直接暴露给 `Renderer`，也不得持有 `Renderer` / `RenderGraph` 指针；⑥ 对每个 `RenderItem`，必须在绘制前把 `world_transform` 写入材质声明的逐 item binding（默认 binding **1**，大小 `sizeof(glm::mat4)`）；材质未声明时跳过并记录警告；⑦ **必须遵守 `SubmitContext::override_material`** [ADR-015]：非空时整批绑定它并忽略 `item.material`，空视图时使用 `item.material`；覆盖不改变 items 的数量或顺序 |
+| 契约 | ① 输入是 `SubmitContext`，items 已由 `CullPolicy` 过滤；② 不得假设描述符绑定模型；③ 输出命令必须可在当前 `CommandBuffer` 中录制；④ 不得持有跨帧的 `RenderItem` 引用或 `SubmitContext` 引用；⑤ **由 `RenderGraph` 内部调用**，不直接暴露给 `Renderer`，也不得持有 `Renderer` / `RenderGraph` 指针；⑥ 对每个 `RenderItem`，必须在绘制前把 `world_transform` 写入材质声明的逐 item binding（默认 binding **1**，大小 `sizeof(glm::mat4)`）；材质未声明时跳过并记录警告；⑦ **必须遵守 `SubmitContext::override_material`** [ADR-015]：非空时整批绑定它并忽略 `item.material`，空视图时使用 `item.material`；覆盖不改变 items 的数量或顺序；⑧ 每次 draw 前绑定 `item.mesh` 的 vertex/index buffer，并把 `Mesh::vertexLayout()` 传给 layout-aware 的 `bindMaterial` [ADR-021] |
 | 组合约束 | 需要 `RenderItem` 提供 `bounds` 和 `sort_key`；`GpuDrivenSubmitPolicy` 需要 `BackendPolicy::supports_compute_passes()` |
 | 绑定模型 | 逐对象绑定、bindless 数组索引都是本策略的内部实现；`Material::bindings()` 提供已解析值，`SubmitPolicy` 负责落实到 `VkWriteDescriptorSet`。绑定哪个材质由 `SubmitContext::override_material` 决定（ADR-015） |
 

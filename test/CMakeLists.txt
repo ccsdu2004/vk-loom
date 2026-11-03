@@ -60,6 +60,10 @@ gtest_discover_tests(render_graph_contract)
 if(LOOM_VULKAN_FOUND)
     add_executable(renderer_contract contract/RendererContract.cpp)
     target_link_libraries(renderer_contract PRIVATE loom::loom loom::gtest)
+    target_compile_definitions(
+        renderer_contract PRIVATE
+        LOOM_TEST_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+    )
     # Requires a windowing session and a Vulkan device; skip with
     # `ctest -LE requires_display`.
     gtest_discover_tests(renderer_contract PROPERTIES LABELS "requires_display")

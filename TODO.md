@@ -27,19 +27,26 @@
 - [x] 默认 forward pass 注入、CPU 侧 cull → graph execute 帧循环；mesh / material 仍为 CPU 侧对象
 - [x] 图资源（color / depth / buffer）Vulkan 后端创建与销毁
 - [x] `compile()` 规划资源屏障与布局（Undefined → attachment → sampled），`execute()` 在 pass 前注入；`exportJson()` 输出 `barriers`
-- [x] `RenderGraphBackend` + `VulkanGraphBackend`；`RenderGraphContract` / `RendererContract` 覆盖屏障计划、资源创建与离屏图执行（swapchain 最终布局仍由 `VulkanContext::endFrame` 负责）
+- [x] `RenderGraphBackend` + `VulkanGraphBackend`；`RenderGraphContract` / `RendererContract` 覆盖屏障计划、资源创建与离屏图执行
+- [x] Mesh GPU 上传：staging → device-local vertex/index buffer，`MeshGpuData` 内部句柄与弱引用安全释放；`RendererContract` 覆盖非索引/索引 mesh 与 Renderer 先销毁路径
+- [x] ADR-021：`Mesh::vertexLayout()` / `vertexBuffer()` / `indexBuffer()`；layout-aware `CommandBuffer::bindMaterial`；`SubmitPolicy` 在材质前绑定 mesh buffer（`SubmitPolicyContract` 覆盖）
+- [x] Material GPU：SPIR-V 文件加载、shader module、descriptor set layout/pool/set、pipeline layout、按 `VertexLayout` 缓存的 graphics pipeline
+- [x] Dynamic rendering：device 扩展/feature、pass begin/end、swapchain color attachment、viewport/scissor、present 布局转换
+- [x] `samples/hello_loom`：预编译 `triangle.vert.spv` / `triangle.frag.spv`，默认 forward pass 实际绘制三角形
 
 ## 下一步
 
 ### 1. Vulkan 后端
 
-- [ ] `createMesh` / `createMaterial` 的 GPU 资源上传（staging、descriptor、pipeline；当前 `CommandBuffer::bindMaterial` 仍为 no-op）
 - [ ] 用真实 Vulkan 实现替换 `TimelineSyncPolicy` / `FenceArraySyncPolicy` 占位
+- [ ] 默认 forward pass 的 `requires_depth` 深度附件与 `PassBuilder::createDepth` 联动
+- [ ] `MaterialDesc::image_views` 的 sampled image / sampler 绑定（当前只建 descriptor layout/pool）
 - [ ] `GpuDrivenSubmitPolicy` / `GpuCullPolicy` 的 compute 路径
 - [ ] VMA 分配器接入（当前 `VmaAllocatorPolicy` 为对齐堆分配占位）
 
 ## 阻塞项
 
+- [ ] Dynamic rendering 目前是硬性要求；不支持该扩展的设备会拒绝 `Renderer::create`（LegacyRenderPass 回退未实现）
 - [ ] CMake 未找到 VMA（`LOOM_FETCH_DEPS=OFF`）；Vulkan SDK 已安装于 `D:\vullkan-sdk`
 - [ ] `RefCountLifetimePolicy` 依赖 `Texture` / `Buffer` 共享路径
 - [ ] GLFW vendored 静态库的 `LNK4098` 运行时库警告

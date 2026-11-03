@@ -443,7 +443,11 @@ public:
     const BoundingBox& localBounds() const noexcept;
     size_t vertexCount() const noexcept;
     size_t indexCount() const noexcept;
-    // 明确不暴露：VkBuffer、VkDeviceMemory
+
+    // GPU 资源视图（ADR-021）；不暴露 VkBuffer / VkDeviceMemory
+    const VertexLayout& vertexLayout() const noexcept;
+    BufferHandle vertexBuffer() const noexcept;
+    BufferHandle indexBuffer() const noexcept;
 };
 
 class Material {
@@ -474,6 +478,8 @@ public:
 **契约**：
 
 - `Mesh::localBounds()` 返回创建时传入的 `MeshData::local_bounds`。
+- `Mesh::vertexLayout()` 返回创建时传入的 `MeshData::layout`；空 Mesh 返回空布局。
+- `Mesh::vertexBuffer()` / `indexBuffer()` 返回 GPU buffer 的非拥有视图；对应 buffer 不存在时返回空视图。视图在 `Mesh` 销毁后失效。
 - `Material::setTexture` / `setUniform` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
 - `Material::setUniform` 的数据长度必须等于 `UniformBufferDesc::size`，否则返回 `InvalidMaterialUniformSize`。
 - `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/texture，不触发管线重建。
@@ -645,6 +651,9 @@ public:
     virtual void bindIndexBuffer(BufferHandle, uint64_t offset = 0) = 0;
     virtual void bindMaterial(MaterialHandle) = 0;
 
+    // 使用 mesh 布局选择 / 校验 pipeline（ADR-021）；默认转发到上面的重载
+    virtual void bindMaterial(MaterialHandle, const VertexLayout& layout);
+
     // 绘制
     virtual void draw(uint32_t vertex_count, uint32_t instance_count = 1,
                       uint32_t first_vertex = 0,
@@ -688,6 +697,7 @@ public:
 - `CommandBuffer` 只在 `FrameContext` 或 `PassBuilder::setCallback` 的有效期内可用。
 - `CommandBuffer` 是抽象接口；所有 `bind*` / `draw*` / `set*` 方法只是转发到后端的 `VkCommandBuffer`，**不做状态追踪**（状态追踪由 `RenderGraph` 负责）。契约测试用 recording fake 实现该接口。
 - `bindMaterial(MaterialHandle)` 原子地绑定该材质的 pipeline 与全部 descriptor set [ADR-017]；下一次 draw 使用它，直到下一次 `bindMaterial`。公开 API 不提供单独的 pipeline 绑定；需要原生 pipeline 时使用 `escapeHatch()`。
+- `bindMaterial(MaterialHandle, const VertexLayout&)` [ADR-021] 允许后端按 mesh 布局选择或校验 pipeline；默认实现必须等价于 `bindMaterial(MaterialHandle)`。layout 只在本次绑定内有效，后端不得跨帧保存引用。
 - `debugMarkerBegin` / `debugMarkerEnd` 自动打 `VkDebugUtilsLabel`，必须在同一次 `execute` 内成对调用。
 - `escapeHatch()` 是 R5 指定的唯一原生 Vulkan 入口。通过它录制的屏障、绑定、提交，**同步责任由使用者承担**，框架不为其补屏障。
 
@@ -1710,3 +1720,4 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | D17 | ADR-018：成员函数 / 自由函数使用 camelCase；C++ 源/头文件使用 PascalCase；`Window` 与数据契约已迁移；其余契约按模块迁移 | §4.1、09、adr/README |
 | D18 | ADR-019：长期门面 / 资源类使用 pimpl；值类型与每帧上下文不使用 owning pimpl；`Window` 已改为 `unique_ptr<Impl>` | §4.1、09、src/platform |
 | D19 | ADR-020：策略实现不进入公开头文件；内置策略由 `create*Policy()` 返回 `unique_ptr<Interface>`，实现放 `src/policy` | §9、06 §2.10、adr/README |
+| D20 | ADR-021：`Mesh` 暴露 `vertexLayout` / `vertexBuffer` / `indexBuffer`；`CommandBuffer` 增加 layout-aware `bindMaterial`；`SubmitPolicy` 在材质前绑定 mesh buffer | §3.3、§4.5、§10、adr/README |

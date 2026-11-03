@@ -6,15 +6,20 @@
 
 namespace loom::detail {
 
+class VulkanPipelineCache;
+
 class VulkanCommandBuffer final : public CommandBuffer {
 public:
-    VulkanCommandBuffer(VkCommandBuffer command_buffer, VkDevice device) noexcept;
+    VulkanCommandBuffer(VkCommandBuffer command_buffer, VkDevice device,
+                        VulkanPipelineCache* pipeline_cache = nullptr) noexcept;
 
     void bindVertexBuffer(uint32_t binding, BufferHandle buffer,
                           uint64_t offset = 0) override;
     void bindIndexBuffer(BufferHandle buffer, uint64_t offset = 0) override;
 
     void bindMaterial(MaterialHandle material) override;
+    void bindMaterial(MaterialHandle material,
+                      const VertexLayout& layout) override;
 
     void draw(uint32_t vertex_count, uint32_t instance_count = 1,
               uint32_t first_vertex = 0,
@@ -31,10 +36,14 @@ public:
 
     EscapeHatch escapeHatch() noexcept override;
 
+    void setRenderingActive(bool active) noexcept { rendering_active_ = active; }
+
 private:
-    VkCommandBuffer command_buffer_ = VK_NULL_HANDLE;
-    VkDevice        device_ = VK_NULL_HANDLE;
-    bool            pipeline_bound_ = false;
+    VkCommandBuffer      command_buffer_ = VK_NULL_HANDLE;
+    VkDevice             device_ = VK_NULL_HANDLE;
+    VulkanPipelineCache* pipeline_cache_ = nullptr;
+    bool                 pipeline_bound_ = false;
+    bool                 rendering_active_ = false;
 };
 
 }  // namespace loom::detail

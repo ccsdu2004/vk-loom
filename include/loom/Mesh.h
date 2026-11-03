@@ -1,6 +1,7 @@
 #pragma once
 
 #include <loom/BoundingBox.h>
+#include <loom/ResourceHandle.h>
 
 #include <cstddef>
 #include <memory>
@@ -24,6 +25,10 @@ public:
     const BoundingBox& localBounds() const noexcept;
     size_t vertexCount() const noexcept;
     size_t indexCount() const noexcept;
+
+    const VertexLayout& vertexLayout() const noexcept;
+    BufferHandle vertexBuffer() const noexcept;
+    BufferHandle indexBuffer() const noexcept;
 
 private:
     struct Impl;

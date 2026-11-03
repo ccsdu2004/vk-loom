@@ -26,6 +26,7 @@
 | ADR-018 | 公共方法命名采用 camelCase | Accepted | 成员函数 / 自由函数 camelCase；类型 PascalCase；变量与数据成员 snake_case（见 `ADR-018-naming-convention.md`、`09-LOOM-CODING-STYLE.md`） |
 | ADR-019 | Pimpl 的使用范围 | Accepted | 长期门面/资源类用 `unique_ptr<Impl>`；值类型与每帧上下文不用 owning pimpl（见 `ADR-019-pimpl-usage.md`） |
 | ADR-020 | 策略实现隐藏与工厂构造 | Accepted | 公开头文件只保留接口与 `create*Policy()`；内置实现放 `src/policy`（见 `ADR-020-policy-factory.md`） |
+| ADR-021 | Mesh 暴露布局与 buffer 视图，SubmitPolicy 绑定网格 | Accepted | Mesh::vertexLayout / vertexBuffer / indexBuffer；layout-aware bindMaterial；见 ADR-021-mesh-buffer-layout-binding.md |
 
 ------
 

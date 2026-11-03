@@ -4,6 +4,7 @@
 
 #include <loom/Loom.h>
 #include <loom/builtin/Meshes.h>
+#include <loom/internal/ResourceFactory.h>
 #include <loom/policy/SubmitPolicy.h>
 
 #include <cstddef>
@@ -28,6 +29,10 @@ loom::Window requireWindow(loom::WindowDesc desc) {
 loom::Expected<loom::Renderer, loom::Error> tryRenderer(
     loom::Window& window, loom::Profile profile) {
     return loom::Renderer::create(window, std::move(profile));
+}
+
+std::string testShader(const char* name) {
+    return std::string(LOOM_TEST_SHADER_DIR) + "/" + name;
 }
 
 class CountingRendererSubmitPolicy final : public loom::SubmitPolicy {
@@ -79,8 +84,8 @@ TEST(Renderer, SimpleProfileRunsFrames) {
     ASSERT_TRUE(mesh);
 
     auto material = renderer.createMaterial(loom::MaterialDesc{
-        .vertex_shader = "triangle.vert",
-        .fragment_shader = "triangle.frag",
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
         .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
     });
     ASSERT_TRUE(material);
@@ -93,6 +98,148 @@ TEST(Renderer, SimpleProfileRunsFrames) {
         renderer.draw(mesh->view(), material->view());
         renderer.endFrame();
     }
+}
+
+TEST(Renderer, MeshUploadsVertexBuffer) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer mesh upload",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    const loom::MeshData data = loom::builtin::meshes::triangle();
+    auto mesh = renderer.createMesh(data);
+    ASSERT_TRUE(mesh);
+
+    loom::MeshOwner& owner = *mesh;
+    const loom::detail::MeshGpuData& gpu =
+        loom::detail::ResourceFactory::meshGpuData(*owner.get());
+    EXPECT_TRUE(gpu.vertex_buffer != nullptr);
+    EXPECT_TRUE(gpu.index_buffer == nullptr);
+    EXPECT_EQ(gpu.vertex_bytes, data.vertex_data.size());
+    EXPECT_EQ(gpu.index_bytes, 0u);
+    EXPECT_TRUE(static_cast<bool>(gpu.destroy));
+
+    EXPECT_EQ(owner->vertexLayout().stride, data.layout.stride);
+    EXPECT_TRUE(owner->vertexBuffer());
+    EXPECT_FALSE(owner->indexBuffer());
+}
+
+TEST(Renderer, MeshUploadsIndexedBuffers) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer indexed upload",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    const loom::MeshData data = loom::builtin::meshes::cube();
+    auto mesh = renderer.createMesh(data);
+    ASSERT_TRUE(mesh);
+
+    loom::MeshOwner& owner = *mesh;
+    const loom::detail::MeshGpuData& gpu =
+        loom::detail::ResourceFactory::meshGpuData(*owner.get());
+    EXPECT_TRUE(gpu.vertex_buffer != nullptr);
+    EXPECT_TRUE(gpu.index_buffer != nullptr);
+    EXPECT_EQ(gpu.vertex_bytes, data.vertex_data.size());
+    EXPECT_EQ(gpu.index_bytes, data.indices.size() * sizeof(uint32_t));
+    EXPECT_TRUE(static_cast<bool>(gpu.destroy));
+
+    EXPECT_EQ(owner->vertexLayout().stride, data.layout.stride);
+    EXPECT_TRUE(owner->vertexBuffer());
+    EXPECT_TRUE(owner->indexBuffer());
+}
+
+TEST(Renderer, MeshDestroyAfterRendererIsSafe) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer mesh lifetime",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+
+    loom::MeshOwner mesh_owner;
+    {
+        auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+        if (!renderer_result) {
+            GTEST_SKIP() << "Renderer::create failed: "
+                         << renderer_result.error().message;
+        }
+        loom::Renderer renderer = std::move(*renderer_result);
+
+        auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+        ASSERT_TRUE(mesh);
+        mesh_owner = std::move(*mesh);
+    }
+
+    EXPECT_TRUE(static_cast<bool>(mesh_owner));
+}
+
+TEST(Renderer, MaterialCreatesGpuResources) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer material gpu",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+    });
+    ASSERT_TRUE(material);
+
+    loom::MaterialOwner& owner = *material;
+    const loom::detail::MaterialGpuData& gpu =
+        loom::detail::ResourceFactory::materialGpuData(*owner.get());
+    EXPECT_TRUE(gpu.vertex_shader != nullptr);
+    EXPECT_TRUE(gpu.fragment_shader != nullptr);
+    EXPECT_TRUE(gpu.descriptor_set_layout != nullptr);
+    EXPECT_TRUE(gpu.pipeline_layout != nullptr);
+    EXPECT_TRUE(static_cast<bool>(owner->pipeline()));
+}
+
+TEST(Renderer, MissingShaderFileFails) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer missing shader",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("missing.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+    });
+    ASSERT_FALSE(material);
+    EXPECT_EQ(material.error().code,
+              loom::Error::Code::ShaderFileNotFound);
 }
 
 TEST(Renderer, DefaultForwardPassSubmitsItems) {
@@ -118,8 +265,8 @@ TEST(Renderer, DefaultForwardPassSubmitsItems) {
     ASSERT_TRUE(mesh);
 
     auto material = renderer.createMaterial(loom::MaterialDesc{
-        .vertex_shader = "triangle.vert",
-        .fragment_shader = "triangle.frag",
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
         .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
     });
     ASSERT_TRUE(material);

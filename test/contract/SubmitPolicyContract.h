@@ -65,6 +65,20 @@ std::unique_ptr<MeshHolder> makeMeshHolder(bool indexed) {
     return std::make_unique<MeshHolder>(std::move(*created));
 }
 
+void attachDummyGpuBuffers(MeshHolder& mesh, bool indexed) {
+    loom::detail::MeshGpuData gpu;
+    gpu.vertex_buffer =
+        reinterpret_cast<void*>(static_cast<std::uintptr_t>(1));
+    gpu.vertex_bytes = 12;
+    if (indexed) {
+        gpu.index_buffer =
+            reinterpret_cast<void*>(static_cast<std::uintptr_t>(2));
+        gpu.index_bytes = 12;
+    }
+    loom::detail::ResourceFactory::attachMeshGpuData(*mesh.storage,
+                                                     std::move(gpu));
+}
+
 loom::RenderItem makeItem(const MaterialHolder& material,
                           const MeshHolder& mesh, uint64_t sort_key,
                           const glm::mat4& transform = glm::mat4(1.0f)) {
@@ -91,16 +105,24 @@ public:
         (void)binding;
         (void)buffer;
         (void)offset;
+        ++vertex_bind_calls;
     }
 
     void bindIndexBuffer(loom::BufferHandle buffer, uint64_t offset) override {
         (void)buffer;
         (void)offset;
+        ++index_bind_calls;
     }
 
     void bindMaterial(loom::MaterialHandle material) override {
         bound_material_ = material.get();
         bind_calls.push_back(bound_material_);
+    }
+
+    void bindMaterial(loom::MaterialHandle material,
+                      const loom::VertexLayout& layout) override {
+        layout_stride = layout.stride;
+        bindMaterial(material);
     }
 
     void draw(uint32_t vertex_count, uint32_t instance_count,
@@ -139,6 +161,9 @@ public:
     std::vector<DrawRecord>   draws;
     std::vector<loom::Material*> bind_calls;
     uint32_t                  transform_binding = 1;
+    uint32_t                  vertex_bind_calls = 0;
+    uint32_t                  index_bind_calls = 0;
+    uint32_t                  layout_stride = 0;
 
 private:
     void recordDraw(uint32_t count, bool indexed) {
@@ -448,4 +473,34 @@ TEST(SubmitPolicy, DoesNotHoldSubmitContextAcrossCalls) {
     EXPECT_EQ(command_buffer.draws[0].material, first->storage.get());
     EXPECT_EQ(command_buffer.draws[1].material, second->storage.get());
     EXPECT_EQ(command_buffer.draws[2].material, third->storage.get());
+}
+
+TEST(SubmitPolicy, BindsMeshBuffersAndVertexLayout) {
+    auto material = makeMaterialHolder(true);
+    auto mesh = makeMeshHolder(true);
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(mesh);
+
+    attachDummyGpuBuffers(*mesh, true);
+
+    const std::vector<loom::RenderItem> items = {
+        makeItem(*material, *mesh, 0),
+    };
+
+    auto policy = loom::createImmediateSubmitPolicy();
+    ASSERT_TRUE(policy);
+
+    loom::detail::FrameContextState state;
+    auto frame = makeFrame(state);
+    const loom::FrameParams params;
+    RecordingCommandBuffer command_buffer;
+    const loom::SubmitContext context{command_buffer, params, frame, items, {}};
+    policy->submit(context);
+
+    EXPECT_EQ(command_buffer.vertex_bind_calls, 1u);
+    EXPECT_EQ(command_buffer.index_bind_calls, 1u);
+    EXPECT_EQ(command_buffer.layout_stride,
+              mesh->storage->vertexLayout().stride);
+    ASSERT_EQ(command_buffer.draws.size(), 1u);
+    EXPECT_EQ(command_buffer.draws[0].material, material->storage.get());
 }

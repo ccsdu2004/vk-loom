@@ -29,6 +29,8 @@ if(LOOM_VULKAN_FOUND)
         device/VulkanCommandBuffer.cpp
         device/VulkanContext.cpp
         device/VulkanGraphBackend.cpp
+        device/VulkanMaterial.cpp
+        device/VulkanPipelineCache.cpp
     )
 endif()
 

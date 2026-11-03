@@ -1,5 +1,6 @@
 #include "VulkanGraphBackend.h"
 
+#include "VulkanCommandBuffer.h"
 #include "VulkanContext.h"
 
 #include <algorithm>
@@ -162,6 +163,8 @@ bool VulkanGraphBackend::createTexture(const void* token,
 
     TextureData data;
     data.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+    data.width = width;
+    data.height = height;
 
     VkImageCreateInfo image_info{};
     image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -240,6 +243,8 @@ bool VulkanGraphBackend::createDepth(const void* token,
 
     TextureData data;
     data.depth = true;
+    data.width = width;
+    data.height = height;
     const VkFormat format = toVulkanFormat(desc.format);
     data.aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
     if (format == VK_FORMAT_D24_UNORM_S8_UINT ||
@@ -472,6 +477,250 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
     vkCmdPipelineBarrier(native, source_stage, destination_stage, 0, 0,
                          nullptr, 0, nullptr, 1, &barrier);
     data.layout = barrier.newLayout;
+}
+
+void VulkanGraphBackend::transitionSwapchain(
+    CommandBuffer& command_buffer, VkImageLayout new_layout,
+    VkAccessFlags src_access, VkPipelineStageFlags src_stage,
+    VkPipelineStageFlags dst_stage, VkAccessFlags dst_access) {
+    if (swapchain_layouts_.size() != context_.imageCount()) {
+        swapchain_layouts_.resize(context_.imageCount(),
+                                  VK_IMAGE_LAYOUT_UNDEFINED);
+    }
+    if (current_image_ >= swapchain_layouts_.size()) {
+        return;
+    }
+
+    EscapeHatch escape = command_buffer.escapeHatch();
+    auto native = reinterpret_cast<VkCommandBuffer>(escape.command_buffer());
+    if (native == VK_NULL_HANDLE) {
+        return;
+    }
+
+    VkImageMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcAccessMask = src_access;
+    barrier.dstAccessMask = dst_access;
+    barrier.oldLayout = swapchain_layouts_[current_image_];
+    barrier.newLayout = new_layout;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = context_.images()[current_image_];
+    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.baseMipLevel = 0;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.baseArrayLayer = 0;
+    barrier.subresourceRange.layerCount = 1;
+
+    vkCmdPipelineBarrier(native, src_stage, dst_stage, 0, 0, nullptr, 0,
+                         nullptr, 1, &barrier);
+    swapchain_layouts_[current_image_] = new_layout;
+}
+
+bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
+                                   bool swapchain, const void* color,
+                                   const void* depth) {
+    if (!context_.supportsDynamicRendering() || rendering_active_) {
+        return false;
+    }
+    if (swapchain_layouts_.size() != context_.imageCount()) {
+        swapchain_layouts_.resize(context_.imageCount(),
+                                  VK_IMAGE_LAYOUT_UNDEFINED);
+    }
+    if (current_image_ >= context_.imageCount()) {
+        return false;
+    }
+
+    VkImageView color_view = VK_NULL_HANDLE;
+    VkImageLayout color_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    uint32_t width = context_.extent().width;
+    uint32_t height = context_.extent().height;
+
+    if (swapchain) {
+        transitionSwapchain(command_buffer,
+                            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
+                            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
+        color_view = context_.imageViews()[current_image_];
+        present_prepared_ = false;
+    } else if (color != nullptr) {
+        auto found = textures_.find(color);
+        if (found != textures_.end()) {
+            color_view = found->second.view;
+            width = found->second.width;
+            height = found->second.height;
+            color_layout = found->second.layout;
+        }
+    }
+
+    VkImageView depth_view = VK_NULL_HANDLE;
+    VkImageLayout depth_layout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+    if (depth != nullptr) {
+        auto found = textures_.find(depth);
+        if (found != textures_.end()) {
+            depth_view = found->second.view;
+            depth_layout = found->second.layout;
+        }
+    }
+
+    if (color_view == VK_NULL_HANDLE && depth_view == VK_NULL_HANDLE) {
+        return false;
+    }
+
+    VkRenderingAttachmentInfo color_attachment{};
+    color_attachment.sType =
+        VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    color_attachment.imageView = color_view;
+    color_attachment.imageLayout = color_layout;
+    color_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    color_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    color_attachment.clearValue.color = {{0.08f, 0.09f, 0.12f, 1.0f}};
+
+    VkRenderingAttachmentInfo depth_attachment{};
+    depth_attachment.sType =
+        VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    depth_attachment.imageView = depth_view;
+    depth_attachment.imageLayout = depth_layout;
+    depth_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    depth_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    depth_attachment.clearValue.depthStencil.depth = 1.0f;
+    depth_attachment.clearValue.depthStencil.stencil = 0;
+
+    VkRenderingInfo rendering{};
+    rendering.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+    rendering.renderArea.extent = {width, height};
+    rendering.layerCount = 1;
+    if (color_view != VK_NULL_HANDLE) {
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &color_attachment;
+    }
+    if (depth_view != VK_NULL_HANDLE) {
+        rendering.pDepthAttachment = &depth_attachment;
+    }
+
+    EscapeHatch escape = command_buffer.escapeHatch();
+    auto native = reinterpret_cast<VkCommandBuffer>(escape.command_buffer());
+    if (native == VK_NULL_HANDLE) {
+        return false;
+    }
+    context_.cmdBeginRendering()(native, &rendering);
+    if (auto* vk_command_buffer =
+            dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
+        vk_command_buffer->setRenderingActive(true);
+    }
+
+    Viewport viewport{};
+    viewport.width = static_cast<float>(width);
+    viewport.height = static_cast<float>(height);
+    viewport.min_depth = 0.0f;
+    viewport.max_depth = 1.0f;
+    command_buffer.setViewport(viewport);
+
+    Rect2D scissor{};
+    scissor.width = width;
+    scissor.height = height;
+    command_buffer.setScissor(scissor);
+
+    rendering_active_ = true;
+    active_is_swapchain_ = swapchain;
+    return true;
+}
+
+void VulkanGraphBackend::endPass(CommandBuffer& command_buffer) {
+    if (!rendering_active_) {
+        return;
+    }
+
+    EscapeHatch escape = command_buffer.escapeHatch();
+    auto native = reinterpret_cast<VkCommandBuffer>(escape.command_buffer());
+    if (native != VK_NULL_HANDLE) {
+        context_.cmdEndRendering()(native);
+    }
+    if (auto* vk_command_buffer =
+            dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
+        vk_command_buffer->setRenderingActive(false);
+    }
+
+    rendering_active_ = false;
+    if (active_is_swapchain_) {
+        transitionSwapchain(
+            command_buffer, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
+        present_prepared_ = true;
+    }
+    active_is_swapchain_ = false;
+}
+
+void VulkanGraphBackend::preparePresent(CommandBuffer& command_buffer,
+                                        uint32_t image_index) {
+    if (image_index != current_image_) {
+        current_image_ = image_index;
+        present_prepared_ = false;
+    }
+    if (present_prepared_) {
+        return;
+    }
+    if (swapchain_layouts_.size() != context_.imageCount()) {
+        swapchain_layouts_.resize(context_.imageCount(),
+                                  VK_IMAGE_LAYOUT_UNDEFINED);
+    }
+    if (current_image_ >= context_.imageCount()) {
+        return;
+    }
+
+    transitionSwapchain(command_buffer,
+                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
+                        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT,
+                        VK_ACCESS_TRANSFER_WRITE_BIT);
+
+    EscapeHatch escape = command_buffer.escapeHatch();
+    auto native = reinterpret_cast<VkCommandBuffer>(escape.command_buffer());
+    if (native != VK_NULL_HANDLE) {
+        VkClearColorValue clear_color{};
+        clear_color.float32[0] = 0.08f;
+        clear_color.float32[1] = 0.09f;
+        clear_color.float32[2] = 0.12f;
+        clear_color.float32[3] = 1.0f;
+        VkImageSubresourceRange range{};
+        range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        range.baseMipLevel = 0;
+        range.levelCount = 1;
+        range.baseArrayLayer = 0;
+        range.layerCount = 1;
+        vkCmdClearColorImage(native, context_.images()[current_image_],
+                             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                             &clear_color, 1, &range);
+    }
+
+    transitionSwapchain(command_buffer, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                        VK_ACCESS_TRANSFER_WRITE_BIT,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT,
+                        VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
+    present_prepared_ = true;
+}
+
+void VulkanGraphBackend::onSwapchainRecreated() {
+    swapchain_layouts_.assign(context_.imageCount(),
+                              VK_IMAGE_LAYOUT_UNDEFINED);
+    current_image_ = 0;
+    rendering_active_ = false;
+    active_is_swapchain_ = false;
+    present_prepared_ = false;
+}
+
+void VulkanGraphBackend::setFrameImage(uint32_t image_index) {
+    if (image_index != current_image_) {
+        current_image_ = image_index;
+        present_prepared_ = false;
+    }
+    if (swapchain_layouts_.size() != context_.imageCount()) {
+        swapchain_layouts_.resize(context_.imageCount(),
+                                  VK_IMAGE_LAYOUT_UNDEFINED);
+    }
 }
 
 }  // namespace loom::detail

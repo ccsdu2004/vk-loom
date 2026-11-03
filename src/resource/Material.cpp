@@ -1,5 +1,6 @@
 #include <loom/Material.h>
 
+#include <loom/internal/Pipeline.h>
 #include <loom/internal/ResourceFactory.h>
 
 #include <map>
@@ -16,12 +17,19 @@ struct Material::Impl {
         std::vector<std::byte> data;
     };
 
+    ~Impl() {
+        if (gpu.destroy) {
+            gpu.destroy();
+        }
+    }
+
     mutable std::mutex mutex;
     std::vector<UniformBufferDesc> uniform_buffers;
     std::vector<ImageViewDesc>     image_views;
     std::map<uint32_t, Entry>      entries;
     std::vector<Binding>           bindings;
-    PipelineHandle                 pipeline;
+    detail::MaterialGpuData        gpu;
+    std::unique_ptr<Pipeline>      pipeline;
 
     const UniformBufferDesc* findUniform(uint32_t binding) const noexcept {
         for (const UniformBufferDesc& desc : uniform_buffers) {
@@ -117,11 +125,11 @@ Expected<void, Error> Material::setUniform(uint32_t binding,
 }
 
 PipelineHandle Material::pipeline() const noexcept {
-    if (impl_ == nullptr) {
+    if (impl_ == nullptr || impl_->pipeline == nullptr) {
         return {};
     }
-    std::lock_guard<std::mutex> lock(impl_->mutex);
-    return impl_->pipeline;
+    const BorrowedResource<Pipeline> borrowed(impl_->pipeline.get());
+    return PipelineHandle(borrowed);
 }
 
 std::span<const Material::Binding> Material::bindings() const noexcept {
@@ -160,6 +168,26 @@ Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
     impl->uniform_buffers = desc.uniform_buffers;
     impl->image_views = desc.image_views;
     return std::unique_ptr<Material>(new Material(std::move(impl)));
+}
+
+void ResourceFactory::attachMaterialGpuData(Material& material,
+                                            MaterialGpuData data) {
+    if (material.impl_ == nullptr) {
+        return;
+    }
+    if (material.impl_->gpu.destroy) {
+        material.impl_->gpu.destroy();
+    }
+    material.impl_->gpu = std::move(data);
+    if (material.impl_->gpu.pipeline_layout != nullptr) {
+        material.impl_->pipeline = std::make_unique<Pipeline>();
+    }
+}
+
+const MaterialGpuData& ResourceFactory::materialGpuData(
+    const Material& material) {
+    static const MaterialGpuData empty;
+    return material.impl_ != nullptr ? material.impl_->gpu : empty;
 }
 
 }  // namespace detail

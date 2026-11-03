@@ -38,6 +38,13 @@ public:
     // Binds the material's pipeline and descriptor sets atomically (ADR-017).
     virtual void bindMaterial(MaterialHandle material) = 0;
 
+    // Layout-aware overload for pipelines that depend on the mesh layout.
+    virtual void bindMaterial(MaterialHandle material,
+                              const VertexLayout& layout) {
+        (void)layout;
+        bindMaterial(material);
+    }
+
     virtual void draw(uint32_t vertex_count, uint32_t instance_count = 1,
                       uint32_t first_vertex = 0,
                       uint32_t first_instance = 0) = 0;
