@@ -38,13 +38,15 @@
 - [x] swapchain 尺寸图资源在 resize 时重建；Mesh / Material GPU 资源注册到 Renderer，Renderer 先销毁时也能释放
 - [x] `TimelineSyncPolicy` 接入真实 Vulkan timeline semaphore：信号随 queue submit、复用时等待、销毁前 reset
 - [x] `FenceArraySyncPolicy` 接入真实 VkFence 数组：slot 复用时等待、提交时信号，`Renderer` 支持 timeline ↔ fence 运行时切换
-- [x] 默认 forward pass 创建并写入 D32 深度附件；pipeline cache 按 pass 是否有深度区分 depth format，`requires_depth` 控制 depth test/write
+- [x] 默认 forward pass 创建并写入 D32 深度附件；pipeline cache 按 pass 实际 depth format 缓存，`requires_depth` 控制 depth test/write
+- [x] 提交失败时恢复 fence slot；beginFrame 只在成功路径 reset fence；resize 重建失败记录日志；LegacyRenderPass 缺失返回 `NotImplemented`
+- [x] `MaterialDesc::image_views` 的 sampled image / sampler 绑定：图纹理暴露 native view，`bindMaterial` 写入 combined image sampler descriptor
+- [x] `Renderer.GraphTextureFeedsMaterialDescriptor` 覆盖图纹理 → 材质 descriptor 的离屏采样路径
 
 ## 下一步
 
 ### 1. Vulkan 后端
 
-- [ ] `MaterialDesc::image_views` 的 sampled image / sampler 绑定（当前只建 descriptor layout/pool）
 - [ ] `GpuDrivenSubmitPolicy` / `GpuCullPolicy` 的 compute 路径
 - [ ] VMA 分配器接入（当前 `VmaAllocatorPolicy` 为对齐堆分配占位）
 

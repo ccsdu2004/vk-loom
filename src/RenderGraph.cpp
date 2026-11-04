@@ -4,6 +4,7 @@
 #include <loom/DeletionQueue.h>
 #include <loom/internal/Buffer.h>
 #include <loom/internal/FrameContextState.h>
+#include <loom/internal/Texture.h>
 #include <loom/internal/RenderGraphBackend.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/policy/SubmitPolicy.h>
@@ -23,18 +24,6 @@
 #include <vector>
 
 namespace loom {
-
-// Minimal graph-owned resource shells. They exist so PassBuilder can return
-// stable handles before the real Texture / Buffer contracts are implemented.
-class Texture {
-public:
-    explicit Texture(std::string name) : name_(std::move(name)) {}
-
-    const std::string& name() const noexcept { return name_; }
-
-private:
-    std::string name_;
-};
 
 namespace {
 

@@ -210,6 +210,96 @@ TEST(Renderer, DepthMaterialRunsFrames) {
     }
 }
 
+TEST(Renderer, GraphTextureFeedsMaterialDescriptor) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer graph texture",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+
+    loom::TextureHandle source;
+    renderer.graph().clear();
+    renderer.graph().addPass("source", [&](loom::PassBuilder& builder) {
+        source = builder.createTexture(
+            "source", loom::TextureDesc{.width = 64, .height = 64});
+        builder.write(loom::ResourceHandle{source});
+    });
+    renderer.graph().addPass("forward", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{source});
+        builder.writeSwapchain();
+        builder.submitItems();
+    });
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .image_views = {{0}},
+    });
+    ASSERT_TRUE(material);
+
+    auto bound = material->get()->setTexture(0, source);
+    ASSERT_TRUE(bound);
+
+    for (uint32_t frame = 1; frame <= 2; ++frame) {
+        loom::FrameContext context = renderer.beginFrame();
+        ASSERT_TRUE(context.frameIndex() == frame);
+        renderer.draw(mesh->view(), material->view());
+        renderer.endFrame();
+    }
+}
+
+TEST(Renderer, CustomDepthFormatRunsFrames) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer custom depth format",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .requires_depth = true,
+    });
+    ASSERT_TRUE(material);
+
+    renderer.graph().clear();
+    loom::TextureHandle depth;
+    renderer.graph().addPass("forward", [&](loom::PassBuilder& builder) {
+        depth = builder.createDepth(
+            "depth", loom::DepthDesc{.format = loom::DepthFormat::D24S8});
+        builder.write(loom::ResourceHandle{depth});
+        builder.writeSwapchain();
+        builder.submitItems();
+    });
+
+    for (uint32_t frame = 1; frame <= 2; ++frame) {
+        loom::FrameContext context = renderer.beginFrame();
+        ASSERT_TRUE(context.frameIndex() == frame);
+        renderer.draw(mesh->view(), material->view());
+        renderer.endFrame();
+    }
+}
+
 TEST(Renderer, MeshUploadsVertexBuffer) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer mesh upload",

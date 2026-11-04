@@ -1108,11 +1108,6 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(uint32_t slot,
         return vulkanError("vkAcquireNextImageKHR", result);
     }
 
-    result = vkResetFences(device_, 1, &frame_fence);
-    if (result != VK_SUCCESS) {
-        return vulkanError("vkResetFences", result);
-    }
-
     result = vkResetCommandPool(device_, command_pools_[slot], 0);
     if (result != VK_SUCCESS) {
         return vulkanError("vkResetCommandPool", result);
@@ -1124,6 +1119,11 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(uint32_t slot,
     result = vkBeginCommandBuffer(command_buffers_[slot], &begin_info);
     if (result != VK_SUCCESS) {
         return vulkanError("vkBeginCommandBuffer", result);
+    }
+
+    result = vkResetFences(device_, 1, &frame_fence);
+    if (result != VK_SUCCESS) {
+        return vulkanError("vkResetFences", result);
     }
 
     return image_index;

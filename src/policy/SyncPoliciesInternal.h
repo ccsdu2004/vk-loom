@@ -15,6 +15,7 @@ public:
         (void)slot;
         return VK_NULL_HANDLE;
     }
+    virtual void recoverSlot(uint32_t slot) noexcept { (void)slot; }
 };
 
 VulkanSyncPolicy* asVulkanSyncPolicy(SyncPolicy& policy) noexcept;

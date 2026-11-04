@@ -5,9 +5,12 @@
 #include <loom/Material.h>
 #include <loom/internal/Buffer.h>
 #include <loom/internal/ResourceFactory.h>
+#include <loom/internal/Texture.h>
 
 #include <algorithm>
 #include <cstring>
+#include <variant>
+#include <vector>
 
 namespace loom::detail {
 
@@ -64,8 +67,8 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     const Material& material_ref = *material.get();
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
-    const VkPipeline pipeline =
-        pipeline_cache_->getOrCreate(gpu, layout, depth_attachment_);
+    const VkPipeline pipeline = pipeline_cache_->getOrCreate(
+        gpu, layout, depth_attachment_, depth_format_);
     if (pipeline == VK_NULL_HANDLE) {
         return;
     }
@@ -94,6 +97,50 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
 
     const auto descriptor_set =
         reinterpret_cast<VkDescriptorSet>(gpu.descriptor_set);
+    if (descriptor_set != VK_NULL_HANDLE && gpu.sampler != nullptr) {
+        std::vector<VkDescriptorImageInfo> image_infos;
+        std::vector<uint32_t> image_bindings;
+        image_infos.reserve(bindings.size());
+        image_bindings.reserve(bindings.size());
+
+        for (const Material::Binding& binding : bindings) {
+            if (!binding.uniform_data.empty() ||
+                !std::holds_alternative<TextureHandle>(binding.resource)) {
+                continue;
+            }
+            const TextureHandle texture =
+                std::get<TextureHandle>(binding.resource);
+            if (!texture || texture.get()->nativeView() == nullptr) {
+                continue;
+            }
+
+            VkDescriptorImageInfo info{};
+            info.sampler = reinterpret_cast<VkSampler>(gpu.sampler);
+            info.imageView =
+                reinterpret_cast<VkImageView>(texture.get()->nativeView());
+            info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            image_infos.push_back(info);
+            image_bindings.push_back(binding.binding);
+        }
+
+        if (!image_infos.empty()) {
+            std::vector<VkWriteDescriptorSet> writes(image_infos.size());
+            for (size_t index = 0; index < image_infos.size(); ++index) {
+                writes[index].sType =
+                    VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                writes[index].dstSet = descriptor_set;
+                writes[index].dstBinding = image_bindings[index];
+                writes[index].descriptorCount = 1;
+                writes[index].descriptorType =
+                    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                writes[index].pImageInfo = &image_infos[index];
+            }
+            vkUpdateDescriptorSets(
+                device_, static_cast<uint32_t>(writes.size()), writes.data(),
+                0, nullptr);
+        }
+    }
+
     if (descriptor_set != VK_NULL_HANDLE) {
         const auto pipeline_layout =
             reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);

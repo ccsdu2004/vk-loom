@@ -37,8 +37,9 @@ public:
     EscapeHatch escapeHatch() noexcept override;
 
     void setRenderingActive(bool active) noexcept { rendering_active_ = active; }
-    void setDepthAttachment(bool present) noexcept {
+    void setDepthAttachment(bool present, VkFormat format) noexcept {
         depth_attachment_ = present;
+        depth_format_ = format;
     }
 
 private:
@@ -48,6 +49,7 @@ private:
     bool                 pipeline_bound_ = false;
     bool                 rendering_active_ = false;
     bool                 depth_attachment_ = false;
+    VkFormat             depth_format_ = VK_FORMAT_UNDEFINED;
 };
 
 }  // namespace loom::detail

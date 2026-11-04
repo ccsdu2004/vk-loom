@@ -3,6 +3,8 @@
 #include "VulkanCommandBuffer.h"
 #include "VulkanContext.h"
 
+#include <loom/internal/Texture.h>
+
 #include <algorithm>
 #include <cstdio>
 
@@ -98,7 +100,10 @@ VulkanGraphBackend::~VulkanGraphBackend() {
         vkDeviceWaitIdle(context_.device());
     }
     for (auto& [token, texture] : textures_) {
-        (void)token;
+        if (token != nullptr) {
+            static_cast<Texture*>(const_cast<void*>(token))
+                ->setNativeView(nullptr);
+        }
         destroyTextureData(texture);
     }
     textures_.clear();
@@ -175,6 +180,7 @@ bool VulkanGraphBackend::createTexture(const void* token,
     image_info.mipLevels = std::max(desc.mip_levels, 1u);
     image_info.arrayLayers = std::max(desc.array_layers, 1u);
     image_info.format = toVulkanFormat(desc.format);
+    data.format = image_info.format;
     image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
     image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     image_info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
@@ -228,6 +234,10 @@ bool VulkanGraphBackend::createTexture(const void* token,
         return false;
     }
 
+    if (token != nullptr) {
+        static_cast<Texture*>(const_cast<void*>(token))
+            ->setNativeView(reinterpret_cast<void*>(data.view));
+    }
     textures_[token] = data;
     return true;
 }
@@ -250,6 +260,7 @@ bool VulkanGraphBackend::createDepth(const void* token,
     data.follow_swapchain = desc.width == 0 || desc.height == 0;
     data.depth_desc = desc;
     const VkFormat format = toVulkanFormat(desc.format);
+    data.format = format;
     data.aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
     if (format == VK_FORMAT_D24_UNORM_S8_UINT ||
         format == VK_FORMAT_D32_SFLOAT_S8_UINT) {
@@ -315,6 +326,10 @@ bool VulkanGraphBackend::createDepth(const void* token,
         return false;
     }
 
+    if (token != nullptr) {
+        static_cast<Texture*>(const_cast<void*>(token))
+            ->setNativeView(reinterpret_cast<void*>(data.view));
+    }
     textures_[token] = data;
     return true;
 }
@@ -415,6 +430,10 @@ void VulkanGraphBackend::destroyTexture(const void* token) noexcept {
     }
     if (context_.device() != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(context_.device());
+    }
+    if (token != nullptr) {
+        static_cast<Texture*>(const_cast<void*>(token))
+            ->setNativeView(nullptr);
     }
     destroyTextureData(found->second);
     textures_.erase(found);
@@ -573,11 +592,13 @@ bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
 
     VkImageView depth_view = VK_NULL_HANDLE;
     VkImageLayout depth_layout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+    VkFormat depth_format = VK_FORMAT_UNDEFINED;
     if (depth != nullptr) {
         auto found = textures_.find(depth);
         if (found != textures_.end()) {
             depth_view = found->second.view;
             depth_layout = found->second.layout;
+            depth_format = found->second.format;
         }
     }
 
@@ -625,7 +646,8 @@ bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
     if (auto* vk_command_buffer =
             dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
         vk_command_buffer->setRenderingActive(true);
-        vk_command_buffer->setDepthAttachment(depth_view != VK_NULL_HANDLE);
+        vk_command_buffer->setDepthAttachment(depth_view != VK_NULL_HANDLE,
+                                              depth_format);
     }
 
     Viewport viewport{};
@@ -658,7 +680,7 @@ void VulkanGraphBackend::endPass(CommandBuffer& command_buffer) {
     if (auto* vk_command_buffer =
             dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
         vk_command_buffer->setRenderingActive(false);
-        vk_command_buffer->setDepthAttachment(false);
+        vk_command_buffer->setDepthAttachment(false, VK_FORMAT_UNDEFINED);
     }
 
     rendering_active_ = false;
@@ -749,15 +771,23 @@ void VulkanGraphBackend::onSwapchainRecreated() {
         entry.texture_desc = it->second.texture_desc;
         entry.depth_desc = it->second.depth_desc;
         pending.push_back(entry);
+        if (entry.token != nullptr) {
+            static_cast<Texture*>(const_cast<void*>(entry.token))
+                ->setNativeView(nullptr);
+        }
         destroyTextureData(it->second);
         it = textures_.erase(it);
     }
 
     for (const PendingTexture& entry : pending) {
-        if (entry.depth) {
-            createDepth(entry.token, entry.depth_desc);
-        } else {
-            createTexture(entry.token, entry.texture_desc);
+        const bool created = entry.depth
+                                 ? createDepth(entry.token, entry.depth_desc)
+                                 : createTexture(entry.token,
+                                                 entry.texture_desc);
+        if (!created) {
+            std::fprintf(stderr,
+                         "loom: VulkanGraphBackend: failed to recreate "
+                         "swapchain-sized resource after resize\n");
         }
     }
 }

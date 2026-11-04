@@ -53,6 +53,7 @@ public:
     bool initialize(VkDevice device, uint32_t frame_count) override;
     bool ready() const noexcept override;
     VkFence fenceForSlot(uint32_t slot) const noexcept override;
+    void recoverSlot(uint32_t slot) noexcept override;
 
 private:
     VkDevice               device_ = VK_NULL_HANDLE;
@@ -218,6 +219,22 @@ VkFence FenceArraySyncPolicy::fenceForSlot(uint32_t slot) const noexcept {
         return VK_NULL_HANDLE;
     }
     return fences_[slot];
+}
+
+void FenceArraySyncPolicy::recoverSlot(uint32_t slot) noexcept {
+    if (device_ == VK_NULL_HANDLE || slot >= fences_.size()) {
+        return;
+    }
+
+    if (fences_[slot] != VK_NULL_HANDLE) {
+        vkDestroyFence(device_, fences_[slot], nullptr);
+        fences_[slot] = VK_NULL_HANDLE;
+    }
+
+    VkFenceCreateInfo create_info{};
+    create_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    create_info.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+    (void)vkCreateFence(device_, &create_info, nullptr, &fences_[slot]);
 }
 
 Expected<FrameSync, Error> FenceArraySyncPolicy::createFrameSync(

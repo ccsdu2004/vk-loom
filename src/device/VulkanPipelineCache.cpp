@@ -137,7 +137,7 @@ VkCullModeFlags VulkanPipelineCache::toVulkanCull(CullMode mode) noexcept {
 
 VkPipeline VulkanPipelineCache::createPipeline(
     const MaterialGpuData& material, const VertexLayout& layout,
-    bool has_depth) {
+    bool has_depth, VkFormat depth_format) {
     const VkDevice device = context_.device();
 
     VkPipelineShaderStageCreateInfo stages[2]{};
@@ -249,7 +249,7 @@ VkPipeline VulkanPipelineCache::createPipeline(
     rendering.colorAttachmentCount = 1;
     rendering.pColorAttachmentFormats = &color_format;
     rendering.depthAttachmentFormat =
-        has_depth ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_UNDEFINED;
+        has_depth ? depth_format : VK_FORMAT_UNDEFINED;
 
     VkGraphicsPipelineCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
@@ -278,7 +278,8 @@ VkPipeline VulkanPipelineCache::createPipeline(
 
 VkPipeline VulkanPipelineCache::getOrCreate(const MaterialGpuData& material,
                                             const VertexLayout& layout,
-                                            bool has_depth) {
+                                            bool has_depth,
+                                            VkFormat depth_format) {
     if (context_.device() == VK_NULL_HANDLE ||
         material.vertex_shader == nullptr ||
         material.fragment_shader == nullptr ||
@@ -286,13 +287,15 @@ VkPipeline VulkanPipelineCache::getOrCreate(const MaterialGpuData& material,
         return VK_NULL_HANDLE;
     }
 
-    const PipelineKey key{&material, hashLayout(layout), has_depth};
+    const PipelineKey key{&material, hashLayout(layout), has_depth,
+                          depth_format};
     auto found = pipelines_.find(key);
     if (found != pipelines_.end()) {
         return found->second;
     }
 
-    VkPipeline pipeline = createPipeline(material, layout, has_depth);
+    VkPipeline pipeline =
+        createPipeline(material, layout, has_depth, depth_format);
     if (pipeline != VK_NULL_HANDLE) {
         pipelines_.emplace(key, pipeline);
     }

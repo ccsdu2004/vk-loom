@@ -23,7 +23,8 @@ public:
     VulkanPipelineCache& operator=(const VulkanPipelineCache&) = delete;
 
     VkPipeline getOrCreate(const MaterialGpuData& material,
-                           const VertexLayout& layout, bool has_depth);
+                           const VertexLayout& layout, bool has_depth,
+                           VkFormat depth_format);
     void removeMaterial(const void* material_key);
 
 private:
@@ -31,9 +32,11 @@ private:
     static VkFormat toVulkanFormat(VertexFormat format) noexcept;
     static VkCullModeFlags toVulkanCull(CullMode mode) noexcept;
     VkPipeline createPipeline(const MaterialGpuData& material,
-                              const VertexLayout& layout, bool has_depth);
+                              const VertexLayout& layout, bool has_depth,
+                              VkFormat depth_format);
 
-    using PipelineKey = std::tuple<const void*, uint64_t, bool>;
+    using PipelineKey =
+        std::tuple<const void*, uint64_t, bool, VkFormat>;
 
     VulkanContext& context_;
     std::map<PipelineKey, VkPipeline> pipelines_;

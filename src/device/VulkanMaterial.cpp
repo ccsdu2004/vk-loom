@@ -265,6 +265,36 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         }
     }
 
+    VkSampler sampler = VK_NULL_HANDLE;
+    if (!desc.image_views.empty()) {
+        VkSamplerCreateInfo sampler_info{};
+        sampler_info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        sampler_info.magFilter = VK_FILTER_LINEAR;
+        sampler_info.minFilter = VK_FILTER_LINEAR;
+        sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        sampler_info.maxLod = VK_LOD_CLAMP_NONE;
+
+        result = vkCreateSampler(device, &sampler_info, nullptr, &sampler);
+        if (result != VK_SUCCESS) {
+            if (descriptor_pool != VK_NULL_HANDLE) {
+                vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
+            }
+            for (BufferAllocation& created : uniform_allocations) {
+                context.destroyBuffer(created);
+            }
+            vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
+            vkDestroyDescriptorSetLayout(device, descriptor_set_layout,
+                                         nullptr);
+            vkDestroyShaderModule(device, *vertex_module, nullptr);
+            vkDestroyShaderModule(device, *fragment_module, nullptr);
+            return Error{Error::Code::VulkanCreationFailed,
+                         "create_material: vkCreateSampler failed"};
+        }
+    }
+
     MaterialGpuData gpu;
     gpu.vertex_shader = reinterpret_cast<void*>(*vertex_module);
     gpu.fragment_shader = reinterpret_cast<void*>(*fragment_module);
@@ -273,6 +303,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     gpu.pipeline_layout = reinterpret_cast<void*>(pipeline_layout);
     gpu.descriptor_pool = reinterpret_cast<void*>(descriptor_pool);
     gpu.descriptor_set = reinterpret_cast<void*>(descriptor_set);
+    gpu.sampler = reinterpret_cast<void*>(sampler);
     gpu.requires_depth = desc.requires_depth;
     gpu.depth_test = desc.depth_test;
     gpu.depth_write = desc.depth_write;
@@ -294,6 +325,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                    descriptor_set_layout = gpu.descriptor_set_layout,
                    pipeline_layout = gpu.pipeline_layout,
                    descriptor_pool = gpu.descriptor_pool,
+                   sampler = gpu.sampler,
                    uniform_buffers = gpu.uniform_buffers]() {
         auto context = lifetime.lock();
         if (!context) {
@@ -308,6 +340,10 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             allocation.size = uniform.size;
             allocation.mapped = uniform.mapped;
             context->destroyBuffer(allocation);
+        }
+        if (sampler != nullptr) {
+            vkDestroySampler(device, reinterpret_cast<VkSampler>(sampler),
+                             nullptr);
         }
         if (descriptor_pool != nullptr) {
             vkDestroyDescriptorPool(

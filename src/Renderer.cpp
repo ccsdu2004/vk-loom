@@ -185,9 +185,9 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     impl->context = std::shared_ptr<detail::VulkanContext>(
         std::move(*context));
     if (!impl->context->supportsDynamicRendering()) {
-        return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::create: dynamic rendering is unavailable on "
-                     "this device"};
+        return Error{Error::Code::NotImplemented,
+                     "Renderer::create: dynamic rendering is unavailable and "
+                     "the LegacyRenderPass fallback is not implemented"};
     }
     if (auto* sync = detail::asVulkanSyncPolicy(*impl->profile.sync)) {
         if (!sync->initialize(impl->context->device(),
@@ -688,6 +688,10 @@ void Renderer::endFrame() {
         if (!submitted) {
             std::fprintf(stderr, "loom: Renderer::endFrame: %s\n",
                          submitted.error().message.c_str());
+            if (auto* sync =
+                    detail::asVulkanSyncPolicy(*self.profile.sync)) {
+                sync->recoverSlot(self.slot);
+            }
             if (self.frame_sync_valid[self.slot]) {
                 self.profile.sync->destroyFrameSync(
                     self.frame_syncs[self.slot]);

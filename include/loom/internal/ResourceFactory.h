@@ -39,6 +39,7 @@ struct MaterialGpuData {
     void* pipeline_layout = nullptr;
     void* descriptor_pool = nullptr;
     void* descriptor_set = nullptr;
+    void* sampler = nullptr;
     std::vector<MaterialUniformBuffer> uniform_buffers;
     bool  requires_depth = false;
     bool  depth_test = true;

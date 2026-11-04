@@ -45,6 +45,7 @@ private:
         VkDeviceMemory     memory = VK_NULL_HANDLE;
         VkImageLayout      layout = VK_IMAGE_LAYOUT_UNDEFINED;
         VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+        VkFormat           format = VK_FORMAT_UNDEFINED;
         uint32_t           width = 0;
         uint32_t           height = 0;
         bool               depth = false;
