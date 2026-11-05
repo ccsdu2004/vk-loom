@@ -1079,8 +1079,9 @@ Expected<void, Error> VulkanContext::recreate(uint32_t width,
     return createSwapchain(width, height);
 }
 
-Expected<uint32_t, Error> VulkanContext::beginFrame(uint32_t slot,
-                                                    VkFence wait_fence) {
+Expected<uint32_t, Error> VulkanContext::beginFrame(
+    uint32_t slot, VkFence wait_fence, VkCommandPool command_pool,
+    VkCommandBuffer command_buffer) {
     if (slot >= kMaxFramesInFlight || swapchain_ == VK_NULL_HANDLE) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::beginFrame: invalid frame slot or "
@@ -1108,7 +1109,13 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(uint32_t slot,
         return vulkanError("vkAcquireNextImageKHR", result);
     }
 
-    result = vkResetCommandPool(device_, command_pools_[slot], 0);
+    VkCommandPool pool = command_pool != VK_NULL_HANDLE
+                             ? command_pool
+                             : command_pools_[slot];
+    VkCommandBuffer buffer = command_buffer != VK_NULL_HANDLE
+                                 ? command_buffer
+                                 : command_buffers_[slot];
+    result = vkResetCommandPool(device_, pool, 0);
     if (result != VK_SUCCESS) {
         return vulkanError("vkResetCommandPool", result);
     }
@@ -1116,7 +1123,7 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(uint32_t slot,
     VkCommandBufferBeginInfo begin_info{};
     begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    result = vkBeginCommandBuffer(command_buffers_[slot], &begin_info);
+    result = vkBeginCommandBuffer(buffer, &begin_info);
     if (result != VK_SUCCESS) {
         return vulkanError("vkBeginCommandBuffer", result);
     }
@@ -1131,15 +1138,18 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(uint32_t slot,
 
 Expected<void, Error> VulkanContext::endFrame(
     uint32_t slot, uint32_t image_index, VkSemaphore signal_timeline,
-    uint64_t signal_value, VkFence signal_fence) {
+    uint64_t signal_value, VkFence signal_fence,
+    VkCommandBuffer command_buffer) {
     if (slot >= kMaxFramesInFlight || image_index >= images_.size()) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::endFrame: invalid frame or image index"};
     }
 
-    VkCommandBuffer command_buffer = command_buffers_[slot];
+    VkCommandBuffer active_command_buffer =
+        command_buffer != VK_NULL_HANDLE ? command_buffer
+                                          : command_buffers_[slot];
 
-    VkResult result = vkEndCommandBuffer(command_buffer);
+    VkResult result = vkEndCommandBuffer(active_command_buffer);
     if (result != VK_SUCCESS) {
         return vulkanError("vkEndCommandBuffer", result);
     }
@@ -1157,7 +1167,7 @@ Expected<void, Error> VulkanContext::endFrame(
     submit_info.pWaitSemaphores = &wait_semaphore;
     submit_info.pWaitDstStageMask = &wait_stage;
     submit_info.commandBufferCount = 1;
-    submit_info.pCommandBuffers = &command_buffer;
+    submit_info.pCommandBuffers = &active_command_buffer;
     submit_info.signalSemaphoreCount = signal_count;
     submit_info.pSignalSemaphores = signal_semaphores;
 

@@ -69,14 +69,18 @@ public:
 
     Expected<void, Error> recreate(uint32_t width, uint32_t height);
     void setPresentMode(PresentMode mode) noexcept { present_mode_ = mode; }
+    void requestRecreate() noexcept { recreate_pending_ = true; }
 
     Expected<uint32_t, Error> beginFrame(
-        uint32_t slot, VkFence wait_fence = VK_NULL_HANDLE);
+        uint32_t slot, VkFence wait_fence = VK_NULL_HANDLE,
+        VkCommandPool command_pool = VK_NULL_HANDLE,
+        VkCommandBuffer command_buffer = VK_NULL_HANDLE);
     Expected<void, Error> endFrame(
         uint32_t slot, uint32_t image_index,
         VkSemaphore signal_timeline = VK_NULL_HANDLE,
         uint64_t signal_value = 0,
-        VkFence signal_fence = VK_NULL_HANDLE);
+        VkFence signal_fence = VK_NULL_HANDLE,
+        VkCommandBuffer command_buffer = VK_NULL_HANDLE);
 
     Expected<BufferAllocation, Error> uploadBuffer(
         std::span<const std::byte> data, VkBufferUsageFlags usage);

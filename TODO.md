@@ -42,6 +42,9 @@
 - [x] 提交失败时恢复 fence slot；beginFrame 只在成功路径 reset fence；resize 重建失败记录日志；LegacyRenderPass 缺失返回 `NotImplemented`
 - [x] `MaterialDesc::image_views` 的 sampled image / sampler 绑定：图纹理暴露 native view，`bindMaterial` 写入 combined image sampler descriptor
 - [x] `Renderer.GraphTextureFeedsMaterialDescriptor` 覆盖图纹理 → 材质 descriptor 的离屏采样路径
+- [x] `CommandPoolPolicy` 接入真实 VkCommandPool/VkCommandBuffer；per-frame slot 复用、提交/重置/释放走策略
+- [x] 资源 retire 值改为 Renderer 单调计数，避免切换 sync policy 后 command pool / deletion queue 的 timeline 回退
+- [x] `setPresentPolicy` 主动请求 swapchain 重建；GPU 资源注册改为 weak_ptr，避免只增不减
 
 ## 下一步
 

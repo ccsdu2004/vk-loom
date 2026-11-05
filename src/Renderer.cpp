@@ -12,6 +12,7 @@
 #include "device/VulkanGraphBackend.h"
 #include "device/VulkanMaterial.h"
 #include "device/VulkanPipelineCache.h"
+#include "policy/CommandPoolPoliciesInternal.h"
 #include "policy/SyncPoliciesInternal.h"
 
 #include <array>
@@ -111,7 +112,9 @@ struct Renderer::Impl {
                 std::numeric_limits<uint64_t>::max());
         }
         for (const auto& resource : gpu_resources) {
-            resource->release();
+            if (auto locked = resource.lock()) {
+                locked->release();
+            }
         }
         gpu_resources.clear();
 
@@ -124,6 +127,17 @@ struct Renderer::Impl {
             }
             profile.sync.reset();
         }
+
+        if (profile.command_pool) {
+            for (size_t index = 0; index < command_pool_valid.size(); ++index) {
+                if (command_pool_valid[index]) {
+                    profile.command_pool->release(
+                        command_pool_tokens[index]);
+                    command_pool_valid[index] = false;
+                }
+            }
+            profile.command_pool.reset();
+        }
     }
 
     Window*                          window = nullptr;
@@ -132,7 +146,7 @@ struct Renderer::Impl {
     std::shared_ptr<detail::VulkanContext> context;
     std::unique_ptr<detail::VulkanGraphBackend> backend;
     std::shared_ptr<detail::VulkanPipelineCache> pipeline_cache;
-    std::vector<std::shared_ptr<GpuResourceLifetime>> gpu_resources;
+    std::vector<std::weak_ptr<GpuResourceLifetime>> gpu_resources;
     RenderGraph                      graph;
     std::unique_ptr<detail::VulkanCommandBuffer> active_command_buffer;
 
@@ -144,9 +158,14 @@ struct Renderer::Impl {
         frame_syncs{};
     std::array<bool, detail::VulkanContext::kMaxFramesInFlight>
         frame_sync_valid{};
+    std::array<CommandPoolToken, detail::VulkanContext::kMaxFramesInFlight>
+        command_pool_tokens{};
+    std::array<bool, detail::VulkanContext::kMaxFramesInFlight>
+        command_pool_valid{};
 
     std::chrono::steady_clock::time_point start_time;
     uint32_t frame_index = 0;
+    uint64_t retire_value = 0;
     uint32_t slot = 0;
     uint32_t image_index = 0;
     bool     in_frame = false;
@@ -195,6 +214,15 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
             std::fprintf(stderr,
                          "loom: Renderer::create: failed to initialize the "
                          "Vulkan sync policy; using CPU timing\n");
+        }
+    }
+    if (auto* command_pool =
+            detail::asVulkanCommandPoolPolicy(*impl->profile.command_pool)) {
+        if (!command_pool->initialize(impl->context->device(),
+                                      impl->context->graphicsQueueFamily())) {
+            std::fprintf(stderr,
+                         "loom: Renderer::create: failed to initialize the "
+                         "Vulkan command pool policy\n");
         }
     }
     impl->backend =
@@ -521,7 +549,25 @@ Expected<void, Error> Renderer::setCommandPoolPolicy(
         return Error{Error::Code::InvalidPolicyCombination,
                      "Renderer::setCommandPoolPolicy: policy is null"};
     }
+    (void)impl_->context->waitIdle();
+    for (size_t index = 0; index < impl_->command_pool_valid.size(); ++index) {
+        if (impl_->command_pool_valid[index]) {
+            impl_->profile.command_pool->release(
+                impl_->command_pool_tokens[index]);
+            impl_->command_pool_valid[index] = false;
+        }
+    }
+
     impl_->profile.command_pool = std::move(policy);
+    if (auto* command_pool = detail::asVulkanCommandPoolPolicy(
+            *impl_->profile.command_pool)) {
+        if (!command_pool->initialize(impl_->context->device(),
+                                      impl_->context->graphicsQueueFamily())) {
+            std::fprintf(stderr,
+                         "loom: Renderer::setCommandPoolPolicy: failed to "
+                         "initialize the Vulkan command pool policy\n");
+        }
+    }
     return {};
 }
 
@@ -542,6 +588,7 @@ Expected<void, Error> Renderer::setPresentPolicy(
     }
     impl_->profile.present = std::move(policy);
     impl_->context->setPresentMode(impl_->profile.present->preferredMode());
+    impl_->context->requestRecreate();
     return {};
 }
 
@@ -580,12 +627,55 @@ FrameContext Renderer::beginFrame() {
         self.frame_sync_valid[self.slot] = false;
     }
 
+    if (self.command_pool_valid[self.slot]) {
+        auto reset = self.profile.command_pool->reset(
+            self.command_pool_tokens[self.slot],
+            self.retire_value);
+        if (!reset) {
+            std::fprintf(stderr,
+                         "loom: Renderer::beginFrame: command pool reset "
+                         "failed: %s\n",
+                         reset.error().message.c_str());
+            (void)self.context->waitIdle();
+            self.profile.command_pool->release(
+                self.command_pool_tokens[self.slot]);
+            self.command_pool_valid[self.slot] = false;
+        }
+    }
+
+    if (!self.command_pool_valid[self.slot]) {
+        auto token = self.profile.command_pool->acquire(self.frame_index);
+        if (token) {
+            self.command_pool_tokens[self.slot] = *token;
+            self.command_pool_valid[self.slot] = true;
+        } else {
+            std::fprintf(stderr,
+                         "loom: Renderer::beginFrame: command pool acquire "
+                         "failed: %s\n",
+                         token.error().message.c_str());
+        }
+    }
+
     VkFence wait_fence = VK_NULL_HANDLE;
     if (auto* sync = detail::asVulkanSyncPolicy(*self.profile.sync)) {
         wait_fence = sync->fenceForSlot(self.slot);
     }
 
-    auto image_index = self.context->beginFrame(self.slot, wait_fence);
+    VkCommandPool command_pool = VK_NULL_HANDLE;
+    VkCommandBuffer command_buffer = VK_NULL_HANDLE;
+    if (self.command_pool_valid[self.slot]) {
+        if (auto* command_pool_backend =
+                detail::asVulkanCommandPoolPolicy(
+                    *self.profile.command_pool)) {
+            command_pool =
+                command_pool_backend->pool(self.command_pool_tokens[self.slot]);
+            command_buffer = command_pool_backend->commandBuffer(
+                self.command_pool_tokens[self.slot]);
+        }
+    }
+
+    auto image_index = self.context->beginFrame(
+        self.slot, wait_fence, command_pool, command_buffer);
     if (!image_index) {
         std::fprintf(stderr, "loom: Renderer::beginFrame: %s\n",
                      image_index.error().message.c_str());
@@ -618,9 +708,12 @@ FrameContext Renderer::beginFrame() {
 
     self.active_command_buffer =
         std::make_unique<detail::VulkanCommandBuffer>(
-            self.context->commandBuffer(self.slot), self.context->device(),
-            self.pipeline_cache.get());
+            command_buffer != VK_NULL_HANDLE
+                ? command_buffer
+                : self.context->commandBuffer(self.slot),
+            self.context->device(), self.pipeline_cache.get());
 
+    ++self.retire_value;
     self.frame_state.timeline_value = timeline_value;
     self.frame_state.swapchain_image_index = self.image_index;
     self.frame_state.frame_index = self.frame_index;
@@ -628,7 +721,7 @@ FrameContext Renderer::beginFrame() {
     self.frame_state.command_buffer = self.active_command_buffer.get();
     self.frame_state.deletion_queue =
         &self.resource_manager->deletionQueue();
-    self.resource_manager->setCurrentRetireValue(timeline_value);
+    self.resource_manager->setCurrentRetireValue(self.retire_value);
 
     return detail::ResourceFactory::makeFrameContext(self.frame_state);
 }
@@ -682,9 +775,19 @@ void Renderer::endFrame() {
             signal_fence = sync->fenceForSlot(self.slot);
         }
 
+        VkCommandBuffer command_buffer = VK_NULL_HANDLE;
+        if (self.command_pool_valid[self.slot]) {
+            if (auto* command_pool =
+                    detail::asVulkanCommandPoolPolicy(
+                        *self.profile.command_pool)) {
+                command_buffer = command_pool->commandBuffer(
+                    self.command_pool_tokens[self.slot]);
+            }
+        }
+
         auto submitted = self.context->endFrame(
             self.slot, self.image_index, signal_timeline, signal_value,
-            signal_fence);
+            signal_fence, command_buffer);
         if (!submitted) {
             std::fprintf(stderr, "loom: Renderer::endFrame: %s\n",
                          submitted.error().message.c_str());
@@ -697,17 +800,22 @@ void Renderer::endFrame() {
                     self.frame_syncs[self.slot]);
                 self.frame_sync_valid[self.slot] = false;
             }
-        } else if (self.frame_sync_valid[self.slot]) {
-            (void)self.profile.sync->submitAndSignal(
-                self.frame_syncs[self.slot]);
+        } else {
+            if (self.frame_sync_valid[self.slot]) {
+                (void)self.profile.sync->submitAndSignal(
+                    self.frame_syncs[self.slot]);
+            }
+            if (self.command_pool_valid[self.slot]) {
+                self.profile.command_pool->markSubmitted(
+                    self.command_pool_tokens[self.slot],
+                    self.retire_value);
+            }
         }
         self.frame_begun = false;
     }
 
     const uint64_t retired_before =
-        self.frame_state.timeline_value > 0
-            ? self.frame_state.timeline_value - 1
-            : 0;
+        self.retire_value > 0 ? self.retire_value - 1 : 0;
     self.profile.lifetime->collectGarbage(
         self.resource_manager->deletionQueue(), retired_before);
 
