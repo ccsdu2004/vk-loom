@@ -27,12 +27,12 @@ float FrameContext::elapsedTime() const noexcept {
     return state_ != nullptr ? state_->elapsed_time : 0.0f;
 }
 
-CommandBuffer& FrameContext::commandBuffer() noexcept {
+CommandBuffer& FrameContext::commandBuffer() const noexcept {
     assert(state_ != nullptr && state_->command_buffer != nullptr);
     return *state_->command_buffer;
 }
 
-DeletionQueue& FrameContext::deletionQueue() noexcept {
+DeletionQueue& FrameContext::deletionQueue() const noexcept {
     assert(state_ != nullptr && state_->deletion_queue != nullptr);
     return *state_->deletion_queue;
 }

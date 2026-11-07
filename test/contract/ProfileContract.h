@@ -46,7 +46,7 @@ TEST(Profile, CompatibleUsesLegacyAndImmediate) {
               "ManualLifetimePolicy");
 }
 
-TEST(Profile, LargeSceneUsesGpuPlaceholders) {
+TEST(Profile, LargeSceneUsesGpuPolicies) {
     loom::Profile profile = loom::Profile::LargeScene();
 
     ASSERT_TRUE(profile.submit);

@@ -4,12 +4,18 @@
 
 #include <loom/Loom.h>
 #include <loom/builtin/Meshes.h>
+#include <loom/internal/Buffer.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/policy/SubmitPolicy.h>
+
+#include <vulkan/vulkan.h>
+
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <utility>
@@ -536,4 +542,96 @@ TEST(Renderer, PolicyChangeMidFrameIsRejected) {
     ASSERT_TRUE(!result);
     ASSERT_TRUE(result.error().code == loom::Error::Code::PolicyChangeMidFrame);
     renderer.endFrame();
+}
+
+TEST(Renderer, LargeSceneRunsGpuDrivenFrames) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer large scene",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::LargeScene());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    loom::MeshData indexed = loom::builtin::meshes::triangle();
+    indexed.indices = {0, 1, 2};
+    ASSERT_TRUE(indexed.validate());
+    auto mesh = renderer.createMesh(std::move(indexed));
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .requires_depth = true,
+    });
+    ASSERT_TRUE(material);
+
+    for (uint32_t frame = 1; frame <= 4; ++frame) {
+        loom::FrameContext context = renderer.beginFrame();
+        ASSERT_TRUE(context.frameIndex() == frame);
+        renderer.draw(mesh->view(), material->view(),
+                      glm::translate(glm::mat4(1.0f),
+                                     glm::vec3(static_cast<float>(frame), 0.0f,
+                                               0.0f)));
+        renderer.endFrame();
+    }
+}
+
+TEST(Renderer, GraphStorageAndIndirectBuffersAreMapped) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer storage buffers",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    loom::BufferHandle storage;
+    loom::BufferHandle indirect;
+    renderer.graph().clear();
+    renderer.graph().addPass("forward", [&](loom::PassBuilder& builder) {
+        storage = builder.createBuffer(
+            "storage",
+            loom::BufferDesc{
+                .size_bytes = 256,
+                .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+            });
+        indirect = builder.createBuffer(
+            "indirect",
+            loom::BufferDesc{
+                .size_bytes = 64,
+                .usage_flags = VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
+                               VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+            });
+        builder.readWrite(loom::ResourceHandle{storage});
+        builder.read(loom::ResourceHandle{indirect});
+        builder.writeSwapchain();
+    });
+
+    renderer.beginFrame();
+    renderer.endFrame();
+
+    ASSERT_TRUE(storage);
+    ASSERT_TRUE(indirect);
+    EXPECT_TRUE(storage.get()->nativeHandle() != nullptr);
+    EXPECT_TRUE(indirect.get()->nativeHandle() != nullptr);
+    EXPECT_TRUE(storage.get()->mappedData() != nullptr);
+    EXPECT_TRUE(indirect.get()->mappedData() != nullptr);
+    EXPECT_EQ(storage.get()->sizeBytes(), 256u);
+    EXPECT_EQ(indirect.get()->sizeBytes(), 64u);
+
+    const uint32_t pattern = 0x12345678u;
+    std::memcpy(storage.get()->mappedData(), &pattern, sizeof(pattern));
+    EXPECT_EQ(*static_cast<const uint32_t*>(storage.get()->mappedData()),
+              pattern);
 }

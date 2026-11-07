@@ -171,6 +171,9 @@ struct RenderGraph::Impl {
 
     std::vector<uint32_t> execution_order;
     std::vector<Barrier>  barriers;
+    BufferHandle          indirect_commands;
+    uint32_t              indirect_stride = 0;
+    bool                  indirect_enabled = false;
     bool compiled = false;
 
     ~Impl() {
@@ -392,6 +395,9 @@ struct RenderGraph::Impl {
         resource_ids.clear();
         execution_order.clear();
         barriers.clear();
+        indirect_commands = {};
+        indirect_stride = 0;
+        indirect_enabled = false;
         compiled = false;
     }
 };
@@ -637,6 +643,9 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
                  pass.submit_batches) {
                 SubmitContext context{command_buffer, pass_params, frame,
                                       items, override_material};
+                context.indirect_commands = impl_->indirect_commands;
+                context.indirect_stride = impl_->indirect_stride;
+                context.gpu_culled = impl_->indirect_enabled;
                 impl_->submit_policy->submit(context);
             }
         }
@@ -645,6 +654,16 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
             impl_->backend->endPass(command_buffer);
         }
     }
+}
+
+void RenderGraph::setIndirectDraw(BufferHandle commands, uint32_t stride,
+                                  bool enabled) {
+    if (impl_ == nullptr) {
+        return;
+    }
+    impl_->indirect_commands = commands;
+    impl_->indirect_stride = stride;
+    impl_->indirect_enabled = enabled && static_cast<bool>(commands);
 }
 
 std::string RenderGraph::exportDot() const {

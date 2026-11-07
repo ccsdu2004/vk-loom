@@ -45,13 +45,16 @@
 - [x] `CommandPoolPolicy` 接入真实 VkCommandPool/VkCommandBuffer；per-frame slot 复用、提交/重置/释放走策略
 - [x] 资源 retire 值改为 Renderer 单调计数，避免切换 sync policy 后 command pool / deletion queue 的 timeline 回退
 - [x] `setPresentPolicy` 主动请求 swapchain 重建；GPU 资源注册改为 weak_ptr，避免只增不减
+- [x] GPU-driven compute 基础设施：storage / indirect buffer 使用 `BufferDesc::usage_flags` 创建，host-visible 时暴露 mapped 指针
+- [x] Compute pipeline：`VulkanPipelineCache` 支持 compute shader，`VulkanComputePipeline` 负责 descriptor layout / set、push constant 与 dispatch
+- [x] `GpuCullPolicy` 通过 compute 写入可见索引 / 逐 item indirect 命令；`GpuDrivenSubmitPolicy` 走 `vkCmdDrawIndexedIndirect`；无 compute 或后端未就绪时保留 CPU fallback
 
 ## 下一步
 
 ### 1. Vulkan 后端
 
-- [ ] `GpuDrivenSubmitPolicy` / `GpuCullPolicy` 的 compute 路径
 - [ ] VMA 分配器接入（当前 `VmaAllocatorPolicy` 为对齐堆分配占位）
+- [ ] GPU-driven 提交按 pipeline / material 批处理，减少逐 item indirect 调用
 
 ## 阻塞项
 

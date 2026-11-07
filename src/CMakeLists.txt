@@ -27,7 +27,9 @@ if(LOOM_VULKAN_FOUND)
     target_sources(loom PRIVATE
         Renderer.cpp
         device/VulkanCommandBuffer.cpp
+        device/VulkanComputePipeline.cpp
         device/VulkanContext.cpp
+        device/VulkanGpuDriven.cpp
         device/VulkanGraphBackend.cpp
         device/VulkanMaterial.cpp
         device/VulkanPipelineCache.cpp

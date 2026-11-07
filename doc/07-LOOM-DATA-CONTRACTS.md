@@ -1500,7 +1500,7 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `CommandPoolPolicy` | `policy/CommandPoolPolicy.h` | `FrameContext`                           | `test/contract/CommandPoolPolicyContract.h` | 3          |
 | `PresentPolicy`     | `policy/PresentPolicy.h`      | `Window`、`SwapChain`（内部）            | `test/contract/PresentPolicyContract.h`      | 3          |
 
-`createTimelineSyncPolicy()` / `createFenceArraySyncPolicy()` 现在会返回可由 `Renderer` 绑定设备的 Vulkan 实现；`createGpuDrivenSubmitPolicy()` / `createGpuCullPolicy()` 仍是 CPU 占位实现。工厂签名不变。
+`createTimelineSyncPolicy()` / `createFenceArraySyncPolicy()` 现在会返回可由 `Renderer` 绑定设备的 Vulkan 实现；`createGpuDrivenSubmitPolicy()` / `createGpuCullPolicy()` 在 compute 后端可用时走 GPU 路径（compute 剔除 + indirect draw），否则保留 CPU fallback。工厂签名不变。
 
 **每份 `test/contract/\*.h` 内部维护"契约条款编号 → TEST 名"的映射**，CI 检查条款数与测试项数一致。
 

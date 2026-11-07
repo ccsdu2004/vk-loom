@@ -121,12 +121,14 @@ private:
 class GpuDrivenSubmitPolicy final : public SubmitPolicy {
 public:
     explicit GpuDrivenSubmitPolicy(uint32_t per_item_transform_binding)
-        : fallback_(per_item_transform_binding) {}
+        : per_item_transform_binding_(per_item_transform_binding),
+          fallback_(per_item_transform_binding) {}
 
     const char* name() const noexcept override;
     void submit(const SubmitContext& context) override;
 
 private:
+    uint32_t             per_item_transform_binding_;
     CpuSortedSubmitPolicy fallback_;
 };
 
@@ -184,7 +186,44 @@ const char* GpuDrivenSubmitPolicy::name() const noexcept {
 }
 
 void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
-    fallback_.submit(context);
+    if (!context.gpu_culled || !context.indirect_commands ||
+        context.indirect_stride < 20) {
+        fallback_.submit(context);
+        return;
+    }
+
+    uint32_t command_index = 0;
+    for (const RenderItem& item : context.items) {
+        const MaterialHandle material = effectiveMaterial(context, item);
+        if (!material) {
+            ++command_index;
+            continue;
+        }
+
+        const bool indexed =
+            item.mesh &&
+            static_cast<uint32_t>(item.mesh.get()->indexCount()) > 0;
+        bindMesh(context.command_buffer, item);
+        writeWorldTransform(material, per_item_transform_binding_,
+                            item.world_transform);
+        if (item.mesh) {
+            context.command_buffer.bindMaterial(
+                material, item.mesh.get()->vertexLayout());
+        } else {
+            context.command_buffer.bindMaterial(material, VertexLayout{});
+        }
+
+        if (indexed) {
+            context.command_buffer.drawIndexedIndirect(
+                context.indirect_commands,
+                static_cast<uint64_t>(command_index) *
+                    context.indirect_stride,
+                1, context.indirect_stride);
+        } else {
+            drawItem(context.command_buffer, item);
+        }
+        ++command_index;
+    }
 }
 
 }  // namespace

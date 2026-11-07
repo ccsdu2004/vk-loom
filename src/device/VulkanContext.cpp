@@ -318,6 +318,7 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
     VkPhysicalDevice best_device = VK_NULL_HANDLE;
     uint32_t best_graphics = 0;
     uint32_t best_present = 0;
+    bool best_compute = false;
     int best_score = -1;
 
     for (VkPhysicalDevice device : devices) {
@@ -347,10 +348,19 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
 
         int graphics_family = -1;
         int present_family = -1;
+        bool compute_capable = false;
         for (uint32_t index = 0; index < family_count; ++index) {
-            if ((families[index].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0) {
+            if ((families[index].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0) {
+                continue;
+            }
+            const bool has_compute =
+                (families[index].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
+            if (graphics_family < 0 || has_compute) {
                 graphics_family = static_cast<int>(index);
-                break;
+                compute_capable = has_compute;
+                if (has_compute) {
+                    break;
+                }
             }
         }
         if (graphics_family < 0) {
@@ -408,6 +418,7 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
             best_device = device;
             best_graphics = static_cast<uint32_t>(graphics_family);
             best_present = static_cast<uint32_t>(present_family);
+            best_compute = compute_capable;
         }
     }
 
@@ -420,6 +431,7 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
     physical_device_ = best_device;
     graphics_family_ = best_graphics;
     present_family_ = best_present;
+    compute_capable_ = best_compute;
     return {};
 }
 

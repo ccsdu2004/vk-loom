@@ -27,6 +27,9 @@ public:
     void drawIndexed(uint32_t index_count, uint32_t instance_count = 1,
                      uint32_t first_index = 0, int32_t vertex_offset = 0,
                      uint32_t first_instance = 0) override;
+    void drawIndexedIndirect(BufferHandle buffer, uint64_t offset = 0,
+                             uint32_t draw_count = 1,
+                             uint32_t stride = 20) override;
 
     void setViewport(const Viewport& viewport) override;
     void setScissor(const Rect2D& scissor) override;

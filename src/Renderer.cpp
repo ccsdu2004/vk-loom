@@ -10,9 +10,11 @@
 #include "device/VulkanCommandBuffer.h"
 #include "device/VulkanContext.h"
 #include "device/VulkanGraphBackend.h"
+#include "device/VulkanGpuDriven.h"
 #include "device/VulkanMaterial.h"
 #include "device/VulkanPipelineCache.h"
 #include "policy/CommandPoolPoliciesInternal.h"
+#include "policy/GpuDrivenPoliciesInternal.h"
 #include "policy/SyncPoliciesInternal.h"
 
 #include <array>
@@ -104,6 +106,9 @@ struct Renderer::Impl {
           start_time(std::chrono::steady_clock::now()) {}
 
     ~Impl() {
+        if (auto* binding = detail::asGpuCullBackendBinding(*profile.cull)) {
+            binding->setGpuDrivenBackend(nullptr);
+        }
         if (context != nullptr) {
             (void)context->waitIdle();
         }
@@ -146,6 +151,7 @@ struct Renderer::Impl {
     std::shared_ptr<detail::VulkanContext> context;
     std::unique_ptr<detail::VulkanGraphBackend> backend;
     std::shared_ptr<detail::VulkanPipelineCache> pipeline_cache;
+    std::shared_ptr<detail::VulkanGpuDrivenBackend> gpu_driven;
     std::vector<std::weak_ptr<GpuResourceLifetime>> gpu_resources;
     RenderGraph                      graph;
     std::unique_ptr<detail::VulkanCommandBuffer> active_command_buffer;
@@ -229,6 +235,21 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
         std::make_unique<detail::VulkanGraphBackend>(*impl->context);
     impl->pipeline_cache =
         std::make_shared<detail::VulkanPipelineCache>(*impl->context);
+    if (detail::asGpuCullBackendBinding(*impl->profile.cull) != nullptr) {
+        if (impl->context->supportsCompute()) {
+            impl->gpu_driven =
+                std::make_shared<detail::VulkanGpuDrivenBackend>(
+                    *impl->context, *impl->pipeline_cache);
+        } else {
+            std::fprintf(stderr,
+                         "loom: Renderer::create: no compute-capable queue; "
+                         "GpuCullPolicy falls back to CPU frustum culling\n");
+        }
+    }
+    if (auto* gpu_cull =
+            detail::asGpuCullBackendBinding(*impl->profile.cull)) {
+        gpu_cull->setGpuDrivenBackend(impl->gpu_driven);
+    }
     impl->backend->onSwapchainRecreated();
     impl->graph = detail::ResourceFactory::makeRenderGraph(
         *impl->profile.submit, impl->backend.get());
@@ -531,6 +552,16 @@ Expected<void, Error> Renderer::setCullPolicy(
         impl_->profile.cull = std::move(previous);
         return validation.error();
     }
+    if (auto* gpu_cull =
+            detail::asGpuCullBackendBinding(*impl_->profile.cull)) {
+        if (impl_->gpu_driven == nullptr &&
+            impl_->context->supportsCompute()) {
+            impl_->gpu_driven =
+                std::make_shared<detail::VulkanGpuDrivenBackend>(
+                    *impl_->context, *impl_->pipeline_cache);
+        }
+        gpu_cull->setGpuDrivenBackend(impl_->gpu_driven);
+    }
     return {};
 }
 
@@ -745,6 +776,14 @@ void Renderer::endFrame() {
         std::vector<uint32_t> visible_indices;
         self.profile.cull->cull(self.items, frame, self.frame_params,
                                 visible_indices);
+
+        GpuCullResult gpu_cull;
+        if (self.profile.cull->gpuResult(gpu_cull)) {
+            self.graph.setIndirectDraw(gpu_cull.indirect_commands,
+                                       gpu_cull.indirect_stride, true);
+        } else {
+            self.graph.setIndirectDraw({}, 0, false);
+        }
 
         std::vector<RenderItem> visible_items;
         visible_items.reserve(visible_indices.size());

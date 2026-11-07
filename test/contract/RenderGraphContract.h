@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <loom/Loom.h>
+#include <loom/internal/Buffer.h>
 #include <loom/internal/RenderGraphBackend.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/policy/SubmitPolicy.h>
@@ -117,11 +118,17 @@ public:
         ++calls;
         items += context.items.size();
         last_override = context.override_material;
+        indirect_commands = context.indirect_commands;
+        indirect_stride = context.indirect_stride;
+        gpu_culled = context.gpu_culled;
     }
 
     int calls = 0;
     size_t items = 0;
     loom::MaterialHandle last_override;
+    loom::BufferHandle indirect_commands;
+    uint32_t indirect_stride = 0;
+    bool gpu_culled = false;
 };
 
 class RecordingGraphBackend final : public loom::detail::RenderGraphBackend {
@@ -537,4 +544,28 @@ TEST(RenderGraph, ClearInvalidatesGraph) {
 
     graph.clear();
     EXPECT_FALSE(graph.compile());
+}
+
+TEST(RenderGraph, ForwardsIndirectDrawToSubmitPolicy) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    NullCommandBuffer command_buffer;
+
+    graph.addPass("forward", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+        builder.submitItems();
+    });
+    ASSERT_TRUE(graph.compile());
+
+    loom::Buffer commands("gpu.commands");
+    loom::BorrowedResource<loom::Buffer> borrowed(&commands);
+    loom::BufferHandle handle(borrowed);
+    graph.setIndirectDraw(handle, 20, true);
+
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+
+    EXPECT_EQ(policy.calls, 1);
+    EXPECT_TRUE(policy.gpu_culled);
+    EXPECT_EQ(policy.indirect_stride, 20u);
+    EXPECT_EQ(policy.indirect_commands.get(), &commands);
 }

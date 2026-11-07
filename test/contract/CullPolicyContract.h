@@ -138,6 +138,27 @@ TEST(CullPolicy, FrustumKeepsInvalidBounds) {
     EXPECT_EQ(visible[0], 0u);
 }
 
+TEST(CullPolicy, GpuFallsBackToFrustumWithoutBackend) {
+    auto policy_ptr = loom::createGpuCullPolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::CullPolicy& policy = *policy_ptr;
+    std::vector<loom::RenderItem> items = {makeItem(0.0f, -2.0f),
+                                           makeItem(100.0f, -2.0f)};
+
+    loom::detail::FrameContextState state;
+    auto frame = loom::detail::ResourceFactory::makeFrameContext(state);
+    std::vector<uint32_t> visible;
+    policy.cull(items, frame, makeCamera(), visible);
+
+    ASSERT_EQ(visible.size(), 1u);
+    EXPECT_EQ(visible[0], 0u);
+    EXPECT_STREQ(policy.name(), "GpuCullPolicy");
+
+    loom::GpuCullResult result;
+    EXPECT_FALSE(policy.gpuResult(result));
+    EXPECT_FALSE(result.valid);
+}
+
 TEST(CullPolicy, DoesNotModifyInput) {
     auto policy_ptr = loom::createFrustumCullPolicy();
     ASSERT_TRUE(policy_ptr);

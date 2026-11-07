@@ -1,0 +1,82 @@
+#version 450
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct CullItem {
+    vec4 bounds_min;
+    vec4 bounds_max;
+    uint index_count;
+    uint first_index;
+    int  vertex_offset;
+    uint always_visible;
+};
+
+layout(std430, binding = 0) readonly buffer Items {
+    CullItem items[];
+};
+
+layout(std430, binding = 1) writeonly buffer Commands {
+    uint commands[];
+};
+
+layout(std430, binding = 2) readonly buffer Planes {
+    vec4 planes[6];
+};
+
+layout(std430, binding = 3) writeonly buffer VisibleIndices {
+    uint visible_indices[];
+};
+
+layout(std430, binding = 4) buffer VisibleCount {
+    uint visible_count;
+};
+
+layout(push_constant) uniform PushConstants {
+    uint item_count;
+} push;
+
+bool isOutside(vec4 plane, vec3 center, vec3 extents) {
+    float distance = dot(plane.xyz, center) + plane.w;
+    float radius = abs(plane.x) * extents.x + abs(plane.y) * extents.y +
+                   abs(plane.z) * extents.z;
+    return distance + radius < 0.0;
+}
+
+void main() {
+    uint id = gl_GlobalInvocationID.x;
+    if (id >= push.item_count) {
+        return;
+    }
+
+    CullItem item = items[id];
+    bool visible = item.always_visible != 0;
+    if (!visible) {
+        vec3 center = (item.bounds_min.xyz + item.bounds_max.xyz) * 0.5;
+        vec3 extents = (item.bounds_max.xyz - item.bounds_min.xyz) * 0.5;
+        visible = true;
+        for (int plane = 0; plane < 6; ++plane) {
+            if (isOutside(planes[plane], center, extents)) {
+                visible = false;
+                break;
+            }
+        }
+    }
+
+    uint base = id * 5;
+    if (visible) {
+        commands[base + 0] = item.index_count;
+        commands[base + 1] = 1;
+        commands[base + 2] = item.first_index;
+        commands[base + 3] = uint(item.vertex_offset);
+        commands[base + 4] = 0;
+
+        uint slot = atomicAdd(visible_count, 1);
+        visible_indices[slot] = id;
+    } else {
+        commands[base + 0] = 0;
+        commands[base + 1] = 0;
+        commands[base + 2] = 0;
+        commands[base + 3] = 0;
+        commands[base + 4] = 0;
+    }
+}

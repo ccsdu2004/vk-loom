@@ -52,6 +52,17 @@ public:
                              uint32_t first_index = 0, int32_t vertex_offset = 0,
                              uint32_t first_instance = 0) = 0;
 
+    // Records indexed draws from a GPU-written indirect command buffer.
+    // `stride` is the byte size of one VkDrawIndexedIndirectCommand.
+    virtual void drawIndexedIndirect(BufferHandle buffer, uint64_t offset = 0,
+                                     uint32_t draw_count = 1,
+                                     uint32_t stride = 20) {
+        (void)buffer;
+        (void)offset;
+        (void)draw_count;
+        (void)stride;
+    }
+
     virtual void setViewport(const Viewport& viewport) = 0;
     virtual void setScissor(const Rect2D& scissor) = 0;
 

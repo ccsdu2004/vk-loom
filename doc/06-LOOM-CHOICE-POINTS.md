@@ -27,7 +27,7 @@
 
 - `Renderer::create(window, profile)`：校验整个组合，失败返回 `Expected<Renderer, Error>`。
 - `Renderer::set_*_policy(...)`：校验替换后的组合；帧中间调用返回 `PolicyChangeMidFrame`，组合非法返回 `InvalidPolicyCombination`。
-- 设备能力不足（如无 timeline semaphore / dynamic rendering）由**默认策略内部回退**，不视为非法组合；回退必须打警告并可通过 `Profile` 查询实际实现。**例外**：`GpuDrivenSubmitPolicy` / `GpuCullPolicy` 需要 compute pass，`LargeScene` 不提供等价的 CPU 回退；缺少 compute 时 `Renderer::create` 返回 `InvalidPolicyCombination`（§2.9）。
+- 设备能力不足（如无 timeline semaphore / dynamic rendering / compute 队列）由**默认策略内部回退**，不视为非法组合；回退必须打警告并可通过 `Profile` 查询实际实现。`GpuDrivenSubmitPolicy` / `GpuCullPolicy` 在设备没有 compute 队列时保留 CPU fallback；只有 `BackendPolicy::supportsComputePasses()` 为 false 的组合会在 `Renderer::create` 返回 `InvalidPolicyCombination`（§2.9）。
 
 ------
 
@@ -134,7 +134,7 @@
 - `LargeScene`：面向数万级可见物体；需要 compute 支持，否则 `Renderer::create` 返回 `InvalidPolicyCombination`。
 - `Expert`：所有字段由使用者填充；未填字段在 `Renderer::create` 时被拒绝，不会静默使用默认值。
 
-**当前实现状态**：`TimelineSyncPolicy` 已接入真实 Vulkan timeline semaphore，`FenceArraySyncPolicy` 已接入真实 VkFence 数组（均由 `Renderer` 初始化并用于帧回收）；`GpuDrivenSubmitPolicy` / `GpuCullPolicy` 仍为 CPU 占位，保留名称与能力查询；工厂签名不变（见 `07-LOOM-DATA-CONTRACTS.md` §9）。
+**当前实现状态**：`TimelineSyncPolicy` 已接入真实 Vulkan timeline semaphore，`FenceArraySyncPolicy` 已接入真实 VkFence 数组（均由 `Renderer` 初始化并用于帧回收）；`GpuDrivenSubmitPolicy` / `GpuCullPolicy` 在 compute 后端可用时走 compute 剔除与 `vkCmdDrawIndexedIndirect`，否则保留 CPU fallback；工厂签名不变（见 `07-LOOM-DATA-CONTRACTS.md` §9）。
 
 ------
 

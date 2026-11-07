@@ -59,6 +59,7 @@ private:
         VkBuffer       buffer = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
         VkDeviceSize   size = 0;
+        void*          mapped = nullptr;
         GraphResourceUsage last_usage = GraphResourceUsage::Undefined;
     };
 

@@ -16,6 +16,12 @@ struct SubmitContext {
     const FrameContext&         frame;
     std::span<const RenderItem> items;
     MaterialHandle              override_material;
+
+    // Populated when GpuCullPolicy produced indirect commands. One command is
+    // stored per input item, in input order.
+    BufferHandle indirect_commands;
+    uint32_t     indirect_stride = 0;
+    bool         gpu_culled = false;
 };
 
 class SubmitPolicy {
@@ -34,8 +40,8 @@ std::unique_ptr<SubmitPolicy> createCpuSortedSubmitPolicy(
 std::unique_ptr<SubmitPolicy> createImmediateSubmitPolicy(
     uint32_t per_item_transform_binding = 1);
 
-// Placeholder until compute-driven recording lands; currently uses the CPU
-// sorted path so LargeScene can still be constructed.
+// Consumes GPU-written indirect commands when GpuCullPolicy produced them;
+// otherwise falls back to the CPU sorted path.
 std::unique_ptr<SubmitPolicy> createGpuDrivenSubmitPolicy(
     uint32_t per_item_transform_binding = 1);
 

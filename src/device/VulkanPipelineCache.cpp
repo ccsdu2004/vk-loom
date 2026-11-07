@@ -45,6 +45,11 @@ VulkanPipelineCache::~VulkanPipelineCache() {
             vkDestroyPipeline(context_.device(), pipeline, nullptr);
         }
         pipelines_.clear();
+        for (auto& [key, pipeline] : compute_pipelines_) {
+            (void)key;
+            vkDestroyPipeline(context_.device(), pipeline, nullptr);
+        }
+        compute_pipelines_.clear();
         if (cache_ != VK_NULL_HANDLE) {
             vkDestroyPipelineCache(context_.device(), cache_, nullptr);
         }
@@ -272,6 +277,50 @@ VkPipeline VulkanPipelineCache::createPipeline(
                                   &pipeline);
     if (result != VK_SUCCESS) {
         return VK_NULL_HANDLE;
+    }
+    return pipeline;
+}
+
+VkPipeline VulkanPipelineCache::createComputePipeline(
+    void* shader_module, void* pipeline_layout) {
+    if (shader_module == nullptr || pipeline_layout == nullptr) {
+        return VK_NULL_HANDLE;
+    }
+
+    VkComputePipelineCreateInfo create_info{};
+    create_info.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+    create_info.stage.sType =
+        VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    create_info.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+    create_info.stage.module = toModule(shader_module);
+    create_info.stage.pName = "main";
+    create_info.layout = toLayout(pipeline_layout);
+
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    const VkResult result = vkCreateComputePipelines(
+        context_.device(), cache_, 1, &create_info, nullptr, &pipeline);
+    if (result != VK_SUCCESS) {
+        return VK_NULL_HANDLE;
+    }
+    return pipeline;
+}
+
+VkPipeline VulkanPipelineCache::getOrCreateCompute(void* shader_module,
+                                                   void* pipeline_layout) {
+    if (context_.device() == VK_NULL_HANDLE || shader_module == nullptr ||
+        pipeline_layout == nullptr) {
+        return VK_NULL_HANDLE;
+    }
+
+    const ComputePipelineKey key{shader_module, pipeline_layout};
+    auto found = compute_pipelines_.find(key);
+    if (found != compute_pipelines_.end()) {
+        return found->second;
+    }
+
+    VkPipeline pipeline = createComputePipeline(shader_module, pipeline_layout);
+    if (pipeline != VK_NULL_HANDLE) {
+        compute_pipelines_.emplace(key, pipeline);
     }
     return pipeline;
 }

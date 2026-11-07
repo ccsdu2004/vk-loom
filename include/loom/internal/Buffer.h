@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <utility>
 
@@ -14,10 +15,21 @@ public:
 
     const std::string& name() const noexcept { return name_; }
     void* nativeHandle() const noexcept { return native_; }
+    void* nativeMemory() const noexcept { return memory_; }
+    void* mappedData() const noexcept { return mapped_; }
+    uint64_t sizeBytes() const noexcept { return size_; }
+
+    void setNativeHandle(void* native) noexcept { native_ = native; }
+    void setNativeMemory(void* memory) noexcept { memory_ = memory; }
+    void setMappedData(void* mapped) noexcept { mapped_ = mapped; }
+    void setSizeBytes(uint64_t size) noexcept { size_ = size; }
 
 private:
     std::string name_;
     void*       native_ = nullptr;
+    void*       memory_ = nullptr;
+    void*       mapped_ = nullptr;
+    uint64_t    size_ = 0;
 };
 
 }  // namespace loom

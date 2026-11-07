@@ -26,8 +26,8 @@ public:
     uint32_t frameIndex() const noexcept;
     float    elapsedTime() const noexcept;
 
-    CommandBuffer& commandBuffer() noexcept;
-    DeletionQueue& deletionQueue() noexcept;
+    CommandBuffer& commandBuffer() const noexcept;
+    DeletionQueue& deletionQueue() const noexcept;
 
 private:
     friend class Renderer;

@@ -10,6 +10,14 @@
 
 namespace loom {
 
+// Optional GPU culling output. When `valid` is true, the submit policy may
+// consume `indirect_commands` instead of recording CPU draws.
+struct GpuCullResult {
+    BufferHandle indirect_commands;
+    uint32_t     indirect_stride = 0;
+    bool         valid = false;
+};
+
 class CullPolicy {
 public:
     virtual ~CullPolicy() = default;
@@ -21,13 +29,20 @@ public:
     virtual void cull(std::span<const RenderItem> items,
                       const FrameContext& frame, const FrameParams& params,
                       std::vector<uint32_t>& visible_indices) = 0;
+
+    // Backends that produce indirect commands expose them here. CPU policies
+    // keep the default false result.
+    virtual bool gpuResult(GpuCullResult& result) const noexcept {
+        (void)result;
+        return false;
+    }
 };
 
 std::unique_ptr<CullPolicy> createNoneCullPolicy();
 std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 
-// Placeholder until compute-driven culling lands; currently uses CPU frustum
-// culling so LargeScene can still be constructed.
+// Uses a compute dispatch to write per-item indirect commands when a compute
+// backend is available; otherwise falls back to CPU frustum culling.
 std::unique_ptr<CullPolicy> createGpuCullPolicy();
 
 }  // namespace loom

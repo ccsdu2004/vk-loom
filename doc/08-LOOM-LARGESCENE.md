@@ -16,7 +16,7 @@
 | 图 | 默认 forward pass；`export_dot` / `export_json` | 07 §7.2 |
 | 所有权 | `OwnedResource` / `ResourceView` 主路径；`Borrowed` / `Shared` / `ExternalSemaphore` 高级路径 | 07 §5.2–§5.6 |
 | 队列 | `DeletionQueue` 显式 `retire_value` | 07 §5.5 |
-| 降级 | 无 compute → `InvalidPolicyCombination`；无 mailbox → FIFO | 06 §2.0、§2.8、§2.9 |
+| 降级 | 无 compute → `GpuCull` / `GpuDriven` CPU fallback（警告）；无 mailbox → FIFO | 06 §2.0、§2.8、§2.9 |
 | 可测 | 每项验收对应 TEST 或集成断言 | 07 §0.1、§10 |
 
 **不验证**：
@@ -39,7 +39,7 @@
 | 依赖 | Loom、glm、glslangValidator 或 shaderc |
 | 数据规模 | 100k 实例 × 36 索引 = 3.6M 索引；目标 1600×900 |
 
-**与 Simple 的差异**：`Simple` 在缺少 timeline / dynamic rendering 时由具体策略内部回退；它本身不使用 compute。`LargeScene` 的 compute 要求**不回退**，`Renderer::create` 直接返回 `InvalidPolicyCombination`（06 §2.0、§2.9）。这是有意的：GPU 驱动提交没有等价的 CPU 回退路径，静默降级会让“规模优先”变成谎言。
+**与 Simple 的差异**：`Simple` 在缺少 timeline / dynamic rendering 时由具体策略内部回退；它本身不使用 compute。`LargeScene` 优先使用 compute 路径；设备没有 compute 队列时 `GpuCull` / `GpuDriven` 回退到 CPU 路径并记录警告。`BackendPolicy::supportsComputePasses()` 为 false 的显式组合仍返回 `InvalidPolicyCombination`（06 §2.0、§2.9）。
 
 ------
 
@@ -276,7 +276,7 @@ int main() {
 
 | 代码 | 对应概念 | 框架内部行为 |
 | --- | --- | --- |
-| `Renderer::create(window, Profile::LargeScene())` | 门面 + 预设组合 | 校验组合；无 compute 时返回 `InvalidPolicyCombination`；装配 Timeline + Auto + GpuDriven + DynamicRendering + VMA + GpuCull + PerThread + Mailbox |
+| `Renderer::create(window, Profile::LargeScene())` | 门面 + 预设组合 | 校验组合；无 compute 队列时回退 CPU 并警告；装配 Timeline + Auto + GpuDriven + DynamicRendering + VMA + GpuCull + PerThread + Mailbox |
 | `create_mesh(cube())` | 资源层 | 上传 24 顶点 + 36 索引；返回 `Expected<MeshOwner, Error>` |
 | `create_material({...})` | 资源层 | 加载两个 SPIR-V；声明 binding 0/1；不解析 reflection（ADR-003） |
 | `set_camera(&camera)` | 门面 + 相机 | 只保存指针；`begin_frame` 从相机读取矩阵填充 `FrameParams`，供 `CullPolicy` 使用 |
@@ -388,7 +388,7 @@ if (!cull_result) {
 
 - 必须在上一帧 `end_frame()` 之后、下一帧 `begin_frame()` 之前调用；帧中间调用返回 `PolicyChangeMidFrame`（07 §6.1）。
 - 替换后重新校验兼容性矩阵；非法组合返回 `InvalidPolicyCombination`（06 §2.0）。
-- `GpuCullPolicy` 需要 `BackendPolicy::supports_compute_passes()`；不满足时**不静默回退**，返回错误。
+- `GpuCullPolicy` 需要 `BackendPolicy::supports_compute_passes()`；不满足时返回错误。设备已选后端支持 compute 但没有 compute 队列时，保留 CPU fallback 并警告。
 - `GpuDrivenSubmitPolicy` + `NoneCullPolicy` 是允许但警告的组合（06 §2.0）。本样例用 `GpuCullPolicy`，不依赖警告路径。
 
 ### 7.3 性能对比的测量方法
@@ -525,7 +525,7 @@ GPU 计时不在公开契约中。需要 GPU 时间时，用 `CommandBuffer::esc
 | 验收项 | 契约 | 验收方式 |
 | --- | --- | --- |
 | `Profile::LargeScene()` 在支持 compute 的设备上创建成功 | 06 §2.9 | 集成测试 |
-| 无 compute 时 `Renderer::create` 返回 `InvalidPolicyCombination` | 06 §2.0、§2.9 | `profile_contract`：`LargeSceneRequiresCompute` |
+| 显式无 compute 后端时 `Renderer::create` 返回 `InvalidPolicyCombination` | 06 §2.0、§2.9 | `renderer_contract`：显式非法组合 |
 | `set_submit_policy` 帧中间调用返回 `PolicyChangeMidFrame` | 07 §6.1 | `renderer_contract`：`SetPolicyRejectedMidFrame` |
 | 非法策略组合返回 `InvalidPolicyCombination` | 06 §2.0 | `renderer_contract`：`SetPolicyRejectedInvalidCombination` |
 | `Camera` 修改在下一次 `begin_frame` 生效 | 07 §4.2、§6.1 | `renderer_contract`：`CameraInformsFrameParams` |

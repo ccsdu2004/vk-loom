@@ -60,6 +60,7 @@ public:
     bool supportsTimelineSemaphore() const noexcept {
         return timeline_semaphore_;
     }
+    bool supportsCompute() const noexcept { return compute_capable_; }
     PFN_vkCmdBeginRenderingKHR cmdBeginRendering() const noexcept {
         return begin_rendering_;
     }
@@ -143,6 +144,7 @@ private:
     bool        recreate_pending_ = false;
     bool        dynamic_rendering_ = false;
     bool        timeline_semaphore_ = false;
+    bool        compute_capable_ = false;
     PFN_vkCmdBeginRenderingKHR begin_rendering_ = nullptr;
     PFN_vkCmdEndRenderingKHR end_rendering_ = nullptr;
 };

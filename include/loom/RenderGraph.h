@@ -34,6 +34,11 @@ public:
     void execute(CommandBuffer& command_buffer, const FrameParams& params,
                  std::span<const RenderItem> items);
 
+    // Supplies GPU culling output to submit policies for the next execute().
+    // Pass an empty handle to disable the indirect path.
+    void setIndirectDraw(BufferHandle commands, uint32_t stride,
+                         bool enabled);
+
     std::string exportDot() const;
     std::string exportJson() const;
 

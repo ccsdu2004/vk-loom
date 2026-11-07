@@ -3,6 +3,7 @@
 #include "VulkanCommandBuffer.h"
 #include "VulkanContext.h"
 
+#include <loom/internal/Buffer.h>
 #include <loom/internal/Texture.h>
 
 #include <algorithm>
@@ -372,10 +373,20 @@ bool VulkanGraphBackend::createBuffer(const void* token,
 
     VkMemoryRequirements requirements{};
     vkGetBufferMemoryRequirements(device, data.buffer, &requirements);
-    const uint32_t memory_type =
-        findMemoryType(context_.physicalDevice(), requirements.memoryTypeBits,
-                       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                           VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+
+    const bool gpu_writable =
+        (requested & (VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                      VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT)) != 0;
+    const VkMemoryPropertyFlags host_visible =
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    uint32_t memory_type = findMemoryType(
+        context_.physicalDevice(), requirements.memoryTypeBits, host_visible);
+    if (memory_type == UINT32_MAX) {
+        memory_type = findMemoryType(context_.physicalDevice(),
+                                     requirements.memoryTypeBits,
+                                     VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    }
     if (memory_type == UINT32_MAX) {
         destroyBufferData(data);
         return false;
@@ -396,6 +407,22 @@ bool VulkanGraphBackend::createBuffer(const void* token,
         return false;
     }
 
+    if (gpu_writable) {
+        void* mapped = nullptr;
+        if (vkMapMemory(device, data.memory, 0, data.size, 0, &mapped) ==
+            VK_SUCCESS) {
+            data.mapped = mapped;
+        }
+    }
+
+    if (token != nullptr) {
+        auto* buffer = static_cast<Buffer*>(const_cast<void*>(token));
+        buffer->setNativeHandle(reinterpret_cast<void*>(data.buffer));
+        buffer->setNativeMemory(reinterpret_cast<void*>(data.memory));
+        buffer->setMappedData(data.mapped);
+        buffer->setSizeBytes(static_cast<uint64_t>(data.size));
+    }
+
     buffers_[token] = data;
     return true;
 }
@@ -414,6 +441,9 @@ void VulkanGraphBackend::destroyTextureData(TextureData& data) noexcept {
 }
 
 void VulkanGraphBackend::destroyBufferData(BufferData& data) noexcept {
+    if (data.mapped != nullptr && data.memory != VK_NULL_HANDLE) {
+        vkUnmapMemory(context_.device(), data.memory);
+    }
     if (data.buffer != VK_NULL_HANDLE) {
         vkDestroyBuffer(context_.device(), data.buffer, nullptr);
     }
@@ -446,6 +476,13 @@ void VulkanGraphBackend::destroyBuffer(const void* token) noexcept {
     }
     if (context_.device() != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(context_.device());
+    }
+    if (token != nullptr) {
+        auto* buffer = static_cast<Buffer*>(const_cast<void*>(token));
+        buffer->setNativeHandle(nullptr);
+        buffer->setNativeMemory(nullptr);
+        buffer->setMappedData(nullptr);
+        buffer->setSizeBytes(0);
     }
     destroyBufferData(found->second);
     buffers_.erase(found);
