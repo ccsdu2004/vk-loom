@@ -20,6 +20,9 @@ public:
     void bindMaterial(MaterialHandle material) override;
     void bindMaterial(MaterialHandle material,
                       const VertexLayout& layout) override;
+    void bindComputeMaterial(MaterialHandle material) override;
+    void dispatch(uint32_t group_count_x, uint32_t group_count_y = 1,
+                  uint32_t group_count_z = 1) override;
 
     void draw(uint32_t vertex_count, uint32_t instance_count = 1,
               uint32_t first_vertex = 0,
@@ -53,6 +56,7 @@ private:
     VkDevice             device_ = VK_NULL_HANDLE;
     VulkanPipelineCache* pipeline_cache_ = nullptr;
     bool                 pipeline_bound_ = false;
+    bool                 compute_pipeline_bound_ = false;
     bool                 rendering_active_ = false;
     bool                 depth_attachment_ = false;
     VkFormat             depth_format_ = VK_FORMAT_UNDEFINED;

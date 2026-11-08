@@ -60,6 +60,35 @@ VkDeviceMemory toMemory(void* handle) noexcept {
     return reinterpret_cast<VkDeviceMemory>(handle);
 }
 
+constexpr VkShaderStageFlags kGraphicsShaderStages =
+    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT |
+    VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT |
+    VK_SHADER_STAGE_GEOMETRY_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+struct ExtraShaderModules {
+    VkDevice device = VK_NULL_HANDLE;
+    std::vector<VkShaderModule> modules;
+
+    ~ExtraShaderModules() {
+        if (device == VK_NULL_HANDLE) {
+            return;
+        }
+        for (VkShaderModule module : modules) {
+            if (module != VK_NULL_HANDLE) {
+                vkDestroyShaderModule(device, module, nullptr);
+            }
+        }
+    }
+
+    void add(VkShaderModule module) {
+        if (module != VK_NULL_HANDLE) {
+            modules.push_back(module);
+        }
+    }
+
+    void release() noexcept { modules.clear(); }
+};
+
 }  // namespace
 
 Expected<MaterialGpuData, Error> createVulkanMaterial(
@@ -71,26 +100,118 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                      "create_material: device is not ready"};
     }
 
-    auto vertex_code = readSpirv(desc.vertex_shader);
-    if (!vertex_code) {
-        return vertex_code.error();
-    }
-    auto fragment_code = readSpirv(desc.fragment_shader);
-    if (!fragment_code) {
-        return fragment_code.error();
+    VkShaderModule vertex_module = VK_NULL_HANDLE;
+    VkShaderModule fragment_module = VK_NULL_HANDLE;
+    VkShaderModule compute_module = VK_NULL_HANDLE;
+
+    ExtraShaderModules extra_modules{device, {}};
+    auto cleanup_base = [&]() {
+        if (vertex_module != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(device, vertex_module, nullptr);
+            vertex_module = VK_NULL_HANDLE;
+        }
+        if (fragment_module != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(device, fragment_module, nullptr);
+            fragment_module = VK_NULL_HANDLE;
+        }
+        if (compute_module != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(device, compute_module, nullptr);
+            compute_module = VK_NULL_HANDLE;
+        }
+    };
+    auto load_shader = [&](const std::string& path)
+        -> Expected<VkShaderModule, Error> {
+        auto code = readSpirv(path);
+        if (!code) {
+            return code.error();
+        }
+        return createShaderModule(device, *code, path);
+    };
+    auto load_extra = load_shader;
+
+    const bool is_compute = !desc.compute_shader.empty();
+    if (is_compute) {
+        auto module = load_shader(desc.compute_shader);
+        if (!module) {
+            return module.error();
+        }
+        compute_module = *module;
+    } else {
+        auto module = load_shader(desc.vertex_shader);
+        if (!module) {
+            return module.error();
+        }
+        vertex_module = *module;
+
+        auto fragment = load_shader(desc.fragment_shader);
+        if (!fragment) {
+            cleanup_base();
+            return fragment.error();
+        }
+        fragment_module = *fragment;
     }
 
-    auto vertex_module =
-        createShaderModule(device, *vertex_code, desc.vertex_shader);
-    if (!vertex_module) {
-        return vertex_module.error();
+    VkShaderModule geometry_module = VK_NULL_HANDLE;
+    VkShaderModule tessellation_control_module = VK_NULL_HANDLE;
+    VkShaderModule tessellation_evaluation_module = VK_NULL_HANDLE;
+
+    if (!desc.geometry_shader.empty()) {
+        if (!context.supportsGeometryShader()) {
+            cleanup_base();
+            return Error{Error::Code::VulkanCreationFailed,
+                         "create_material: geometry shaders are not supported "
+                         "by the device"};
+        }
+        auto module = load_extra(desc.geometry_shader);
+        if (!module) {
+            cleanup_base();
+            return module.error();
+        }
+        geometry_module = *module;
+        extra_modules.add(geometry_module);
     }
-    auto fragment_module =
-        createShaderModule(device, *fragment_code, desc.fragment_shader);
-    if (!fragment_module) {
-        vkDestroyShaderModule(device, *vertex_module, nullptr);
-        return fragment_module.error();
+
+    const bool has_tessellation =
+        !desc.tessellation_control_shader.empty() ||
+        !desc.tessellation_evaluation_shader.empty();
+    if (has_tessellation && desc.tessellation_control_shader.empty()) {
+        cleanup_base();
+        return Error{Error::Code::InvalidMaterialMissingShader,
+                     "create_material: tessellation_control_shader is required "
+                     "when tessellation_evaluation_shader is set"};
     }
+    if (has_tessellation && desc.tessellation_evaluation_shader.empty()) {
+        cleanup_base();
+        return Error{Error::Code::InvalidMaterialMissingShader,
+                     "create_material: tessellation_evaluation_shader is "
+                     "required when tessellation_control_shader is set"};
+    }
+    if (has_tessellation && !context.supportsTessellationShader()) {
+        cleanup_base();
+        return Error{Error::Code::VulkanCreationFailed,
+                     "create_material: tessellation shaders are not supported "
+                     "by the device"};
+    }
+    if (has_tessellation) {
+        auto control = load_extra(desc.tessellation_control_shader);
+        if (!control) {
+            cleanup_base();
+            return control.error();
+        }
+        tessellation_control_module = *control;
+        extra_modules.add(tessellation_control_module);
+
+        auto evaluation = load_extra(desc.tessellation_evaluation_shader);
+        if (!evaluation) {
+            cleanup_base();
+            return evaluation.error();
+        }
+        tessellation_evaluation_module = *evaluation;
+        extra_modules.add(tessellation_evaluation_module);
+    }
+
+    const VkShaderStageFlags descriptor_stages =
+        is_compute ? VK_SHADER_STAGE_COMPUTE_BIT : kGraphicsShaderStages;
 
     std::vector<VkDescriptorSetLayoutBinding> bindings;
     std::vector<VkDescriptorPoolSize> pool_sizes;
@@ -103,7 +224,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         binding.descriptorCount = 1;
         binding.stageFlags =
-            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+            descriptor_stages;
         bindings.push_back(binding);
     }
     for (const StorageBufferDesc& storage : desc.storage_buffers) {
@@ -112,7 +233,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         binding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         binding.descriptorCount = 1;
         binding.stageFlags =
-            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+            descriptor_stages;
         bindings.push_back(binding);
     }
     for (const ImageViewDesc& image : desc.image_views) {
@@ -121,7 +242,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         binding.descriptorCount = 1;
         binding.stageFlags =
-            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+            descriptor_stages;
         bindings.push_back(binding);
     }
 
@@ -134,8 +255,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     VkResult result = vkCreateDescriptorSetLayout(
         device, &layout_info, nullptr, &descriptor_set_layout);
     if (result != VK_SUCCESS) {
-        vkDestroyShaderModule(device, *vertex_module, nullptr);
-        vkDestroyShaderModule(device, *fragment_module, nullptr);
+        cleanup_base();
         return Error{Error::Code::VulkanCreationFailed,
                      "create_material: vkCreateDescriptorSetLayout failed"};
     }
@@ -145,7 +265,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     for (const PushConstantRangeDesc& range : desc.push_constants) {
         VkPushConstantRange vk_range{};
         vk_range.stageFlags =
-            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+            descriptor_stages;
         vk_range.offset = range.offset;
         vk_range.size = range.size;
         push_constant_ranges.push_back(vk_range);
@@ -165,8 +285,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                                     &pipeline_layout);
     if (result != VK_SUCCESS) {
         vkDestroyDescriptorSetLayout(device, descriptor_set_layout, nullptr);
-        vkDestroyShaderModule(device, *vertex_module, nullptr);
-        vkDestroyShaderModule(device, *fragment_module, nullptr);
+        cleanup_base();
         return Error{Error::Code::VulkanCreationFailed,
                      "create_material: vkCreatePipelineLayout failed"};
     }
@@ -183,8 +302,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
             vkDestroyDescriptorSetLayout(device, descriptor_set_layout,
                                          nullptr);
-            vkDestroyShaderModule(device, *vertex_module, nullptr);
-            vkDestroyShaderModule(device, *fragment_module, nullptr);
+            cleanup_base();
             return allocation.error();
         }
         std::memset(allocation->mapped, 0,
@@ -240,8 +358,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
             vkDestroyDescriptorSetLayout(device, descriptor_set_layout,
                                          nullptr);
-            vkDestroyShaderModule(device, *vertex_module, nullptr);
-            vkDestroyShaderModule(device, *fragment_module, nullptr);
+            cleanup_base();
             return Error{Error::Code::VulkanCreationFailed,
                          "create_material: vkCreateDescriptorPool failed"};
         }
@@ -263,8 +380,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
             vkDestroyDescriptorSetLayout(device, descriptor_set_layout,
                                          nullptr);
-            vkDestroyShaderModule(device, *vertex_module, nullptr);
-            vkDestroyShaderModule(device, *fragment_module, nullptr);
+            cleanup_base();
             return Error{Error::Code::VulkanCreationFailed,
                          "create_material: vkAllocateDescriptorSets failed"};
         }
@@ -322,16 +438,22 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
             vkDestroyDescriptorSetLayout(device, descriptor_set_layout,
                                          nullptr);
-            vkDestroyShaderModule(device, *vertex_module, nullptr);
-            vkDestroyShaderModule(device, *fragment_module, nullptr);
+            cleanup_base();
             return Error{Error::Code::VulkanCreationFailed,
                          "create_material: vkCreateSampler failed"};
         }
     }
 
     MaterialGpuData gpu;
-    gpu.vertex_shader = reinterpret_cast<void*>(*vertex_module);
-    gpu.fragment_shader = reinterpret_cast<void*>(*fragment_module);
+    gpu.vertex_shader = reinterpret_cast<void*>(vertex_module);
+    gpu.fragment_shader = reinterpret_cast<void*>(fragment_module);
+    gpu.compute_shader = reinterpret_cast<void*>(compute_module);
+    gpu.geometry_shader = reinterpret_cast<void*>(geometry_module);
+    gpu.tessellation_control_shader =
+        reinterpret_cast<void*>(tessellation_control_module);
+    gpu.tessellation_evaluation_shader =
+        reinterpret_cast<void*>(tessellation_evaluation_module);
+    gpu.patch_control_points = desc.patch_control_points;
     gpu.descriptor_set_layout =
         reinterpret_cast<void*>(descriptor_set_layout);
     gpu.pipeline_layout = reinterpret_cast<void*>(pipeline_layout);
@@ -360,6 +482,12 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
 
     gpu.destroy = [lifetime, vertex_shader = gpu.vertex_shader,
                    fragment_shader = gpu.fragment_shader,
+                   geometry_shader = gpu.geometry_shader,
+                   tessellation_control_shader =
+                       gpu.tessellation_control_shader,
+                   tessellation_evaluation_shader =
+                       gpu.tessellation_evaluation_shader,
+                   compute_shader = gpu.compute_shader,
                    descriptor_set_layout = gpu.descriptor_set_layout,
                    pipeline_layout = gpu.pipeline_layout,
                    descriptor_pool = gpu.descriptor_pool,
@@ -413,8 +541,32 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                 device, reinterpret_cast<VkShaderModule>(fragment_shader),
                 nullptr);
         }
+        if (geometry_shader != nullptr) {
+            vkDestroyShaderModule(
+                device, reinterpret_cast<VkShaderModule>(geometry_shader),
+                nullptr);
+        }
+        if (tessellation_control_shader != nullptr) {
+            vkDestroyShaderModule(
+                device,
+                reinterpret_cast<VkShaderModule>(tessellation_control_shader),
+                nullptr);
+        }
+        if (tessellation_evaluation_shader != nullptr) {
+            vkDestroyShaderModule(
+                device,
+                reinterpret_cast<VkShaderModule>(
+                    tessellation_evaluation_shader),
+                nullptr);
+        }
+        if (compute_shader != nullptr) {
+            vkDestroyShaderModule(
+                device, reinterpret_cast<VkShaderModule>(compute_shader),
+                nullptr);
+        }
     };
 
+    extra_modules.release();
     return gpu;
 }
 

@@ -68,6 +68,10 @@ public:
         return timeline_semaphore_;
     }
     bool supportsCompute() const noexcept { return compute_capable_; }
+    bool supportsGeometryShader() const noexcept { return geometry_shader_; }
+    bool supportsTessellationShader() const noexcept {
+        return tessellation_shader_;
+    }
 #if defined(LOOM_VMA_FOUND)
     VmaAllocator vmaAllocator() const noexcept { return vma_allocator_; }
 #endif
@@ -155,6 +159,8 @@ private:
     bool        dynamic_rendering_ = false;
     bool        timeline_semaphore_ = false;
     bool        compute_capable_ = false;
+    bool        geometry_shader_ = false;
+    bool        tessellation_shader_ = false;
 #if defined(LOOM_VMA_FOUND)
     VmaAllocator vma_allocator_ = VK_NULL_HANDLE;
 #endif

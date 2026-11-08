@@ -49,6 +49,13 @@ struct PushConstantRangeDesc {
 struct MaterialDesc {
     std::string vertex_shader;
     std::string fragment_shader;
+    std::string geometry_shader;
+    std::string tessellation_control_shader;
+    std::string tessellation_evaluation_shader;
+
+    // Optional: when set, this is a compute material and must not declare
+    // graphics shader stages.
+    std::string compute_shader;
 
     std::vector<UniformBufferDesc>     uniform_buffers;
     std::vector<StorageBufferDesc>     storage_buffers;
@@ -60,6 +67,7 @@ struct MaterialDesc {
     bool      depth_write    = true;
     BlendMode blend_mode     = BlendMode::Opaque;
     CullMode  cull_mode      = CullMode::Back;
+    uint32_t  patch_control_points = 3;
 };
 
 class Material {

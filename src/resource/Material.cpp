@@ -231,10 +231,37 @@ namespace detail {
 
 Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
     const MaterialDesc& desc) {
-    if (desc.vertex_shader.empty() || desc.fragment_shader.empty()) {
-        return Error{Error::Code::InvalidMaterialMissingShader,
-                     "create_material: vertex_shader and fragment_shader are "
-                     "required"};
+    const bool has_compute = !desc.compute_shader.empty();
+    if (has_compute) {
+        if (!desc.vertex_shader.empty() || !desc.fragment_shader.empty() ||
+            !desc.geometry_shader.empty() ||
+            !desc.tessellation_control_shader.empty() ||
+            !desc.tessellation_evaluation_shader.empty()) {
+            return Error{Error::Code::InvalidMaterialBinding,
+                         "create_material: a compute material cannot declare "
+                         "graphics shader stages"};
+        }
+    } else {
+        if (desc.vertex_shader.empty() || desc.fragment_shader.empty()) {
+            return Error{Error::Code::InvalidMaterialMissingShader,
+                         "create_material: vertex_shader and fragment_shader "
+                         "are required"};
+        }
+        const bool has_tessellation_control =
+            !desc.tessellation_control_shader.empty();
+        const bool has_tessellation_evaluation =
+            !desc.tessellation_evaluation_shader.empty();
+        if (has_tessellation_control != has_tessellation_evaluation) {
+            return Error{Error::Code::InvalidMaterialMissingShader,
+                         "create_material: tessellation_control_shader and "
+                         "tessellation_evaluation_shader must be provided "
+                         "together"};
+        }
+        if (desc.patch_control_points == 0) {
+            return Error{
+                Error::Code::InvalidMaterialBinding,
+                "create_material: patch_control_points must be non-zero"};
+        }
     }
 
     std::set<uint32_t> declared;

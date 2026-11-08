@@ -41,6 +41,47 @@ TEST(MaterialDesc, FailsOnDuplicateStorageBinding) {
               loom::Error::Code::InvalidMaterialDuplicateBinding);
 }
 
+TEST(MaterialDesc, FailsOnUnpairedTessellationStages) {
+    loom::MaterialDesc desc;
+    desc.vertex_shader = "basic.vert.spv";
+    desc.fragment_shader = "basic.frag.spv";
+    desc.tessellation_control_shader = "control.tesc.spv";
+
+    auto result = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code,
+              loom::Error::Code::InvalidMaterialMissingShader);
+}
+
+TEST(MaterialDesc, ComputeCannotDeclareGraphicsStages) {
+    loom::MaterialDesc desc;
+    desc.vertex_shader = "basic.vert.spv";
+    desc.compute_shader = "compute.comp.spv";
+
+    auto result = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMaterialBinding);
+}
+
+TEST(MaterialDesc, ComputeMaterialRequiresOnlyComputeShader) {
+    loom::MaterialDesc desc;
+    desc.compute_shader = "compute.comp.spv";
+
+    auto result = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_TRUE(result);
+}
+
+TEST(MaterialDesc, FailsOnZeroPatchControlPoints) {
+    loom::MaterialDesc desc;
+    desc.vertex_shader = "basic.vert.spv";
+    desc.fragment_shader = "basic.frag.spv";
+    desc.patch_control_points = 0;
+
+    auto result = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMaterialBinding);
+}
+
 TEST(MaterialDesc, FailsOnEmptyPushConstantRange) {
     loom::MaterialDesc desc;
     desc.vertex_shader = "basic.vert.spv";
@@ -59,6 +100,11 @@ TEST(MaterialDesc, DefaultsAreStable) {
     EXPECT_TRUE(desc.depth_write);
     EXPECT_EQ(desc.blend_mode, loom::BlendMode::Opaque);
     EXPECT_EQ(desc.cull_mode, loom::CullMode::Back);
+    EXPECT_TRUE(desc.geometry_shader.empty());
+    EXPECT_TRUE(desc.tessellation_control_shader.empty());
+    EXPECT_TRUE(desc.tessellation_evaluation_shader.empty());
+    EXPECT_TRUE(desc.compute_shader.empty());
+    EXPECT_EQ(desc.patch_control_points, 3u);
     EXPECT_TRUE(desc.uniform_buffers.empty());
     EXPECT_TRUE(desc.storage_buffers.empty());
     EXPECT_TRUE(desc.image_views.empty());

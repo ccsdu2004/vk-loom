@@ -36,6 +36,10 @@ struct MaterialUniformBuffer {
 struct MaterialGpuData {
     void* vertex_shader = nullptr;
     void* fragment_shader = nullptr;
+    void* geometry_shader = nullptr;
+    void* tessellation_control_shader = nullptr;
+    void* tessellation_evaluation_shader = nullptr;
+    void* compute_shader = nullptr;
     void* descriptor_set_layout = nullptr;
     void* pipeline_layout = nullptr;
     void* descriptor_pool = nullptr;
@@ -47,6 +51,7 @@ struct MaterialGpuData {
     bool  depth_write = true;
     uint32_t blend_mode = 0;
     uint32_t cull_mode = 0;
+    uint32_t patch_control_points = 3;
     std::function<void()> destroy;
 };
 

@@ -7,6 +7,7 @@
 #include <loom/builtin/Meshes.h>
 #include <loom/internal/Buffer.h>
 #include <loom/internal/GpuDriven.h>
+#include <loom/internal/RendererDiagnostics.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/policy/SubmitPolicy.h>
 
@@ -712,6 +713,143 @@ TEST(Renderer, MaterialSupportsStorageBufferAndPushConstants) {
 
     ASSERT_TRUE(storage);
     EXPECT_TRUE(storage.get()->nativeHandle() != nullptr);
+}
+
+TEST(Renderer, MaterialSupportsGeometryShader) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer geometry shader",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .geometry_shader = testShader("passthrough.geom.spv"),
+    });
+    if (!material) {
+        GTEST_SKIP() << "geometry shaders are not supported: "
+                     << material.error().message;
+    }
+
+    const loom::detail::MaterialGpuData& gpu =
+        loom::detail::ResourceFactory::materialGpuData(*material->get());
+    EXPECT_TRUE(gpu.geometry_shader != nullptr);
+
+    for (uint32_t frame = 1; frame <= 2; ++frame) {
+        renderer.beginFrame();
+        renderer.draw(mesh->view(), material->view());
+        renderer.endFrame();
+    }
+}
+
+TEST(Renderer, MaterialSupportsTessellationShaders) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer tessellation shaders",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .tessellation_control_shader = testShader("passthrough.tesc.spv"),
+        .tessellation_evaluation_shader = testShader("passthrough.tese.spv"),
+    });
+    if (!material) {
+        GTEST_SKIP() << "tessellation shaders are not supported: "
+                     << material.error().message;
+    }
+
+    const loom::detail::MaterialGpuData& gpu =
+        loom::detail::ResourceFactory::materialGpuData(*material->get());
+    EXPECT_TRUE(gpu.tessellation_control_shader != nullptr);
+    EXPECT_TRUE(gpu.tessellation_evaluation_shader != nullptr);
+    EXPECT_EQ(gpu.patch_control_points, 3u);
+
+    for (uint32_t frame = 1; frame <= 2; ++frame) {
+        renderer.beginFrame();
+        renderer.draw(mesh->view(), material->view());
+        renderer.endFrame();
+    }
+}
+
+TEST(Renderer, ComputePassWritesStorageBuffer) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer compute pass",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .compute_shader = testShader("write_value.comp.spv"),
+        .storage_buffers = {{0}},
+        .push_constants = {{0, sizeof(uint32_t)}},
+    });
+    ASSERT_TRUE(material);
+
+    const uint32_t value = 0xABCD1234u;
+    auto pushed = material->get()->setPushConstants(std::span<const std::byte>(
+        reinterpret_cast<const std::byte*>(&value), sizeof(value)));
+    ASSERT_TRUE(pushed);
+
+    loom::BufferHandle output;
+    renderer.graph().clear();
+    renderer.graph().addPass("compute", [&](loom::PassBuilder& builder) {
+        output = builder.createBuffer(
+            "output",
+            loom::BufferDesc{
+                .size_bytes = 16,
+                .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+            });
+        builder.readWrite(loom::ResourceHandle{output});
+        builder.setCallback([&material](loom::CommandBuffer& command_buffer,
+                                        const loom::FrameParams&) {
+            command_buffer.bindComputeMaterial(material->view());
+            command_buffer.dispatch(1, 1, 1);
+        });
+    });
+    renderer.graph().addPass("present", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+    });
+
+    ASSERT_TRUE(output);
+    auto bound = material->get()->setStorage(0, output);
+    ASSERT_TRUE(bound);
+
+    renderer.beginFrame();
+    renderer.endFrame();
+
+    loom::detail::rendererWaitIdle(renderer);
+    ASSERT_TRUE(output.get()->mappedData() != nullptr);
+    const uint32_t written =
+        *static_cast<const uint32_t*>(output.get()->mappedData());
+    EXPECT_EQ(written, value);
 }
 
 TEST(Renderer, GraphStorageAndIndirectBuffersAreMapped) {

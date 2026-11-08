@@ -873,6 +873,12 @@ std::shared_ptr<GpuDrivenBackend> rendererGpuDrivenBackend(
     return renderer.impl_->gpu_driven;
 }
 
+void rendererWaitIdle(Renderer& renderer) {
+    if (renderer.impl_ != nullptr && renderer.impl_->context != nullptr) {
+        (void)renderer.impl_->context->waitIdle();
+    }
+}
+
 }  // namespace detail
 
 }  // namespace loom

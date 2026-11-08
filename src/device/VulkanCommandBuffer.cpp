@@ -196,13 +196,134 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
         if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
             vkCmdPushConstants(
                 command_buffer_, pipeline_layout,
-                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                static_cast<uint32_t>(push_constants.size()),
+                VK_SHADER_STAGE_VERTEX_BIT |
+                    VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT |
+                    VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT |
+                    VK_SHADER_STAGE_GEOMETRY_BIT |
+                    VK_SHADER_STAGE_FRAGMENT_BIT,
+                0, static_cast<uint32_t>(push_constants.size()),
                 push_constants.data());
         }
     }
 
     pipeline_bound_ = true;
+}
+
+void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
+    compute_pipeline_bound_ = false;
+    if (command_buffer_ == VK_NULL_HANDLE || !material ||
+        pipeline_cache_ == nullptr) {
+        return;
+    }
+
+    const Material& material_ref = *material.get();
+    const MaterialGpuData& gpu =
+        ResourceFactory::materialGpuData(material_ref);
+    if (gpu.compute_shader == nullptr || gpu.pipeline_layout == nullptr) {
+        return;
+    }
+
+    const VkPipeline pipeline = pipeline_cache_->getOrCreateCompute(
+        gpu.compute_shader, gpu.pipeline_layout);
+    if (pipeline == VK_NULL_HANDLE) {
+        return;
+    }
+    vkCmdBindPipeline(command_buffer_, VK_PIPELINE_BIND_POINT_COMPUTE,
+                      pipeline);
+
+    const std::span<const Material::Binding> bindings =
+        material_ref.bindings();
+    for (const Material::Binding& binding : bindings) {
+        if (binding.uniform_data.empty()) {
+            continue;
+        }
+        for (const MaterialUniformBuffer& uniform : gpu.uniform_buffers) {
+            if (uniform.binding != binding.binding ||
+                uniform.mapped == nullptr) {
+                continue;
+            }
+            const size_t copy_size = std::min<size_t>(
+                binding.uniform_data.size(),
+                static_cast<size_t>(uniform.size));
+            std::memcpy(uniform.mapped, binding.uniform_data.data(),
+                        copy_size);
+            break;
+        }
+    }
+
+    const auto descriptor_set =
+        reinterpret_cast<VkDescriptorSet>(gpu.descriptor_set);
+    if (descriptor_set != VK_NULL_HANDLE) {
+        std::vector<VkDescriptorBufferInfo> storage_infos;
+        std::vector<VkWriteDescriptorSet> storage_writes;
+        storage_infos.reserve(bindings.size());
+        storage_writes.reserve(bindings.size());
+        for (const Material::Binding& binding : bindings) {
+            if (!std::holds_alternative<BufferHandle>(binding.resource)) {
+                continue;
+            }
+            const BufferHandle buffer = std::get<BufferHandle>(binding.resource);
+            if (!buffer) {
+                continue;
+            }
+            auto vk_buffer =
+                reinterpret_cast<VkBuffer>(buffer.get()->nativeHandle());
+            if (vk_buffer == VK_NULL_HANDLE) {
+                continue;
+            }
+
+            VkDescriptorBufferInfo info{};
+            info.buffer = vk_buffer;
+            info.offset = 0;
+            info.range = VK_WHOLE_SIZE;
+            storage_infos.push_back(info);
+
+            VkWriteDescriptorSet write{};
+            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            write.dstSet = descriptor_set;
+            write.dstBinding = binding.binding;
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            write.pBufferInfo = nullptr;
+            storage_writes.push_back(write);
+        }
+        for (size_t index = 0; index < storage_writes.size(); ++index) {
+            storage_writes[index].pBufferInfo = &storage_infos[index];
+        }
+        if (!storage_writes.empty()) {
+            vkUpdateDescriptorSets(device_,
+                                   static_cast<uint32_t>(storage_writes.size()),
+                                   storage_writes.data(), 0, nullptr);
+        }
+
+        const auto pipeline_layout =
+            reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
+        vkCmdBindDescriptorSets(command_buffer_,
+                                VK_PIPELINE_BIND_POINT_COMPUTE,
+                                pipeline_layout, 0, 1, &descriptor_set, 0,
+                                nullptr);
+
+        const std::span<const std::byte> push_constants =
+            material_ref.pushConstantData();
+        if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
+            vkCmdPushConstants(
+                command_buffer_, pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT,
+                0, static_cast<uint32_t>(push_constants.size()),
+                push_constants.data());
+        }
+    }
+
+    compute_pipeline_bound_ = true;
+}
+
+void VulkanCommandBuffer::dispatch(uint32_t group_count_x,
+                                   uint32_t group_count_y,
+                                   uint32_t group_count_z) {
+    if (command_buffer_ == VK_NULL_HANDLE || !compute_pipeline_bound_) {
+        return;
+    }
+    vkCmdDispatch(command_buffer_, group_count_x, group_count_y,
+                  group_count_z);
 }
 
 void VulkanCommandBuffer::draw(uint32_t vertex_count, uint32_t instance_count,

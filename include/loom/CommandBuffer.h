@@ -45,6 +45,18 @@ public:
         bindMaterial(material);
     }
 
+    // Binds a compute material (MaterialDesc::compute_shader) and records
+    // compute dispatches. No render pass needs to be active.
+    virtual void bindComputeMaterial(MaterialHandle material) {
+        (void)material;
+    }
+    virtual void dispatch(uint32_t group_count_x, uint32_t group_count_y = 1,
+                          uint32_t group_count_z = 1) {
+        (void)group_count_x;
+        (void)group_count_y;
+        (void)group_count_z;
+    }
+
     virtual void draw(uint32_t vertex_count, uint32_t instance_count = 1,
                       uint32_t first_vertex = 0,
                       uint32_t first_instance = 0) = 0;

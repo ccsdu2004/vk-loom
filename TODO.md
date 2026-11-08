@@ -63,16 +63,16 @@
 - [x] 修复 GPU cull 正确性：非索引 mesh 也走 `vkCmdDrawIndirect`（与索引命令共用 5-uint 槽位）；被剔除项写入 0 count，无需 CPU 回读
 - [ ] GPU-driven 提交按 pipeline / material 批处理，减少逐 item indirect 调用（必要时启用 `multiDrawIndirect` 并做命令压缩）
 - [x] 增加 GPU-driven 回读测试：校验 indirect 命令的 `indexCount`、剔除项 0 count、`visible_count` 与 `visible_indices`
-- [ ] 补充 GPU-driven 设计说明 / ADR（compute binding、帧槽复用、无 compute 时的 CPU fallback）
+- [x] 补充 GPU-driven 设计说明 / ADR（`ADR-022`：compute binding、帧槽复用、无 compute 时的 CPU fallback）
 
 ### 3. 着色器与描述符能力
 
 - [x] `MaterialDesc` / descriptor 支持 storage buffer（SSBO）绑定与逐帧写入（`storage_buffers` + `setStorage`）
 - [x] 图形 pipeline 支持 push constants：pipeline layout、`CommandBuffer` 提交接口与材质侧声明（`push_constants` + `setPushConstants`）
 - [ ] 完善 uniform buffer 支持：多 binding、动态偏移与按帧更新语义
-- [ ] 细分着色器（TCS / TES）用例：pipeline 阶段装配、patch 输入与契约测试
-- [ ] 几何着色器用例：pipeline 阶段装配、输出布局与契约测试
-- [ ] 计算着色器独立用例：通用 `ComputePass` / 调度接口（不局限于 GPU cull）
+- [x] 细分着色器（TCS / TES）用例：pipeline 阶段装配、patch 输入与契约测试
+- [x] 几何着色器用例：pipeline 阶段装配、输出布局与契约测试
+- [x] 计算着色器独立用例：`MaterialDesc::compute_shader` + `CommandBuffer::bindComputeMaterial` / `dispatch`（通过 pass callback 使用，不局限于 GPU cull）
 - [ ] 为上述能力补充 sample 与 contract 测试
 
 ## 阻塞项

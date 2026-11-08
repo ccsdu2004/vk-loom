@@ -23,6 +23,7 @@ class Renderer;
 namespace detail {
 class GpuDrivenBackend;
 std::shared_ptr<GpuDrivenBackend> rendererGpuDrivenBackend(Renderer& renderer);
+void rendererWaitIdle(Renderer& renderer);
 }  // namespace detail
 
 class Renderer {
@@ -71,6 +72,7 @@ private:
 
     friend std::shared_ptr<detail::GpuDrivenBackend>
     detail::rendererGpuDrivenBackend(Renderer& renderer);
+    friend void detail::rendererWaitIdle(Renderer& renderer);
 
     std::unique_ptr<Impl> impl_;
 };

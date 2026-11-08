@@ -340,6 +340,14 @@ struct MaterialDesc {
     std::string vertex_shader;
     std::string fragment_shader;
 
+    // 可选：额外图形阶段；TCS / TES 必须成对提供
+    std::string geometry_shader;
+    std::string tessellation_control_shader;
+    std::string tessellation_evaluation_shader;
+
+    // 可选：设置后为 compute 材质，不能声明任何图形阶段
+    std::string compute_shader;
+
     // 可选：非空时激活 descriptor 系统
     std::vector<UniformBufferDesc>     uniform_buffers;
     std::vector<StorageBufferDesc>     storage_buffers;
@@ -352,6 +360,7 @@ struct MaterialDesc {
     bool      depth_write    = true;       // 仅 requires_depth=true 时生效
     BlendMode blend_mode     = BlendMode::Opaque;
     CullMode  cull_mode      = CullMode::Back;
+    uint32_t  patch_control_points = 3;    // 仅细分管线使用
 };
 
 } // namespace loom
@@ -364,6 +373,8 @@ struct MaterialDesc {
 - `vertex_shader` 和 `fragment_shader` 非空，否则 `create_material` 返回 `InvalidMaterialMissingShader`。
 - `uniform_buffers` / `storage_buffers` / `image_views` 的 `binding` 跨类别不重复，否则返回 `InvalidMaterialDuplicateBinding`。
 - `push_constants` 的每个 range `size` 必须大于 0，否则返回 `InvalidMaterialBinding`。
+- `tessellation_control_shader` / `tessellation_evaluation_shader` 必须成对提供，否则返回 `InvalidMaterialMissingShader`；`patch_control_points` 必须非 0，否则返回 `InvalidMaterialBinding`。几何 / 细分阶段不受设备支持时 `create_material` 返回 `VulkanCreationFailed`。
+- `compute_shader` 非空时为 compute 材质，此时不得声明 `vertex_shader` / `fragment_shader` / 几何 / 细分阶段，否则返回 `InvalidMaterialBinding`。compute 材质通过 `CommandBuffer::bindComputeMaterial` + `dispatch` 使用。
 - **`vertex_shader` / `fragment_shader` 是路径引用，不是 shader 代码本身**。框架按路径去重缓存 `VkShaderModule`；两个 `MaterialDesc` 引用同一路径时，共享同一个模块。`Material` 不拥有 shader 模块的所有权。
 - **框架不解析 SPIR-V reflection** [ADR-003]：descriptor 绑定完全依赖 `MaterialDesc` 的显式声明。shader 里用了某个 binding 但 `MaterialDesc` 未声明，运行时验证层会报错，**框架不做补全**。
 - `uniform_buffers` / `storage_buffers` / `image_views` 声明的是"**需要的 binding**"，具体数据通过 `Material::setUniform` / `Material::setStorage` / `Material::setTexture` 提供（见 §3.3，ADR-005）。
@@ -669,6 +680,11 @@ public:
 
     // 使用 mesh 布局选择 / 校验 pipeline（ADR-021）；默认转发到上面的重载
     virtual void bindMaterial(MaterialHandle, const VertexLayout& layout);
+
+    // 计算：绑定 compute 材质并调度；不需要活动的 render pass
+    virtual void bindComputeMaterial(MaterialHandle);
+    virtual void dispatch(uint32_t group_count_x, uint32_t group_count_y = 1,
+                          uint32_t group_count_z = 1);
 
     // 绘制
     virtual void draw(uint32_t vertex_count, uint32_t instance_count = 1,
@@ -1541,6 +1557,8 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `Camera::lookAt` 设置视图与位置                           | §4.2 | 同上                                       | `CameraLookAtSetsViewAndPosition`     |
 | `MaterialDesc` 缺 shader 时 `create_material` 失败         | §2.1 | `test/contract/MaterialDescContract.h`   | `FailsWhenShaderMissing`              |
 | `MaterialDesc` binding 重复时失败                          | §2.1 | 同上                                       | `FailsOnDuplicateBinding`             |
+| `MaterialDesc` 细分阶段未成对时失败                        | §2.1 | 同上                                       | `FailsOnUnpairedTessellationStages`   |
+| `MaterialDesc` patch 控制点非法时失败                      | §2.1 | 同上                                       | `FailsOnZeroPatchControlPoints`       |
 | `MaterialDesc` shader 路径去重                             | §2.1 | 同上                                       | `SharesShaderModuleByPath`            |
 | `Material::setTexture` 未声明 binding 时失败             | §3.3 | `test/contract/MaterialContract.h`        | `SetTextureRejectsUndeclaredBinding`  |
 | `Material::setUniform` 未声明 binding 时失败             | §3.3 | 同上                                       | `SetUniformRejectsUndeclaredBinding`  |
@@ -1576,6 +1594,7 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `FrustumCullPolicy` 使用 `FrameParams` 的相机矩阵       | §9、06 §2.6 | 同上                                       | `FrustumUsesFrameParamsCamera`        |
 | `CullPolicy` 不修改输入 items                           | §9、06 §2.6 | 同上                                       | `DoesNotModifyInput`                  |
 | `bindMaterial` 同时绑定 pipeline 与 descriptor           | §4.5 | `test/contract/CommandBufferContract.h`  | `BindMaterialBindsPipeline`           |
+| compute pass 绑定材质并 dispatch 写 storage buffer        | §4.5 | `test/contract/RendererContract.h`        | `ComputePassWritesStorageBuffer`      |
 | 公开头文件不存在 `CommandBuffer::bindPipeline`           | §4.5 | 同上                                       | `NoSeparatePipelineBinding`           |
 | `RenderGraph::execute` 前必须 `compile`                    | §7.2 | `test/contract/RenderGraphContract.h`    | `ExecuteRequiresCompile`              |
 | `RenderGraph::compile` 检测依赖循环                        | §7.2 | 同上                                       | `DetectsDependencyCycle`              |
@@ -1740,3 +1759,4 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | D18 | ADR-019：长期门面 / 资源类使用 pimpl；值类型与每帧上下文不使用 owning pimpl；`Window` 已改为 `unique_ptr<Impl>` | §4.1、09、src/platform |
 | D19 | ADR-020：策略实现不进入公开头文件；内置策略由 `create*Policy()` 返回 `unique_ptr<Interface>`，实现放 `src/policy` | §9、06 §2.10、adr/README |
 | D20 | ADR-021：`Mesh` 暴露 `vertexLayout` / `vertexBuffer` / `indexBuffer`；`CommandBuffer` 增加 layout-aware `bindMaterial`；`SubmitPolicy` 在材质前绑定 mesh buffer | §3.3、§4.5、§10、adr/README |
+| D21 | ADR-022：GPU-driven 剔除写入逐 item indirect 命令；索引/非索引共用 5-uint 槽位；无 compute 时回退 CPU | §2.6、§3.1、§4.5、§14、adr/README |

@@ -485,6 +485,8 @@ Expected<void, Error> VulkanContext::createDevice() {
     features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
     features.pNext = &dynamic_rendering_features;
     vkGetPhysicalDeviceFeatures2(physical_device_, &features);
+    geometry_shader_ = features.features.geometryShader == VK_TRUE;
+    tessellation_shader_ = features.features.tessellationShader == VK_TRUE;
 
     const bool has_dynamic_rendering =
         supportsExtension(available_extensions,

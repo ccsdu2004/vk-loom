@@ -1,6 +1,6 @@
 # Loom ADR 索引
 
-> 本目录记录影响公开 API 或架构边界的决策。每条 ADR 的完整论证在 `ADR-NNN-*.md`；当前 001–013、016 以本索引的摘要为准，待拆分单文件；014 / 015 / 017 / 018 / 019 / 020 已有单条文件。
+> 本目录记录影响公开 API 或架构边界的决策。每条 ADR 的完整论证在 `ADR-NNN-*.md`；当前 001–013、016 以本索引的摘要为准，待拆分单文件；014 / 015 / 017 / 018 / 019 / 020 / 021 / 022 已有单条文件。
 >
 > 命名约定：文档文件名使用 `-` 分隔，序号保持三位；新增 ADR 必须追加到本表，并回写 `07-LOOM-DATA-CONTRACTS.md` §14。
 
@@ -27,6 +27,7 @@
 | ADR-019 | Pimpl 的使用范围 | Accepted | 长期门面/资源类用 `unique_ptr<Impl>`；值类型与每帧上下文不用 owning pimpl（见 `ADR-019-pimpl-usage.md`） |
 | ADR-020 | 策略实现隐藏与工厂构造 | Accepted | 公开头文件只保留接口与 `create*Policy()`；内置实现放 `src/policy`（见 `ADR-020-policy-factory.md`） |
 | ADR-021 | Mesh 暴露布局与 buffer 视图，SubmitPolicy 绑定网格 | Accepted | Mesh::vertexLayout / vertexBuffer / indexBuffer；layout-aware bindMaterial；见 ADR-021-mesh-buffer-layout-binding.md |
+| ADR-022 | GPU-driven 剔除与 indirect 提交 | Accepted | compute 写逐 item indirect 命令；索引/非索引共用 5-uint 槽位；无 compute 时回退 CPU；见 ADR-022-gpu-driven-culling.md |
 
 ------
 

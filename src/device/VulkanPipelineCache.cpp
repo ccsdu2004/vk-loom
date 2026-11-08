@@ -145,15 +145,29 @@ VkPipeline VulkanPipelineCache::createPipeline(
     bool has_depth, VkFormat depth_format) {
     const VkDevice device = context_.device();
 
-    VkPipelineShaderStageCreateInfo stages[2]{};
-    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-    stages[0].module = toModule(material.vertex_shader);
-    stages[0].pName = "main";
-    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    stages[1].module = toModule(material.fragment_shader);
-    stages[1].pName = "main";
+    std::vector<VkPipelineShaderStageCreateInfo> stages;
+    auto add_stage = [&stages](VkShaderStageFlagBits stage, void* module) {
+        if (module == nullptr) {
+            return;
+        }
+        VkPipelineShaderStageCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        info.stage = stage;
+        info.module = toModule(module);
+        info.pName = "main";
+        stages.push_back(info);
+    };
+    add_stage(VK_SHADER_STAGE_VERTEX_BIT, material.vertex_shader);
+    add_stage(VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT,
+              material.tessellation_control_shader);
+    add_stage(VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT,
+              material.tessellation_evaluation_shader);
+    add_stage(VK_SHADER_STAGE_GEOMETRY_BIT, material.geometry_shader);
+    add_stage(VK_SHADER_STAGE_FRAGMENT_BIT, material.fragment_shader);
+
+    const bool has_tessellation =
+        material.tessellation_control_shader != nullptr &&
+        material.tessellation_evaluation_shader != nullptr;
 
     VkVertexInputBindingDescription binding{};
     binding.binding = 0;
@@ -187,7 +201,18 @@ VkPipeline VulkanPipelineCache::createPipeline(
     VkPipelineInputAssemblyStateCreateInfo input_assembly{};
     input_assembly.sType =
         VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    input_assembly.topology = has_tessellation
+                                  ? VK_PRIMITIVE_TOPOLOGY_PATCH_LIST
+                                  : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+    VkPipelineTessellationStateCreateInfo tessellation{};
+    if (has_tessellation) {
+        tessellation.sType =
+            VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_STATE_CREATE_INFO;
+        tessellation.patchControlPoints =
+            material.patch_control_points == 0 ? 3
+                                               : material.patch_control_points;
+    }
 
     VkPipelineViewportStateCreateInfo viewport_state{};
     viewport_state.sType =
@@ -259,10 +284,11 @@ VkPipeline VulkanPipelineCache::createPipeline(
     VkGraphicsPipelineCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
     create_info.pNext = &rendering;
-    create_info.stageCount = 2;
-    create_info.pStages = stages;
+    create_info.stageCount = static_cast<uint32_t>(stages.size());
+    create_info.pStages = stages.data();
     create_info.pVertexInputState = &vertex_input;
     create_info.pInputAssemblyState = &input_assembly;
+    create_info.pTessellationState = has_tessellation ? &tessellation : nullptr;
     create_info.pViewportState = &viewport_state;
     create_info.pRasterizationState = &rasterization;
     create_info.pMultisampleState = &multisample;
