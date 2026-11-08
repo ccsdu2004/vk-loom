@@ -2,11 +2,9 @@
 
 #include <loom/internal/RenderGraphBackend.h>
 
-#include <vulkan/vulkan.h>
+#include "VulkanContext.h"
 
-#if defined(LOOM_VMA_FOUND)
-#include <vk_mem_alloc.h>
-#endif
+#include <vulkan/vulkan.h>
 
 #include <cstdint>
 #include <unordered_map>
@@ -63,13 +61,7 @@ private:
     };
 
     struct BufferData {
-        VkBuffer       buffer = VK_NULL_HANDLE;
-        VkDeviceMemory memory = VK_NULL_HANDLE;
-        VkDeviceSize   size = 0;
-        void*          mapped = nullptr;
-#if defined(LOOM_VMA_FOUND)
-        VmaAllocation vma_allocation = VK_NULL_HANDLE;
-#endif
+        BufferAllocation   allocation;
         GraphResourceUsage last_usage = GraphResourceUsage::Undefined;
     };
 

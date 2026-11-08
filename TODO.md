@@ -57,12 +57,13 @@
 - [x] `VulkanGraphBackend` 的 graph buffer 分配/释放改走 VMA
 - [x] `VulkanGraphBackend` 的 graph texture 分配/释放改走 VMA（`vmaCreateImage` / `vmaDestroyImage`；swapchain 图像由驱动创建，VMA 不接管）
 - [x] `AllocatorPolicy` 接入 VMA：`VmaAllocatorPolicy` attach 后分配 Vulkan buffer；`VulkanContext` 的 buffer 分配路由到 `profile.allocator`
-- [ ] graph backend buffer / texture 仍直接使用 context 的 VMA，未经过 `AllocatorPolicy`（后续可统一）
+- [x] graph backend buffer 分配改走 `VulkanContext::createBuffer`，与 mesh / material 一样经过 `AllocatorPolicy`
+- [ ] graph texture 仍直接使用 context 的 VMA（`AllocatorPolicy` 目前只分配 buffer）
 
 ### 2. GPU-driven
 
 - [x] 修复 GPU cull 正确性：非索引 mesh 也走 `vkCmdDrawIndirect`（与索引命令共用 5-uint 槽位）；被剔除项写入 0 count，无需 CPU 回读
-- [ ] GPU-driven 提交按 pipeline / material 批处理，减少逐 item indirect 调用（必要时启用 `multiDrawIndirect` 并做命令压缩）
+- [x] GPU-driven 提交批处理：连续且共享同一 mesh / material / 索引类型的 item 合并为一次 indirect draw；仅对未声明逐 item transform binding 的材质启用（`multiDrawIndirect` 级别）
 - [x] 增加 GPU-driven 回读测试：校验 indirect 命令的 `indexCount`、剔除项 0 count、`visible_count` 与 `visible_indices`
 - [x] 补充 GPU-driven 设计说明 / ADR（`ADR-022`：compute binding、帧槽复用、无 compute 时的 CPU fallback）
 

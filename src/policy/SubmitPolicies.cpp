@@ -193,22 +193,49 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
     }
 
     uint32_t command_index = 0;
-    for (const RenderItem& item : context.items) {
+    while (command_index < context.items.size()) {
+        const RenderItem& item = context.items[command_index];
         const MaterialHandle material = effectiveMaterial(context, item);
         if (!material) {
             ++command_index;
             continue;
         }
 
-        const bool indexed =
-            item.mesh &&
-            static_cast<uint32_t>(item.mesh.get()->indexCount()) > 0;
+        const Mesh* mesh = item.mesh ? item.mesh.get() : nullptr;
+        const bool indexed = mesh != nullptr && mesh->indexCount() > 0;
+        const bool can_batch =
+            mesh != nullptr &&
+            !material.get()->declaresUniform(per_item_transform_binding_);
+
+        uint32_t run_length = 1;
+        if (can_batch) {
+            while (command_index + run_length < context.items.size()) {
+                const RenderItem& next =
+                    context.items[command_index + run_length];
+                const MaterialHandle next_material =
+                    effectiveMaterial(context, next);
+                if (!next_material ||
+                    next_material.get() != material.get() || !next.mesh ||
+                    next.mesh.get() != mesh) {
+                    break;
+                }
+                const bool next_indexed =
+                    next.mesh.get()->indexCount() > 0;
+                if (next_indexed != indexed) {
+                    break;
+                }
+                ++run_length;
+            }
+        }
+
         bindMesh(context.command_buffer, item);
-        writeWorldTransform(material, per_item_transform_binding_,
-                            item.world_transform);
-        if (item.mesh) {
-            context.command_buffer.bindMaterial(
-                material, item.mesh.get()->vertexLayout());
+        if (!can_batch) {
+            writeWorldTransform(material, per_item_transform_binding_,
+                                item.world_transform);
+        }
+        if (mesh != nullptr) {
+            context.command_buffer.bindMaterial(material,
+                                                mesh->vertexLayout());
         } else {
             context.command_buffer.bindMaterial(material, VertexLayout{});
         }
@@ -217,14 +244,14 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
             static_cast<uint64_t>(command_index) * context.indirect_stride;
         if (indexed) {
             context.command_buffer.drawIndexedIndirect(
-                context.indirect_commands, command_offset, 1,
+                context.indirect_commands, command_offset, run_length,
                 context.indirect_stride);
-        } else if (item.mesh) {
+        } else if (mesh != nullptr) {
             context.command_buffer.drawIndirect(
-                context.indirect_commands, command_offset, 1,
+                context.indirect_commands, command_offset, run_length,
                 context.indirect_stride);
         }
-        ++command_index;
+        command_index += run_length;
     }
 }
 

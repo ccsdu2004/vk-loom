@@ -89,6 +89,9 @@ public:
     PipelineHandle pipeline() const noexcept;
     std::span<const std::byte> pushConstantData() const noexcept;
 
+    // True when `binding` is declared as a uniform buffer in MaterialDesc.
+    bool declaresUniform(uint32_t binding) const noexcept;
+
     struct Binding {
         uint32_t                   binding;
         ResourceHandle             resource;

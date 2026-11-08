@@ -822,6 +822,26 @@ TEST(Renderer, VulkanBuffersUseAllocatorPolicy) {
     });
     ASSERT_TRUE(material);
     EXPECT_GT(loom::detail::rendererPolicyAllocationCount(renderer), before);
+
+    loom::BufferHandle graph_buffer;
+    renderer.graph().clear();
+    renderer.graph().addPass("forward", [&](loom::PassBuilder& builder) {
+        graph_buffer = builder.createBuffer(
+            "graph_buffer",
+            loom::BufferDesc{
+                .size_bytes = 256,
+                .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+            });
+        builder.readWrite(loom::ResourceHandle{graph_buffer});
+        builder.writeSwapchain();
+    });
+
+    const size_t before_graph =
+        loom::detail::rendererPolicyAllocationCount(renderer);
+    renderer.beginFrame();
+    renderer.endFrame();
+    EXPECT_GT(loom::detail::rendererPolicyAllocationCount(renderer),
+              before_graph);
 }
 
 TEST(Renderer, SharedMaterialUsesPerDrawUniformSlices) {

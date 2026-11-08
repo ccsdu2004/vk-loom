@@ -484,6 +484,7 @@ public:
     // 属性查询
     PipelineHandle pipeline() const noexcept;
     std::span<const std::byte> pushConstantData() const noexcept;
+    bool declaresUniform(uint32_t binding) const noexcept;
 
     // 当前已解析的绑定快照，供 SubmitPolicy 生成实际的 VkWriteDescriptorSet
     struct Binding {
@@ -509,6 +510,7 @@ public:
 - `Material::setTexture` / `setUniform` / `setStorage` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
 - `Material::setUniform` 的数据长度必须等于 `UniformBufferDesc::size`，否则返回 `InvalidMaterialUniformSize`。
 - `Material::setPushConstants` 要求 `MaterialDesc::push_constants` 非空，且数据长度不得超过声明范围的最大 `offset + size`，否则返回 `InvalidMaterialUniformSize`；数据在 `bindMaterial` 时通过 `vkCmdPushConstants` 写入。
+- `Material::declaresUniform(binding)` 只反映 `MaterialDesc::uniform_buffers` 的声明，不受 `setUniform` 调用影响；`GpuDrivenSubmitPolicy` 用它判断是否可以安全合并间接绘制。
 - 每个 uniform binding 的 GPU buffer 是 `kUniformBufferSlices`（1024）个按 `minUniformBufferOffsetAlignment` 对齐的切片；`bindMaterial` / `bindComputeMaterial` 每次绑定选用新的切片并传 dynamic offset。这样同一材质被多个 item 共享时，每个 draw 持有独立 uniform 值，且不会覆盖仍在执行的上一帧。
 - `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/storage/texture/push constant，不触发管线重建。
 - `Material::pipeline()` 返回的句柄由 `CommandBuffer::bindMaterial` 使用；公开 API 不提供单独的 `bindPipeline`（ADR-017）。
@@ -1543,6 +1545,8 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `PresentPolicy`     | `policy/PresentPolicy.h`      | `Window`、`SwapChain`（内部）            | `test/contract/PresentPolicyContract.h`      | 3          |
 
 `createTimelineSyncPolicy()` / `createFenceArraySyncPolicy()` 现在会返回可由 `Renderer` 绑定设备的 Vulkan 实现；`createGpuDrivenSubmitPolicy()` / `createGpuCullPolicy()` 在 compute 后端可用时走 GPU 路径（compute 剔除 + indirect draw），否则保留 CPU fallback。工厂签名不变。
+
+`GpuDrivenSubmitPolicy` 会把连续且共享同一 mesh / material（以及索引类型）的 item 合并为一次 indirect draw；仅当材质未声明逐 item transform binding（`Material::declaresUniform` 为 false）时启用，否则退回逐 item 提交以保证 `world_transform` 正确。
 
 **每份 `test/contract/\*.h` 内部维护"契约条款编号 → TEST 名"的映射**，CI 检查条款数与测试项数一致。
 

@@ -361,17 +361,10 @@ bool VulkanGraphBackend::createDepth(const void* token,
 
 bool VulkanGraphBackend::createBuffer(const void* token,
                                       const BufferDesc& desc) {
-    const VkDevice device = context_.device();
     if (desc.size_bytes == 0) {
         return false;
     }
 
-    BufferData data;
-    data.size = static_cast<VkDeviceSize>(desc.size_bytes);
-
-    VkBufferCreateInfo buffer_info{};
-    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = data.size;
     constexpr VkBufferUsageFlags kAllowedUsage =
         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
         VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
@@ -386,106 +379,36 @@ bool VulkanGraphBackend::createBuffer(const void* token,
     if (requested == 0) {
         requested = kAllowedUsage;
     }
-    buffer_info.usage = requested | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    requested |= VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 
-#if defined(LOOM_VMA_FOUND)
-    if (context_.vmaAllocator() != VK_NULL_HANDLE) {
-        const bool host_visible =
-            (requested & (VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                          VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT)) != 0;
-
-        VmaAllocationCreateInfo vma_info{};
-        if (host_visible) {
-            vma_info.usage = VMA_MEMORY_USAGE_AUTO;
-            vma_info.flags =
-                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                VMA_ALLOCATION_CREATE_MAPPED_BIT;
-            vma_info.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
-        } else {
-            vma_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
-            vma_info.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-        }
-
-        VmaAllocationInfo allocation_info{};
-        const VkResult vma_result = vmaCreateBuffer(
-            context_.vmaAllocator(), &buffer_info, &vma_info, &data.buffer,
-            &data.vma_allocation, &allocation_info);
-        if (vma_result != VK_SUCCESS) {
-            return false;
-        }
-        data.memory = allocation_info.deviceMemory;
-        data.mapped = allocation_info.pMappedData;
-
-        if (token != nullptr) {
-            auto* buffer = static_cast<Buffer*>(const_cast<void*>(token));
-            buffer->setNativeHandle(reinterpret_cast<void*>(data.buffer));
-            buffer->setNativeMemory(reinterpret_cast<void*>(data.memory));
-            buffer->setMappedData(data.mapped);
-            buffer->setSizeBytes(static_cast<uint64_t>(data.size));
-        }
-
-        buffers_[token] = data;
-        return true;
-    }
-#endif
-
-    VkResult result =
-        vkCreateBuffer(device, &buffer_info, nullptr, &data.buffer);
-    if (result != VK_SUCCESS) {
-        return false;
-    }
-
-    VkMemoryRequirements requirements{};
-    vkGetBufferMemoryRequirements(device, data.buffer, &requirements);
-
-    const bool gpu_writable =
+    const bool host_visible =
         (requested & (VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                       VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT)) != 0;
-    const VkMemoryPropertyFlags host_visible =
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-    uint32_t memory_type = findMemoryType(
-        context_.physicalDevice(), requirements.memoryTypeBits, host_visible);
-    if (memory_type == UINT32_MAX) {
-        memory_type = findMemoryType(context_.physicalDevice(),
-                                     requirements.memoryTypeBits,
-                                     VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    const VkMemoryPropertyFlags properties =
+        host_visible
+            ? (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+               VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)
+            : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+
+    auto allocation =
+        context_.createBuffer(desc.size_bytes, requested, properties);
+    if (!allocation && host_visible) {
+        allocation = context_.createBuffer(
+            desc.size_bytes, requested, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     }
-    if (memory_type == UINT32_MAX) {
-        destroyBufferData(data);
+    if (!allocation) {
         return false;
     }
 
-    VkMemoryAllocateInfo allocate_info{};
-    allocate_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocate_info.allocationSize = requirements.size;
-    allocate_info.memoryTypeIndex = memory_type;
-    result = vkAllocateMemory(device, &allocate_info, nullptr, &data.memory);
-    if (result != VK_SUCCESS) {
-        destroyBufferData(data);
-        return false;
-    }
-    result = vkBindBufferMemory(device, data.buffer, data.memory, 0);
-    if (result != VK_SUCCESS) {
-        destroyBufferData(data);
-        return false;
-    }
-
-    if (gpu_writable) {
-        void* mapped = nullptr;
-        if (vkMapMemory(device, data.memory, 0, data.size, 0, &mapped) ==
-            VK_SUCCESS) {
-            data.mapped = mapped;
-        }
-    }
+    BufferData data;
+    data.allocation = *allocation;
 
     if (token != nullptr) {
         auto* buffer = static_cast<Buffer*>(const_cast<void*>(token));
-        buffer->setNativeHandle(reinterpret_cast<void*>(data.buffer));
-        buffer->setNativeMemory(reinterpret_cast<void*>(data.memory));
-        buffer->setMappedData(data.mapped);
-        buffer->setSizeBytes(static_cast<uint64_t>(data.size));
+        buffer->setNativeHandle(reinterpret_cast<void*>(data.allocation.buffer));
+        buffer->setNativeMemory(reinterpret_cast<void*>(data.allocation.memory));
+        buffer->setMappedData(data.allocation.mapped);
+        buffer->setSizeBytes(data.allocation.size);
     }
 
     buffers_[token] = data;
@@ -515,24 +438,7 @@ void VulkanGraphBackend::destroyTextureData(TextureData& data) noexcept {
 }
 
 void VulkanGraphBackend::destroyBufferData(BufferData& data) noexcept {
-#if defined(LOOM_VMA_FOUND)
-    if (data.vma_allocation != VK_NULL_HANDLE &&
-        context_.vmaAllocator() != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_.vmaAllocator(), data.buffer,
-                         data.vma_allocation);
-        data = {};
-        return;
-    }
-#endif
-    if (data.mapped != nullptr && data.memory != VK_NULL_HANDLE) {
-        vkUnmapMemory(context_.device(), data.memory);
-    }
-    if (data.buffer != VK_NULL_HANDLE) {
-        vkDestroyBuffer(context_.device(), data.buffer, nullptr);
-    }
-    if (data.memory != VK_NULL_HANDLE) {
-        vkFreeMemory(context_.device(), data.memory, nullptr);
-    }
+    context_.destroyBuffer(data.allocation);
     data = {};
 }
 
@@ -597,7 +503,7 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
         barrier.dstAccessMask = accessFor(to, false);
         barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.buffer = data.buffer;
+        barrier.buffer = data.allocation.buffer;
         barrier.offset = 0;
         barrier.size = VK_WHOLE_SIZE;
         vkCmdPipelineBarrier(native, stagesFor(effective_from),

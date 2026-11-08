@@ -160,6 +160,16 @@ TEST(Material, PushConstantsCopyAndValidateSize) {
               loom::Error::Code::InvalidMaterialUniformSize);
 }
 
+TEST(Material, DeclaresUniformReflectsDescriptor) {
+    loom::MaterialDesc desc = makeValidDesc();
+    desc.uniform_buffers.push_back({1, 16});
+    auto material = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_TRUE(material);
+
+    EXPECT_TRUE((*material)->declaresUniform(1));
+    EXPECT_FALSE((*material)->declaresUniform(2));
+}
+
 TEST(Material, PipelineDefaultsEmpty) {
     auto material = loom::detail::ResourceFactory::makeMaterial(makeValidDesc());
     ASSERT_TRUE(material);

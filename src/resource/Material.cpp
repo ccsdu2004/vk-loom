@@ -211,6 +211,14 @@ std::span<const std::byte> Material::pushConstantData() const noexcept {
                                       impl_->push_constant_data.size());
 }
 
+bool Material::declaresUniform(uint32_t binding) const noexcept {
+    if (impl_ == nullptr) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->findUniform(binding) != nullptr;
+}
+
 PipelineHandle Material::pipeline() const noexcept {
     if (impl_ == nullptr || impl_->pipeline == nullptr) {
         return {};

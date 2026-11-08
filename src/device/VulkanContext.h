@@ -110,6 +110,9 @@ public:
         std::span<const std::byte> data, VkBufferUsageFlags usage);
     Expected<BufferAllocation, Error> createMappedBuffer(
         uint64_t size, VkBufferUsageFlags usage);
+    Expected<BufferAllocation, Error> createBuffer(
+        uint64_t size, VkBufferUsageFlags usage,
+        VkMemoryPropertyFlags memory_properties);
     void destroyBuffer(BufferAllocation& allocation) noexcept;
     Expected<void, Error> waitIdle();
 
@@ -135,9 +138,6 @@ private:
                          uint32_t maximum) const noexcept;
     uint32_t findMemoryType(uint32_t type_bits,
                             VkMemoryPropertyFlags properties) const noexcept;
-    Expected<BufferAllocation, Error> createBuffer(
-        uint64_t size, VkBufferUsageFlags usage,
-        VkMemoryPropertyFlags memory_properties);
 
     VkInstance       instance_ = VK_NULL_HANDLE;
     VkDebugUtilsMessengerEXT debug_messenger_ = VK_NULL_HANDLE;
