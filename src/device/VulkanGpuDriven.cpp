@@ -272,6 +272,8 @@ const GpuDrivenFrame& VulkanGpuDrivenBackend::recordCull(
             if (item.mesh) {
                 output.index_count = static_cast<uint32_t>(
                     item.mesh.get()->indexCount());
+                output.vertex_count = static_cast<uint32_t>(
+                    item.mesh.get()->vertexCount());
             }
         }
     }

@@ -195,6 +195,21 @@ void VulkanCommandBuffer::drawIndexedIndirect(BufferHandle buffer,
                              stride);
 }
 
+void VulkanCommandBuffer::drawIndirect(BufferHandle buffer, uint64_t offset,
+                                       uint32_t draw_count, uint32_t stride) {
+    if (command_buffer_ == VK_NULL_HANDLE || !pipeline_bound_ ||
+        !rendering_active_ || !buffer) {
+        return;
+    }
+    auto vk_buffer =
+        reinterpret_cast<VkBuffer>(buffer.get()->nativeHandle());
+    if (vk_buffer == VK_NULL_HANDLE) {
+        return;
+    }
+    vkCmdDrawIndirect(command_buffer_, vk_buffer,
+                      static_cast<VkDeviceSize>(offset), draw_count, stride);
+}
+
 void VulkanCommandBuffer::setViewport(const Viewport& viewport) {
     if (command_buffer_ == VK_NULL_HANDLE) {
         return;

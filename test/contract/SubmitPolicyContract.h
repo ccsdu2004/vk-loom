@@ -154,6 +154,15 @@ public:
         ++indirect_draws;
     }
 
+    void drawIndirect(loom::BufferHandle buffer, uint64_t offset,
+                      uint32_t draw_count, uint32_t stride) override {
+        (void)buffer;
+        (void)offset;
+        (void)draw_count;
+        (void)stride;
+        ++indirect_draws;
+    }
+
     void setViewport(const loom::Viewport& viewport) override {
         (void)viewport;
     }
@@ -552,6 +561,42 @@ TEST(SubmitPolicy, GpuDrivenUsesIndirectCommandsWhenProvided) {
     EXPECT_TRUE(command_buffer.draws.empty());
     EXPECT_EQ(command_buffer.vertex_bind_calls, 2u);
     EXPECT_EQ(command_buffer.index_bind_calls, 2u);
+}
+
+TEST(SubmitPolicy, GpuDrivenUsesDrawIndirectForNonIndexedMeshes) {
+    auto material = makeMaterialHolder(true);
+    auto mesh = makeMeshHolder(false);
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(mesh);
+    attachDummyGpuBuffers(*mesh, false);
+
+    const std::vector<loom::RenderItem> items = {
+        makeItem(*material, *mesh, 0),
+    };
+
+    auto policy = loom::createGpuDrivenSubmitPolicy();
+    ASSERT_TRUE(policy);
+
+    loom::detail::FrameContextState state;
+    auto frame = makeFrame(state);
+    const loom::FrameParams params;
+    RecordingCommandBuffer command_buffer;
+
+    loom::Buffer commands("gpu.commands");
+    loom::BorrowedResource<loom::Buffer> borrowed(&commands);
+    loom::BufferHandle handle(borrowed);
+
+    loom::SubmitContext context{command_buffer, params, frame, items, {}};
+    context.indirect_commands = handle;
+    context.indirect_stride = 20;
+    context.gpu_culled = true;
+
+    policy->submit(context);
+
+    EXPECT_EQ(command_buffer.indirect_draws, 1u);
+    EXPECT_TRUE(command_buffer.draws.empty());
+    EXPECT_EQ(command_buffer.vertex_bind_calls, 1u);
+    EXPECT_EQ(command_buffer.index_bind_calls, 0u);
 }
 
 TEST(SubmitPolicy, GpuDrivenFallsBackWithoutIndirectCommands) {

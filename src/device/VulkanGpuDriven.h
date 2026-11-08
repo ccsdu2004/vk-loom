@@ -36,13 +36,18 @@ private:
     static constexpr uint32_t kIndirectStride = 20;
     static constexpr uint32_t kMaxFrames = 2;
 
+    // Must stay in sync with `CullItem` in shaders/gpu_cull.comp. std430
+    // rounds the struct stride up to 16 bytes, so the explicit padding keeps
+    // the C++ and shader layouts identical.
     struct CullItem {
         float    bounds_min[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         float    bounds_max[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         uint32_t index_count = 0;
+        uint32_t vertex_count = 0;
         uint32_t first_index = 0;
         int32_t  vertex_offset = 0;
         uint32_t always_visible = 0;
+        uint32_t padding[3] = {0, 0, 0};
     };
 
     struct FrameResources {

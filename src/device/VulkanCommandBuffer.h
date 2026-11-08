@@ -30,6 +30,9 @@ public:
     void drawIndexedIndirect(BufferHandle buffer, uint64_t offset = 0,
                              uint32_t draw_count = 1,
                              uint32_t stride = 20) override;
+    void drawIndirect(BufferHandle buffer, uint64_t offset = 0,
+                      uint32_t draw_count = 1,
+                      uint32_t stride = 16) override;
 
     void setViewport(const Viewport& viewport) override;
     void setScissor(const Rect2D& scissor) override;

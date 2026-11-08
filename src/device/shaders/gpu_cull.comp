@@ -6,9 +6,13 @@ struct CullItem {
     vec4 bounds_min;
     vec4 bounds_max;
     uint index_count;
+    uint vertex_count;
     uint first_index;
     int  vertex_offset;
     uint always_visible;
+    uint padding0;
+    uint padding1;
+    uint padding2;
 };
 
 layout(std430, binding = 0) readonly buffer Items {
@@ -62,13 +66,26 @@ void main() {
         }
     }
 
+    // One slot per item, sized for VkDrawIndexedIndirectCommand (5 uints).
+    // Indexed items use all five fields; non-indexed items use the first four
+    // as VkDrawIndirectCommand { vertexCount, instanceCount, firstVertex,
+    // firstInstance } and a stride of 20 is valid for both draw calls.
     uint base = id * 5;
+    bool indexed = item.index_count > 0;
     if (visible) {
-        commands[base + 0] = item.index_count;
-        commands[base + 1] = 1;
-        commands[base + 2] = item.first_index;
-        commands[base + 3] = uint(item.vertex_offset);
-        commands[base + 4] = 0;
+        if (indexed) {
+            commands[base + 0] = item.index_count;
+            commands[base + 1] = 1;
+            commands[base + 2] = item.first_index;
+            commands[base + 3] = uint(item.vertex_offset);
+            commands[base + 4] = 0;
+        } else {
+            commands[base + 0] = item.vertex_count;
+            commands[base + 1] = 1;
+            commands[base + 2] = 0;
+            commands[base + 3] = 0;
+            commands[base + 4] = 0;
+        }
 
         uint slot = atomicAdd(visible_count, 1);
         visible_indices[slot] = id;

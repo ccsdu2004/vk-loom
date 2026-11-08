@@ -213,14 +213,16 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
             context.command_buffer.bindMaterial(material, VertexLayout{});
         }
 
+        const uint64_t command_offset =
+            static_cast<uint64_t>(command_index) * context.indirect_stride;
         if (indexed) {
             context.command_buffer.drawIndexedIndirect(
-                context.indirect_commands,
-                static_cast<uint64_t>(command_index) *
-                    context.indirect_stride,
-                1, context.indirect_stride);
-        } else {
-            drawItem(context.command_buffer, item);
+                context.indirect_commands, command_offset, 1,
+                context.indirect_stride);
+        } else if (item.mesh) {
+            context.command_buffer.drawIndirect(
+                context.indirect_commands, command_offset, 1,
+                context.indirect_stride);
         }
         ++command_index;
     }
