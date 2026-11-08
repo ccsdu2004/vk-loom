@@ -2,6 +2,7 @@
 
 #include "VulkanContext.h"
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <utility>
@@ -221,7 +222,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     for (const UniformBufferDesc& uniform : desc.uniform_buffers) {
         VkDescriptorSetLayoutBinding binding{};
         binding.binding = uniform.binding;
-        binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
         binding.descriptorCount = 1;
         binding.stageFlags =
             descriptor_stages;
@@ -290,11 +291,22 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                      "create_material: vkCreatePipelineLayout failed"};
     }
 
+    VkPhysicalDeviceProperties device_properties{};
+    vkGetPhysicalDeviceProperties(context.physicalDevice(),
+                                  &device_properties);
+    const uint64_t uniform_alignment = std::max<uint64_t>(
+        1, device_properties.limits.minUniformBufferOffsetAlignment);
+
     std::vector<BufferAllocation> uniform_allocations;
     uniform_allocations.reserve(desc.uniform_buffers.size());
     for (const UniformBufferDesc& uniform : desc.uniform_buffers) {
+        const uint64_t element_size = uniform.size;
+        const uint64_t stride =
+            ((element_size + uniform_alignment - 1) / uniform_alignment) *
+            uniform_alignment;
+        const uint64_t total_size = stride * kUniformBufferSlices;
         auto allocation = context.createMappedBuffer(
-            uniform.size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+            total_size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         if (!allocation) {
             for (BufferAllocation& created : uniform_allocations) {
                 context.destroyBuffer(created);
@@ -317,7 +329,8 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         uint32_t storage_count = 0;
         uint32_t image_count = 0;
         for (const VkDescriptorSetLayoutBinding& binding : bindings) {
-            if (binding.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER) {
+            if (binding.descriptorType ==
+                    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC) {
                 ++uniform_count;
             } else if (binding.descriptorType ==
                        VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
@@ -329,8 +342,9 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
 
         if (uniform_count > 0) {
             pool_sizes.push_back(
-                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                                     uniform_count});
+                VkDescriptorPoolSize{
+                    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+                    uniform_count});
         }
         if (storage_count > 0) {
             pool_sizes.push_back(
@@ -395,7 +409,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                 VkDescriptorBufferInfo info{};
                 info.buffer = uniform_allocations[index].buffer;
                 info.offset = 0;
-                info.range = uniform_allocations[index].size;
+                info.range = desc.uniform_buffers[index].size;
                 buffer_infos.push_back(info);
 
                 VkWriteDescriptorSet write{};
@@ -403,7 +417,8 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                 write.dstSet = descriptor_set;
                 write.dstBinding = desc.uniform_buffers[index].binding;
                 write.descriptorCount = 1;
-                write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+                write.descriptorType =
+                    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
                 write.pBufferInfo = nullptr;
                 writes.push_back(write);
             }
@@ -476,7 +491,11 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         uniform.vma_allocation = reinterpret_cast<void*>(
             uniform_allocations[index].vma_allocation);
 #endif
-        uniform.size = uniform_allocations[index].size;
+        uniform.size = desc.uniform_buffers[index].size;
+        uniform.stride =
+            ((uniform.size + uniform_alignment - 1) / uniform_alignment) *
+            uniform_alignment;
+        uniform.total_size = uniform_allocations[index].size;
         gpu.uniform_buffers.push_back(uniform);
     }
 
@@ -503,7 +522,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             BufferAllocation allocation;
             allocation.buffer = toBuffer(uniform.buffer);
             allocation.memory = toMemory(uniform.memory);
-            allocation.size = uniform.size;
+            allocation.size = uniform.total_size;
             allocation.mapped = uniform.mapped;
 #if defined(LOOM_VMA_FOUND)
             allocation.vma_allocation =

@@ -30,7 +30,9 @@ struct MaterialUniformBuffer {
     void*    memory = nullptr;
     void*    mapped = nullptr;
     void*    vma_allocation = nullptr;
-    uint64_t size = 0;
+    uint64_t size = 0;        // per-slice element size
+    uint64_t stride = 0;      // aligned slice stride
+    uint64_t total_size = 0;  // total allocation size
 };
 
 struct MaterialGpuData {

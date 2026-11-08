@@ -162,6 +162,15 @@ void VulkanContext::destroy() noexcept {
 
     destroySwapchainResources();
 
+    for (auto& [buffer, entry] : policy_buffers_) {
+        (void)buffer;
+        if (entry.policy != nullptr) {
+            entry.policy->free(entry.allocation);
+        }
+    }
+    policy_buffers_.clear();
+    allocator_ = nullptr;
+
 #if defined(LOOM_VMA_FOUND)
     if (vma_allocator_ != VK_NULL_HANDLE) {
         vmaDestroyAllocator(vma_allocator_);
@@ -586,6 +595,28 @@ Expected<BufferAllocation, Error> VulkanContext::createBuffer(
     buffer_info.usage = usage;
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
+    if (allocator_ != nullptr && allocator_->supportsGpuAllocation()) {
+        AllocationRequest request;
+        request.size_bytes = size;
+        request.alignment = 1;
+        request.usage_flags = static_cast<uint32_t>(usage);
+        request.memory_properties = static_cast<uint32_t>(memory_properties);
+        auto allocated = allocator_->allocate(request);
+        if (!allocated) {
+            return allocated.error();
+        }
+
+        BufferAllocation policy_allocation;
+        policy_allocation.size = size;
+        policy_allocation.buffer =
+            reinterpret_cast<VkBuffer>(allocated->handle);
+        policy_allocation.memory =
+            reinterpret_cast<VkDeviceMemory>(allocated->memory);
+        policy_allocation.mapped = allocated->mapped;
+        policy_buffers_[policy_allocation.buffer] = {allocator_, *allocated};
+        return policy_allocation;
+    }
+
 #if defined(LOOM_VMA_FOUND)
     if (vma_allocator_ != VK_NULL_HANDLE) {
         VmaAllocationCreateInfo vma_info{};
@@ -799,6 +830,17 @@ Expected<BufferAllocation, Error> VulkanContext::createMappedBuffer(
 }
 
 void VulkanContext::destroyBuffer(BufferAllocation& allocation) noexcept {
+    auto policy_allocation = policy_buffers_.find(allocation.buffer);
+    if (policy_allocation != policy_buffers_.end()) {
+        if (policy_allocation->second.policy != nullptr) {
+            policy_allocation->second.policy->free(
+                policy_allocation->second.allocation);
+        }
+        policy_buffers_.erase(policy_allocation);
+        allocation = {};
+        return;
+    }
+
 #if defined(LOOM_VMA_FOUND)
     if (allocation.vma_allocation != VK_NULL_HANDLE &&
         vma_allocator_ != VK_NULL_HANDLE) {

@@ -56,7 +56,8 @@
 - [x] VMA 接入：CMake 从 Vulkan SDK（`Include/vma`）找到 VMA 并编译实现；`VulkanContext` 的 buffer 分配/释放改走 VMA
 - [x] `VulkanGraphBackend` 的 graph buffer 分配/释放改走 VMA
 - [x] `VulkanGraphBackend` 的 graph texture 分配/释放改走 VMA（`vmaCreateImage` / `vmaDestroyImage`；swapchain 图像由驱动创建，VMA 不接管）
-- [ ] `AllocatorPolicy` 尚未接入 VMA：`VmaAllocatorPolicy` 仍为 CPU 对齐堆占位，需扩展策略接口（设备 / 内存类型）后再替换
+- [x] `AllocatorPolicy` 接入 VMA：`VmaAllocatorPolicy` attach 后分配 Vulkan buffer；`VulkanContext` 的 buffer 分配路由到 `profile.allocator`
+- [ ] graph backend buffer / texture 仍直接使用 context 的 VMA，未经过 `AllocatorPolicy`（后续可统一）
 
 ### 2. GPU-driven
 
@@ -69,7 +70,7 @@
 
 - [x] `MaterialDesc` / descriptor 支持 storage buffer（SSBO）绑定与逐帧写入（`storage_buffers` + `setStorage`）
 - [x] 图形 pipeline 支持 push constants：pipeline layout、`CommandBuffer` 提交接口与材质侧声明（`push_constants` + `setPushConstants`）
-- [ ] 完善 uniform buffer 支持：多 binding、动态偏移与按帧更新语义
+- [x] 完善 uniform buffer 支持：多 binding、动态偏移与按帧更新语义（每材质 1024 个对齐切片，`bindMaterial` 逐次选择新偏移）
 - [x] 细分着色器（TCS / TES）用例：pipeline 阶段装配、patch 输入与契约测试
 - [x] 几何着色器用例：pipeline 阶段装配、输出布局与契约测试
 - [x] 计算着色器独立用例：`MaterialDesc::compute_shader` + `CommandBuffer::bindComputeMaterial` / `dispatch`（通过 pass callback 使用，不局限于 GPU cull）

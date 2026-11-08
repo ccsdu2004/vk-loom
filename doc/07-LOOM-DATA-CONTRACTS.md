@@ -509,6 +509,7 @@ public:
 - `Material::setTexture` / `setUniform` / `setStorage` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
 - `Material::setUniform` 的数据长度必须等于 `UniformBufferDesc::size`，否则返回 `InvalidMaterialUniformSize`。
 - `Material::setPushConstants` 要求 `MaterialDesc::push_constants` 非空，且数据长度不得超过声明范围的最大 `offset + size`，否则返回 `InvalidMaterialUniformSize`；数据在 `bindMaterial` 时通过 `vkCmdPushConstants` 写入。
+- 每个 uniform binding 的 GPU buffer 是 `kUniformBufferSlices`（1024）个按 `minUniformBufferOffsetAlignment` 对齐的切片；`bindMaterial` / `bindComputeMaterial` 每次绑定选用新的切片并传 dynamic offset。这样同一材质被多个 item 共享时，每个 draw 持有独立 uniform 值，且不会覆盖仍在执行的上一帧。
 - `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/storage/texture/push constant，不触发管线重建。
 - `Material::pipeline()` 返回的句柄由 `CommandBuffer::bindMaterial` 使用；公开 API 不提供单独的 `bindPipeline`（ADR-017）。
 - `bindings()` 返回当前值的**只读快照**，有效期到下一次 `set_*` 或 `Material` 销毁；`SubmitPolicy` 不得跨帧持有该 span。
@@ -1460,11 +1461,14 @@ public:
 struct AllocationRequest {
     uint64_t size_bytes = 0;
     uint64_t alignment = 1;
-    uint32_t usage_flags = 0;
+    uint32_t usage_flags = 0;        // VkBufferUsageFlags
+    uint32_t memory_properties = 0;  // VkMemoryPropertyFlags
 };
 
 struct Allocation {
-    void*    handle = nullptr;
+    void*    handle = nullptr;      // VkBuffer when GPU-backed
+    void*    memory = nullptr;      // VkDeviceMemory
+    void*    allocation = nullptr;  // backend allocation handle (VMA)
     void*    mapped = nullptr;
     uint64_t size_bytes = 0;
     uint64_t alignment = 1;
@@ -1477,7 +1481,13 @@ public:
     virtual Expected<Allocation, Error> allocate(const AllocationRequest&) = 0;
     virtual void free(Allocation&) noexcept = 0;
     virtual bool supportsExternalMemory() const noexcept = 0;
+    virtual bool supportsGpuAllocation() const noexcept { return false; }
 };
+
+// `VmaAllocatorPolicy` 在 `Renderer::create` 时 attach 到 `VulkanContext` 的
+// VmaAllocator；attach 后 `supportsGpuAllocation()` 为 true，`allocate()`
+// 返回 `handle == VkBuffer` 的 GPU buffer，`VulkanContext::createBuffer`
+// 会优先把 buffer 分配路由到 `Profile::allocator`。未 attach 时退回对齐堆分配。
 
 using CommandPoolToken = uint64_t;
 inline constexpr CommandPoolToken kInvalidCommandPoolToken = 0;
@@ -1595,6 +1605,8 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `CullPolicy` 不修改输入 items                           | §9、06 §2.6 | 同上                                       | `DoesNotModifyInput`                  |
 | `bindMaterial` 同时绑定 pipeline 与 descriptor           | §4.5 | `test/contract/CommandBufferContract.h`  | `BindMaterialBindsPipeline`           |
 | compute pass 绑定材质并 dispatch 写 storage buffer        | §4.5 | `test/contract/RendererContract.h`        | `ComputePassWritesStorageBuffer`      |
+| Vulkan buffer 经 `AllocatorPolicy` 分配                    | §9   | 同上                                       | `VulkanBuffersUseAllocatorPolicy`     |
+| 共享材质逐 draw 使用独立 uniform 切片                     | §3.3 | 同上                                       | `SharedMaterialUsesPerDrawUniformSlices` |
 | 公开头文件不存在 `CommandBuffer::bindPipeline`           | §4.5 | 同上                                       | `NoSeparatePipelineBinding`           |
 | `RenderGraph::execute` 前必须 `compile`                    | §7.2 | `test/contract/RenderGraphContract.h`    | `ExecuteRequiresCompile`              |
 | `RenderGraph::compile` 检测依赖循环                        | §7.2 | 同上                                       | `DetectsDependencyCycle`              |

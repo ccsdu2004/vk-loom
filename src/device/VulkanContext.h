@@ -1,6 +1,7 @@
 #pragma once
 
 #include <loom/Error.h>
+#include <loom/policy/AllocatorPolicy.h>
 #include <loom/policy/PresentPolicy.h>
 
 #include <vulkan/vulkan.h>
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 namespace loom::detail {
@@ -75,6 +77,13 @@ public:
 #if defined(LOOM_VMA_FOUND)
     VmaAllocator vmaAllocator() const noexcept { return vma_allocator_; }
 #endif
+
+    void setAllocatorPolicy(AllocatorPolicy* policy) noexcept {
+        allocator_ = policy;
+    }
+    size_t policyAllocationCount() const noexcept {
+        return policy_buffers_.size();
+    }
     PFN_vkCmdBeginRenderingKHR cmdBeginRendering() const noexcept {
         return begin_rendering_;
     }
@@ -105,6 +114,11 @@ public:
     Expected<void, Error> waitIdle();
 
 private:
+    struct PolicyAllocation {
+        AllocatorPolicy* policy = nullptr;
+        Allocation       allocation;
+    };
+
     VulkanContext() = default;
 
     Expected<void, Error> createInstance();
@@ -164,6 +178,8 @@ private:
 #if defined(LOOM_VMA_FOUND)
     VmaAllocator vma_allocator_ = VK_NULL_HANDLE;
 #endif
+    AllocatorPolicy* allocator_ = nullptr;
+    std::unordered_map<VkBuffer, PolicyAllocation> policy_buffers_;
     PFN_vkCmdBeginRenderingKHR begin_rendering_ = nullptr;
     PFN_vkCmdEndRenderingKHR end_rendering_ = nullptr;
 };

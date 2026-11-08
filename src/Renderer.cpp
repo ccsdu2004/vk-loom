@@ -17,6 +17,10 @@
 #include "policy/GpuDrivenPoliciesInternal.h"
 #include "policy/SyncPoliciesInternal.h"
 
+#if defined(LOOM_VMA_FOUND)
+#include "policy/AllocatorPoliciesInternal.h"
+#endif
+
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -214,6 +218,14 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
                      "Renderer::create: dynamic rendering is unavailable and "
                      "the LegacyRenderPass fallback is not implemented"};
     }
+#if defined(LOOM_VMA_FOUND)
+    if (auto* allocator_binding =
+            detail::asVulkanAllocatorBinding(*impl->profile.allocator)) {
+        allocator_binding->attachVma(impl->context->device(),
+                                     impl->context->vmaAllocator());
+    }
+#endif
+    impl->context->setAllocatorPolicy(impl->profile.allocator.get());
     if (auto* sync = detail::asVulkanSyncPolicy(*impl->profile.sync)) {
         if (!sync->initialize(impl->context->device(),
                               detail::VulkanContext::kMaxFramesInFlight)) {
@@ -525,7 +537,22 @@ Expected<void, Error> Renderer::setAllocatorPolicy(
         return Error{Error::Code::InvalidPolicyCombination,
                      "Renderer::setAllocatorPolicy: policy is null"};
     }
+    if (impl_->context != nullptr &&
+        impl_->context->policyAllocationCount() > 0) {
+        return Error{
+            Error::Code::InvalidPolicyCombination,
+            "Renderer::setAllocatorPolicy: GPU buffers allocated by the "
+            "current allocator policy still exist"};
+    }
     impl_->profile.allocator = std::move(policy);
+#if defined(LOOM_VMA_FOUND)
+    if (auto* allocator_binding =
+            detail::asVulkanAllocatorBinding(*impl_->profile.allocator)) {
+        allocator_binding->attachVma(impl_->context->device(),
+                                     impl_->context->vmaAllocator());
+    }
+#endif
+    impl_->context->setAllocatorPolicy(impl_->profile.allocator.get());
     return {};
 }
 
@@ -877,6 +904,19 @@ void rendererWaitIdle(Renderer& renderer) {
     if (renderer.impl_ != nullptr && renderer.impl_->context != nullptr) {
         (void)renderer.impl_->context->waitIdle();
     }
+}
+
+std::size_t rendererPolicyAllocationCount(Renderer& renderer) {
+    if (renderer.impl_ == nullptr || renderer.impl_->context == nullptr) {
+        return 0;
+    }
+    return renderer.impl_->context->policyAllocationCount();
+}
+
+bool rendererGpuAllocatorActive(Renderer& renderer) {
+    return renderer.impl_ != nullptr &&
+           renderer.impl_->profile.allocator != nullptr &&
+           renderer.impl_->profile.allocator->supportsGpuAllocation();
 }
 
 }  // namespace detail

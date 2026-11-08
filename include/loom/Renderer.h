@@ -24,6 +24,8 @@ namespace detail {
 class GpuDrivenBackend;
 std::shared_ptr<GpuDrivenBackend> rendererGpuDrivenBackend(Renderer& renderer);
 void rendererWaitIdle(Renderer& renderer);
+std::size_t rendererPolicyAllocationCount(Renderer& renderer);
+bool rendererGpuAllocatorActive(Renderer& renderer);
 }  // namespace detail
 
 class Renderer {
@@ -73,6 +75,8 @@ private:
     friend std::shared_ptr<detail::GpuDrivenBackend>
     detail::rendererGpuDrivenBackend(Renderer& renderer);
     friend void detail::rendererWaitIdle(Renderer& renderer);
+    friend std::size_t detail::rendererPolicyAllocationCount(Renderer& renderer);
+    friend bool detail::rendererGpuAllocatorActive(Renderer& renderer);
 
     std::unique_ptr<Impl> impl_;
 };

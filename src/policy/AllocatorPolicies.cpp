@@ -1,5 +1,7 @@
 #include <loom/policy/AllocatorPolicy.h>
 
+#include "AllocatorPoliciesInternal.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>
@@ -34,7 +36,7 @@ void freeAligned(void* pointer) noexcept {
 #endif
 }
 
-class HeapAllocatorPolicy final : public AllocatorPolicy {
+class HeapAllocatorPolicy : public AllocatorPolicy {
 public:
     HeapAllocatorPolicy(const char* name, bool supports_external_memory) noexcept
         : name_(name), supports_external_memory_(supports_external_memory) {}
@@ -103,10 +105,134 @@ bool HeapAllocatorPolicy::supportsExternalMemory() const noexcept {
     return supports_external_memory_;
 }
 
+#if defined(LOOM_VMA_FOUND)
+class VmaAllocatorPolicy final : public HeapAllocatorPolicy,
+                                 public detail::VulkanAllocatorBinding {
+public:
+    VmaAllocatorPolicy() noexcept
+        : HeapAllocatorPolicy("VmaAllocatorPolicy", false) {}
+
+    bool supportsGpuAllocation() const noexcept override {
+        return vma_allocator_ != VK_NULL_HANDLE;
+    }
+
+    Expected<Allocation, Error> allocate(
+        const AllocationRequest& request) override;
+    void free(Allocation& allocation) noexcept override;
+
+    void attachVma(VkDevice device, VmaAllocator allocator) override {
+        device_ = device;
+        vma_allocator_ = allocator;
+    }
+
+    void detachVma() override {
+        device_ = VK_NULL_HANDLE;
+        vma_allocator_ = VK_NULL_HANDLE;
+    }
+
+private:
+    VkDevice      device_ = VK_NULL_HANDLE;
+    VmaAllocator  vma_allocator_ = VK_NULL_HANDLE;
+};
+
+Expected<Allocation, Error> VmaAllocatorPolicy::allocate(
+    const AllocationRequest& request) {
+    if (vma_allocator_ == VK_NULL_HANDLE) {
+        return HeapAllocatorPolicy::allocate(request);
+    }
+    if (request.size_bytes == 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "AllocatorPolicy::allocate: size_bytes must be non-zero"};
+    }
+
+    const uint64_t alignment = request.alignment == 0 ? 1 : request.alignment;
+    if (!isPowerOfTwo(alignment)) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "AllocatorPolicy::allocate: alignment must be a power of "
+                     "two"};
+    }
+
+    constexpr VkBufferUsageFlags kDefaultUsage =
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+        VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    const VkBufferUsageFlags usage = request.usage_flags == 0
+                                         ? kDefaultUsage
+                                         : static_cast<VkBufferUsageFlags>(
+                                               request.usage_flags);
+
+    VkBufferCreateInfo buffer_info{};
+    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    buffer_info.size = static_cast<VkDeviceSize>(request.size_bytes);
+    buffer_info.usage = usage;
+    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+    VmaAllocationCreateInfo allocation_info{};
+    const bool host_visible =
+        (request.memory_properties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0;
+    if (host_visible) {
+        allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
+        allocation_info.flags =
+            VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+            VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        allocation_info.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+        if ((request.memory_properties &
+             VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0) {
+            allocation_info.requiredFlags |=
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        }
+    } else {
+        allocation_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        allocation_info.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    }
+
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VmaAllocation allocation = VK_NULL_HANDLE;
+    VmaAllocationInfo result_info{};
+    const VkResult result =
+        vmaCreateBuffer(vma_allocator_, &buffer_info, &allocation_info,
+                        &buffer, &allocation, &result_info);
+    if (result != VK_SUCCESS) {
+        const Error::Code code =
+            result == VK_ERROR_OUT_OF_DEVICE_MEMORY ||
+                    result == VK_ERROR_OUT_OF_HOST_MEMORY
+                ? Error::Code::OutOfMemory
+                : Error::Code::VulkanCreationFailed;
+        return Error{code,
+                     "AllocatorPolicy::allocate: vmaCreateBuffer failed"};
+    }
+
+    Allocation output;
+    output.handle = reinterpret_cast<void*>(buffer);
+    output.memory = reinterpret_cast<void*>(result_info.deviceMemory);
+    output.allocation = reinterpret_cast<void*>(allocation);
+    output.mapped = result_info.pMappedData;
+    output.size_bytes = request.size_bytes;
+    output.alignment = alignment;
+    return output;
+}
+
+void VmaAllocatorPolicy::free(Allocation& allocation) noexcept {
+    if (allocation.allocation != nullptr &&
+        vma_allocator_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(
+            vma_allocator_,
+            reinterpret_cast<VkBuffer>(allocation.handle),
+            reinterpret_cast<VmaAllocation>(allocation.allocation));
+        allocation = {};
+        return;
+    }
+    HeapAllocatorPolicy::free(allocation);
+}
+#endif
+
 }  // namespace
 
 std::unique_ptr<AllocatorPolicy> createVmaAllocatorPolicy() {
+#if defined(LOOM_VMA_FOUND)
+    return std::make_unique<VmaAllocatorPolicy>();
+#else
     return std::make_unique<HeapAllocatorPolicy>("VmaAllocatorPolicy", false);
+#endif
 }
 
 std::unique_ptr<AllocatorPolicy> createCustomAllocatorPolicy() {
@@ -116,5 +242,16 @@ std::unique_ptr<AllocatorPolicy> createCustomAllocatorPolicy() {
 std::unique_ptr<AllocatorPolicy> createExternalMemoryPolicy() {
     return std::make_unique<HeapAllocatorPolicy>("ExternalMemoryPolicy", true);
 }
+
+#if defined(LOOM_VMA_FOUND)
+namespace detail {
+
+VulkanAllocatorBinding* asVulkanAllocatorBinding(
+    AllocatorPolicy& policy) noexcept {
+    return dynamic_cast<VulkanAllocatorBinding*>(&policy);
+}
+
+}  // namespace detail
+#endif
 
 }  // namespace loom

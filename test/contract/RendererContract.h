@@ -792,6 +792,96 @@ TEST(Renderer, MaterialSupportsTessellationShaders) {
     }
 }
 
+TEST(Renderer, VulkanBuffersUseAllocatorPolicy) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer allocator policy",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    if (!loom::detail::rendererGpuAllocatorActive(renderer)) {
+        GTEST_SKIP() << "allocator policy is not GPU-backed";
+    }
+
+    const size_t before = loom::detail::rendererPolicyAllocationCount(renderer);
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    EXPECT_GT(loom::detail::rendererPolicyAllocationCount(renderer), before);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+    });
+    ASSERT_TRUE(material);
+    EXPECT_GT(loom::detail::rendererPolicyAllocationCount(renderer), before);
+}
+
+TEST(Renderer, SharedMaterialUsesPerDrawUniformSlices) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer uniform slices",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto no_cull = renderer.setCullPolicy(loom::createNoneCullPolicy());
+    ASSERT_TRUE(no_cull);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+    });
+    ASSERT_TRUE(material);
+
+    const glm::mat4 first_transform =
+        glm::translate(glm::mat4(1.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+    const glm::mat4 second_transform =
+        glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 2.0f, 0.0f));
+
+    renderer.beginFrame();
+    renderer.draw(mesh->view(), material->view(), first_transform);
+    renderer.draw(mesh->view(), material->view(), second_transform);
+    renderer.endFrame();
+
+    loom::detail::rendererWaitIdle(renderer);
+
+    const loom::detail::MaterialGpuData& gpu =
+        loom::detail::ResourceFactory::materialGpuData(*material->get());
+    ASSERT_EQ(gpu.uniform_buffers.size(), 1u);
+    const loom::detail::MaterialUniformBuffer& uniform =
+        gpu.uniform_buffers[0];
+    ASSERT_TRUE(uniform.mapped != nullptr);
+    ASSERT_EQ(uniform.size, sizeof(glm::mat4));
+    ASSERT_GE(uniform.stride, uniform.size);
+
+    glm::mat4 recorded_first{0.0f};
+    glm::mat4 recorded_second{0.0f};
+    std::memcpy(&recorded_first, uniform.mapped, sizeof(glm::mat4));
+    std::memcpy(&recorded_second,
+                static_cast<const std::byte*>(uniform.mapped) + uniform.stride,
+                sizeof(glm::mat4));
+
+    EXPECT_TRUE(recorded_first == first_transform);
+    EXPECT_TRUE(recorded_second == second_transform);
+}
+
 TEST(Renderer, ComputePassWritesStorageBuffer) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer compute pass",

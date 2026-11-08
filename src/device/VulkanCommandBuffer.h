@@ -4,9 +4,17 @@
 
 #include <vulkan/vulkan.h>
 
+#include <cstdint>
+#include <vector>
+
+namespace loom {
+class Material;
+}
+
 namespace loom::detail {
 
 class VulkanPipelineCache;
+struct MaterialGpuData;
 
 class VulkanCommandBuffer final : public CommandBuffer {
 public:
@@ -52,12 +60,18 @@ public:
     }
 
 private:
+    void uploadUniforms(const Material& material, const MaterialGpuData& gpu,
+                        uint32_t slice);
+    std::vector<uint32_t> dynamicUniformOffsets(const MaterialGpuData& gpu,
+                                                uint32_t slice) const;
+
     VkCommandBuffer      command_buffer_ = VK_NULL_HANDLE;
     VkDevice             device_ = VK_NULL_HANDLE;
     VulkanPipelineCache* pipeline_cache_ = nullptr;
     bool                 pipeline_bound_ = false;
     bool                 compute_pipeline_bound_ = false;
     bool                 rendering_active_ = false;
+    uint32_t             uniform_slice_ = 0;
     bool                 depth_attachment_ = false;
     VkFormat             depth_format_ = VK_FORMAT_UNDEFINED;
 };

@@ -1,5 +1,6 @@
 #include "VulkanCommandBuffer.h"
 
+#include "VulkanMaterial.h"
 #include "VulkanPipelineCache.h"
 
 #include <loom/Material.h>
@@ -20,6 +21,63 @@ VulkanCommandBuffer::VulkanCommandBuffer(VkCommandBuffer command_buffer,
     : command_buffer_(command_buffer),
       device_(device),
       pipeline_cache_(pipeline_cache) {}
+
+void VulkanCommandBuffer::uploadUniforms(const Material& material,
+                                         const MaterialGpuData& gpu,
+                                         uint32_t slice) {
+    if (gpu.uniform_buffers.empty() || slice >= kUniformBufferSlices) {
+        return;
+    }
+
+    for (const MaterialUniformBuffer& uniform : gpu.uniform_buffers) {
+        if (uniform.mapped == nullptr) {
+            continue;
+        }
+        auto* destination = static_cast<std::byte*>(uniform.mapped) +
+                            static_cast<size_t>(slice) * uniform.stride;
+        std::memset(destination, 0, static_cast<size_t>(uniform.size));
+    }
+
+    for (const Material::Binding& binding : material.bindings()) {
+        if (binding.uniform_data.empty()) {
+            continue;
+        }
+        for (const MaterialUniformBuffer& uniform : gpu.uniform_buffers) {
+            if (uniform.binding != binding.binding ||
+                uniform.mapped == nullptr) {
+                continue;
+            }
+            const size_t copy_size = std::min<size_t>(
+                binding.uniform_data.size(), static_cast<size_t>(uniform.size));
+            auto* destination = static_cast<std::byte*>(uniform.mapped) +
+                                static_cast<size_t>(slice) * uniform.stride;
+            std::memcpy(destination, binding.uniform_data.data(), copy_size);
+            break;
+        }
+    }
+}
+
+std::vector<uint32_t> VulkanCommandBuffer::dynamicUniformOffsets(
+    const MaterialGpuData& gpu, uint32_t slice) const {
+    std::vector<const MaterialUniformBuffer*> sorted;
+    sorted.reserve(gpu.uniform_buffers.size());
+    for (const MaterialUniformBuffer& uniform : gpu.uniform_buffers) {
+        sorted.push_back(&uniform);
+    }
+    std::sort(sorted.begin(), sorted.end(),
+              [](const MaterialUniformBuffer* lhs,
+                 const MaterialUniformBuffer* rhs) {
+                  return lhs->binding < rhs->binding;
+              });
+
+    std::vector<uint32_t> offsets;
+    offsets.reserve(sorted.size());
+    for (const MaterialUniformBuffer* uniform : sorted) {
+        offsets.push_back(
+            static_cast<uint32_t>(static_cast<uint64_t>(slice) * uniform->stride));
+    }
+    return offsets;
+}
 
 void VulkanCommandBuffer::bindVertexBuffer(uint32_t binding,
                                            BufferHandle buffer,
@@ -78,22 +136,13 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
 
     const std::span<const Material::Binding> bindings =
         material_ref.bindings();
-    for (const Material::Binding& binding : bindings) {
-        if (binding.uniform_data.empty()) {
-            continue;
-        }
-        for (const MaterialUniformBuffer& uniform : gpu.uniform_buffers) {
-            if (uniform.binding != binding.binding ||
-                uniform.mapped == nullptr) {
-                continue;
-            }
-            const size_t copy_size =
-                std::min<size_t>(binding.uniform_data.size(),
-                                 static_cast<size_t>(uniform.size));
-            std::memcpy(uniform.mapped, binding.uniform_data.data(), copy_size);
-            break;
-        }
-    }
+    const uint32_t uniform_slice =
+        gpu.uniform_buffers.empty()
+            ? 0u
+            : (uniform_slice_++ % kUniformBufferSlices);
+    uploadUniforms(material_ref, gpu, uniform_slice);
+    const std::vector<uint32_t> dynamic_offsets =
+        dynamicUniformOffsets(gpu, uniform_slice);
 
     const auto descriptor_set =
         reinterpret_cast<VkDescriptorSet>(gpu.descriptor_set);
@@ -186,10 +235,11 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
 
         const auto pipeline_layout =
             reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
-        vkCmdBindDescriptorSets(command_buffer_,
-                                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                pipeline_layout, 0, 1, &descriptor_set, 0,
-                                nullptr);
+        vkCmdBindDescriptorSets(
+            command_buffer_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
+            0, 1, &descriptor_set,
+            static_cast<uint32_t>(dynamic_offsets.size()),
+            dynamic_offsets.empty() ? nullptr : dynamic_offsets.data());
 
         const std::span<const std::byte> push_constants =
             material_ref.pushConstantData();
@@ -233,23 +283,13 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
 
     const std::span<const Material::Binding> bindings =
         material_ref.bindings();
-    for (const Material::Binding& binding : bindings) {
-        if (binding.uniform_data.empty()) {
-            continue;
-        }
-        for (const MaterialUniformBuffer& uniform : gpu.uniform_buffers) {
-            if (uniform.binding != binding.binding ||
-                uniform.mapped == nullptr) {
-                continue;
-            }
-            const size_t copy_size = std::min<size_t>(
-                binding.uniform_data.size(),
-                static_cast<size_t>(uniform.size));
-            std::memcpy(uniform.mapped, binding.uniform_data.data(),
-                        copy_size);
-            break;
-        }
-    }
+    const uint32_t uniform_slice =
+        gpu.uniform_buffers.empty()
+            ? 0u
+            : (uniform_slice_++ % kUniformBufferSlices);
+    uploadUniforms(material_ref, gpu, uniform_slice);
+    const std::vector<uint32_t> dynamic_offsets =
+        dynamicUniformOffsets(gpu, uniform_slice);
 
     const auto descriptor_set =
         reinterpret_cast<VkDescriptorSet>(gpu.descriptor_set);
@@ -298,10 +338,11 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
 
         const auto pipeline_layout =
             reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
-        vkCmdBindDescriptorSets(command_buffer_,
-                                VK_PIPELINE_BIND_POINT_COMPUTE,
-                                pipeline_layout, 0, 1, &descriptor_set, 0,
-                                nullptr);
+        vkCmdBindDescriptorSets(
+            command_buffer_, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_layout,
+            0, 1, &descriptor_set,
+            static_cast<uint32_t>(dynamic_offsets.size()),
+            dynamic_offsets.empty() ? nullptr : dynamic_offsets.data());
 
         const std::span<const std::byte> push_constants =
             material_ref.pushConstantData();
