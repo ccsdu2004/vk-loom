@@ -14,6 +14,24 @@
 #include <vector>
 
 namespace loom::detail {
+namespace {
+
+bool descriptorChanged(std::vector<DescriptorCacheEntry>& cache,
+                       uint32_t binding, const void* value) {
+    for (DescriptorCacheEntry& entry : cache) {
+        if (entry.binding == binding) {
+            if (entry.value == value) {
+                return false;
+            }
+            entry.value = value;
+            return true;
+        }
+    }
+    cache.push_back(DescriptorCacheEntry{binding, value});
+    return true;
+}
+
+}  // namespace
 
 VulkanCommandBuffer::VulkanCommandBuffer(VkCommandBuffer command_buffer,
                                          VkDevice device,
@@ -125,6 +143,7 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     const Material& material_ref = *material.get();
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
+    auto& mutable_gpu = const_cast<MaterialGpuData&>(gpu);
     const VkPipeline pipeline = pipeline_cache_->getOrCreate(
         gpu, layout, depth_attachment_, depth_format_);
     if (pipeline == VK_NULL_HANDLE) {
@@ -160,6 +179,11 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
             const TextureHandle texture =
                 std::get<TextureHandle>(binding.resource);
             if (!texture || texture.get()->nativeView() == nullptr) {
+                continue;
+            }
+            if (!descriptorChanged(mutable_gpu.bound_images,
+                                   binding.binding,
+                                   texture.get()->nativeView())) {
                 continue;
             }
 
@@ -206,6 +230,10 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
             auto vk_buffer =
                 reinterpret_cast<VkBuffer>(buffer.get()->nativeHandle());
             if (vk_buffer == VK_NULL_HANDLE) {
+                continue;
+            }
+            if (!descriptorChanged(mutable_gpu.bound_storage,
+                                   binding.binding, vk_buffer)) {
                 continue;
             }
 
@@ -269,6 +297,7 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     const Material& material_ref = *material.get();
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
+    auto& mutable_gpu = const_cast<MaterialGpuData&>(gpu);
     if (gpu.compute_shader == nullptr || gpu.pipeline_layout == nullptr) {
         return;
     }
@@ -309,6 +338,10 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
             auto vk_buffer =
                 reinterpret_cast<VkBuffer>(buffer.get()->nativeHandle());
             if (vk_buffer == VK_NULL_HANDLE) {
+                continue;
+            }
+            if (!descriptorChanged(mutable_gpu.bound_storage,
+                                   binding.binding, vk_buffer)) {
                 continue;
             }
 

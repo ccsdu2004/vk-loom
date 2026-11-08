@@ -35,6 +35,11 @@ struct MaterialUniformBuffer {
     uint64_t total_size = 0;  // total allocation size
 };
 
+struct DescriptorCacheEntry {
+    uint32_t    binding = 0;
+    const void* value = nullptr;
+};
+
 struct MaterialGpuData {
     void* vertex_shader = nullptr;
     void* fragment_shader = nullptr;
@@ -48,6 +53,8 @@ struct MaterialGpuData {
     void* descriptor_set = nullptr;
     void* sampler = nullptr;
     std::vector<MaterialUniformBuffer> uniform_buffers;
+    std::vector<DescriptorCacheEntry>  bound_images;
+    std::vector<DescriptorCacheEntry>  bound_storage;
     bool  requires_depth = false;
     bool  depth_test = true;
     bool  depth_write = true;

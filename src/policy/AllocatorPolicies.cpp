@@ -140,6 +140,59 @@ Expected<Allocation, Error> VmaAllocatorPolicy::allocate(
     if (vma_allocator_ == VK_NULL_HANDLE) {
         return HeapAllocatorPolicy::allocate(request);
     }
+    if (request.kind == AllocationKind::Image) {
+        const ImageAllocationDesc& image = request.image;
+        if (image.width == 0 || image.height == 0 || image.format == 0 ||
+            image.usage == 0) {
+            return Error{Error::Code::InvalidAllocationRequest,
+                         "AllocatorPolicy::allocate: invalid image request"};
+        }
+
+        VkImageCreateInfo image_info{};
+        image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        image_info.imageType = VK_IMAGE_TYPE_2D;
+        image_info.extent = {image.width, image.height,
+                             image.depth == 0 ? 1u : image.depth};
+        image_info.mipLevels = image.mip_levels == 0 ? 1u : image.mip_levels;
+        image_info.arrayLayers =
+            image.array_layers == 0 ? 1u : image.array_layers;
+        image_info.format = static_cast<VkFormat>(image.format);
+        image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+        image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        image_info.usage = static_cast<VkImageUsageFlags>(image.usage);
+        image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+        image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+        VmaAllocationCreateInfo allocation_info{};
+        allocation_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        allocation_info.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+
+        VkImage vk_image = VK_NULL_HANDLE;
+        VmaAllocation allocation = VK_NULL_HANDLE;
+        VmaAllocationInfo result_info{};
+        const VkResult result =
+            vmaCreateImage(vma_allocator_, &image_info, &allocation_info,
+                           &vk_image, &allocation, &result_info);
+        if (result != VK_SUCCESS) {
+            const Error::Code code =
+                result == VK_ERROR_OUT_OF_DEVICE_MEMORY ||
+                        result == VK_ERROR_OUT_OF_HOST_MEMORY
+                    ? Error::Code::OutOfMemory
+                    : Error::Code::VulkanCreationFailed;
+            return Error{code,
+                         "AllocatorPolicy::allocate: vmaCreateImage failed"};
+        }
+
+        Allocation output;
+        output.kind = AllocationKind::Image;
+        output.handle = reinterpret_cast<void*>(vk_image);
+        output.memory = reinterpret_cast<void*>(result_info.deviceMemory);
+        output.allocation = reinterpret_cast<void*>(allocation);
+        output.size_bytes = 0;
+        output.alignment = 1;
+        return output;
+    }
+
     if (request.size_bytes == 0) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "AllocatorPolicy::allocate: size_bytes must be non-zero"};
@@ -202,6 +255,7 @@ Expected<Allocation, Error> VmaAllocatorPolicy::allocate(
     }
 
     Allocation output;
+    output.kind = AllocationKind::Buffer;
     output.handle = reinterpret_cast<void*>(buffer);
     output.memory = reinterpret_cast<void*>(result_info.deviceMemory);
     output.allocation = reinterpret_cast<void*>(allocation);
@@ -214,10 +268,17 @@ Expected<Allocation, Error> VmaAllocatorPolicy::allocate(
 void VmaAllocatorPolicy::free(Allocation& allocation) noexcept {
     if (allocation.allocation != nullptr &&
         vma_allocator_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(
-            vma_allocator_,
-            reinterpret_cast<VkBuffer>(allocation.handle),
-            reinterpret_cast<VmaAllocation>(allocation.allocation));
+        if (allocation.kind == AllocationKind::Image) {
+            vmaDestroyImage(
+                vma_allocator_,
+                reinterpret_cast<VkImage>(allocation.handle),
+                reinterpret_cast<VmaAllocation>(allocation.allocation));
+        } else {
+            vmaDestroyBuffer(
+                vma_allocator_,
+                reinterpret_cast<VkBuffer>(allocation.handle),
+                reinterpret_cast<VmaAllocation>(allocation.allocation));
+        }
         allocation = {};
         return;
     }

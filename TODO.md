@@ -58,7 +58,7 @@
 - [x] `VulkanGraphBackend` 的 graph texture 分配/释放改走 VMA（`vmaCreateImage` / `vmaDestroyImage`；swapchain 图像由驱动创建，VMA 不接管）
 - [x] `AllocatorPolicy` 接入 VMA：`VmaAllocatorPolicy` attach 后分配 Vulkan buffer；`VulkanContext` 的 buffer 分配路由到 `profile.allocator`
 - [x] graph backend buffer 分配改走 `VulkanContext::createBuffer`，与 mesh / material 一样经过 `AllocatorPolicy`
-- [ ] graph texture 仍直接使用 context 的 VMA（`AllocatorPolicy` 目前只分配 buffer）
+- [x] graph texture 分配改走 `VulkanContext::createImage`，同样经过 `AllocatorPolicy`（新增 image 分配契约）
 
 ### 2. GPU-driven
 
@@ -75,7 +75,7 @@
 - [x] 细分着色器（TCS / TES）用例：pipeline 阶段装配、patch 输入与契约测试
 - [x] 几何着色器用例：pipeline 阶段装配、输出布局与契约测试
 - [x] 计算着色器独立用例：`MaterialDesc::compute_shader` + `CommandBuffer::bindComputeMaterial` / `dispatch`（通过 pass callback 使用，不局限于 GPU cull）
-- [ ] 为上述能力补充 sample 与 contract 测试
+- [x] 为上述能力补充 sample 与 contract 测试（`hello_loom` 增加 compute + SSBO + push constant pass；材质 / Renderer / SubmitPolicy 契约测试覆盖各阶段）
 
 ## 阻塞项
 

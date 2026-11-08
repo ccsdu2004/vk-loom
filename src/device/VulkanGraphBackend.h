@@ -42,12 +42,8 @@ public:
 
 private:
     struct TextureData {
-        VkImage            image = VK_NULL_HANDLE;
+        ImageAllocation    allocation;
         VkImageView        view = VK_NULL_HANDLE;
-        VkDeviceMemory     memory = VK_NULL_HANDLE;
-#if defined(LOOM_VMA_FOUND)
-        VmaAllocation      vma_allocation = VK_NULL_HANDLE;
-#endif
         VkImageLayout      layout = VK_IMAGE_LAYOUT_UNDEFINED;
         VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
         VkFormat           format = VK_FORMAT_UNDEFINED;
@@ -67,9 +63,6 @@ private:
 
     static VkFormat toVulkanFormat(TextureFormat format) noexcept;
     static VkFormat toVulkanFormat(DepthFormat format) noexcept;
-    static uint32_t findMemoryType(VkPhysicalDevice physical_device,
-                                   uint32_t type_bits,
-                                   VkMemoryPropertyFlags properties);
 
     void destroyTextureData(TextureData& data) noexcept;
     void destroyBufferData(BufferData& data) noexcept;

@@ -1460,15 +1460,30 @@ public:
     virtual bool supportsDynamicRendering() const noexcept = 0;
 };
 
+enum class AllocationKind : uint8_t { Buffer, Image };
+
+struct ImageAllocationDesc {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t depth = 1;
+    uint32_t mip_levels = 1;
+    uint32_t array_layers = 1;
+    uint32_t format = 0;  // VkFormat
+    uint32_t usage = 0;   // VkImageUsageFlags
+};
+
 struct AllocationRequest {
+    AllocationKind kind = AllocationKind::Buffer;
     uint64_t size_bytes = 0;
     uint64_t alignment = 1;
     uint32_t usage_flags = 0;        // VkBufferUsageFlags
     uint32_t memory_properties = 0;  // VkMemoryPropertyFlags
+    ImageAllocationDesc image;
 };
 
 struct Allocation {
-    void*    handle = nullptr;      // VkBuffer when GPU-backed
+    AllocationKind kind = AllocationKind::Buffer;
+    void*    handle = nullptr;      // VkBuffer / VkImage when GPU-backed
     void*    memory = nullptr;      // VkDeviceMemory
     void*    allocation = nullptr;  // backend allocation handle (VMA)
     void*    mapped = nullptr;
@@ -1487,9 +1502,10 @@ public:
 };
 
 // `VmaAllocatorPolicy` 在 `Renderer::create` 时 attach 到 `VulkanContext` 的
-// VmaAllocator；attach 后 `supportsGpuAllocation()` 为 true，`allocate()`
-// 返回 `handle == VkBuffer` 的 GPU buffer，`VulkanContext::createBuffer`
-// 会优先把 buffer 分配路由到 `Profile::allocator`。未 attach 时退回对齐堆分配。
+// VmaAllocator；attach 后 `supportsGpuAllocation()` 为 true。`kind == Buffer`
+// 返回 `handle == VkBuffer` 的 GPU buffer，`kind == Image` 返回
+// `handle == VkImage` 的图像。`VulkanContext::createBuffer` / `createImage`
+// 会把对应分配路由到 `Profile::allocator`；未 attach 时退回对齐堆分配（仅 buffer）。
 
 using CommandPoolToken = uint64_t;
 inline constexpr CommandPoolToken kInvalidCommandPoolToken = 0;

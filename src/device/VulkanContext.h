@@ -29,6 +29,14 @@ struct BufferAllocation {
 #endif
 };
 
+struct ImageAllocation {
+    VkImage        image = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+#if defined(LOOM_VMA_FOUND)
+    VmaAllocation vma_allocation = VK_NULL_HANDLE;
+#endif
+};
+
 class VulkanContext {
 public:
     static constexpr uint32_t kMaxFramesInFlight = 2;
@@ -82,7 +90,7 @@ public:
         allocator_ = policy;
     }
     size_t policyAllocationCount() const noexcept {
-        return policy_buffers_.size();
+        return policy_buffers_.size() + policy_images_.size();
     }
     PFN_vkCmdBeginRenderingKHR cmdBeginRendering() const noexcept {
         return begin_rendering_;
@@ -114,6 +122,12 @@ public:
         uint64_t size, VkBufferUsageFlags usage,
         VkMemoryPropertyFlags memory_properties);
     void destroyBuffer(BufferAllocation& allocation) noexcept;
+
+    Expected<ImageAllocation, Error> createImage(
+        uint32_t width, uint32_t height, uint32_t depth,
+        uint32_t mip_levels, uint32_t array_layers, VkFormat format,
+        VkImageUsageFlags usage);
+    void destroyImage(ImageAllocation& allocation) noexcept;
     Expected<void, Error> waitIdle();
 
 private:
@@ -180,6 +194,7 @@ private:
 #endif
     AllocatorPolicy* allocator_ = nullptr;
     std::unordered_map<VkBuffer, PolicyAllocation> policy_buffers_;
+    std::unordered_map<VkImage, PolicyAllocation> policy_images_;
     PFN_vkCmdBeginRenderingKHR begin_rendering_ = nullptr;
     PFN_vkCmdEndRenderingKHR end_rendering_ = nullptr;
 };

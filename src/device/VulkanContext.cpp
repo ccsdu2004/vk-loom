@@ -169,6 +169,13 @@ void VulkanContext::destroy() noexcept {
         }
     }
     policy_buffers_.clear();
+    for (auto& [image, entry] : policy_images_) {
+        (void)image;
+        if (entry.policy != nullptr) {
+            entry.policy->free(entry.allocation);
+        }
+    }
+    policy_images_.clear();
     allocator_ = nullptr;
 
 #if defined(LOOM_VMA_FOUND)
@@ -856,6 +863,137 @@ void VulkanContext::destroyBuffer(BufferAllocation& allocation) noexcept {
         }
         if (allocation.buffer != VK_NULL_HANDLE) {
             vkDestroyBuffer(device_, allocation.buffer, nullptr);
+        }
+        if (allocation.memory != VK_NULL_HANDLE) {
+            vkFreeMemory(device_, allocation.memory, nullptr);
+        }
+    }
+    allocation = {};
+}
+
+Expected<ImageAllocation, Error> VulkanContext::createImage(
+    uint32_t width, uint32_t height, uint32_t depth, uint32_t mip_levels,
+    uint32_t array_layers, VkFormat format, VkImageUsageFlags usage) {
+    if (device_ == VK_NULL_HANDLE || width == 0 || height == 0) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::createImage: invalid device or extent"};
+    }
+
+    if (allocator_ != nullptr && allocator_->supportsGpuAllocation()) {
+        AllocationRequest request;
+        request.kind = AllocationKind::Image;
+        request.image.width = width;
+        request.image.height = height;
+        request.image.depth = depth == 0 ? 1 : depth;
+        request.image.mip_levels = mip_levels == 0 ? 1 : mip_levels;
+        request.image.array_layers = array_layers == 0 ? 1 : array_layers;
+        request.image.format = static_cast<uint32_t>(format);
+        request.image.usage = static_cast<uint32_t>(usage);
+
+        auto allocated = allocator_->allocate(request);
+        if (!allocated) {
+            return allocated.error();
+        }
+
+        ImageAllocation image_allocation;
+        image_allocation.image =
+            reinterpret_cast<VkImage>(allocated->handle);
+        image_allocation.memory =
+            reinterpret_cast<VkDeviceMemory>(allocated->memory);
+        policy_images_[image_allocation.image] = {allocator_, *allocated};
+        return image_allocation;
+    }
+
+    VkImageCreateInfo image_info{};
+    image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    image_info.imageType = VK_IMAGE_TYPE_2D;
+    image_info.extent = {width, height, depth == 0 ? 1 : depth};
+    image_info.mipLevels = mip_levels == 0 ? 1 : mip_levels;
+    image_info.arrayLayers = array_layers == 0 ? 1 : array_layers;
+    image_info.format = format;
+    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    image_info.usage = usage;
+    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+    ImageAllocation allocation;
+#if defined(LOOM_VMA_FOUND)
+    if (vma_allocator_ != VK_NULL_HANDLE) {
+        VmaAllocationCreateInfo vma_info{};
+        vma_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        vma_info.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        VmaAllocationInfo result_info{};
+        const VkResult vma_result = vmaCreateImage(
+            vma_allocator_, &image_info, &vma_info, &allocation.image,
+            &allocation.vma_allocation, &result_info);
+        if (vma_result != VK_SUCCESS) {
+            return vulkanError("vmaCreateImage", vma_result);
+        }
+        allocation.memory = result_info.deviceMemory;
+        return allocation;
+    }
+#endif
+
+    VkResult result =
+        vkCreateImage(device_, &image_info, nullptr, &allocation.image);
+    if (result != VK_SUCCESS) {
+        return vulkanError("vkCreateImage", result);
+    }
+
+    VkMemoryRequirements requirements{};
+    vkGetImageMemoryRequirements(device_, allocation.image, &requirements);
+    const uint32_t memory_type =
+        findMemoryType(requirements.memoryTypeBits,
+                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (memory_type == UINT32_MAX) {
+        destroyImage(allocation);
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::createImage: no suitable memory type"};
+    }
+
+    VkMemoryAllocateInfo allocate_info{};
+    allocate_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocate_info.allocationSize = requirements.size;
+    allocate_info.memoryTypeIndex = memory_type;
+    result = vkAllocateMemory(device_, &allocate_info, nullptr,
+                              &allocation.memory);
+    if (result != VK_SUCCESS) {
+        destroyImage(allocation);
+        return vulkanError("vkAllocateMemory", result);
+    }
+    result = vkBindImageMemory(device_, allocation.image, allocation.memory, 0);
+    if (result != VK_SUCCESS) {
+        destroyImage(allocation);
+        return vulkanError("vkBindImageMemory", result);
+    }
+    return allocation;
+}
+
+void VulkanContext::destroyImage(ImageAllocation& allocation) noexcept {
+    auto policy_allocation = policy_images_.find(allocation.image);
+    if (policy_allocation != policy_images_.end()) {
+        if (policy_allocation->second.policy != nullptr) {
+            policy_allocation->second.policy->free(
+                policy_allocation->second.allocation);
+        }
+        policy_images_.erase(policy_allocation);
+        allocation = {};
+        return;
+    }
+
+#if defined(LOOM_VMA_FOUND)
+    if (allocation.vma_allocation != VK_NULL_HANDLE &&
+        vma_allocator_ != VK_NULL_HANDLE) {
+        vmaDestroyImage(vma_allocator_, allocation.image,
+                        allocation.vma_allocation);
+        allocation = {};
+        return;
+    }
+#endif
+    if (device_ != VK_NULL_HANDLE) {
+        if (allocation.image != VK_NULL_HANDLE) {
+            vkDestroyImage(device_, allocation.image, nullptr);
         }
         if (allocation.memory != VK_NULL_HANDLE) {
             vkFreeMemory(device_, allocation.memory, nullptr);

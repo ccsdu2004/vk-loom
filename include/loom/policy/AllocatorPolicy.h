@@ -7,15 +7,30 @@
 
 namespace loom {
 
+enum class AllocationKind : uint8_t { Buffer, Image };
+
+struct ImageAllocationDesc {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t depth = 1;
+    uint32_t mip_levels = 1;
+    uint32_t array_layers = 1;
+    uint32_t format = 0;  // VkFormat
+    uint32_t usage = 0;   // VkImageUsageFlags
+};
+
 struct AllocationRequest {
+    AllocationKind kind = AllocationKind::Buffer;
     uint64_t size_bytes = 0;
     uint64_t alignment = 1;
     uint32_t usage_flags = 0;        // VkBufferUsageFlags
     uint32_t memory_properties = 0;  // VkMemoryPropertyFlags
+    ImageAllocationDesc image;
 };
 
 struct Allocation {
-    void*    handle = nullptr;      // VkBuffer when GPU-backed
+    AllocationKind kind = AllocationKind::Buffer;
+    void*    handle = nullptr;      // VkBuffer / VkImage when GPU-backed
     void*    memory = nullptr;      // VkDeviceMemory
     void*    allocation = nullptr;  // backend allocation handle (VMA)
     void*    mapped = nullptr;
