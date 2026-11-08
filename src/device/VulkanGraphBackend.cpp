@@ -191,31 +191,43 @@ bool VulkanGraphBackend::createTexture(const void* token,
     image_info.samples = VK_SAMPLE_COUNT_1_BIT;
     image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
-    VkResult result = vkCreateImage(device, &image_info, nullptr, &data.image);
-    if (result != VK_SUCCESS) {
-        return false;
-    }
+    VkResult result = VK_SUCCESS;
+#if defined(LOOM_VMA_FOUND)
+    if (context_.vmaAllocator() != VK_NULL_HANDLE) {
+        VmaAllocationCreateInfo vma_info{};
+        vma_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        vma_info.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        VmaAllocationInfo allocation_info{};
+        result = vmaCreateImage(context_.vmaAllocator(), &image_info,
+                                &vma_info, &data.image, &data.vma_allocation,
+                                &allocation_info);
+        data.memory = allocation_info.deviceMemory;
+    } else
+#endif
+    {
+        result = vkCreateImage(device, &image_info, nullptr, &data.image);
+        if (result == VK_SUCCESS) {
+            VkMemoryRequirements requirements{};
+            vkGetImageMemoryRequirements(device, data.image, &requirements);
+            const uint32_t memory_type = findMemoryType(
+                context_.physicalDevice(), requirements.memoryTypeBits,
+                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            if (memory_type == UINT32_MAX) {
+                destroyTextureData(data);
+                return false;
+            }
 
-    VkMemoryRequirements requirements{};
-    vkGetImageMemoryRequirements(device, data.image, &requirements);
-    const uint32_t memory_type = findMemoryType(
-        context_.physicalDevice(), requirements.memoryTypeBits,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (memory_type == UINT32_MAX) {
-        destroyTextureData(data);
-        return false;
+            VkMemoryAllocateInfo allocate_info{};
+            allocate_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+            allocate_info.allocationSize = requirements.size;
+            allocate_info.memoryTypeIndex = memory_type;
+            result = vkAllocateMemory(device, &allocate_info, nullptr,
+                                      &data.memory);
+            if (result == VK_SUCCESS) {
+                result = vkBindImageMemory(device, data.image, data.memory, 0);
+            }
+        }
     }
-
-    VkMemoryAllocateInfo allocate_info{};
-    allocate_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocate_info.allocationSize = requirements.size;
-    allocate_info.memoryTypeIndex = memory_type;
-    result = vkAllocateMemory(device, &allocate_info, nullptr, &data.memory);
-    if (result != VK_SUCCESS) {
-        destroyTextureData(data);
-        return false;
-    }
-    result = vkBindImageMemory(device, data.image, data.memory, 0);
     if (result != VK_SUCCESS) {
         destroyTextureData(data);
         return false;
@@ -283,31 +295,43 @@ bool VulkanGraphBackend::createDepth(const void* token,
     image_info.samples = VK_SAMPLE_COUNT_1_BIT;
     image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
-    VkResult result = vkCreateImage(device, &image_info, nullptr, &data.image);
-    if (result != VK_SUCCESS) {
-        return false;
-    }
+    VkResult result = VK_SUCCESS;
+#if defined(LOOM_VMA_FOUND)
+    if (context_.vmaAllocator() != VK_NULL_HANDLE) {
+        VmaAllocationCreateInfo vma_info{};
+        vma_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        vma_info.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        VmaAllocationInfo allocation_info{};
+        result = vmaCreateImage(context_.vmaAllocator(), &image_info,
+                                &vma_info, &data.image, &data.vma_allocation,
+                                &allocation_info);
+        data.memory = allocation_info.deviceMemory;
+    } else
+#endif
+    {
+        result = vkCreateImage(device, &image_info, nullptr, &data.image);
+        if (result == VK_SUCCESS) {
+            VkMemoryRequirements requirements{};
+            vkGetImageMemoryRequirements(device, data.image, &requirements);
+            const uint32_t memory_type = findMemoryType(
+                context_.physicalDevice(), requirements.memoryTypeBits,
+                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            if (memory_type == UINT32_MAX) {
+                destroyTextureData(data);
+                return false;
+            }
 
-    VkMemoryRequirements requirements{};
-    vkGetImageMemoryRequirements(device, data.image, &requirements);
-    const uint32_t memory_type = findMemoryType(
-        context_.physicalDevice(), requirements.memoryTypeBits,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (memory_type == UINT32_MAX) {
-        destroyTextureData(data);
-        return false;
+            VkMemoryAllocateInfo allocate_info{};
+            allocate_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+            allocate_info.allocationSize = requirements.size;
+            allocate_info.memoryTypeIndex = memory_type;
+            result = vkAllocateMemory(device, &allocate_info, nullptr,
+                                      &data.memory);
+            if (result == VK_SUCCESS) {
+                result = vkBindImageMemory(device, data.image, data.memory, 0);
+            }
+        }
     }
-
-    VkMemoryAllocateInfo allocate_info{};
-    allocate_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocate_info.allocationSize = requirements.size;
-    allocate_info.memoryTypeIndex = memory_type;
-    result = vkAllocateMemory(device, &allocate_info, nullptr, &data.memory);
-    if (result != VK_SUCCESS) {
-        destroyTextureData(data);
-        return false;
-    }
-    result = vkBindImageMemory(device, data.image, data.memory, 0);
     if (result != VK_SUCCESS) {
         destroyTextureData(data);
         return false;
@@ -472,6 +496,15 @@ void VulkanGraphBackend::destroyTextureData(TextureData& data) noexcept {
     if (data.view != VK_NULL_HANDLE) {
         vkDestroyImageView(context_.device(), data.view, nullptr);
     }
+#if defined(LOOM_VMA_FOUND)
+    if (data.vma_allocation != VK_NULL_HANDLE &&
+        context_.vmaAllocator() != VK_NULL_HANDLE) {
+        vmaDestroyImage(context_.vmaAllocator(), data.image,
+                        data.vma_allocation);
+        data = {};
+        return;
+    }
+#endif
     if (data.image != VK_NULL_HANDLE) {
         vkDestroyImage(context_.device(), data.image, nullptr);
     }

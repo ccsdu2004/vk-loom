@@ -47,6 +47,9 @@ private:
         VkImage            image = VK_NULL_HANDLE;
         VkImageView        view = VK_NULL_HANDLE;
         VkDeviceMemory     memory = VK_NULL_HANDLE;
+#if defined(LOOM_VMA_FOUND)
+        VmaAllocation      vma_allocation = VK_NULL_HANDLE;
+#endif
         VkImageLayout      layout = VK_IMAGE_LAYOUT_UNDEFINED;
         VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
         VkFormat           format = VK_FORMAT_UNDEFINED;

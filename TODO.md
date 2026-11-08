@@ -55,7 +55,7 @@
 
 - [x] VMA 接入：CMake 从 Vulkan SDK（`Include/vma`）找到 VMA 并编译实现；`VulkanContext` 的 buffer 分配/释放改走 VMA
 - [x] `VulkanGraphBackend` 的 graph buffer 分配/释放改走 VMA
-- [ ] graph texture / swapchain 仍使用原始 `vkAllocateMemory`，后续迁移到 VMA
+- [x] `VulkanGraphBackend` 的 graph texture 分配/释放改走 VMA（`vmaCreateImage` / `vmaDestroyImage`；swapchain 图像由驱动创建，VMA 不接管）
 - [ ] `AllocatorPolicy` 尚未接入 VMA：`VmaAllocatorPolicy` 仍为 CPU 对齐堆占位，需扩展策略接口（设备 / 内存类型）后再替换
 
 ### 2. GPU-driven
