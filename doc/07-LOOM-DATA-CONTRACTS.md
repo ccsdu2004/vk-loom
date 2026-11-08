@@ -322,8 +322,17 @@ struct UniformBufferDesc {
     uint32_t size;
 };
 
+struct StorageBufferDesc {
+    uint32_t binding;
+};
+
 struct ImageViewDesc {
     uint32_t binding;
+};
+
+struct PushConstantRangeDesc {
+    uint32_t offset;
+    uint32_t size;
 };
 
 struct MaterialDesc {
@@ -332,8 +341,10 @@ struct MaterialDesc {
     std::string fragment_shader;
 
     // 可选：非空时激活 descriptor 系统
-    std::vector<UniformBufferDesc> uniform_buffers;
-    std::vector<ImageViewDesc>     image_views;
+    std::vector<UniformBufferDesc>     uniform_buffers;
+    std::vector<StorageBufferDesc>     storage_buffers;
+    std::vector<ImageViewDesc>         image_views;
+    std::vector<PushConstantRangeDesc> push_constants;
 
     // 管线状态（全部有默认值，覆盖常见场景）
     bool      requires_depth = false;      // 仅提示 Simple / Compatible / LargeScene 的默认 forward pass；自定义图以 createDepth 为准
@@ -351,10 +362,11 @@ struct MaterialDesc {
 **契约**：
 
 - `vertex_shader` 和 `fragment_shader` 非空，否则 `create_material` 返回 `InvalidMaterialMissingShader`。
-- `uniform_buffers` 和 `image_views` 的 `binding` 不重复，否则返回 `InvalidMaterialDuplicateBinding`。
+- `uniform_buffers` / `storage_buffers` / `image_views` 的 `binding` 跨类别不重复，否则返回 `InvalidMaterialDuplicateBinding`。
+- `push_constants` 的每个 range `size` 必须大于 0，否则返回 `InvalidMaterialBinding`。
 - **`vertex_shader` / `fragment_shader` 是路径引用，不是 shader 代码本身**。框架按路径去重缓存 `VkShaderModule`；两个 `MaterialDesc` 引用同一路径时，共享同一个模块。`Material` 不拥有 shader 模块的所有权。
 - **框架不解析 SPIR-V reflection** [ADR-003]：descriptor 绑定完全依赖 `MaterialDesc` 的显式声明。shader 里用了某个 binding 但 `MaterialDesc` 未声明，运行时验证层会报错，**框架不做补全**。
-- `uniform_buffers` / `image_views` 声明的是"**需要的 binding**"，具体数据通过 `Material::setUniform` / `Material::setTexture` 提供（见 §3.3，ADR-005）。
+- `uniform_buffers` / `storage_buffers` / `image_views` 声明的是"**需要的 binding**"，具体数据通过 `Material::setUniform` / `Material::setStorage` / `Material::setTexture` 提供（见 §3.3，ADR-005）。
 - **depth 归属 [ADR-006]**：深度附件由 `RenderGraph` 的 pass 通过 `PassBuilder::createDepth` 拥有。`MaterialDesc::requires_depth` **只影响** `Simple` / `Compatible` / `LargeScene` 注入的默认 forward pass；一旦使用者 `graph().clear()` 并自定义 pass，该字段被忽略，不得据此隐式创建附件。`Expert` 不注入默认 pass，必须显式 `addPass`。
 - **字段变更纪律**：后续新增管线状态字段（如 stencil、多边形模式）时，必须带默认值，且走 ADR。**不允许删除已有字段**。
 
@@ -455,14 +467,17 @@ public:
     // 运行时绑定（ADR-005 / ADR-010）
     Expected<void, Error> setTexture(uint32_t binding, TextureHandle);
     Expected<void, Error> setUniform(uint32_t binding, std::span<const std::byte>);
+    Expected<void, Error> setStorage(uint32_t binding, BufferHandle);
+    Expected<void, Error> setPushConstants(std::span<const std::byte>);
 
     // 属性查询
     PipelineHandle pipeline() const noexcept;
+    std::span<const std::byte> pushConstantData() const noexcept;
 
     // 当前已解析的绑定快照，供 SubmitPolicy 生成实际的 VkWriteDescriptorSet
     struct Binding {
         uint32_t                   binding;
-        ResourceHandle             resource;      // texture 绑定；uniform 绑定时为空
+        ResourceHandle             resource;      // texture / storage 绑定；uniform 绑定时为空
         std::span<const std::byte> uniform_data;  // 仅 uniform 绑定有效
     };
     std::span<const Binding> bindings() const noexcept;
@@ -480,9 +495,10 @@ public:
 - `Mesh::localBounds()` 返回创建时传入的 `MeshData::local_bounds`。
 - `Mesh::vertexLayout()` 返回创建时传入的 `MeshData::layout`；空 Mesh 返回空布局。
 - `Mesh::vertexBuffer()` / `indexBuffer()` 返回 GPU buffer 的非拥有视图；对应 buffer 不存在时返回空视图。视图在 `Mesh` 销毁后失效。
-- `Material::setTexture` / `setUniform` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
+- `Material::setTexture` / `setUniform` / `setStorage` 在 `binding` 未在 `MaterialDesc` 中声明时返回 `InvalidMaterialBinding` 错误。
 - `Material::setUniform` 的数据长度必须等于 `UniformBufferDesc::size`，否则返回 `InvalidMaterialUniformSize`。
-- `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/texture，不触发管线重建。
+- `Material::setPushConstants` 要求 `MaterialDesc::push_constants` 非空，且数据长度不得超过声明范围的最大 `offset + size`，否则返回 `InvalidMaterialUniformSize`；数据在 `bindMaterial` 时通过 `vkCmdPushConstants` 写入。
+- `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/storage/texture/push constant，不触发管线重建。
 - `Material::pipeline()` 返回的句柄由 `CommandBuffer::bindMaterial` 使用；公开 API 不提供单独的 `bindPipeline`（ADR-017）。
 - `bindings()` 返回当前值的**只读快照**，有效期到下一次 `set_*` 或 `Material` 销毁；`SubmitPolicy` 不得跨帧持有该 span。
 - `MaterialDesc` 是**声明式**的（需要哪些 binding），`Material::bindings()` 是**已解析值**（当前绑了什么）。两者不重复定义同一件事 [ADR-010]。
@@ -1529,6 +1545,9 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `Material::setTexture` 未声明 binding 时失败             | §3.3 | `test/contract/MaterialContract.h`        | `SetTextureRejectsUndeclaredBinding`  |
 | `Material::setUniform` 未声明 binding 时失败             | §3.3 | 同上                                       | `SetUniformRejectsUndeclaredBinding`  |
 | `Material::setUniform` 数据长度不符时失败                | §3.3 | 同上                                       | `SetUniformRejectsWrongSize`          |
+| `Material::setStorage` 未声明 binding 时失败             | §3.3 | 同上                                       | `SetStorageRejectsUndeclaredBinding`  |
+| `Material::setStorage` 记录 buffer 绑定                  | §3.3 | 同上                                       | `SetStorageRecordsBufferBinding`      |
+| `Material::setPushConstants` 需声明 range 且校验长度     | §3.3 | 同上                                       | `PushConstantsCopyAndValidateSize`    |
 | `Mesh` 的数量与包围盒来自 `MeshData`                     | §3.3 | `test/contract/MeshContract.h`            | `CountsAndBoundsMatchMeshData`        |
 | `RenderItem` 默认为空句柄与单位变换                      | §3.1 | `test/contract/RenderItemContract.h`      | `DefaultsAreEmptyAndIdentity`         |
 | `FrameParams` 默认单位矩阵与零值                         | §4.3 | 同上                                       | `DefaultsAreIdentity`                 |

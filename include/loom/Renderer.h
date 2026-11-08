@@ -18,6 +18,12 @@
 namespace loom {
 
 class Window;
+class Renderer;
+
+namespace detail {
+class GpuDrivenBackend;
+std::shared_ptr<GpuDrivenBackend> rendererGpuDrivenBackend(Renderer& renderer);
+}  // namespace detail
 
 class Renderer {
 public:
@@ -62,6 +68,9 @@ private:
     struct Impl;
 
     explicit Renderer(std::unique_ptr<Impl> impl) noexcept;
+
+    friend std::shared_ptr<detail::GpuDrivenBackend>
+    detail::rendererGpuDrivenBackend(Renderer& renderer);
 
     std::unique_ptr<Impl> impl_;
 };

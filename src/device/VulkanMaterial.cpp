@@ -94,12 +94,22 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
 
     std::vector<VkDescriptorSetLayoutBinding> bindings;
     std::vector<VkDescriptorPoolSize> pool_sizes;
-    bindings.reserve(desc.uniform_buffers.size() + desc.image_views.size());
+    bindings.reserve(desc.uniform_buffers.size() + desc.storage_buffers.size() +
+                     desc.image_views.size());
 
     for (const UniformBufferDesc& uniform : desc.uniform_buffers) {
         VkDescriptorSetLayoutBinding binding{};
         binding.binding = uniform.binding;
         binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        binding.descriptorCount = 1;
+        binding.stageFlags =
+            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindings.push_back(binding);
+    }
+    for (const StorageBufferDesc& storage : desc.storage_buffers) {
+        VkDescriptorSetLayoutBinding binding{};
+        binding.binding = storage.binding;
+        binding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         binding.descriptorCount = 1;
         binding.stageFlags =
             VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -130,10 +140,25 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                      "create_material: vkCreateDescriptorSetLayout failed"};
     }
 
+    std::vector<VkPushConstantRange> push_constant_ranges;
+    push_constant_ranges.reserve(desc.push_constants.size());
+    for (const PushConstantRangeDesc& range : desc.push_constants) {
+        VkPushConstantRange vk_range{};
+        vk_range.stageFlags =
+            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        vk_range.offset = range.offset;
+        vk_range.size = range.size;
+        push_constant_ranges.push_back(vk_range);
+    }
+
     VkPipelineLayoutCreateInfo pipeline_layout_info{};
     pipeline_layout_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     pipeline_layout_info.setLayoutCount = 1;
     pipeline_layout_info.pSetLayouts = &descriptor_set_layout;
+    pipeline_layout_info.pushConstantRangeCount =
+        static_cast<uint32_t>(push_constant_ranges.size());
+    pipeline_layout_info.pPushConstantRanges =
+        push_constant_ranges.empty() ? nullptr : push_constant_ranges.data();
 
     VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
     result = vkCreatePipelineLayout(device, &pipeline_layout_info, nullptr,
@@ -171,10 +196,14 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
     if (!bindings.empty()) {
         uint32_t uniform_count = 0;
+        uint32_t storage_count = 0;
         uint32_t image_count = 0;
         for (const VkDescriptorSetLayoutBinding& binding : bindings) {
             if (binding.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER) {
                 ++uniform_count;
+            } else if (binding.descriptorType ==
+                       VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
+                ++storage_count;
             } else {
                 ++image_count;
             }
@@ -184,6 +213,11 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             pool_sizes.push_back(
                 VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
                                      uniform_count});
+        }
+        if (storage_count > 0) {
+            pool_sizes.push_back(
+                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                                     storage_count});
         }
         if (image_count > 0) {
             pool_sizes.push_back(

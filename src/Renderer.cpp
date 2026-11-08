@@ -863,4 +863,16 @@ void Renderer::endFrame() {
     self.in_frame = false;
 }
 
+namespace detail {
+
+std::shared_ptr<GpuDrivenBackend> rendererGpuDrivenBackend(
+    Renderer& renderer) {
+    if (renderer.impl_ == nullptr) {
+        return nullptr;
+    }
+    return renderer.impl_->gpu_driven;
+}
+
+}  // namespace detail
+
 }  // namespace loom

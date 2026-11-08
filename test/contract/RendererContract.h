@@ -2,9 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <loom/Camera.h>
 #include <loom/Loom.h>
 #include <loom/builtin/Meshes.h>
 #include <loom/internal/Buffer.h>
+#include <loom/internal/GpuDriven.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/policy/SubmitPolicy.h>
 
@@ -580,6 +582,136 @@ TEST(Renderer, LargeSceneRunsGpuDrivenFrames) {
                                                0.0f)));
         renderer.endFrame();
     }
+}
+
+TEST(Renderer, GpuDrivenReadbackReflectsCulling) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer gpu cull readback",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::LargeScene());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto backend = loom::detail::rendererGpuDrivenBackend(renderer);
+    if (!backend || !backend->ready()) {
+        GTEST_SKIP() << "GPU-driven backend is not available";
+    }
+
+    loom::Camera camera;
+    camera.setPerspective(45.0f, 1.0f, 0.1f, 100.0f);
+    camera.lookAt(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f),
+                  glm::vec3(0.0f, 1.0f, 0.0f));
+    renderer.setCamera(&camera);
+
+    loom::MeshData indexed = loom::builtin::meshes::triangle();
+    indexed.indices = {0, 1, 2};
+    ASSERT_TRUE(indexed.validate());
+    auto mesh = renderer.createMesh(std::move(indexed));
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .requires_depth = true,
+    });
+    ASSERT_TRUE(material);
+
+    loom::RenderItem visible;
+    visible.mesh = mesh->view();
+    visible.material = material->view();
+    visible.bounds.min = glm::vec3(-0.5f, -0.5f, -2.5f);
+    visible.bounds.max = glm::vec3(0.5f, 0.5f, -1.5f);
+
+    loom::RenderItem culled = visible;
+    culled.bounds.min = glm::vec3(99.0f, -0.5f, -2.5f);
+    culled.bounds.max = glm::vec3(100.0f, 0.5f, -1.5f);
+
+    const std::vector<loom::RenderItem> items = {visible, culled};
+    renderer.submit(items);
+
+    renderer.beginFrame();
+    renderer.endFrame();
+
+    loom::detail::GpuDrivenReadback readback;
+    ASSERT_TRUE(backend->readbackCull(readback));
+    ASSERT_GE(readback.item_count, 2u);
+    EXPECT_EQ(readback.indirect_stride, 20u);
+    ASSERT_GE(readback.commands.size(), 10u);
+
+    EXPECT_EQ(readback.commands[0], 3u);
+    EXPECT_EQ(readback.commands[1], 1u);
+    EXPECT_EQ(readback.commands[5], 0u);
+    EXPECT_EQ(readback.commands[6], 0u);
+
+    EXPECT_EQ(readback.visible_count, 1u);
+    ASSERT_GE(readback.visible_indices.size(), 1u);
+    EXPECT_EQ(readback.visible_indices[0], 0u);
+}
+
+TEST(Renderer, MaterialSupportsStorageBufferAndPushConstants) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer material storage",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    loom::BufferHandle storage;
+    renderer.graph().clear();
+    renderer.graph().addPass("forward", [&](loom::PassBuilder& builder) {
+        const loom::TextureHandle depth =
+            builder.createDepth("depth", loom::DepthDesc{});
+        storage = builder.createBuffer(
+            "storage",
+            loom::BufferDesc{
+                .size_bytes = 256,
+                .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+            });
+        builder.write(loom::ResourceHandle{depth});
+        builder.read(loom::ResourceHandle{storage});
+        builder.writeSwapchain();
+        builder.submitItems();
+    });
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .storage_buffers = {{2}},
+        .push_constants = {{0, 16}},
+        .requires_depth = true,
+    });
+    ASSERT_TRUE(material);
+
+    auto bound = material->get()->setStorage(2, storage);
+    ASSERT_TRUE(bound);
+    std::byte push_data[16]{};
+    auto pushed = material->get()->setPushConstants(
+        std::span<const std::byte>(push_data));
+    ASSERT_TRUE(pushed);
+
+    for (uint32_t frame = 1; frame <= 2; ++frame) {
+        loom::FrameContext context = renderer.beginFrame();
+        ASSERT_TRUE(context.frameIndex() == frame);
+        renderer.draw(mesh->view(), material->view());
+        renderer.endFrame();
+    }
+
+    ASSERT_TRUE(storage);
+    EXPECT_TRUE(storage.get()->nativeHandle() != nullptr);
 }
 
 TEST(Renderer, GraphStorageAndIndirectBuffersAreMapped) {

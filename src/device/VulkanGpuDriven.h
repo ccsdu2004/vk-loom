@@ -32,6 +32,8 @@ public:
         CommandBuffer& command_buffer, std::span<const RenderItem> items,
         const FrameParams& params, const FrameContext& frame) override;
 
+    bool readbackCull(GpuDrivenReadback& result) override;
+
 private:
     static constexpr uint32_t kIndirectStride = 20;
     static constexpr uint32_t kMaxFrames = 2;
@@ -77,6 +79,9 @@ private:
     VulkanPipelineCache& pipeline_cache_;
     std::array<FrameResources, kMaxFrames> frames_;
     GpuDrivenFrame       invalid_;
+    uint32_t             last_slot_ = 0;
+    uint32_t             last_item_count_ = 0;
+    bool                 last_valid_ = false;
 };
 
 }  // namespace loom::detail

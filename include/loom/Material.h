@@ -33,16 +33,27 @@ struct UniformBufferDesc {
     uint32_t size;
 };
 
+struct StorageBufferDesc {
+    uint32_t binding;
+};
+
 struct ImageViewDesc {
     uint32_t binding;
+};
+
+struct PushConstantRangeDesc {
+    uint32_t offset;
+    uint32_t size;
 };
 
 struct MaterialDesc {
     std::string vertex_shader;
     std::string fragment_shader;
 
-    std::vector<UniformBufferDesc> uniform_buffers;
-    std::vector<ImageViewDesc> image_views;
+    std::vector<UniformBufferDesc>     uniform_buffers;
+    std::vector<StorageBufferDesc>     storage_buffers;
+    std::vector<ImageViewDesc>         image_views;
+    std::vector<PushConstantRangeDesc> push_constants;
 
     bool      requires_depth = false;
     bool      depth_test     = true;
@@ -64,8 +75,11 @@ public:
     Expected<void, Error> setTexture(uint32_t binding, TextureHandle texture);
     Expected<void, Error> setUniform(uint32_t binding,
                                      std::span<const std::byte> data);
+    Expected<void, Error> setStorage(uint32_t binding, BufferHandle buffer);
+    Expected<void, Error> setPushConstants(std::span<const std::byte> data);
 
     PipelineHandle pipeline() const noexcept;
+    std::span<const std::byte> pushConstantData() const noexcept;
 
     struct Binding {
         uint32_t                   binding;

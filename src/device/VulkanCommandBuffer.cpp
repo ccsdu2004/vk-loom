@@ -142,12 +142,64 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     }
 
     if (descriptor_set != VK_NULL_HANDLE) {
+        std::vector<VkDescriptorBufferInfo> storage_infos;
+        std::vector<VkWriteDescriptorSet> storage_writes;
+        storage_infos.reserve(bindings.size());
+        storage_writes.reserve(bindings.size());
+        for (const Material::Binding& binding : bindings) {
+            if (!std::holds_alternative<BufferHandle>(binding.resource)) {
+                continue;
+            }
+            const BufferHandle buffer = std::get<BufferHandle>(binding.resource);
+            if (!buffer) {
+                continue;
+            }
+            auto vk_buffer =
+                reinterpret_cast<VkBuffer>(buffer.get()->nativeHandle());
+            if (vk_buffer == VK_NULL_HANDLE) {
+                continue;
+            }
+
+            VkDescriptorBufferInfo info{};
+            info.buffer = vk_buffer;
+            info.offset = 0;
+            info.range = VK_WHOLE_SIZE;
+            storage_infos.push_back(info);
+
+            VkWriteDescriptorSet write{};
+            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            write.dstSet = descriptor_set;
+            write.dstBinding = binding.binding;
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            write.pBufferInfo = nullptr;
+            storage_writes.push_back(write);
+        }
+        for (size_t index = 0; index < storage_writes.size(); ++index) {
+            storage_writes[index].pBufferInfo = &storage_infos[index];
+        }
+        if (!storage_writes.empty()) {
+            vkUpdateDescriptorSets(device_,
+                                   static_cast<uint32_t>(storage_writes.size()),
+                                   storage_writes.data(), 0, nullptr);
+        }
+
         const auto pipeline_layout =
             reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
         vkCmdBindDescriptorSets(command_buffer_,
                                 VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 pipeline_layout, 0, 1, &descriptor_set, 0,
                                 nullptr);
+
+        const std::span<const std::byte> push_constants =
+            material_ref.pushConstantData();
+        if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
+            vkCmdPushConstants(
+                command_buffer_, pipeline_layout,
+                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                static_cast<uint32_t>(push_constants.size()),
+                push_constants.data());
+        }
     }
 
     pipeline_bound_ = true;

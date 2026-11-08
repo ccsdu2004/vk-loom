@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <utility>
@@ -233,6 +234,7 @@ const GpuDrivenFrame& VulkanGpuDrivenBackend::recordCull(
     CommandBuffer& command_buffer, std::span<const RenderItem> items,
     const FrameParams& params, const FrameContext& frame) {
     invalid_ = {};
+    last_valid_ = false;
     if (!ready() || items.empty()) {
         return invalid_;
     }
@@ -326,7 +328,39 @@ const GpuDrivenFrame& VulkanGpuDrivenBackend::recordCull(
                          &command_barrier, 0, nullptr);
 
     resources.frame.valid = true;
+    last_slot_ = slot;
+    last_item_count_ = item_count;
+    last_valid_ = true;
     return resources.frame;
+}
+
+bool VulkanGpuDrivenBackend::readbackCull(GpuDrivenReadback& result) {
+    result = {};
+    if (!ready() || !last_valid_) {
+        return false;
+    }
+    if (!context_.waitIdle()) {
+        return false;
+    }
+
+    const FrameResources& resources = frames_[last_slot_];
+    const auto* commands =
+        static_cast<const uint32_t*>(resources.commands.mapped);
+    const auto* visible =
+        static_cast<const uint32_t*>(resources.visible.mapped);
+    const auto* counter = static_cast<const uint32_t*>(resources.counter.mapped);
+    if (commands == nullptr || visible == nullptr || counter == nullptr) {
+        return false;
+    }
+
+    result.commands = std::span<const uint32_t>(
+        commands, static_cast<size_t>(resources.capacity) * 5u);
+    result.visible_indices = std::span<const uint32_t>(
+        visible, static_cast<size_t>(resources.capacity));
+    result.visible_count = *counter;
+    result.item_count = last_item_count_;
+    result.indirect_stride = kIndirectStride;
+    return true;
 }
 
 }  // namespace loom::detail

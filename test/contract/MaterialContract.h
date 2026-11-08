@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <loom/Material.h>
+#include <loom/internal/Buffer.h>
 #include <loom/internal/ResourceFactory.h>
 
 #include <algorithm>
@@ -87,6 +88,76 @@ TEST(Material, SetUniformCopiesData) {
     EXPECT_EQ(bindings[0].binding, 1u);
     ASSERT_EQ(bindings[0].uniform_data.size(), 16u);
     EXPECT_EQ(bindings[0].uniform_data[0], std::byte{0x7f});
+}
+
+TEST(Material, SetStorageRejectsUndeclaredBinding) {
+    auto material = loom::detail::ResourceFactory::makeMaterial(makeValidDesc());
+    ASSERT_TRUE(material);
+
+    loom::Buffer buffer("storage");
+    loom::BorrowedResource<loom::Buffer> borrowed(&buffer);
+    loom::BufferHandle handle(borrowed);
+
+    auto result = (*material)->setStorage(0, handle);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMaterialBinding);
+}
+
+TEST(Material, SetStorageRecordsBufferBinding) {
+    loom::MaterialDesc desc = makeValidDesc();
+    desc.storage_buffers.push_back({3});
+    auto material = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_TRUE(material);
+
+    loom::Buffer buffer("storage");
+    loom::BorrowedResource<loom::Buffer> borrowed(&buffer);
+    loom::BufferHandle handle(borrowed);
+
+    auto result = (*material)->setStorage(3, handle);
+    ASSERT_TRUE(result);
+
+    auto bindings = (*material)->bindings();
+    ASSERT_EQ(bindings.size(), 1u);
+    EXPECT_EQ(bindings[0].binding, 3u);
+    ASSERT_TRUE(std::holds_alternative<loom::BufferHandle>(bindings[0].resource));
+    EXPECT_EQ(std::get<loom::BufferHandle>(bindings[0].resource).get(), &buffer);
+    EXPECT_TRUE(bindings[0].uniform_data.empty());
+}
+
+TEST(Material, PushConstantsRequireDeclaredRange) {
+    auto material = loom::detail::ResourceFactory::makeMaterial(makeValidDesc());
+    ASSERT_TRUE(material);
+
+    std::byte data[16]{};
+    auto result =
+        (*material)->setPushConstants(std::span<const std::byte>(data));
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMaterialBinding);
+}
+
+TEST(Material, PushConstantsCopyAndValidateSize) {
+    loom::MaterialDesc desc = makeValidDesc();
+    desc.push_constants.push_back({0, 16});
+    auto material = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_TRUE(material);
+
+    std::byte data[16];
+    data[0] = std::byte{0x3c};
+    auto result =
+        (*material)->setPushConstants(std::span<const std::byte>(data));
+    ASSERT_TRUE(result);
+    std::fill(std::begin(data), std::end(data), std::byte{0});
+
+    const auto stored = (*material)->pushConstantData();
+    ASSERT_EQ(stored.size(), 16u);
+    EXPECT_EQ(stored[0], std::byte{0x3c});
+
+    std::byte too_large[32]{};
+    auto rejected = (*material)->setPushConstants(
+        std::span<const std::byte>(too_large));
+    ASSERT_FALSE(rejected);
+    EXPECT_EQ(rejected.error().code,
+              loom::Error::Code::InvalidMaterialUniformSize);
 }
 
 TEST(Material, PipelineDefaultsEmpty) {

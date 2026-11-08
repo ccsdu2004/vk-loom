@@ -3,6 +3,7 @@
 #include <loom/internal/Pipeline.h>
 #include <loom/internal/ResourceFactory.h>
 
+#include <algorithm>
 #include <map>
 #include <mutex>
 #include <set>
@@ -11,9 +12,12 @@
 namespace loom {
 
 struct Material::Impl {
+    enum class EntryKind { Uniform, Texture, Storage };
+
     struct Entry {
-        bool                   is_texture = false;
+        EntryKind              kind = EntryKind::Uniform;
         TextureHandle          texture;
+        BufferHandle           storage;
         std::vector<std::byte> data;
     };
 
@@ -24,15 +28,27 @@ struct Material::Impl {
     }
 
     mutable std::mutex mutex;
-    std::vector<UniformBufferDesc> uniform_buffers;
-    std::vector<ImageViewDesc>     image_views;
-    std::map<uint32_t, Entry>      entries;
-    std::vector<Binding>           bindings;
-    detail::MaterialGpuData        gpu;
-    std::unique_ptr<Pipeline>      pipeline;
+    std::vector<UniformBufferDesc>     uniform_buffers;
+    std::vector<StorageBufferDesc>     storage_buffers;
+    std::vector<ImageViewDesc>         image_views;
+    std::vector<PushConstantRangeDesc> push_constants;
+    std::map<uint32_t, Entry>          entries;
+    std::vector<Binding>               bindings;
+    std::vector<std::byte>             push_constant_data;
+    detail::MaterialGpuData            gpu;
+    std::unique_ptr<Pipeline>          pipeline;
 
     const UniformBufferDesc* findUniform(uint32_t binding) const noexcept {
         for (const UniformBufferDesc& desc : uniform_buffers) {
+            if (desc.binding == binding) {
+                return &desc;
+            }
+        }
+        return nullptr;
+    }
+
+    const StorageBufferDesc* findStorage(uint32_t binding) const noexcept {
+        for (const StorageBufferDesc& desc : storage_buffers) {
             if (desc.binding == binding) {
                 return &desc;
             }
@@ -55,11 +71,17 @@ struct Material::Impl {
         for (const auto& [binding, entry] : entries) {
             Binding view;
             view.binding = binding;
-            if (entry.is_texture) {
-                view.resource = entry.texture;
-            } else {
-                view.uniform_data =
-                    std::span<const std::byte>(entry.data.data(), entry.data.size());
+            switch (entry.kind) {
+                case EntryKind::Texture:
+                    view.resource = entry.texture;
+                    break;
+                case EntryKind::Storage:
+                    view.resource = entry.storage;
+                    break;
+                case EntryKind::Uniform:
+                    view.uniform_data = std::span<const std::byte>(
+                        entry.data.data(), entry.data.size());
+                    break;
             }
             bindings.push_back(view);
         }
@@ -89,8 +111,9 @@ Expected<void, Error> Material::setTexture(uint32_t binding,
     }
 
     Impl::Entry& entry = impl_->entries[binding];
-    entry.is_texture = true;
+    entry.kind = Impl::EntryKind::Texture;
     entry.texture = texture;
+    entry.storage = BufferHandle{};
     entry.data.clear();
     impl_->rebuildBindings();
     return {};
@@ -117,11 +140,75 @@ Expected<void, Error> Material::setUniform(uint32_t binding,
     }
 
     Impl::Entry& entry = impl_->entries[binding];
-    entry.is_texture = false;
+    entry.kind = Impl::EntryKind::Uniform;
     entry.texture = TextureHandle{};
+    entry.storage = BufferHandle{};
     entry.data.assign(data.begin(), data.end());
     impl_->rebuildBindings();
     return {};
+}
+
+Expected<void, Error> Material::setStorage(uint32_t binding,
+                                           BufferHandle buffer) {
+    if (impl_ == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setStorage: material is empty"};
+    }
+    if (!buffer) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setStorage: buffer is empty"};
+    }
+
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    if (impl_->findStorage(binding) == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setStorage: binding is not declared in "
+                     "MaterialDesc::storage_buffers"};
+    }
+
+    Impl::Entry& entry = impl_->entries[binding];
+    entry.kind = Impl::EntryKind::Storage;
+    entry.texture = TextureHandle{};
+    entry.storage = buffer;
+    entry.data.clear();
+    impl_->rebuildBindings();
+    return {};
+}
+
+Expected<void, Error> Material::setPushConstants(
+    std::span<const std::byte> data) {
+    if (impl_ == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setPushConstants: material is empty"};
+    }
+    if (impl_->push_constants.empty()) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setPushConstants: no push constant ranges are "
+                     "declared"};
+    }
+
+    uint32_t total = 0;
+    for (const PushConstantRangeDesc& range : impl_->push_constants) {
+        total = std::max(total, range.offset + range.size);
+    }
+    if (data.size() > total) {
+        return Error{Error::Code::InvalidMaterialUniformSize,
+                     "Material::setPushConstants: data exceeds declared "
+                     "push constant range"};
+    }
+
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    impl_->push_constant_data.assign(data.begin(), data.end());
+    return {};
+}
+
+std::span<const std::byte> Material::pushConstantData() const noexcept {
+    if (impl_ == nullptr) {
+        return {};
+    }
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return std::span<const std::byte>(impl_->push_constant_data.data(),
+                                      impl_->push_constant_data.size());
 }
 
 PipelineHandle Material::pipeline() const noexcept {
@@ -157,6 +244,12 @@ Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
                          "create_material: duplicate uniform buffer binding"};
         }
     }
+    for (const StorageBufferDesc& storage : desc.storage_buffers) {
+        if (!declared.insert(storage.binding).second) {
+            return Error{Error::Code::InvalidMaterialDuplicateBinding,
+                         "create_material: duplicate storage buffer binding"};
+        }
+    }
     for (const ImageViewDesc& image : desc.image_views) {
         if (!declared.insert(image.binding).second) {
             return Error{Error::Code::InvalidMaterialDuplicateBinding,
@@ -164,9 +257,18 @@ Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
         }
     }
 
+    for (const PushConstantRangeDesc& range : desc.push_constants) {
+        if (range.size == 0) {
+            return Error{Error::Code::InvalidMaterialBinding,
+                         "create_material: push constant range has zero size"};
+        }
+    }
+
     auto impl = std::make_unique<Material::Impl>();
     impl->uniform_buffers = desc.uniform_buffers;
+    impl->storage_buffers = desc.storage_buffers;
     impl->image_views = desc.image_views;
+    impl->push_constants = desc.push_constants;
     return std::unique_ptr<Material>(new Material(std::move(impl)));
 }
 
