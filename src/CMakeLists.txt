@@ -40,6 +40,10 @@ if(LOOM_VULKAN_FOUND)
             $<$<CONFIG:Debug>:LOOM_VULKAN_VALIDATION_ENABLED>
         )
     endif()
+    if(LOOM_VMA_FOUND)
+        target_compile_definitions(loom PRIVATE LOOM_VMA_FOUND)
+        target_link_libraries(loom PRIVATE loom::vma)
+    endif()
 endif()
 
 add_library(loom::loom ALIAS loom)

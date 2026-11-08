@@ -139,9 +139,24 @@ endif()
 add_library(loom_vma INTERFACE)
 add_library(loom::vma ALIAS loom_vma)
 
-find_path(LOOM_VMA_INCLUDE_DIR NAMES vk_mem_alloc.h)
-if(LOOM_VMA_INCLUDE_DIR)
-    target_include_directories(loom_vma SYSTEM INTERFACE "${LOOM_VMA_INCLUDE_DIR}")
+set(LOOM_VMA_FOUND FALSE)
+find_path(
+    LOOM_VMA_INCLUDE_DIR
+    NAMES vk_mem_alloc.h
+    HINTS
+    "$ENV{VULKAN_SDK}/Include/vma"
+    "$ENV{VULKAN_SDK}/include/vma"
+    "$ENV{VULKAN_SDK}/Include"
+    "${Vulkan_INCLUDE_DIRS}/vma"
+    "${Vulkan_INCLUDE_DIRS}"
+)
+if(LOOM_VMA_INCLUDE_DIR AND Vulkan_FOUND)
+    add_library(loom_vma_impl STATIC vma/VmaImplementation.cpp)
+    target_include_directories(loom_vma_impl SYSTEM PUBLIC "${LOOM_VMA_INCLUDE_DIR}")
+    target_link_libraries(loom_vma_impl PUBLIC Vulkan::Vulkan)
+    target_compile_definitions(loom_vma_impl PRIVATE VMA_IMPLEMENTATION)
+    target_link_libraries(loom_vma INTERFACE loom_vma_impl)
+    set(LOOM_VMA_FOUND TRUE PARENT_SCOPE)
     message(STATUS "Loom: using VMA from ${LOOM_VMA_INCLUDE_DIR}")
 elseif(LOOM_FETCH_DEPS)
     include(FetchContent)
@@ -159,6 +174,7 @@ elseif(LOOM_FETCH_DEPS)
     else()
         message(FATAL_ERROR "Loom: VMA was fetched but no known CMake target was defined")
     endif()
+    set(LOOM_VMA_FOUND TRUE PARENT_SCOPE)
     message(STATUS "Loom: fetched VMA v3.4.0")
 else()
     message(WARNING "Loom: VMA not found and LOOM_FETCH_DEPS=OFF")

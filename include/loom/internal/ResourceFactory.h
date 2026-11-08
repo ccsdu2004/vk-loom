@@ -29,6 +29,7 @@ struct MaterialUniformBuffer {
     void*    buffer = nullptr;
     void*    memory = nullptr;
     void*    mapped = nullptr;
+    void*    vma_allocation = nullptr;
     uint64_t size = 0;
 };
 

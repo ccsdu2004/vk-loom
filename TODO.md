@@ -53,7 +53,10 @@
 
 ### 1. Vulkan 后端
 
-- [ ] VMA 分配器接入（当前 `VmaAllocatorPolicy` 为对齐堆分配占位；需先解决 CMake 找不到 VMA）
+- [x] VMA 接入：CMake 从 Vulkan SDK（`Include/vma`）找到 VMA 并编译实现；`VulkanContext` 的 buffer 分配/释放改走 VMA
+- [x] `VulkanGraphBackend` 的 graph buffer 分配/释放改走 VMA
+- [ ] graph texture / swapchain 仍使用原始 `vkAllocateMemory`，后续迁移到 VMA
+- [ ] `AllocatorPolicy` 尚未接入 VMA：`VmaAllocatorPolicy` 仍为 CPU 对齐堆占位，需扩展策略接口（设备 / 内存类型）后再替换
 
 ### 2. GPU-driven
 
@@ -75,6 +78,6 @@
 ## 阻塞项
 
 - [ ] Dynamic rendering 目前是硬性要求；不支持该扩展的设备会拒绝 `Renderer::create`（LegacyRenderPass 回退未实现）
-- [ ] CMake 未找到 VMA（`LOOM_FETCH_DEPS=OFF`）；Vulkan SDK 已安装于 `D:\vullkan-sdk`
+- [x] CMake 从 Vulkan SDK 找到 VMA（`D:\vullkan-sdk\Include\vma`），并编译 `loom_vma_impl`
 - [ ] `RefCountLifetimePolicy` 依赖 `Texture` / `Buffer` 共享路径
 - [ ] GLFW vendored 静态库的 `LNK4098` 运行时库警告

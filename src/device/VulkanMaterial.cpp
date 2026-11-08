@@ -350,6 +350,10 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         uniform.buffer = reinterpret_cast<void*>(uniform_allocations[index].buffer);
         uniform.memory = reinterpret_cast<void*>(uniform_allocations[index].memory);
         uniform.mapped = uniform_allocations[index].mapped;
+#if defined(LOOM_VMA_FOUND)
+        uniform.vma_allocation = reinterpret_cast<void*>(
+            uniform_allocations[index].vma_allocation);
+#endif
         uniform.size = uniform_allocations[index].size;
         gpu.uniform_buffers.push_back(uniform);
     }
@@ -373,6 +377,10 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             allocation.memory = toMemory(uniform.memory);
             allocation.size = uniform.size;
             allocation.mapped = uniform.mapped;
+#if defined(LOOM_VMA_FOUND)
+            allocation.vma_allocation =
+                reinterpret_cast<VmaAllocation>(uniform.vma_allocation);
+#endif
             context->destroyBuffer(allocation);
         }
         if (sampler != nullptr) {

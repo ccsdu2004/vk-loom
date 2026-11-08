@@ -365,6 +365,47 @@ bool VulkanGraphBackend::createBuffer(const void* token,
     buffer_info.usage = requested | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
+#if defined(LOOM_VMA_FOUND)
+    if (context_.vmaAllocator() != VK_NULL_HANDLE) {
+        const bool host_visible =
+            (requested & (VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                          VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT)) != 0;
+
+        VmaAllocationCreateInfo vma_info{};
+        if (host_visible) {
+            vma_info.usage = VMA_MEMORY_USAGE_AUTO;
+            vma_info.flags =
+                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                VMA_ALLOCATION_CREATE_MAPPED_BIT;
+            vma_info.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+        } else {
+            vma_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+            vma_info.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        }
+
+        VmaAllocationInfo allocation_info{};
+        const VkResult vma_result = vmaCreateBuffer(
+            context_.vmaAllocator(), &buffer_info, &vma_info, &data.buffer,
+            &data.vma_allocation, &allocation_info);
+        if (vma_result != VK_SUCCESS) {
+            return false;
+        }
+        data.memory = allocation_info.deviceMemory;
+        data.mapped = allocation_info.pMappedData;
+
+        if (token != nullptr) {
+            auto* buffer = static_cast<Buffer*>(const_cast<void*>(token));
+            buffer->setNativeHandle(reinterpret_cast<void*>(data.buffer));
+            buffer->setNativeMemory(reinterpret_cast<void*>(data.memory));
+            buffer->setMappedData(data.mapped);
+            buffer->setSizeBytes(static_cast<uint64_t>(data.size));
+        }
+
+        buffers_[token] = data;
+        return true;
+    }
+#endif
+
     VkResult result =
         vkCreateBuffer(device, &buffer_info, nullptr, &data.buffer);
     if (result != VK_SUCCESS) {
@@ -441,6 +482,15 @@ void VulkanGraphBackend::destroyTextureData(TextureData& data) noexcept {
 }
 
 void VulkanGraphBackend::destroyBufferData(BufferData& data) noexcept {
+#if defined(LOOM_VMA_FOUND)
+    if (data.vma_allocation != VK_NULL_HANDLE &&
+        context_.vmaAllocator() != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context_.vmaAllocator(), data.buffer,
+                         data.vma_allocation);
+        data = {};
+        return;
+    }
+#endif
     if (data.mapped != nullptr && data.memory != VK_NULL_HANDLE) {
         vkUnmapMemory(context_.device(), data.memory);
     }

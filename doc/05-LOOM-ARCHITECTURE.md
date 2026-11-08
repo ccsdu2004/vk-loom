@@ -177,7 +177,7 @@ loom/
         └── README.md              # ADR-001..018 索引
 ```
 
-**依赖来源**：`glm` / `stb_image` / `tinyobjloader` / `libktx` 以源码 vendored 在 `third_party/`；GLFW 3.5.1 的 Windows 64-bit 静态库 vendored 在 `third_party/glfw`；VMA 系统找不到时由 CMake FetchContent 拉取；Vulkan 来自使用者安装的 SDK。目标名与版本表见 `third_party/README.md`。
+**依赖来源**：`glm` / `stb_image` / `tinyobjloader` / `libktx` 以源码 vendored 在 `third_party/`；GLFW 3.5.1 的 Windows 64-bit 静态库 vendored 在 `third_party/glfw`；VMA 优先使用 Vulkan SDK 的 `Include/vma`，系统找不到时由 CMake FetchContent 拉取；Vulkan 来自使用者安装的 SDK。目标名与版本表见 `third_party/README.md`。
 
 ------
 

@@ -162,6 +162,13 @@ void VulkanContext::destroy() noexcept {
 
     destroySwapchainResources();
 
+#if defined(LOOM_VMA_FOUND)
+    if (vma_allocator_ != VK_NULL_HANDLE) {
+        vmaDestroyAllocator(vma_allocator_);
+        vma_allocator_ = VK_NULL_HANDLE;
+    }
+#endif
+
     if (device_ != VK_NULL_HANDLE) {
         vkDestroyDevice(device_, nullptr);
         device_ = VK_NULL_HANDLE;
@@ -520,6 +527,19 @@ Expected<void, Error> VulkanContext::createDevice() {
             dynamic_rendering_ = false;
         }
     }
+
+#if defined(LOOM_VMA_FOUND)
+    VmaAllocatorCreateInfo allocator_info{};
+    allocator_info.instance = instance_;
+    allocator_info.physicalDevice = physical_device_;
+    allocator_info.device = device_;
+    allocator_info.vulkanApiVersion = VK_API_VERSION_1_3;
+    if (vmaCreateAllocator(&allocator_info, &vma_allocator_) != VK_SUCCESS) {
+        vma_allocator_ = VK_NULL_HANDLE;
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::createDevice: vmaCreateAllocator failed"};
+    }
+#endif
     return {};
 }
 
@@ -563,6 +583,40 @@ Expected<BufferAllocation, Error> VulkanContext::createBuffer(
     buffer_info.size = static_cast<VkDeviceSize>(size);
     buffer_info.usage = usage;
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+#if defined(LOOM_VMA_FOUND)
+    if (vma_allocator_ != VK_NULL_HANDLE) {
+        VmaAllocationCreateInfo vma_info{};
+        const bool host_visible =
+            (memory_properties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0;
+        if (host_visible) {
+            vma_info.usage = VMA_MEMORY_USAGE_AUTO;
+            vma_info.flags =
+                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                VMA_ALLOCATION_CREATE_MAPPED_BIT;
+            vma_info.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+            if ((memory_properties & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) !=
+                0) {
+                vma_info.requiredFlags |=
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+            }
+        } else {
+            vma_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+            vma_info.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        }
+
+        VmaAllocationInfo allocation_info{};
+        const VkResult vma_result = vmaCreateBuffer(
+            vma_allocator_, &buffer_info, &vma_info, &allocation.buffer,
+            &allocation.vma_allocation, &allocation_info);
+        if (vma_result != VK_SUCCESS) {
+            return vulkanError("vmaCreateBuffer", vma_result);
+        }
+        allocation.memory = allocation_info.deviceMemory;
+        allocation.mapped = allocation_info.pMappedData;
+        return allocation;
+    }
+#endif
 
     VkResult result =
         vkCreateBuffer(device_, &buffer_info, nullptr, &allocation.buffer);
@@ -620,15 +674,25 @@ Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
         return staging.error();
     }
 
-    void* mapped = nullptr;
-    VkResult result =
+    void* mapped = staging->mapped;
+#if !defined(LOOM_VMA_FOUND)
+    VkResult map_result =
         vkMapMemory(device_, staging->memory, 0, staging->size, 0, &mapped);
-    if (result != VK_SUCCESS) {
+    if (map_result != VK_SUCCESS) {
         destroyBuffer(*staging);
-        return vulkanError("vkMapMemory", result);
+        return vulkanError("vkMapMemory", map_result);
+    }
+#endif
+    if (mapped == nullptr) {
+        destroyBuffer(*staging);
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::uploadBuffer: staging buffer is not "
+                     "mapped"};
     }
     std::memcpy(mapped, data.data(), data.size());
+#if !defined(LOOM_VMA_FOUND)
     vkUnmapMemory(device_, staging->memory);
+#endif
 
     auto destination = createBuffer(
         data.size(), usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -638,7 +702,7 @@ Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
         return destination.error();
     }
 
-    result = vkResetCommandPool(device_, upload_pool_, 0);
+    VkResult result = vkResetCommandPool(device_, upload_pool_, 0);
     if (result != VK_SUCCESS) {
         destroyBuffer(*destination);
         destroyBuffer(*staging);
@@ -711,6 +775,15 @@ Expected<BufferAllocation, Error> VulkanContext::createMappedBuffer(
         return allocation.error();
     }
 
+#if defined(LOOM_VMA_FOUND)
+    if (allocation->mapped == nullptr) {
+        destroyBuffer(*allocation);
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::createMappedBuffer: allocation is not "
+                     "mapped"};
+    }
+    return allocation;
+#else
     void* mapped = nullptr;
     const VkResult result = vkMapMemory(device_, allocation->memory, 0,
                                         allocation->size, 0, &mapped);
@@ -720,9 +793,19 @@ Expected<BufferAllocation, Error> VulkanContext::createMappedBuffer(
     }
     allocation->mapped = mapped;
     return allocation;
+#endif
 }
 
 void VulkanContext::destroyBuffer(BufferAllocation& allocation) noexcept {
+#if defined(LOOM_VMA_FOUND)
+    if (allocation.vma_allocation != VK_NULL_HANDLE &&
+        vma_allocator_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(vma_allocator_, allocation.buffer,
+                         allocation.vma_allocation);
+        allocation = {};
+        return;
+    }
+#endif
     if (device_ != VK_NULL_HANDLE) {
         if (allocation.mapped != nullptr && allocation.memory != VK_NULL_HANDLE) {
             vkUnmapMemory(device_, allocation.memory);

@@ -4,6 +4,10 @@
 
 #include <vulkan/vulkan.h>
 
+#if defined(LOOM_VMA_FOUND)
+#include <vk_mem_alloc.h>
+#endif
+
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -60,6 +64,9 @@ private:
         VkDeviceMemory memory = VK_NULL_HANDLE;
         VkDeviceSize   size = 0;
         void*          mapped = nullptr;
+#if defined(LOOM_VMA_FOUND)
+        VmaAllocation vma_allocation = VK_NULL_HANDLE;
+#endif
         GraphResourceUsage last_usage = GraphResourceUsage::Undefined;
     };
 

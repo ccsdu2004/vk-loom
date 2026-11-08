@@ -13,7 +13,7 @@ Loom 的第三方依赖层。目标是让 `add_subdirectory(loom)` 的使用者�
 | tinyobjloader | vendored | 2.0.0 | `loom::tinyobjloader` | MIT，`tinyobjloader/tiny_obj_loader.h` 头部 |
 | GoogleTest | vendored（仅 `LOOM_BUILD_TESTS=ON`） | 1.18.0 | `loom::gtest` | BSD-3-Clause，`googletest/LICENSE` |
 | GLFW | vendored 二进制（WIN64 静态库）；缺失时 `find_package` / FetchContent | 3.5.1（vendored） | `loom::glfw` | zlib/libpng，`glfw/LICENSE.md` |
-| VulkanMemoryAllocator | `find_path(vk_mem_alloc.h)`，找不到时 FetchContent | v3.4.0（fetch） | `loom::vma` | MIT |
+| VulkanMemoryAllocator | `find_path(vk_mem_alloc.h)`（优先 Vulkan SDK 的 `Include/vma`），找不到时 FetchContent | v3.4.0（SDK / fetch） | `loom::vma` | MIT |
 | Vulkan | `find_package(Vulkan)` | 使用者安装的 SDK | `Vulkan::Vulkan` | Apache-2.0 / Khronos |
 
 `loom::third_party` 聚合以上依赖；`loom::loom` 后续会公开链接它。`loom::gtest` 只供

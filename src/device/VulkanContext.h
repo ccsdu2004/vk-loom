@@ -5,6 +5,10 @@
 
 #include <vulkan/vulkan.h>
 
+#if defined(LOOM_VMA_FOUND)
+#include <vk_mem_alloc.h>
+#endif
+
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -18,6 +22,9 @@ struct BufferAllocation {
     VkDeviceMemory memory = VK_NULL_HANDLE;
     uint64_t       size = 0;
     void*          mapped = nullptr;
+#if defined(LOOM_VMA_FOUND)
+    VmaAllocation vma_allocation = VK_NULL_HANDLE;
+#endif
 };
 
 class VulkanContext {
@@ -61,6 +68,9 @@ public:
         return timeline_semaphore_;
     }
     bool supportsCompute() const noexcept { return compute_capable_; }
+#if defined(LOOM_VMA_FOUND)
+    VmaAllocator vmaAllocator() const noexcept { return vma_allocator_; }
+#endif
     PFN_vkCmdBeginRenderingKHR cmdBeginRendering() const noexcept {
         return begin_rendering_;
     }
@@ -145,6 +155,9 @@ private:
     bool        dynamic_rendering_ = false;
     bool        timeline_semaphore_ = false;
     bool        compute_capable_ = false;
+#if defined(LOOM_VMA_FOUND)
+    VmaAllocator vma_allocator_ = VK_NULL_HANDLE;
+#endif
     PFN_vkCmdBeginRenderingKHR begin_rendering_ = nullptr;
     PFN_vkCmdEndRenderingKHR end_rendering_ = nullptr;
 };
