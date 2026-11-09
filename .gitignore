@@ -7,6 +7,9 @@
 *.o
 *.obj
 
+# OBJ model assets (not compiler object files)
+!samples/**/assets/*.obj
+
 # Precompiled Headers
 *.gch
 *.pch
