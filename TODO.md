@@ -81,14 +81,14 @@
 
 - [x] `importObj()`：公共 OBJ 导入接口（`include/loom/import/Obj.h`），`obj_model` 示例已改用该接口
 - [x] `Camera::viewProjection()` 辅助，`obj_model` 已改用
-- [ ] 默认相机（未注册 `Camera` 时提供合理视角，而非单位矩阵）
+- [x] 默认相机：未注册 `Camera` 时使用 45° 透视、eye `(0,0,3)` 看向原点，aspect 随 swapchain 更新
 - [x] shader 资产路径 / 预编译规则统一：`cmake/LoomShaders.cmake` 在构建时调用 `glslangValidator`，示例只保留 `.vert/.frag/.geom/.tesc/.tese/.comp` 源码
 - [x] time-driven 参数统一注入：`FrameContext::frameParams()` 暴露 `FrameParams`，示例改用 `frameParams().time_seconds`
 - [x] `samples/README.md` 记录示例与后续接口方向
 
 ## 阻塞项
 
-- [ ] Dynamic rendering 目前是硬性要求；不支持该扩展的设备会拒绝 `Renderer::create`（LegacyRenderPass 回退未实现）
+- [x] LegacyRenderPass 回退：不支持 dynamic rendering 时 `VulkanGraphBackend` / `VulkanPipelineCache` 自动改用 render pass + framebuffer；可用 `LOOM_FORCE_LEGACY_RENDER_PASS=1` 验证
 - [x] CMake 从 Vulkan SDK 找到 VMA（`D:\vullkan-sdk\Include\vma`），并编译 `loom_vma_impl`
 - [ ] `RefCountLifetimePolicy` 依赖 `Texture` / `Buffer` 共享路径
 - [x] GLFW vendored 静态库的 `LNK4098` 运行时库警告（Debug 下对 GLFW 目标加 `/NODEFAULTLIB:MSVCRT`）

@@ -24,7 +24,7 @@ public:
 
     VkPipeline getOrCreate(const MaterialGpuData& material,
                            const VertexLayout& layout, bool has_depth,
-                           VkFormat depth_format);
+                           VkFormat depth_format, VkFormat color_format);
     VkPipeline getOrCreateCompute(void* shader_module,
                                   void* pipeline_layout);
     void removeMaterial(const void* material_key);
@@ -35,17 +35,23 @@ private:
     static VkCullModeFlags toVulkanCull(CullMode mode) noexcept;
     VkPipeline createPipeline(const MaterialGpuData& material,
                               const VertexLayout& layout, bool has_depth,
-                              VkFormat depth_format);
+                              VkFormat depth_format, VkFormat color_format);
     VkPipeline createComputePipeline(void* shader_module,
                                      void* pipeline_layout);
+    VkRenderPass getOrCreateRenderPass(VkFormat color_format,
+                                       VkFormat depth_format, bool has_color,
+                                       bool has_depth);
 
     using PipelineKey =
-        std::tuple<const void*, uint64_t, bool, VkFormat>;
+        std::tuple<const void*, uint64_t, bool, VkFormat, VkFormat>;
     using ComputePipelineKey = std::tuple<const void*, const void*>;
+    using RenderPassKey =
+        std::tuple<VkFormat, VkFormat, bool, bool>;
 
     VulkanContext& context_;
     std::map<PipelineKey, VkPipeline> pipelines_;
     std::map<ComputePipelineKey, VkPipeline> compute_pipelines_;
+    std::map<RenderPassKey, VkRenderPass> render_passes_;
     VkPipelineCache cache_ = VK_NULL_HANDLE;
 };
 

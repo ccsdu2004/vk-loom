@@ -145,7 +145,8 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
         ResourceFactory::materialGpuData(material_ref);
     auto& mutable_gpu = const_cast<MaterialGpuData&>(gpu);
     const VkPipeline pipeline = pipeline_cache_->getOrCreate(
-        gpu, layout, depth_attachment_, depth_format_);
+        gpu, layout, depth_attachment_, depth_format_,
+        color_attachment_format_);
     if (pipeline == VK_NULL_HANDLE) {
         return;
     }

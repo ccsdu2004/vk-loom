@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -504,7 +505,10 @@ Expected<void, Error> VulkanContext::createDevice() {
     geometry_shader_ = features.features.geometryShader == VK_TRUE;
     tessellation_shader_ = features.features.tessellationShader == VK_TRUE;
 
+    const bool force_legacy =
+        std::getenv("LOOM_FORCE_LEGACY_RENDER_PASS") != nullptr;
     const bool has_dynamic_rendering =
+        !force_legacy &&
         supportsExtension(available_extensions,
                           VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME) &&
         dynamic_rendering_features.dynamicRendering == VK_TRUE;

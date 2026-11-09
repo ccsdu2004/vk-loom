@@ -75,6 +75,28 @@ TEST(Renderer, RejectsEmptyProfile) {
                 loom::Error::Code::InvalidPolicyCombination);
 }
 
+TEST(Renderer, DefaultCameraProvidesFrameParams) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer default camera",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    const loom::FrameContext context = renderer.beginFrame();
+    const loom::FrameParams& params = context.frameParams();
+    EXPECT_FALSE(params.view_matrix == glm::mat4(1.0f));
+    EXPECT_FALSE(params.projection_matrix == glm::mat4(1.0f));
+    EXPECT_TRUE(params.camera_position == glm::vec3(0.0f, 0.0f, 3.0f));
+    renderer.endFrame();
+}
+
 TEST(Renderer, SimpleProfileRunsFrames) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer simple",

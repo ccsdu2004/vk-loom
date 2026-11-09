@@ -643,7 +643,7 @@ struct FrameParams {
 **契约**：
 
 - `FrameParams` 每帧由 `Renderer` 构造，传入 `RenderGraph::execute`。
-- **数据来源**：`Renderer` 内部持有可选的 `Camera*`（通过 `Renderer::set_camera` 注册）。`begin_frame` 时从注册的相机读取矩阵填充 `FrameParams`；未注册时用单位矩阵，`CullPolicy` 跳过剔除。
+- **数据来源**：`Renderer` 内部持有可选的 `Camera*`（通过 `Renderer::set_camera` 注册）。`begin_frame` 时从注册的相机读取矩阵填充 `FrameParams`；未注册时使用默认透视相机（45°、eye `(0, 0, 3)`、看向原点，aspect 随 swapchain 更新）。
 - pass 的回调通过 `FrameParams` 访问每帧参数，**禁止**通过闭包捕获每帧变化的参数。
 - pass 若通过 `PassBuilder::set_camera` 覆盖相机，`RenderGraph` 在执行该 pass 时用该相机重新构造一份 pass 级 `FrameParams`；回调收到的**始终是该 pass 的生效版本**。
 
@@ -1102,7 +1102,7 @@ public:
   - 帧中间调用（`begin_frame` 之后、`end_frame` 之前）→ `PolicyChangeMidFrame`
   - 非法组合（见 `06-LOOM-CHOICE-POINTS.md` §2.0 兼容性矩阵）→ `InvalidPolicyCombination`
 - `begin_frame` / `end_frame` 必须成对调用。`begin_frame` 之前调用 `end_frame`、或 `end_frame` 之前再次 `begin_frame`，是未定义行为（debug 模式下断言）。
-- **`set_camera` 注册相机后**，`begin_frame` 从相机读取矩阵填充 `FrameParams`。`set_camera(nullptr)` 取消注册，`FrameParams` 用单位矩阵。
+- **`set_camera` 注册相机后**，`begin_frame` 从相机读取矩阵填充 `FrameParams`。`set_camera(nullptr)` 取消注册，回退到默认透视相机（45°、eye `(0, 0, 3)`、看向原点）。
 
 ### 6.2 `App`
 

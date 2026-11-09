@@ -1,6 +1,7 @@
 #include "VulkanPipelineCache.h"
 
 #include "VulkanContext.h"
+#include "VulkanRenderPass.h"
 
 #include <cstring>
 
@@ -50,6 +51,11 @@ VulkanPipelineCache::~VulkanPipelineCache() {
             vkDestroyPipeline(context_.device(), pipeline, nullptr);
         }
         compute_pipelines_.clear();
+        for (auto& [key, render_pass] : render_passes_) {
+            (void)key;
+            vkDestroyRenderPass(context_.device(), render_pass, nullptr);
+        }
+        render_passes_.clear();
         if (cache_ != VK_NULL_HANDLE) {
             vkDestroyPipelineCache(context_.device(), cache_, nullptr);
         }
@@ -142,7 +148,7 @@ VkCullModeFlags VulkanPipelineCache::toVulkanCull(CullMode mode) noexcept {
 
 VkPipeline VulkanPipelineCache::createPipeline(
     const MaterialGpuData& material, const VertexLayout& layout,
-    bool has_depth, VkFormat depth_format) {
+    bool has_depth, VkFormat depth_format, VkFormat color_format) {
     const VkDevice device = context_.device();
 
     std::vector<VkPipelineShaderStageCreateInfo> stages;
@@ -273,17 +279,16 @@ VkPipeline VulkanPipelineCache::createPipeline(
     dynamic.dynamicStateCount = 2;
     dynamic.pDynamicStates = dynamic_states;
 
+    const bool has_color = color_format != VK_FORMAT_UNDEFINED;
     VkPipelineRenderingCreateInfo rendering{};
     rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    const VkFormat color_format = context_.swapchainFormat();
-    rendering.colorAttachmentCount = 1;
-    rendering.pColorAttachmentFormats = &color_format;
+    rendering.colorAttachmentCount = has_color ? 1u : 0u;
+    rendering.pColorAttachmentFormats = has_color ? &color_format : nullptr;
     rendering.depthAttachmentFormat =
         has_depth ? depth_format : VK_FORMAT_UNDEFINED;
 
     VkGraphicsPipelineCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    create_info.pNext = &rendering;
     create_info.stageCount = static_cast<uint32_t>(stages.size());
     create_info.pStages = stages.data();
     create_info.pVertexInputState = &vertex_input;
@@ -296,6 +301,17 @@ VkPipeline VulkanPipelineCache::createPipeline(
     create_info.pColorBlendState = &color_blend;
     create_info.pDynamicState = &dynamic;
     create_info.layout = toLayout(material.pipeline_layout);
+
+    if (context_.supportsDynamicRendering()) {
+        create_info.pNext = &rendering;
+    } else {
+        create_info.renderPass = getOrCreateRenderPass(
+            color_format, depth_format, has_color, has_depth);
+        if (create_info.renderPass == VK_NULL_HANDLE) {
+            return VK_NULL_HANDLE;
+        }
+        create_info.subpass = 0;
+    }
 
     VkPipeline pipeline = VK_NULL_HANDLE;
     const VkResult result =
@@ -351,10 +367,28 @@ VkPipeline VulkanPipelineCache::getOrCreateCompute(void* shader_module,
     return pipeline;
 }
 
+VkRenderPass VulkanPipelineCache::getOrCreateRenderPass(
+    VkFormat color_format, VkFormat depth_format, bool has_color,
+    bool has_depth) {
+    const RenderPassKey key{color_format, depth_format, has_color, has_depth};
+    auto found = render_passes_.find(key);
+    if (found != render_passes_.end()) {
+        return found->second;
+    }
+
+    VkRenderPass render_pass = createLegacyRenderPass(
+        context_.device(), color_format, depth_format, has_color, has_depth);
+    if (render_pass != VK_NULL_HANDLE) {
+        render_passes_.emplace(key, render_pass);
+    }
+    return render_pass;
+}
+
 VkPipeline VulkanPipelineCache::getOrCreate(const MaterialGpuData& material,
                                             const VertexLayout& layout,
                                             bool has_depth,
-                                            VkFormat depth_format) {
+                                            VkFormat depth_format,
+                                            VkFormat color_format) {
     if (context_.device() == VK_NULL_HANDLE ||
         material.vertex_shader == nullptr ||
         material.fragment_shader == nullptr ||
@@ -363,14 +397,14 @@ VkPipeline VulkanPipelineCache::getOrCreate(const MaterialGpuData& material,
     }
 
     const PipelineKey key{&material, hashLayout(layout), has_depth,
-                          depth_format};
+                          depth_format, color_format};
     auto found = pipelines_.find(key);
     if (found != pipelines_.end()) {
         return found->second;
     }
 
-    VkPipeline pipeline =
-        createPipeline(material, layout, has_depth, depth_format);
+    VkPipeline pipeline = createPipeline(material, layout, has_depth,
+                                         depth_format, color_format);
     if (pipeline != VK_NULL_HANDLE) {
         pipelines_.emplace(key, pipeline);
     }

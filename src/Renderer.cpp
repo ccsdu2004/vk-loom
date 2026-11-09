@@ -88,13 +88,13 @@ struct GpuResourceLifetime {
     std::function<void()> destroy;
 };
 
-FrameParams makeFrameParams(const Camera* camera, float elapsed_time) {
+FrameParams makeFrameParams(const Camera* camera, const Camera& default_camera,
+                            float elapsed_time) {
+    const Camera& active = camera != nullptr ? *camera : default_camera;
     FrameParams params;
-    if (camera != nullptr) {
-        params.view_matrix = camera->view();
-        params.projection_matrix = camera->projection();
-        params.camera_position = camera->position();
-    }
+    params.view_matrix = active.view();
+    params.projection_matrix = active.projection();
+    params.camera_position = active.position();
     params.time_seconds = elapsed_time;
     return params;
 }
@@ -161,6 +161,7 @@ struct Renderer::Impl {
     std::unique_ptr<detail::VulkanCommandBuffer> active_command_buffer;
 
     Camera*                  camera = nullptr;
+    Camera                   default_camera;
     std::vector<RenderItem>  items;
     detail::FrameContextState frame_state;
     FrameParams               frame_params;
@@ -213,11 +214,6 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     auto impl = std::make_unique<Impl>(window, std::move(profile));
     impl->context = std::shared_ptr<detail::VulkanContext>(
         std::move(*context));
-    if (!impl->context->supportsDynamicRendering()) {
-        return Error{Error::Code::NotImplemented,
-                     "Renderer::create: dynamic rendering is unavailable and "
-                     "the LegacyRenderPass fallback is not implemented"};
-    }
 #if defined(LOOM_VMA_FOUND)
     if (auto* allocator_binding =
             detail::asVulkanAllocatorBinding(*impl->profile.allocator)) {
@@ -226,6 +222,16 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     }
 #endif
     impl->context->setAllocatorPolicy(impl->profile.allocator.get());
+
+    const VkExtent2D extent = impl->context->extent();
+    const float aspect =
+        extent.height > 0
+            ? static_cast<float>(extent.width) / static_cast<float>(extent.height)
+            : 1.0f;
+    impl->default_camera.setPerspective(45.0f, aspect, 0.1f, 100.0f);
+    impl->default_camera.lookAt(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f),
+                                glm::vec3(0.0f, 1.0f, 0.0f));
+
     if (auto* sync = detail::asVulkanSyncPolicy(*impl->profile.sync)) {
         if (!sync->initialize(impl->context->device(),
                               detail::VulkanContext::kMaxFramesInFlight)) {
@@ -762,7 +768,15 @@ FrameContext Renderer::beginFrame() {
                               std::chrono::steady_clock::now() -
                               self.start_time)
                               .count();
-    self.frame_params = makeFrameParams(self.camera, elapsed);
+    const VkExtent2D frame_extent = self.context->extent();
+    const float frame_aspect =
+        frame_extent.height > 0
+            ? static_cast<float>(frame_extent.width) /
+                  static_cast<float>(frame_extent.height)
+            : 1.0f;
+    self.default_camera.setPerspective(45.0f, frame_aspect, 0.1f, 100.0f);
+    self.frame_params =
+        makeFrameParams(self.camera, self.default_camera, elapsed);
 
     self.active_command_buffer =
         std::make_unique<detail::VulkanCommandBuffer>(

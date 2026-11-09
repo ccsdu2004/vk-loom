@@ -2,6 +2,7 @@
 
 #include "VulkanCommandBuffer.h"
 #include "VulkanContext.h"
+#include "VulkanRenderPass.h"
 
 #include <loom/internal/Buffer.h>
 #include <loom/internal/Texture.h>
@@ -26,9 +27,7 @@ VkImageLayout layoutFor(GraphResourceUsage usage,
             if ((aspect & VK_IMAGE_ASPECT_DEPTH_BIT) == 0) {
                 return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
             }
-            return (aspect & VK_IMAGE_ASPECT_STENCIL_BIT) != 0
-                       ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
-                       : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+            return VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         case GraphResourceUsage::ShaderWrite:
             return VK_IMAGE_LAYOUT_GENERAL;
         case GraphResourceUsage::TransferSrc:
@@ -100,6 +99,7 @@ VulkanGraphBackend::~VulkanGraphBackend() {
     if (context_.device() != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(context_.device());
     }
+    destroyFramebuffers();
     for (auto& [token, texture] : textures_) {
         if (token != nullptr) {
             static_cast<Texture*>(const_cast<void*>(token))
@@ -113,6 +113,74 @@ VulkanGraphBackend::~VulkanGraphBackend() {
         destroyBufferData(buffer);
     }
     buffers_.clear();
+
+    for (auto& [key, render_pass] : render_passes_) {
+        (void)key;
+        vkDestroyRenderPass(context_.device(), render_pass, nullptr);
+    }
+    render_passes_.clear();
+}
+
+void VulkanGraphBackend::destroyFramebuffers() noexcept {
+    if (context_.device() != VK_NULL_HANDLE) {
+        for (auto& [key, framebuffer] : framebuffers_) {
+            (void)key;
+            vkDestroyFramebuffer(context_.device(), framebuffer, nullptr);
+        }
+    }
+    framebuffers_.clear();
+}
+
+VkRenderPass VulkanGraphBackend::getOrCreateRenderPass(
+    VkFormat color_format, VkFormat depth_format, bool has_color,
+    bool has_depth) {
+    const RenderPassKey key{color_format, depth_format, has_color, has_depth};
+    auto found = render_passes_.find(key);
+    if (found != render_passes_.end()) {
+        return found->second;
+    }
+    const VkRenderPass render_pass = createLegacyRenderPass(
+        context_.device(), color_format, depth_format, has_color, has_depth);
+    if (render_pass != VK_NULL_HANDLE) {
+        render_passes_.emplace(key, render_pass);
+    }
+    return render_pass;
+}
+
+VkFramebuffer VulkanGraphBackend::getOrCreateFramebuffer(
+    VkRenderPass render_pass, VkImageView color_view, VkImageView depth_view,
+    uint32_t width, uint32_t height) {
+    const FramebufferKey key{color_view, depth_view, render_pass};
+    auto found = framebuffers_.find(key);
+    if (found != framebuffers_.end()) {
+        return found->second;
+    }
+
+    VkImageView attachments[2]{};
+    uint32_t attachment_count = 0;
+    if (color_view != VK_NULL_HANDLE) {
+        attachments[attachment_count++] = color_view;
+    }
+    if (depth_view != VK_NULL_HANDLE) {
+        attachments[attachment_count++] = depth_view;
+    }
+
+    VkFramebufferCreateInfo create_info{};
+    create_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+    create_info.renderPass = render_pass;
+    create_info.attachmentCount = attachment_count;
+    create_info.pAttachments = attachments;
+    create_info.width = width;
+    create_info.height = height;
+    create_info.layers = 1;
+
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    if (vkCreateFramebuffer(context_.device(), &create_info, nullptr,
+                            &framebuffer) != VK_SUCCESS) {
+        return VK_NULL_HANDLE;
+    }
+    framebuffers_.emplace(key, framebuffer);
+    return framebuffer;
 }
 
 VkFormat VulkanGraphBackend::toVulkanFormat(TextureFormat format) noexcept {
@@ -332,6 +400,7 @@ void VulkanGraphBackend::destroyTexture(const void* token) noexcept {
     if (context_.device() != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(context_.device());
     }
+    destroyFramebuffers();
     if (token != nullptr) {
         static_cast<Texture*>(const_cast<void*>(token))
             ->setNativeView(nullptr);
@@ -464,7 +533,7 @@ void VulkanGraphBackend::transitionSwapchain(
 bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
                                    bool swapchain, const void* color,
                                    const void* depth) {
-    if (!context_.supportsDynamicRendering() || rendering_active_) {
+    if (rendering_active_) {
         return false;
     }
     if (swapchain_layouts_.size() != context_.imageCount()) {
@@ -477,6 +546,7 @@ bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
 
     VkImageView color_view = VK_NULL_HANDLE;
     VkImageLayout color_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    VkFormat color_format = VK_FORMAT_UNDEFINED;
     uint32_t width = context_.extent().width;
     uint32_t height = context_.extent().height;
 
@@ -487,11 +557,13 @@ bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
         color_view = context_.imageViews()[current_image_];
+        color_format = context_.swapchainFormat();
         present_prepared_ = false;
     } else if (color != nullptr) {
         auto found = textures_.find(color);
         if (found != textures_.end()) {
             color_view = found->second.view;
+            color_format = found->second.format;
             width = found->second.width;
             height = found->second.height;
             color_layout = found->second.layout;
@@ -499,7 +571,7 @@ bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
     }
 
     VkImageView depth_view = VK_NULL_HANDLE;
-    VkImageLayout depth_layout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+    VkImageLayout depth_layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     VkFormat depth_format = VK_FORMAT_UNDEFINED;
     if (depth != nullptr) {
         auto found = textures_.find(depth);
@@ -507,11 +579,82 @@ bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
             depth_view = found->second.view;
             depth_layout = found->second.layout;
             depth_format = found->second.format;
+            if (color_view == VK_NULL_HANDLE) {
+                width = found->second.width;
+                height = found->second.height;
+            }
         }
     }
 
     if (color_view == VK_NULL_HANDLE && depth_view == VK_NULL_HANDLE) {
         return false;
+    }
+
+    EscapeHatch escape = command_buffer.escapeHatch();
+    auto native = reinterpret_cast<VkCommandBuffer>(escape.command_buffer());
+    if (native == VK_NULL_HANDLE) {
+        return false;
+    }
+
+    if (!context_.supportsDynamicRendering()) {
+        const bool has_color = color_view != VK_NULL_HANDLE;
+        const bool has_depth = depth_view != VK_NULL_HANDLE;
+        const VkRenderPass render_pass = getOrCreateRenderPass(
+            color_format, depth_format, has_color, has_depth);
+        if (render_pass == VK_NULL_HANDLE) {
+            return false;
+        }
+        const VkFramebuffer framebuffer = getOrCreateFramebuffer(
+            render_pass, color_view, depth_view, width, height);
+        if (framebuffer == VK_NULL_HANDLE) {
+            return false;
+        }
+
+        VkClearValue clear_values[2]{};
+        uint32_t clear_count = 0;
+        if (has_color) {
+            clear_values[clear_count].color = {{0.08f, 0.09f, 0.12f, 1.0f}};
+            ++clear_count;
+        }
+        if (has_depth) {
+            clear_values[clear_count].depthStencil.depth = 1.0f;
+            clear_values[clear_count].depthStencil.stencil = 0;
+            ++clear_count;
+        }
+
+        VkRenderPassBeginInfo begin_info{};
+        begin_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        begin_info.renderPass = render_pass;
+        begin_info.framebuffer = framebuffer;
+        begin_info.renderArea.extent = {width, height};
+        begin_info.clearValueCount = clear_count;
+        begin_info.pClearValues =
+            clear_count > 0 ? clear_values : nullptr;
+        vkCmdBeginRenderPass(native, &begin_info, VK_SUBPASS_CONTENTS_INLINE);
+
+        if (auto* vk_command_buffer =
+                dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
+            vk_command_buffer->setRenderingActive(true);
+            vk_command_buffer->setDepthAttachment(has_depth, depth_format);
+            vk_command_buffer->setColorAttachmentFormat(color_format);
+        }
+
+        Viewport viewport{};
+        viewport.width = static_cast<float>(width);
+        viewport.height = static_cast<float>(height);
+        viewport.min_depth = 0.0f;
+        viewport.max_depth = 1.0f;
+        command_buffer.setViewport(viewport);
+
+        Rect2D scissor{};
+        scissor.width = width;
+        scissor.height = height;
+        command_buffer.setScissor(scissor);
+
+        rendering_active_ = true;
+        active_is_swapchain_ = swapchain;
+        active_render_pass_ = render_pass;
+        return true;
     }
 
     VkRenderingAttachmentInfo color_attachment{};
@@ -545,17 +688,13 @@ bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
         rendering.pDepthAttachment = &depth_attachment;
     }
 
-    EscapeHatch escape = command_buffer.escapeHatch();
-    auto native = reinterpret_cast<VkCommandBuffer>(escape.command_buffer());
-    if (native == VK_NULL_HANDLE) {
-        return false;
-    }
     context_.cmdBeginRendering()(native, &rendering);
     if (auto* vk_command_buffer =
             dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
         vk_command_buffer->setRenderingActive(true);
         vk_command_buffer->setDepthAttachment(depth_view != VK_NULL_HANDLE,
                                               depth_format);
+        vk_command_buffer->setColorAttachmentFormat(color_format);
     }
 
     Viewport viewport{};
@@ -583,14 +722,20 @@ void VulkanGraphBackend::endPass(CommandBuffer& command_buffer) {
     EscapeHatch escape = command_buffer.escapeHatch();
     auto native = reinterpret_cast<VkCommandBuffer>(escape.command_buffer());
     if (native != VK_NULL_HANDLE) {
-        context_.cmdEndRendering()(native);
+        if (context_.supportsDynamicRendering()) {
+            context_.cmdEndRendering()(native);
+        } else {
+            vkCmdEndRenderPass(native);
+        }
     }
     if (auto* vk_command_buffer =
             dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
         vk_command_buffer->setRenderingActive(false);
         vk_command_buffer->setDepthAttachment(false, VK_FORMAT_UNDEFINED);
+        vk_command_buffer->setColorAttachmentFormat(VK_FORMAT_UNDEFINED);
     }
 
+    active_render_pass_ = VK_NULL_HANDLE;
     rendering_active_ = false;
     if (active_is_swapchain_) {
         transitionSwapchain(
@@ -653,6 +798,7 @@ void VulkanGraphBackend::preparePresent(CommandBuffer& command_buffer,
 }
 
 void VulkanGraphBackend::onSwapchainRecreated() {
+    destroyFramebuffers();
     swapchain_layouts_.assign(context_.imageCount(),
                               VK_IMAGE_LAYOUT_UNDEFINED);
     current_image_ = 0;

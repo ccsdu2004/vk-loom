@@ -595,7 +595,7 @@ G1 ~ G6 已关闭；在实现落地前，`08` 的状态是 **“API 验收设计
 | 入口 | `App` / `Renderer` | `Renderer` |
 | Profile | `Simple` | `LargeScene` |
 | 规模 | 1 个三角形 | 100,000 个 cube |
-| 相机 | 默认（单位矩阵） | 显式 `Camera` |
+| 相机 | 默认透视相机 | 显式 `Camera` |
 | 提交 | `CpuSorted` | `GpuDriven` |
 | 剔除 | `Frustum` | `GpuCull` |
 | 所有权 | `OwnedResource` / `ResourceView` | 增加 `Borrowed` / `Shared` / `ExternalSemaphore` |

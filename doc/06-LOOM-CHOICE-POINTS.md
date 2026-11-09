@@ -78,6 +78,7 @@
 | 契约 | ① 对 `RenderGraph` 暴露统一的 pass 声明 API；② 不得让使用者感知底层差异；③ 后端切换不得要求修改 pass 声明 |
 | 能力查询 | `supports_compute_passes()` / `supports_subpass_input()` |
 | 回退 | 设备不支持动态渲染时，`DynamicRenderingBackend` 按明确规则回退到 `LegacyRenderPassBackend` 并记录警告 |
+| 验证 | 设置 `LOOM_FORCE_LEGACY_RENDER_PASS=1` 可强制走 legacy render pass，用于本地/CI 回归 |
 
 ## 2.5 AllocatorPolicy（内存分配策略）
 
@@ -94,7 +95,7 @@
 | --- | --- |
 | 接口 | `loom::CullPolicy` |
 | 内置实现 | **`FrustumCullPolicy`（默认，CPU 视锥剔除）**、`NoneCullPolicy`、`GpuCullPolicy`（与 `GpuDrivenSubmitPolicy` 配合） |
-| 契约 | ① 输入 `RenderItem` 列表 + `FrameContext` + `FrameParams`（提供 view/projection），输出可见子集或可见掩码；② 不得修改 `RenderItem`；③ 剔除结果通过 `SubmitContext::items` 交给 `SubmitPolicy`，两者解耦；④ **相机来源**：剔除发生在 pass 执行之前，使用 `Renderer::set_camera` 注册的默认相机（未注册时为单位矩阵）；`PassBuilder::set_camera` 只影响该 pass 的 `FrameParams`，不改变剔除结果 |
+| 契约 | ① 输入 `RenderItem` 列表 + `FrameContext` + `FrameParams`（提供 view/projection），输出可见子集或可见掩码；② 不得修改 `RenderItem`；③ 剔除结果通过 `SubmitContext::items` 交给 `SubmitPolicy`，两者解耦；④ **相机来源**：剔除发生在 pass 执行之前，使用 `Renderer::set_camera` 注册的默认相机（未注册时使用默认透视相机）；`PassBuilder::set_camera` 只影响该 pass 的 `FrameParams`，不改变剔除结果 |
 | 组合约束 | `GpuCullPolicy` 需要 `BackendPolicy::supports_compute_passes()` |
 | 与暂缓项 | `VisibilityPolicy` 暂缓 [ADR-011]；可见性统一由本策略承担 |
 

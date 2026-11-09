@@ -58,6 +58,9 @@ public:
         depth_attachment_ = present;
         depth_format_ = format;
     }
+    void setColorAttachmentFormat(VkFormat format) noexcept {
+        color_attachment_format_ = format;
+    }
 
 private:
     void uploadUniforms(const Material& material, const MaterialGpuData& gpu,
@@ -74,6 +77,7 @@ private:
     uint32_t             uniform_slice_ = 0;
     bool                 depth_attachment_ = false;
     VkFormat             depth_format_ = VK_FORMAT_UNDEFINED;
+    VkFormat             color_attachment_format_ = VK_FORMAT_UNDEFINED;
 };
 
 }  // namespace loom::detail

@@ -7,6 +7,8 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <map>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -66,15 +68,30 @@ private:
 
     void destroyTextureData(TextureData& data) noexcept;
     void destroyBufferData(BufferData& data) noexcept;
+    void destroyFramebuffers() noexcept;
+    VkRenderPass getOrCreateRenderPass(VkFormat color_format,
+                                       VkFormat depth_format, bool has_color,
+                                       bool has_depth);
+    VkFramebuffer getOrCreateFramebuffer(VkRenderPass render_pass,
+                                         VkImageView color_view,
+                                         VkImageView depth_view,
+                                         uint32_t width, uint32_t height);
     void transitionSwapchain(CommandBuffer& command_buffer,
                              VkImageLayout new_layout, VkAccessFlags src_access,
                              VkPipelineStageFlags src_stage,
                              VkPipelineStageFlags dst_stage,
                              VkAccessFlags dst_access);
 
+    using RenderPassKey = std::tuple<VkFormat, VkFormat, bool, bool>;
+    using FramebufferKey =
+        std::tuple<VkImageView, VkImageView, VkRenderPass>;
+
     VulkanContext& context_;
     std::unordered_map<const void*, TextureData> textures_;
     std::unordered_map<const void*, BufferData> buffers_;
+    std::map<RenderPassKey, VkRenderPass> render_passes_;
+    std::map<FramebufferKey, VkFramebuffer> framebuffers_;
+    VkRenderPass active_render_pass_ = VK_NULL_HANDLE;
     std::vector<VkImageLayout> swapchain_layouts_;
     uint32_t current_image_ = 0;
     bool     rendering_active_ = false;
