@@ -1,4 +1,6 @@
 #include "BoundingBoxContract.h"
 #include "BuiltinMeshesContract.h"
 #include "CameraContract.h"
+#include "FrameContextContract.h"
 #include "MeshDataContract.h"
+#include "MeshImporterContract.h"

@@ -35,6 +35,9 @@ struct Error {
         // General
         OutOfMemory,
         NotImplemented,
+        // Import
+        MeshFileNotFound,
+        MeshImportFailed,
     };
 
     Code        code;

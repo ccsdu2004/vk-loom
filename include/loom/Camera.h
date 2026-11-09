@@ -11,6 +11,7 @@ public:
 
     const glm::mat4& view() const noexcept;
     const glm::mat4& projection() const noexcept;
+    glm::mat4 viewProjection() const noexcept;
     glm::vec3 position() const noexcept;
 
 private:

@@ -7,6 +7,10 @@ gtest_discover_tests(window_contract PROPERTIES LABELS "requires_display")
 
 add_executable(data_contract contract/DataContract.cpp)
 target_link_libraries(data_contract PRIVATE loom::loom loom::gtest)
+target_compile_definitions(
+    data_contract PRIVATE
+    LOOM_TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
 gtest_discover_tests(data_contract)
 
 add_executable(resource_contract contract/ResourceContract.cpp)

@@ -101,6 +101,15 @@ if(WIN32 AND EXISTS "${LOOM_GLFW_ROOT}/include/GLFW/glfw3.h")
             IMPORTED_LOCATION "${_loom_glfw_lib}"
             INTERFACE_INCLUDE_DIRECTORIES "${LOOM_GLFW_ROOT}/include"
         )
+        if(MSVC)
+            # The vendored GLFW binaries are release CRT builds. In Debug the
+            # app uses the debug CRT, so ignore GLFW's release default library
+            # to avoid LNK4098 while still resolving symbols from MSVCRTd.
+            target_link_options(
+                loom_glfw_prebuilt INTERFACE
+                "$<$<CONFIG:Debug>:/NODEFAULTLIB:MSVCRT>"
+            )
+        endif()
         target_link_libraries(loom_glfw INTERFACE loom_glfw_prebuilt)
         if(WIN32)
             target_link_libraries(loom_glfw INTERFACE user32 gdi32 shell32 winmm)

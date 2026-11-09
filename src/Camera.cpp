@@ -31,6 +31,10 @@ const glm::mat4& Camera::projection() const noexcept {
     return projection_;
 }
 
+glm::mat4 Camera::viewProjection() const noexcept {
+    return projection_ * view_;
+}
+
 glm::vec3 Camera::position() const noexcept {
     return position_;
 }

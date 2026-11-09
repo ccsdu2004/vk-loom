@@ -26,6 +26,9 @@ public:
     uint32_t frameIndex() const noexcept;
     float    elapsedTime() const noexcept;
 
+    // Frame parameters (view/projection/camera/time) for this frame.
+    const FrameParams& frameParams() const noexcept;
+
     CommandBuffer& commandBuffer() const noexcept;
     DeletionQueue& deletionQueue() const noexcept;
 

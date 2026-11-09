@@ -14,6 +14,9 @@ option(LOOM_GLFW_STATIC_RUNTIME "Link GLFW built with the static CRT (/MT)" OFF)
 option(LOOM_BUILD_SAMPLES "Build sample programs" ON)
 option(LOOM_BUILD_TESTS "Build contract tests" ON)
 
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(LoomShaders)
+
 if(LOOM_GLFW_STATIC_RUNTIME)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()

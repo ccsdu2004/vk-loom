@@ -776,6 +776,7 @@ FrameContext Renderer::beginFrame() {
     self.frame_state.swapchain_image_index = self.image_index;
     self.frame_state.frame_index = self.frame_index;
     self.frame_state.elapsed_time = elapsed;
+    self.frame_state.frame_params = &self.frame_params;
     self.frame_state.command_buffer = self.active_command_buffer.get();
     self.frame_state.deletion_queue =
         &self.resource_manager->deletionQueue();

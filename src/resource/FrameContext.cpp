@@ -27,6 +27,13 @@ float FrameContext::elapsedTime() const noexcept {
     return state_ != nullptr ? state_->elapsed_time : 0.0f;
 }
 
+const FrameParams& FrameContext::frameParams() const noexcept {
+    static const FrameParams fallback{};
+    return state_ != nullptr && state_->frame_params != nullptr
+               ? *state_->frame_params
+               : fallback;
+}
+
 CommandBuffer& FrameContext::commandBuffer() const noexcept {
     assert(state_ != nullptr && state_->command_buffer != nullptr);
     return *state_->command_buffer;

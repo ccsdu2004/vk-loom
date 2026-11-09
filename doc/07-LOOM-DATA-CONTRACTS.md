@@ -295,6 +295,29 @@ MeshData cube();
 - `cube()` 的顶点法线按"每个面独立法线"生成（24 顶点），不是"共享顶点平滑法线"（8 顶点）。
 - `builtin::` 命名空间下的一切都是**示例/调试用途**，不承诺生产环境适用（见 `02-LOOM-NON-GOALS.md`）。
 
+### 1.7 `importObj`
+
+```
+namespace loom {
+
+struct ObjImportOptions {
+    bool triangulate = true;
+};
+
+Expected<MeshData, Error> importObj(
+    const std::string& path, const ObjImportOptions& options = {});
+
+} // namespace loom
+```
+
+**契约**：
+
+- 文件不存在或无法打开时返回 `MeshFileNotFound`；解析失败、几何为空或 `MeshData::validate` 失败时返回 `MeshImportFailed`。
+- 默认 `triangulate = true`；为 `false` 时遇到非三角面返回 `MeshImportFailed`。
+- 输出为索引网格：位置在 `location 0`（`FLOAT3`），法线在 `location 1`（`FLOAT3`）。OBJ 缺失法线时使用 `(0, 0, 1)` 回退。
+- 顶点按 `(vertex_index, normal_index)` 去重；`local_bounds` 由顶点位置计算。
+- 不修改 OBJ 源文件；不解析材质（`.mtl` 不影响输出）。
+
 ------
 
 ## 2. 数据契约：材质
@@ -580,6 +603,7 @@ public:
 
     const glm::mat4& view() const noexcept;
     const glm::mat4& projection() const noexcept;
+    glm::mat4 viewProjection() const noexcept;  // projection * view
     glm::vec3 position() const noexcept;
 
     // 不是资源：使用者持有，不走 LifetimePolicy
@@ -596,6 +620,7 @@ public:
 - `PassBuilder::set_camera(const Camera&)` 只是引用它，每帧读取当前矩阵。
 - `Camera` 的生命周期由使用者保证"在 `Renderer` 使用它的期间有效"。
 - **`Camera` 一旦被 `Renderer::set_camera` 注册，使用者修改它（`lookAt` / `setPerspective`）在下一次 `begin_frame` 时生效。**
+- `viewProjection()` 返回 `projection() * view()` 的组合矩阵，用于把世界空间位置直接变换到 clip space；返回值是快照，不随后续相机修改自动更新。
 
 ### 4.3 `FrameParams`
 
@@ -635,10 +660,11 @@ public:
     uint32_t swapchainImageIndex() const noexcept;
     uint32_t frameIndex() const noexcept;
     float    elapsedTime() const noexcept;
+    const FrameParams& frameParams() const noexcept;
 
     // 有限写接口
-    CommandBuffer& commandBuffer() noexcept;
-    DeletionQueue& deletionQueue() noexcept;
+    CommandBuffer& commandBuffer() const noexcept;
+    DeletionQueue& deletionQueue() const noexcept;
 
     // 禁止：暴露 Device / SwapChain / Renderer
 };
@@ -654,6 +680,7 @@ public:
 - 构造由 `Renderer` / 内部工厂完成（状态定义在 `internal/FrameContextState.h`），使用者不能自行创建。
 - **不得跨帧持有** `FrameContext` 的引用、指针或拷贝。
 - `elapsedTime()` 返回从 `Renderer` 创建到当前帧的秒数（单调递增）。
+- `frameParams()` 返回该帧生效的 `FrameParams`（view / projection / camera / time）；pass 内使用 `PassBuilder::set_camera` 时，`RenderGraph` 会为 pass 构造单独的 `FrameParams`，但 `FrameContext::frameParams()` 始终是该帧的默认相机版本。无可用参数时返回单位矩阵与 0 秒的默认值。
 
 ### 4.5 `CommandBuffer`（最小接口）
 
@@ -1582,9 +1609,13 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `transformBounds` 变换后重新计算 AABB                     | §1.3 | 同上                                       | `BoundingBoxTransformRecomputesAabb`  |
 | `transformBounds` 对空盒返回空盒                          | §1.3 | 同上                                       | `BoundingBoxTransformEmptyStaysEmpty` |
 | `builtin::meshes::triangle` 等价于 `fromPositions`        | §1.6 | `test/contract/BuiltinMeshesContract.h`  | `TriangleEquivalentToFromPositions`   |
+| `importObj` 缺文件返回 `MeshFileNotFound`                 | §1.7 | `test/contract/MeshImporterContract.h`    | `MissingFileReturnsNotFound`          |
+| `importObj` 三角化四边形                                  | §1.7 | 同上                                       | `ImportsTriangulatedQuad`             |
+| `importObj` 关闭三角化时拒绝多边形                        | §1.7 | 同上                                       | `RejectsPolygonsWhenTriangulationDisabled` |
 | `builtin::meshes::cube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
 | `Camera::setPerspective` 设置投影矩阵                     | §4.2 | `test/contract/CameraContract.h`           | `CameraPerspectiveSetsProjection`     |
 | `Camera::lookAt` 设置视图与位置                           | §4.2 | 同上                                       | `CameraLookAtSetsViewAndPosition`     |
+| `Camera::viewProjection` 等于 `projection * view`          | §4.2 | 同上                                       | `ViewProjectionCombinesMatrices`      |
 | `MaterialDesc` 缺 shader 时 `create_material` 失败         | §2.1 | `test/contract/MaterialDescContract.h`   | `FailsWhenShaderMissing`              |
 | `MaterialDesc` binding 重复时失败                          | §2.1 | 同上                                       | `FailsOnDuplicateBinding`             |
 | `MaterialDesc` 细分阶段未成对时失败                        | §2.1 | 同上                                       | `FailsOnUnpairedTessellationStages`   |

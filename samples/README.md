@@ -1,0 +1,47 @@
+# Loom Samples
+
+每个 sample 只演示一个明确能力，保持数据与渲染分离；shader 在构建时由
+`glslangValidator` 编译为 SPIR-V（见 `cmake/LoomShaders.cmake`），所有带 Vulkan
+的 sample 都支持 `--frames N` 以方便冒烟运行。
+
+## 示例列表
+
+| 示例 | 演示能力 | 关键接口 | 设计哲学 |
+| --- | --- | --- | --- |
+| `hello_loom` | 默认 forward pass + 独立 compute pass | `Renderer`、`PassBuilder::setCallback`、`bindComputeMaterial` / `dispatch`、`setStorage`、`setPushConstants` | 默认值有主见；compute 与图形共用同一套 pass / 资源模型 |
+| `rotating_triangle` | 逐 item `world_transform` 与旋转 | `Renderer::draw(mesh, material, world)`、`MaterialDesc::uniform_buffers`（binding 1） | 场景是数据；变换由提交策略写入，不由材质硬编码 |
+| `tessellation` | 细分着色器管线（TCS / TES） | `tessellation_control_shader` / `tessellation_evaluation_shader`、`patch_control_points` | 显式描述管线阶段；缺少设备能力时 `create_material` 返回错误 |
+| `geometry` | 几何着色器阶段 | `geometry_shader` | 阶段装配完全由 `MaterialDesc` 声明，框架不做 SPIR-V reflection |
+| `obj_model` | OBJ 模型加载、索引网格、相机、Blinn-Phong 光照与 push constants | `importObj()`、`Camera`、binding 1/2 uniform、`push_constants` | 数据契约优先；导入逻辑已收敛为公共 `importObj`，示例只负责渲染 |
+
+## 运行
+
+```powershell
+cmake --build build --config Debug
+build\samples\Debug\rotating_triangle.exe --frames 3
+build\samples\Debug\tessellation_sample.exe --frames 3
+build\samples\Debug\geometry_sample.exe --frames 3
+build\samples\Debug\obj_model.exe --frames 3
+build\samples\Debug\obj_model.exe --frames 3 --model samples\obj_model\assets\cube.obj
+```
+
+## 第三方资源与 shader 来源
+
+以下资源/着色器改编自 `vulkan-cpp-demo`（zlib license，作者 ccsdu2004）：
+
+- `samples/obj_model/assets/dragon.obj`：默认模型；完整许可文本见
+  `samples/obj_model/assets/ATTRIBUTION.md`。
+- `samples/geometry/shaders/geom.geom`：改编自 `shader/geom-mesh-geom/shader.geom`，改为 Loom 的 world-transform 绑定。
+- `samples/tessellation/shaders/tess.tesc` / `tess.tese`：改编自 `shader/geom-mesh-tess`，增加 object-space varying 与不对称细分级别。
+- `samples/obj_model/shaders/model.frag`：改编自 `shader/model-light/gl.frag`，改为 world-space 光照与 Loom push constants。
+
+改编文件均在源码头部保留来源说明；原始 zlib 许可要求不得移除版权与许可声明。
+
+## 基于示例暴露的后续接口
+
+这些 sample 只作为“可运行的需求说明”，不在示例中新增公共 API。后续可根据需要抽取：
+
+- `importObj()` 已抽取为公共接口（`include/loom/import/Obj.h`）；后续可扩展 UV 通道与材质导入。
+- `Camera` 的 view-projection 辅助与默认相机：减少每个示例手写 `projection() * view()`。
+- shader 资产路径 / 预编译规则：目前由各 sample 的 CMake 宏传入目录，后续可收敛为统一资源定位。
+- 时间驱动参数已统一通过 `FrameContext::frameParams().time_seconds` 获取；后续可考虑把相机 view-projection 也纳入 `FrameParams` 的显式访问。

@@ -9,6 +9,7 @@ add_library(loom STATIC
     resource/FrameContext.cpp
     resource/Material.cpp
     resource/Mesh.cpp
+    resource/ObjImporter.cpp
     resource/ResourceHandle.cpp
     resource/ResourceManager.cpp
     policy/SyncPolicies.cpp

@@ -14,6 +14,21 @@ TEST(Camera, CameraPerspectiveSetsProjection) {
     ASSERT_TRUE(projection[2][3] == -1.0f);
 }
 
+TEST(Camera, ViewProjectionCombinesMatrices) {
+    loom::Camera camera;
+    camera.setPerspective(45.0f, 1.0f, 0.1f, 100.0f);
+    camera.lookAt(glm::vec3(0.0f, 1.0f, 3.0f), glm::vec3(0.0f),
+                  glm::vec3(0.0f, 1.0f, 0.0f));
+
+    const glm::mat4 expected = camera.projection() * camera.view();
+    const glm::mat4 actual = camera.viewProjection();
+    for (int column = 0; column < 4; ++column) {
+        for (int row = 0; row < 4; ++row) {
+            EXPECT_FLOAT_EQ(actual[column][row], expected[column][row]);
+        }
+    }
+}
+
 TEST(Camera, CameraLookAtSetsViewAndPosition) {
     loom::Camera camera;
     const glm::vec3 eye{0.0f, 1.0f, 5.0f};

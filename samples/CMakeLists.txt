@@ -7,8 +7,49 @@ target_link_libraries(loom_window PRIVATE loom::loom)
 if(LOOM_VULKAN_FOUND)
     add_executable(hello_loom hello_loom/Main.cpp)
     target_link_libraries(hello_loom PRIVATE loom::loom)
+    loom_compile_shaders(
+        hello_loom LOOM_HELLO_SHADER_DIR
+        hello_loom/shaders/triangle.vert
+        hello_loom/shaders/triangle.frag
+        hello_loom/shaders/write_value.comp
+    )
+
+    add_executable(rotating_triangle rotating_triangle/Main.cpp)
+    target_link_libraries(rotating_triangle PRIVATE loom::loom)
+    loom_compile_shaders(
+        rotating_triangle LOOM_ROTATING_SHADER_DIR
+        rotating_triangle/shaders/rotating.vert
+        rotating_triangle/shaders/rotating.frag
+    )
+
+    add_executable(tessellation_sample tessellation/Main.cpp)
+    target_link_libraries(tessellation_sample PRIVATE loom::loom)
+    loom_compile_shaders(
+        tessellation_sample LOOM_TESSELLATION_SHADER_DIR
+        tessellation/shaders/tess.vert
+        tessellation/shaders/tess.tesc
+        tessellation/shaders/tess.tese
+        tessellation/shaders/tess.frag
+    )
+
+    add_executable(geometry_sample geometry/Main.cpp)
+    target_link_libraries(geometry_sample PRIVATE loom::loom)
+    loom_compile_shaders(
+        geometry_sample LOOM_GEOMETRY_SHADER_DIR
+        geometry/shaders/geom.vert
+        geometry/shaders/geom.geom
+        geometry/shaders/geom.frag
+    )
+
+    add_executable(obj_model obj_model/Main.cpp)
+    target_link_libraries(obj_model PRIVATE loom::loom)
     target_compile_definitions(
-        hello_loom PRIVATE
-        LOOM_HELLO_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/hello_loom/shaders"
+        obj_model PRIVATE
+        LOOM_OBJ_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/obj_model/assets"
+    )
+    loom_compile_shaders(
+        obj_model LOOM_OBJ_SHADER_DIR
+        obj_model/shaders/model.vert
+        obj_model/shaders/model.frag
     )
 endif()

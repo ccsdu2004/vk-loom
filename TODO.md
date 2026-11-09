@@ -77,9 +77,18 @@
 - [x] 计算着色器独立用例：`MaterialDesc::compute_shader` + `CommandBuffer::bindComputeMaterial` / `dispatch`（通过 pass callback 使用，不局限于 GPU cull）
 - [x] 为上述能力补充 sample 与 contract 测试（`hello_loom` 增加 compute + SSBO + push constant pass；材质 / Renderer / SubmitPolicy 契约测试覆盖各阶段）
 
+### 4. 示例驱动接口（后续）
+
+- [x] `importObj()`：公共 OBJ 导入接口（`include/loom/import/Obj.h`），`obj_model` 示例已改用该接口
+- [x] `Camera::viewProjection()` 辅助，`obj_model` 已改用
+- [ ] 默认相机（未注册 `Camera` 时提供合理视角，而非单位矩阵）
+- [x] shader 资产路径 / 预编译规则统一：`cmake/LoomShaders.cmake` 在构建时调用 `glslangValidator`，示例只保留 `.vert/.frag/.geom/.tesc/.tese/.comp` 源码
+- [x] time-driven 参数统一注入：`FrameContext::frameParams()` 暴露 `FrameParams`，示例改用 `frameParams().time_seconds`
+- [x] `samples/README.md` 记录示例与后续接口方向
+
 ## 阻塞项
 
 - [ ] Dynamic rendering 目前是硬性要求；不支持该扩展的设备会拒绝 `Renderer::create`（LegacyRenderPass 回退未实现）
 - [x] CMake 从 Vulkan SDK 找到 VMA（`D:\vullkan-sdk\Include\vma`），并编译 `loom_vma_impl`
 - [ ] `RefCountLifetimePolicy` 依赖 `Texture` / `Buffer` 共享路径
-- [ ] GLFW vendored 静态库的 `LNK4098` 运行时库警告
+- [x] GLFW vendored 静态库的 `LNK4098` 运行时库警告（Debug 下对 GLFW 目标加 `/NODEFAULTLIB:MSVCRT`）
