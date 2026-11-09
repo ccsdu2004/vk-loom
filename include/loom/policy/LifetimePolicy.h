@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <utility>
 
 namespace loom {
 
@@ -27,6 +28,21 @@ public:
                                          DeletionQueue& deletion_queue,
                                          std::function<void()> deleter) = 0;
 
+    // Adds a reference to an existing token (ref-count policies only).
+    virtual Expected<void, Error> retain(LifetimeToken token) {
+        (void)token;
+        return Error{Error::Code::NotImplemented,
+                     "LifetimePolicy::retain is not supported by this policy"};
+    }
+
+    // Drops one reference; the deleter runs when the last reference is
+    // released. Policies without reference counting forward to retire().
+    virtual Expected<void, Error> release(LifetimeToken token,
+                                          DeletionQueue& deletion_queue,
+                                          std::function<void()> deleter) {
+        return retire(token, deletion_queue, std::move(deleter));
+    }
+
     // Destroys only resources whose retire value has been reached.
     virtual void collectGarbage(DeletionQueue& deletion_queue,
                                 uint64_t gpu_timeline_value) = 0;
@@ -38,5 +54,9 @@ std::unique_ptr<LifetimePolicy> createAutoLifetimePolicy();
 
 // The caller chooses the retire point explicitly.
 std::unique_ptr<LifetimePolicy> createManualLifetimePolicy();
+
+// Reference-counted policy: acquire() creates a token with count 1; retain()
+// and release() adjust the count; the deleter is queued on the last release.
+std::unique_ptr<LifetimePolicy> createRefCountLifetimePolicy();
 
 }  // namespace loom

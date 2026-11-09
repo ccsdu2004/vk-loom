@@ -137,6 +137,66 @@ TEST(LifetimePolicy, ManualLifetimePolicyRetiresExplicitly) {
     ASSERT_TRUE(destroyed == 1);
 }
 
+TEST(LifetimePolicy, RefCountRetainsUntilLastRelease) {
+    loom::DeletionQueue queue;
+    queue.setCurrentRetireValue(0);
+
+    auto policy_ptr = loom::createRefCountLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::LifetimePolicy& policy = *policy_ptr;
+    ASSERT_TRUE(std::string_view(policy.name()) == "RefCountLifetimePolicy");
+
+    auto token = policy.acquire();
+    ASSERT_TRUE(token);
+    ASSERT_TRUE(policy.retain(*token));
+
+    int destroyed = 0;
+    ASSERT_TRUE(policy.release(*token, queue, [&destroyed] { ++destroyed; }));
+    EXPECT_EQ(queue.size(), 0u);
+    EXPECT_EQ(destroyed, 0);
+
+    ASSERT_TRUE(policy.release(*token, queue, [&destroyed] { ++destroyed; }));
+    EXPECT_EQ(queue.size(), 1u);
+    policy.collectGarbage(queue, 0);
+    EXPECT_EQ(destroyed, 1);
+}
+
+TEST(LifetimePolicy, RefCountRejectsUnknownTokens) {
+    loom::DeletionQueue queue;
+    auto policy_ptr = loom::createRefCountLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::LifetimePolicy& policy = *policy_ptr;
+
+    auto retained = policy.retain(999);
+    ASSERT_FALSE(retained);
+    EXPECT_EQ(retained.error().code, loom::Error::Code::InvalidLifetimeToken);
+
+    auto released = policy.release(999, queue, [] {});
+    ASSERT_FALSE(released);
+    EXPECT_EQ(released.error().code, loom::Error::Code::InvalidLifetimeToken);
+}
+
+TEST(LifetimePolicy, RefCountRetireDropsOneReference) {
+    loom::DeletionQueue queue;
+    queue.setCurrentRetireValue(0);
+
+    auto policy_ptr = loom::createRefCountLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+    loom::LifetimePolicy& policy = *policy_ptr;
+
+    auto token = policy.acquire();
+    ASSERT_TRUE(token);
+    ASSERT_TRUE(policy.retain(*token));
+
+    int destroyed = 0;
+    ASSERT_TRUE(policy.retire(*token, queue, [&destroyed] { ++destroyed; }));
+    EXPECT_EQ(queue.size(), 0u);
+    ASSERT_TRUE(policy.retire(*token, queue, [&destroyed] { ++destroyed; }));
+    EXPECT_EQ(queue.size(), 1u);
+    policy.collectGarbage(queue, 0);
+    EXPECT_EQ(destroyed, 1);
+}
+
 TEST(LifetimePolicy, PolicyHasNoSyncSurface) {
     static_assert(!HasTimelineQuery<loom::LifetimePolicy>);
     static_assert(!HasSyncPolicyAccess<loom::LifetimePolicy>);

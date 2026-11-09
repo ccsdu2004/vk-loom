@@ -90,5 +90,6 @@
 
 - [x] LegacyRenderPass 回退：不支持 dynamic rendering 时 `VulkanGraphBackend` / `VulkanPipelineCache` 自动改用 render pass + framebuffer；可用 `LOOM_FORCE_LEGACY_RENDER_PASS=1` 验证
 - [x] CMake 从 Vulkan SDK 找到 VMA（`D:\vullkan-sdk\Include\vma`），并编译 `loom_vma_impl`
-- [ ] `RefCountLifetimePolicy` 依赖 `Texture` / `Buffer` 共享路径
+- [x] `RefCountLifetimePolicy`：新增 `retain` / `release` 与引用计数策略、契约测试
+- [ ] `Texture` / `Buffer` 尚未接入共享路径，`RefCountLifetimePolicy` 暂不用于图形资源
 - [x] GLFW vendored 静态库的 `LNK4098` 运行时库警告（Debug 下对 GLFW 目标加 `/NODEFAULTLIB:MSVCRT`）

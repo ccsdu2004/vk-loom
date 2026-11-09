@@ -1432,6 +1432,12 @@ public:
                                          DeletionQueue& deletion_queue,
                                          std::function<void()> deleter) = 0;
 
+    // 引用计数策略：增加 / 减少引用；最后一个 release 才推入 deleter
+    virtual Expected<void, Error> retain(LifetimeToken token);
+    virtual Expected<void, Error> release(LifetimeToken token,
+                                          DeletionQueue& deletion_queue,
+                                          std::function<void()> deleter);
+
     // 只销毁 retire_value <= gpu_timeline_value 的资源
     virtual void collectGarbage(DeletionQueue& deletion_queue,
                                 uint64_t gpu_timeline_value) = 0;
@@ -1440,11 +1446,12 @@ public:
 // 具体实现定义在 src/policy/LifetimePolicies.cpp
 std::unique_ptr<LifetimePolicy> createAutoLifetimePolicy();
 std::unique_ptr<LifetimePolicy> createManualLifetimePolicy();
+std::unique_ptr<LifetimePolicy> createRefCountLifetimePolicy();
 
 } // namespace loom
 ```
 
-`acquire` / `retire` 的 token 由策略生成；对未知或已 retire 的 token 调用 `retire` 返回 `InvalidLifetimeToken`。自动与手动策略共用 token 跟踪机制，区别是 retire 时机：前者由框架（Renderer 的依赖分析）决定，后者由使用者显式调用。`RefCountLifetimePolicy` 需要 `retain` / `release` 接口，待 `Texture` / `Buffer` 共享路径实现时补充。
+`acquire` / `retire` 的 token 由策略生成；对未知或已 retire 的 token 调用 `retire` 返回 `InvalidLifetimeToken`。自动与手动策略共用 token 跟踪机制，区别是 retire 时机：前者由框架（Renderer 的依赖分析）决定，后者由使用者显式调用。`RefCountLifetimePolicy` 实现 `retain` / `release`：`acquire` 创建 count=1 的 token，最后一个 `release` 才把 deleter 推入 `DeletionQueue`；`retire` 等价于释放一个引用。图形资源目前尚未接入共享路径，因此该策略暂不用于 `Texture` / `Buffer`。
 
 `CullPolicy` 的已冻结版本：
 
@@ -1687,6 +1694,9 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `retire` 安排延迟删除                                      | §9、06 §2.2 | 同上 | `RetireSchedulesDeletion` |
 | 未知或重复 `retire` 返回 `InvalidLifetimeToken`            | §9、06 §2.2 | 同上 | `RetireUnknownTokenFails` / `RetireTwiceFails` |
 | `collectGarbage` 只销毁越过 retire_value 的资源             | §9、06 §2.2 | 同上 | `CollectGarbageRespectsTimeline` |
+| `RefCountLifetimePolicy` 最后一个 release 才删除           | §9、06 §2.2 | 同上 | `RefCountRetainsUntilLastRelease` |
+| `RefCountLifetimePolicy` 拒绝未知 token                     | §9、06 §2.2 | 同上 | `RefCountRejectsUnknownTokens` |
+| `RefCountLifetimePolicy::retire` 释放一个引用              | §9、06 §2.2 | 同上 | `RefCountRetireDropsOneReference` |
 | 策略契约 ①–⑧ / ①–⑦ / 等                                    | §9   | 见各策略测试文件                           | 见各文件                              |
 
 ------
