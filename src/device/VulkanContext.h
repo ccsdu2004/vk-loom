@@ -127,6 +127,9 @@ public:
         uint32_t width, uint32_t height, uint32_t depth,
         uint32_t mip_levels, uint32_t array_layers, VkFormat format,
         VkImageUsageFlags usage);
+    Expected<void, Error> uploadImage(ImageAllocation& image, uint32_t width,
+                                      uint32_t height,
+                                      std::span<const std::byte> pixels);
     void destroyImage(ImageAllocation& allocation) noexcept;
     Expected<void, Error> waitIdle();
 

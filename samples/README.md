@@ -13,7 +13,8 @@
 | `tessellation` | 细分着色器管线（TCS / TES） | `tessellation_control_shader` / `tessellation_evaluation_shader`、`patch_control_points` | 显式描述管线阶段；缺少设备能力时 `create_material` 返回错误 |
 | `geometry` | 几何着色器阶段 | `geometry_shader` | 阶段装配完全由 `MaterialDesc` 声明，框架不做 SPIR-V reflection |
 | `obj_model` | OBJ 模型加载、索引网格、相机、Blinn-Phong 光照与 push constants | `importObj()`、`Camera`、binding 1/2 uniform、`push_constants` | 数据契约优先；导入逻辑已收敛为公共 `importObj`，示例只负责渲染 |
-| `scene_benchmark` | 对比 CPU 排序与 GPU-driven 的 CPU 提交耗时 | `Profile::Simple` / `Profile::LargeScene`、`Renderer::submit` | 用可重复的基准数据验证策略组合收益；不把性能判断藏在文档里 |
+| `scene_benchmark` | 对比 CPU 排序与 GPU-driven 的 CPU 提交耗时 | `Profile::Simple` / `Profile::LargeScene`、`Renderer::submit`、逐 item transform SSBO | 用可重复的基准数据验证策略组合收益；GPU-driven 路径可利用 storage transform 合并 indirect draw |
+| `textured_quad` | CPU 像素上传纹理与采样 | `Renderer::createTexture`、`Material::setTexture`、`MaterialDesc::image_views` | 把“上传像素”暴露为显式 API；示例只负责数据与 shader |
 
 ## 运行
 
@@ -25,6 +26,7 @@ build\samples\Debug\geometry_sample.exe --frames 3
 build\samples\Debug\obj_model.exe --frames 3
 build\samples\Debug\obj_model.exe --frames 3 --model samples\obj_model\assets\cube.obj
 build\samples\Debug\scene_benchmark.exe --items 2048 --frames 60
+build\samples\Debug\textured_quad.exe --frames 3
 ```
 
 `scene_benchmark` 默认计时 60 帧，建议用 Release 配置对比；Debug + validation

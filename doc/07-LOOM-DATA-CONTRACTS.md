@@ -1066,6 +1066,8 @@ public:
     // 资源创建
     Expected<MeshOwner, Error>     create_mesh(MeshData);
     Expected<MaterialOwner, Error> create_material(MaterialDesc);
+    Expected<TextureOwner, Error>  create_texture(
+        const TextureDesc&, std::span<const std::byte> pixels);
 
     // 相机注册
     void set_camera(Camera*);   // nullptr 表示取消注册
@@ -1103,6 +1105,7 @@ public:
 - `submit` 不立即发 draw，只把 items 推入本帧列表。
 - **`submit` 对 `bounds` 的处理**：若 `item.bounds.isValid() == false`，框架用 `transformBounds(item.mesh->localBounds(), item.world_transform)` 自动补全；若 `isValid() == true`，使用使用者提供的值。
 - `graph()` 返回的引用在 `Renderer` 生命周期内有效，**不得跨帧持有**。
+- `create_texture(desc, pixels)` 上传 CPU 像素并返回 `TextureOwner`，可直接传给 `Material::setTexture`。当前只支持 `mip_levels == 1` 且 `array_layers == 1`（否则返回 `NotImplemented`）；`pixels` 字节数必须等于 `width * height * format 字节数`（否则返回 `InvalidAllocationRequest`）。上传完成后纹理处于 `SHADER_READ_ONLY_OPTIMAL`。
 - `set_*_policy` **返回 `Expected<void, Error>`**，在以下情况返回错误：
   - 帧中间调用（`begin_frame` 之后、`end_frame` 之前）→ `PolicyChangeMidFrame`
   - 非法组合（见 `06-LOOM-CHOICE-POINTS.md` §2.0 兼容性矩阵）→ `InvalidPolicyCombination`
@@ -1665,6 +1668,7 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `pollEvents` 更新 framebuffer 尺寸                        | §4.1 | 同上                                       | `WindowResizeUpdatesFramebufferSize`  |
 | `isOpen` 在 close 后返回 `false`                          | §4.1 | 同上                                       | `WindowCloseSetsNotOpen`              |
 | `Renderer::draw` 等价于 `submit` 的单 item 版本            | §6.1 | `test/contract/RendererContract.h`        | `DrawEquivalentToSubmitSingle`        |
+| `Renderer::createTexture` 上传像素并校验尺寸               | §6.1 | 同上                                       | `CreateTextureUploadsPixels`          |
 | `Renderer::submit` 对无效 bounds 自动补全                  | §6.1 | 同上                                       | `SubmitFillsInvalidBounds`            |
 | `Renderer::set_*_policy` 帧中间调用返回错误                | §6.1 | 同上                                       | `SetPolicyRejectedMidFrame`           |
 | `Renderer::set_*_policy` 非法组合返回错误                  | §6.1 | 同上                                       | `SetPolicyRejectedInvalidCombination` |

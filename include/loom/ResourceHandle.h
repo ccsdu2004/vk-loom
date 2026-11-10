@@ -156,6 +156,7 @@ ResourceView<T>::ResourceView(const SharedResource<T>& shared) noexcept
 using MeshOwner     = OwnedResource<Mesh>;
 using MaterialOwner = OwnedResource<Material>;
 using PipelineOwner = OwnedResource<Pipeline>;
+using TextureOwner  = OwnedResource<Texture>;
 
 using MeshHandle     = ResourceView<Mesh>;
 using MaterialHandle = ResourceView<Material>;

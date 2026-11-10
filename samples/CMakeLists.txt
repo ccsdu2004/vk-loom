@@ -53,6 +53,14 @@ if(LOOM_VULKAN_FOUND)
         obj_model/shaders/model.frag
     )
 
+    add_executable(textured_quad textured_quad/Main.cpp)
+    target_link_libraries(textured_quad PRIVATE loom::loom)
+    loom_compile_shaders(
+        textured_quad LOOM_TEXTURED_SHADER_DIR
+        textured_quad/shaders/quad.vert
+        textured_quad/shaders/quad.frag
+    )
+
     add_executable(scene_benchmark scene_benchmark/Main.cpp)
     target_link_libraries(scene_benchmark PRIVATE loom::loom)
     loom_compile_shaders(

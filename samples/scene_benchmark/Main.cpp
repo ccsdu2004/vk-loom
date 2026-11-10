@@ -83,8 +83,9 @@ bool runBenchmark(loom::Window& window, loom::Profile profile,
         .vertex_shader = std::string(LOOM_BENCH_SHADER_DIR) + "/bench.vert.spv",
         .fragment_shader =
             std::string(LOOM_BENCH_SHADER_DIR) + "/bench.frag.spv",
-        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))},
-                            {2, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .uniform_buffers = {{2, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .storage_buffers = {{3}},
+        .item_transform_buffer_binding = 3,
         .requires_depth = true,
         .cull_mode = loom::CullMode::None,
     });

@@ -1006,6 +1006,113 @@ void VulkanContext::destroyImage(ImageAllocation& allocation) noexcept {
     allocation = {};
 }
 
+Expected<void, Error> VulkanContext::uploadImage(
+    ImageAllocation& image, uint32_t width, uint32_t height,
+    std::span<const std::byte> pixels) {
+    if (device_ == VK_NULL_HANDLE || upload_pool_ == VK_NULL_HANDLE ||
+        upload_fence_ == VK_NULL_HANDLE || image.image == VK_NULL_HANDLE ||
+        width == 0 || height == 0 || pixels.empty()) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "VulkanContext::uploadImage: invalid upload request"};
+    }
+
+    auto staging = createMappedBuffer(pixels.size(),
+                                      VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    if (!staging) {
+        return staging.error();
+    }
+    std::memcpy(staging->mapped, pixels.data(), pixels.size());
+
+    VkResult result = vkResetCommandPool(device_, upload_pool_, 0);
+    if (result != VK_SUCCESS) {
+        destroyBuffer(*staging);
+        return vulkanError("vkResetCommandPool", result);
+    }
+
+    VkCommandBufferAllocateInfo allocate_info{};
+    allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    allocate_info.commandPool = upload_pool_;
+    allocate_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    allocate_info.commandBufferCount = 1;
+
+    VkCommandBuffer command_buffer = VK_NULL_HANDLE;
+    result = vkAllocateCommandBuffers(device_, &allocate_info, &command_buffer);
+    if (result != VK_SUCCESS) {
+        destroyBuffer(*staging);
+        return vulkanError("vkAllocateCommandBuffers", result);
+    }
+
+    VkCommandBufferBeginInfo begin_info{};
+    begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    result = vkBeginCommandBuffer(command_buffer, &begin_info);
+
+    VkImageMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = image.image;
+    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.baseMipLevel = 0;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.baseArrayLayer = 0;
+    barrier.subresourceRange.layerCount = 1;
+
+    if (result == VK_SUCCESS) {
+        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.srcAccessMask = 0;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                             nullptr, 1, &barrier);
+
+        VkBufferImageCopy region{};
+        region.bufferOffset = 0;
+        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        region.imageSubresource.mipLevel = 0;
+        region.imageSubresource.baseArrayLayer = 0;
+        region.imageSubresource.layerCount = 1;
+        region.imageExtent = {width, height, 1};
+        vkCmdCopyBufferToImage(command_buffer, staging->buffer, image.image,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                               &region);
+
+        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
+                             nullptr, 0, nullptr, 1, &barrier);
+
+        result = vkEndCommandBuffer(command_buffer);
+    }
+
+    if (result == VK_SUCCESS) {
+        result = vkResetFences(device_, 1, &upload_fence_);
+    }
+    if (result == VK_SUCCESS) {
+        VkSubmitInfo submit_info{};
+        submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submit_info.commandBufferCount = 1;
+        submit_info.pCommandBuffers = &command_buffer;
+        result = vkQueueSubmit(graphics_queue_, 1, &submit_info, upload_fence_);
+    }
+    if (result == VK_SUCCESS) {
+        result = vkWaitForFences(
+            device_, 1, &upload_fence_, VK_TRUE,
+            std::numeric_limits<uint64_t>::max());
+    }
+
+    vkFreeCommandBuffers(device_, upload_pool_, 1, &command_buffer);
+    destroyBuffer(*staging);
+    if (result != VK_SUCCESS) {
+        return vulkanError("VulkanContext::uploadImage", result);
+    }
+    return {};
+}
+
 Expected<void, Error> VulkanContext::waitIdle() {
     if (device_ == VK_NULL_HANDLE) {
         return Error{Error::Code::VulkanCreationFailed,

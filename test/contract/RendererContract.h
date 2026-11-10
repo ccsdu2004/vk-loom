@@ -9,6 +9,7 @@
 #include <loom/internal/GpuDriven.h>
 #include <loom/internal/RendererDiagnostics.h>
 #include <loom/internal/ResourceFactory.h>
+#include <loom/internal/Texture.h>
 #include <loom/policy/SubmitPolicy.h>
 
 #include <vulkan/vulkan.h>
@@ -16,6 +17,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -23,6 +25,7 @@
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace {
 
@@ -330,6 +333,60 @@ TEST(Renderer, CustomDepthFormatRunsFrames) {
         renderer.draw(mesh->view(), material->view());
         renderer.endFrame();
     }
+}
+
+TEST(Renderer, CreateTextureUploadsPixels) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer texture upload",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    std::vector<std::uint8_t> pixels(4u * 4u * 4u, 0x7Fu);
+    auto texture = renderer.createTexture(
+        loom::TextureDesc{
+            .format = loom::TextureFormat::RGBA8_SRGB,
+            .width = 4,
+            .height = 4,
+        },
+        std::span<const std::byte>(
+            reinterpret_cast<const std::byte*>(pixels.data()),
+            pixels.size()));
+    ASSERT_TRUE(texture);
+    EXPECT_TRUE(texture->get()->nativeView() != nullptr);
+
+    auto short_data = renderer.createTexture(
+        loom::TextureDesc{
+            .format = loom::TextureFormat::RGBA8_SRGB,
+            .width = 4,
+            .height = 4,
+        },
+        std::span<const std::byte>(
+            reinterpret_cast<const std::byte*>(pixels.data()), 4));
+    ASSERT_FALSE(short_data);
+    EXPECT_EQ(short_data.error().code,
+              loom::Error::Code::InvalidAllocationRequest);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .image_views = {{0}},
+    });
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(material->get()->setTexture(0, texture->view()));
+
+    renderer.beginFrame();
+    renderer.draw(mesh->view(), material->view());
+    renderer.endFrame();
 }
 
 TEST(Renderer, MeshUploadsVertexBuffer) {

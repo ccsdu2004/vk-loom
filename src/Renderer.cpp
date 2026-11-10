@@ -7,6 +7,7 @@
 #include <loom/internal/FrameContextState.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/internal/ResourceManager.h>
+#include <loom/internal/Texture.h>
 
 #include "device/VulkanCommandBuffer.h"
 #include "device/VulkanContext.h"
@@ -89,6 +90,33 @@ struct GpuResourceLifetime {
 
     std::function<void()> destroy;
 };
+
+VkFormat toVulkanFormat(TextureFormat format) noexcept {
+    switch (format) {
+        case TextureFormat::RGBA8_UNORM:
+            return VK_FORMAT_R8G8B8A8_UNORM;
+        case TextureFormat::RGBA8_SRGB:
+            return VK_FORMAT_R8G8B8A8_SRGB;
+        case TextureFormat::RGBA16_FLOAT:
+            return VK_FORMAT_R16G16B16A16_SFLOAT;
+        case TextureFormat::RGBA32_FLOAT:
+            return VK_FORMAT_R32G32B32A32_SFLOAT;
+    }
+    return VK_FORMAT_R8G8B8A8_UNORM;
+}
+
+uint32_t textureFormatBytes(TextureFormat format) noexcept {
+    switch (format) {
+        case TextureFormat::RGBA8_UNORM:
+        case TextureFormat::RGBA8_SRGB:
+            return 4;
+        case TextureFormat::RGBA16_FLOAT:
+            return 8;
+        case TextureFormat::RGBA32_FLOAT:
+            return 16;
+    }
+    return 4;
+}
 
 FrameParams makeFrameParams(const Camera* camera, const Camera& default_camera,
                             float elapsed_time) {
@@ -424,6 +452,79 @@ Expected<MaterialOwner, Error> Renderer::createMaterial(MaterialDesc desc) {
     impl_->gpu_resources.push_back(lifetime);
 
     return impl_->resource_manager->adopt(material->release());
+}
+
+Expected<TextureOwner, Error> Renderer::createTexture(
+    const TextureDesc& desc, std::span<const std::byte> pixels) {
+    if (impl_ == nullptr) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::createTexture: renderer is empty"};
+    }
+    if (desc.width == 0 || desc.height == 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::createTexture: invalid texture extent"};
+    }
+    if (desc.mip_levels != 1 || desc.array_layers != 1) {
+        return Error{Error::Code::NotImplemented,
+                     "Renderer::createTexture: only single mip/layer uploads "
+                     "are supported"};
+    }
+
+    const uint64_t expected_bytes =
+        static_cast<uint64_t>(desc.width) * desc.height *
+        textureFormatBytes(desc.format);
+    if (pixels.size() != expected_bytes) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::createTexture: pixel data size does not match "
+                     "the texture descriptor"};
+    }
+
+    const VkFormat format = toVulkanFormat(desc.format);
+    auto image = impl_->context->createImage(
+        desc.width, desc.height, 1, 1, 1, format,
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+    if (!image) {
+        return image.error();
+    }
+
+    auto uploaded = impl_->context->uploadImage(*image, desc.width, desc.height,
+                                                pixels);
+    if (!uploaded) {
+        impl_->context->destroyImage(*image);
+        return uploaded.error();
+    }
+
+    VkImageViewCreateInfo view_info{};
+    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view_info.image = image->image;
+    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view_info.format = format;
+    view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    view_info.subresourceRange.levelCount = 1;
+    view_info.subresourceRange.layerCount = 1;
+
+    VkImageView view = VK_NULL_HANDLE;
+    if (vkCreateImageView(impl_->context->device(), &view_info, nullptr,
+                          &view) != VK_SUCCESS) {
+        impl_->context->destroyImage(*image);
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::createTexture: vkCreateImageView failed"};
+    }
+
+    auto texture = std::make_unique<Texture>("uploaded_texture");
+    texture->setNativeView(reinterpret_cast<void*>(view));
+
+    detail::ImageAllocation allocation = *image;
+    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
+    texture->setDestroy([weak_context, allocation, view]() mutable {
+        if (auto context = weak_context.lock()) {
+            (void)context->waitIdle();
+            vkDestroyImageView(context->device(), view, nullptr);
+            context->destroyImage(allocation);
+        }
+    });
+
+    return impl_->resource_manager->adopt(texture.release());
 }
 
 void Renderer::setCamera(Camera* camera) noexcept {

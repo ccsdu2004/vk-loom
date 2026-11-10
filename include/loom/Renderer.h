@@ -43,6 +43,11 @@ public:
     Expected<MeshOwner, Error>     createMesh(MeshData mesh_data);
     Expected<MaterialOwner, Error> createMaterial(MaterialDesc desc);
 
+    // Uploads an RGBA texture from CPU pixels. Only mip_levels == 1 and
+    // array_layers == 1 are supported for now.
+    Expected<TextureOwner, Error> createTexture(
+        const TextureDesc& desc, std::span<const std::byte> pixels);
+
     void setCamera(Camera* camera) noexcept;
 
     void draw(MeshHandle mesh, MaterialHandle material);
