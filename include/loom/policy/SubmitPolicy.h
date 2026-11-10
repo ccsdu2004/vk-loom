@@ -22,6 +22,10 @@ struct SubmitContext {
     BufferHandle indirect_commands;
     uint32_t     indirect_stride = 0;
     bool         gpu_culled = false;
+
+    // Per-item world transforms for materials that declare
+    // MaterialDesc::item_transform_buffer_binding. Ordered like `items`.
+    BufferHandle item_transforms;
 };
 
 class SubmitPolicy {

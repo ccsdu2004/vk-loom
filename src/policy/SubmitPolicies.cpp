@@ -35,7 +35,25 @@ void writeWorldTransform(MaterialHandle material, uint32_t binding,
     }
 }
 
-void drawItem(CommandBuffer& command_buffer, const RenderItem& item) {
+bool usesTransformStorage(MaterialHandle material) noexcept {
+    return material && material.get()->itemTransformBinding() >= 0;
+}
+
+void bindItemTransforms(const SubmitContext& context,
+                        MaterialHandle material) {
+    if (!context.item_transforms || !material) {
+        return;
+    }
+    const int32_t binding = material.get()->itemTransformBinding();
+    if (binding < 0) {
+        return;
+    }
+    (void)material.get()->setStorage(static_cast<uint32_t>(binding),
+                                     context.item_transforms);
+}
+
+void drawItem(CommandBuffer& command_buffer, const RenderItem& item,
+              uint32_t first_instance = 0) {
     if (!item.mesh) {
         return;
     }
@@ -43,14 +61,14 @@ void drawItem(CommandBuffer& command_buffer, const RenderItem& item) {
     const uint32_t index_count =
         static_cast<uint32_t>(item.mesh.get()->indexCount());
     if (index_count > 0) {
-        command_buffer.drawIndexed(index_count);
+        command_buffer.drawIndexed(index_count, 1, 0, 0, first_instance);
         return;
     }
 
     const uint32_t vertex_count =
         static_cast<uint32_t>(item.mesh.get()->vertexCount());
     if (vertex_count > 0) {
-        command_buffer.draw(vertex_count);
+        command_buffer.draw(vertex_count, 1, 0, first_instance);
     }
 }
 
@@ -69,22 +87,27 @@ void bindMesh(CommandBuffer& command_buffer, const RenderItem& item) {
 }
 
 void submitItem(const SubmitContext& context, const RenderItem& item,
-                uint32_t per_item_transform_binding) {
+                uint32_t per_item_transform_binding,
+                uint32_t first_instance) {
     const MaterialHandle material = effectiveMaterial(context, item);
     if (!material) {
         return;
     }
 
+    const bool storage_transforms = usesTransformStorage(material);
     bindMesh(context.command_buffer, item);
-    writeWorldTransform(material, per_item_transform_binding,
-                        item.world_transform);
+    if (!storage_transforms) {
+        writeWorldTransform(material, per_item_transform_binding,
+                            item.world_transform);
+    }
+    bindItemTransforms(context, material);
     if (item.mesh) {
         context.command_buffer.bindMaterial(
             material, item.mesh.get()->vertexLayout());
     } else {
         context.command_buffer.bindMaterial(material, VertexLayout{});
     }
-    drawItem(context.command_buffer, item);
+    drawItem(context.command_buffer, item, first_instance);
 }
 
 class ImmediateSubmitPolicy final : public SubmitPolicy {
@@ -137,8 +160,9 @@ const char* ImmediateSubmitPolicy::name() const noexcept {
 }
 
 void ImmediateSubmitPolicy::submit(const SubmitContext& context) {
-    for (const RenderItem& item : context.items) {
-        submitItem(context, item, per_item_transform_binding_);
+    for (uint32_t index = 0; index < context.items.size(); ++index) {
+        submitItem(context, context.items[index],
+                   per_item_transform_binding_, index);
     }
 }
 
@@ -175,7 +199,7 @@ void CpuSortedSubmitPolicy::submit(const SubmitContext& context) {
 
     for (const Entry& entry : entries_) {
         submitItem(context, context.items[entry.index],
-                   per_item_transform_binding_);
+                   per_item_transform_binding_, entry.index);
     }
 
     entries_.clear();
@@ -203,9 +227,11 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
 
         const Mesh* mesh = item.mesh ? item.mesh.get() : nullptr;
         const bool indexed = mesh != nullptr && mesh->indexCount() > 0;
+        const bool storage_transforms = usesTransformStorage(material);
         const bool can_batch =
             mesh != nullptr &&
-            !material.get()->declaresUniform(per_item_transform_binding_);
+            (storage_transforms ||
+             !material.get()->declaresUniform(per_item_transform_binding_));
 
         uint32_t run_length = 1;
         if (can_batch) {
@@ -229,10 +255,11 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
         }
 
         bindMesh(context.command_buffer, item);
-        if (!can_batch) {
+        if (!can_batch && !storage_transforms) {
             writeWorldTransform(material, per_item_transform_binding_,
                                 item.world_transform);
         }
+        bindItemTransforms(context, material);
         if (mesh != nullptr) {
             context.command_buffer.bindMaterial(material,
                                                 mesh->vertexLayout());

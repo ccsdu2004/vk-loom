@@ -62,6 +62,10 @@ struct MaterialDesc {
     std::vector<ImageViewDesc>         image_views;
     std::vector<PushConstantRangeDesc> push_constants;
 
+    // Optional storage buffer binding that receives one world transform per
+    // submitted item (shader indexes it with gl_InstanceIndex). -1 disables.
+    int32_t   item_transform_buffer_binding = -1;
+
     bool      requires_depth = false;
     bool      depth_test     = true;
     bool      depth_write    = true;
@@ -91,6 +95,9 @@ public:
 
     // True when `binding` is declared as a uniform buffer in MaterialDesc.
     bool declaresUniform(uint32_t binding) const noexcept;
+
+    // Storage binding that receives per-item world transforms, or -1.
+    int32_t itemTransformBinding() const noexcept;
 
     struct Binding {
         uint32_t                   binding;

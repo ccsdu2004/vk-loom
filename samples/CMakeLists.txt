@@ -52,4 +52,12 @@ if(LOOM_VULKAN_FOUND)
         obj_model/shaders/model.vert
         obj_model/shaders/model.frag
     )
+
+    add_executable(scene_benchmark scene_benchmark/Main.cpp)
+    target_link_libraries(scene_benchmark PRIVATE loom::loom)
+    loom_compile_shaders(
+        scene_benchmark LOOM_BENCH_SHADER_DIR
+        scene_benchmark/shaders/bench.vert
+        scene_benchmark/shaders/bench.frag
+    )
 endif()

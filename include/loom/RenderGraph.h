@@ -39,6 +39,10 @@ public:
     void setIndirectDraw(BufferHandle commands, uint32_t stride,
                          bool enabled);
 
+    // Supplies per-item world transforms to submit policies for the next
+    // execute(). Pass an empty handle to disable.
+    void setItemTransforms(BufferHandle transforms);
+
     std::string exportDot() const;
     std::string exportJson() const;
 

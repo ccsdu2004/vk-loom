@@ -377,6 +377,9 @@ struct MaterialDesc {
     std::vector<ImageViewDesc>         image_views;
     std::vector<PushConstantRangeDesc> push_constants;
 
+    // 可选：接收逐 item world transform 的 storage binding；-1 关闭
+    int32_t item_transform_buffer_binding = -1;
+
     // 管线状态（全部有默认值，覆盖常见场景）
     bool      requires_depth = false;      // 仅提示 Simple / Compatible / LargeScene 的默认 forward pass；自定义图以 createDepth 为准
     bool      depth_test     = true;       // 仅 requires_depth=true 时生效
@@ -508,6 +511,7 @@ public:
     PipelineHandle pipeline() const noexcept;
     std::span<const std::byte> pushConstantData() const noexcept;
     bool declaresUniform(uint32_t binding) const noexcept;
+    int32_t itemTransformBinding() const noexcept;
 
     // 当前已解析的绑定快照，供 SubmitPolicy 生成实际的 VkWriteDescriptorSet
     struct Binding {
@@ -534,6 +538,7 @@ public:
 - `Material::setUniform` 的数据长度必须等于 `UniformBufferDesc::size`，否则返回 `InvalidMaterialUniformSize`。
 - `Material::setPushConstants` 要求 `MaterialDesc::push_constants` 非空，且数据长度不得超过声明范围的最大 `offset + size`，否则返回 `InvalidMaterialUniformSize`；数据在 `bindMaterial` 时通过 `vkCmdPushConstants` 写入。
 - `Material::declaresUniform(binding)` 只反映 `MaterialDesc::uniform_buffers` 的声明，不受 `setUniform` 调用影响；`GpuDrivenSubmitPolicy` 用它判断是否可以安全合并间接绘制。
+- `MaterialDesc::item_transform_buffer_binding` 若非负，必须同时出现在 `storage_buffers` 中，否则 `create_material` 返回 `InvalidMaterialBinding`。`Material::itemTransformBinding()` 返回该值（未设置时为 -1）；`SubmitPolicy` 用它选择 per-item transform SSBO 路径。
 - 每个 uniform binding 的 GPU buffer 是 `kUniformBufferSlices`（1024）个按 `minUniformBufferOffsetAlignment` 对齐的切片；`bindMaterial` / `bindComputeMaterial` 每次绑定选用新的切片并传 dynamic offset。这样同一材质被多个 item 共享时，每个 draw 持有独立 uniform 值，且不会覆盖仍在执行的上一帧。
 - `Material` 是**可变绑定集** [ADR-005]：创建后可以通过 `set_*` 更新 uniform/storage/texture/push constant，不触发管线重建。
 - `Material::pipeline()` 返回的句柄由 `CommandBuffer::bindMaterial` 使用；公开 API 不提供单独的 `bindPipeline`（ADR-017）。
@@ -1156,6 +1161,11 @@ struct SubmitContext {
     const FrameContext&        frame;
     std::span<const RenderItem> items;          // 本帧 items（已剔除后的可见集）
     MaterialHandle             override_material; // ADR-015；空视图 = 使用 item.material
+
+    BufferHandle indirect_commands;
+    uint32_t     indirect_stride;
+    bool         gpu_culled;
+    BufferHandle item_transforms; // 与 items 同序的 mat4 SSBO
 };
 
 class SubmitPolicy {
@@ -1180,6 +1190,8 @@ std::unique_ptr<SubmitPolicy> createImmediateSubmitPolicy(
 - `items` 是 `CullPolicy` 处理后的可见集；若未启用剔除，则是 `Renderer::submit` 推入的原始列表。材质覆盖不改变这个集合。剔除发生在 pass 执行之前，使用 `Renderer::set_camera` 注册的默认相机；pass 级 `PassBuilder::set_camera` 不改变剔除结果（06 §2.6）。
 - `command_buffer` 已处于录制状态（`RenderGraph` 负责 begin/end），策略只追加命令。
 - `override_material` [ADR-015] 由 `PassBuilder::submitItems()` 的实参填充；空视图表示逐个使用 `item.material`，非空表示本批全部使用它。策略不得改写 `items` 或 `override_material`。
+- 当材质声明 `item_transform_buffer_binding >= 0` 时，`SubmitPolicy` 把该 storage binding 指向 `context.item_transforms`，并跳过逐 item uniform 写入（ADR-016 的 binding 1 路径）。CPU 路径使用 `firstInstance = item 在 items 中的下标`；GPU-driven 路径由 indirect 命令的 `firstInstance` 携带同一值，shader 用 `gl_InstanceIndex` 索引变换数组。此模式下允许按 mesh / material 合并 indirect draw。
+- `item_transforms` 与 `items` 同序，生命周期只到本次 `execute()`；`Renderer` 负责每帧上传并插入 host-write → vertex-shader-read 屏障。
 
 ### 7.1 `PassBuilder`
 

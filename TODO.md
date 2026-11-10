@@ -64,6 +64,7 @@
 
 - [x] 修复 GPU cull 正确性：非索引 mesh 也走 `vkCmdDrawIndirect`（与索引命令共用 5-uint 槽位）；被剔除项写入 0 count，无需 CPU 回读
 - [x] GPU-driven 提交批处理：连续且共享同一 mesh / material / 索引类型的 item 合并为一次 indirect draw；仅对未声明逐 item transform binding 的材质启用（`multiDrawIndirect` 级别）
+- [x] 逐 item transform SSBO：`MaterialDesc::item_transform_buffer_binding` + `SubmitContext::item_transforms`；CPU 路径用 `firstInstance`、GPU 路径由 compute 写入 item index，shader 用 `gl_InstanceIndex` 索引，storage 材质也可合批
 - [x] 增加 GPU-driven 回读测试：校验 indirect 命令的 `indexCount`、剔除项 0 count、`visible_count` 与 `visible_indices`
 - [x] 补充 GPU-driven 设计说明 / ADR（`ADR-022`：compute binding、帧槽复用、无 compute 时的 CPU fallback）
 
@@ -85,6 +86,7 @@
 - [x] shader 资产路径 / 预编译规则统一：`cmake/LoomShaders.cmake` 在构建时调用 `glslangValidator`，示例只保留 `.vert/.frag/.geom/.tesc/.tese/.comp` 源码
 - [x] time-driven 参数统一注入：`FrameContext::frameParams()` 暴露 `FrameParams`，示例改用 `frameParams().time_seconds`
 - [x] `samples/README.md` 记录示例与后续接口方向
+- [x] `scene_benchmark`：对比 `Simple + CpuSorted` 与 `LargeScene + GpuDriven + GpuCull` 的 CPU 提交耗时
 
 ## 阻塞项
 

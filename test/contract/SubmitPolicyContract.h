@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -48,6 +49,21 @@ std::unique_ptr<MaterialHolder> makeMaterialHolder(bool declare_transform,
         desc.uniform_buffers.push_back(
             {binding, static_cast<uint32_t>(sizeof(glm::mat4))});
     }
+
+    auto created = loom::detail::ResourceFactory::makeMaterial(desc);
+    if (!created) {
+        return nullptr;
+    }
+    return std::make_unique<MaterialHolder>(std::move(*created));
+}
+
+std::unique_ptr<MaterialHolder> makeTransformStorageMaterialHolder(
+    uint32_t binding = 3) {
+    loom::MaterialDesc desc;
+    desc.vertex_shader = "basic.vert.spv";
+    desc.fragment_shader = "basic.frag.spv";
+    desc.storage_buffers.push_back({binding});
+    desc.item_transform_buffer_binding = static_cast<int32_t>(binding);
 
     auto created = loom::detail::ResourceFactory::makeMaterial(desc);
     if (!created) {
@@ -97,6 +113,7 @@ struct DrawRecord {
     bool            has_transform = false;
     bool            indexed = false;
     uint32_t        count = 0;
+    uint32_t        first_instance = 0;
 };
 
 class RecordingCommandBuffer final : public loom::CommandBuffer {
@@ -130,8 +147,7 @@ public:
               uint32_t first_vertex, uint32_t first_instance) override {
         (void)instance_count;
         (void)first_vertex;
-        (void)first_instance;
-        recordDraw(vertex_count, false);
+        recordDraw(vertex_count, false, first_instance);
     }
 
     void drawIndexed(uint32_t index_count, uint32_t instance_count,
@@ -140,8 +156,7 @@ public:
         (void)instance_count;
         (void)first_index;
         (void)vertex_offset;
-        (void)first_instance;
-        recordDraw(index_count, true);
+        recordDraw(index_count, true, first_instance);
     }
 
     void drawIndexedIndirect(loom::BufferHandle buffer, uint64_t offset,
@@ -188,11 +203,13 @@ public:
     uint32_t                  layout_stride = 0;
 
 private:
-    void recordDraw(uint32_t count, bool indexed) {
+    void recordDraw(uint32_t count, bool indexed,
+                    uint32_t first_instance = 0) {
         DrawRecord record;
         record.material = bound_material_;
         record.indexed = indexed;
         record.count = count;
+        record.first_instance = first_instance;
         captureTransform(record);
         draws.push_back(record);
     }
@@ -562,6 +579,128 @@ TEST(SubmitPolicy, GpuDrivenUsesIndirectCommandsWhenProvided) {
     EXPECT_TRUE(command_buffer.draws.empty());
     EXPECT_EQ(command_buffer.vertex_bind_calls, 2u);
     EXPECT_EQ(command_buffer.index_bind_calls, 2u);
+}
+
+TEST(SubmitPolicy, ImmediateUsesItemTransformStorage) {
+    auto material = makeTransformStorageMaterialHolder(3);
+    auto mesh = makeMeshHolder(true);
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(mesh);
+    attachDummyGpuBuffers(*mesh, true);
+
+    const std::vector<loom::RenderItem> items = {
+        makeItem(*material, *mesh, 0),
+        makeItem(*material, *mesh, 1),
+    };
+
+    loom::detail::FrameContextState state;
+    auto frame = makeFrame(state);
+    const loom::FrameParams params;
+    RecordingCommandBuffer command_buffer;
+
+    loom::Buffer transforms("item.transforms");
+    loom::BorrowedResource<loom::Buffer> borrowed(&transforms);
+    loom::BufferHandle transform_handle(borrowed);
+
+    loom::SubmitContext context{command_buffer, params, frame, items, {}};
+    context.item_transforms = transform_handle;
+
+    auto policy = loom::createImmediateSubmitPolicy();
+    ASSERT_TRUE(policy);
+    policy->submit(context);
+
+    ASSERT_EQ(command_buffer.draws.size(), 2u);
+    EXPECT_EQ(command_buffer.draws[0].first_instance, 0u);
+    EXPECT_EQ(command_buffer.draws[1].first_instance, 1u);
+    EXPECT_FALSE(command_buffer.draws[0].has_transform);
+
+    bool found_binding = false;
+    for (const loom::Material::Binding& binding :
+         material->storage->bindings()) {
+        if (binding.binding == 3 &&
+            std::holds_alternative<loom::BufferHandle>(binding.resource)) {
+            found_binding = true;
+            EXPECT_EQ(std::get<loom::BufferHandle>(binding.resource).get(),
+                      &transforms);
+        }
+    }
+    EXPECT_TRUE(found_binding);
+}
+
+TEST(SubmitPolicy, CpuSortedMapsFirstInstanceToItemIndex) {
+    auto material = makeTransformStorageMaterialHolder(3);
+    auto mesh = makeMeshHolder(true);
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(mesh);
+    attachDummyGpuBuffers(*mesh, true);
+
+    const std::vector<loom::RenderItem> items = {
+        makeItem(*material, *mesh, 30),
+        makeItem(*material, *mesh, 10),
+        makeItem(*material, *mesh, 20),
+    };
+
+    loom::detail::FrameContextState state;
+    auto frame = makeFrame(state);
+    const loom::FrameParams params;
+    RecordingCommandBuffer command_buffer;
+
+    loom::Buffer transforms("item.transforms");
+    loom::BorrowedResource<loom::Buffer> borrowed(&transforms);
+    loom::BufferHandle transform_handle(borrowed);
+
+    loom::SubmitContext context{command_buffer, params, frame, items, {}};
+    context.item_transforms = transform_handle;
+
+    auto policy = loom::createCpuSortedSubmitPolicy();
+    ASSERT_TRUE(policy);
+    policy->submit(context);
+
+    ASSERT_EQ(command_buffer.draws.size(), 3u);
+    EXPECT_EQ(command_buffer.draws[0].first_instance, 1u);
+    EXPECT_EQ(command_buffer.draws[1].first_instance, 2u);
+    EXPECT_EQ(command_buffer.draws[2].first_instance, 0u);
+}
+
+TEST(SubmitPolicy, GpuDrivenBatchesWithTransformStorage) {
+    auto material = makeTransformStorageMaterialHolder(3);
+    auto mesh = makeMeshHolder(true);
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(mesh);
+    attachDummyGpuBuffers(*mesh, true);
+
+    const std::vector<loom::RenderItem> items = {
+        makeItem(*material, *mesh, 0),
+        makeItem(*material, *mesh, 1),
+        makeItem(*material, *mesh, 2),
+    };
+
+    auto policy = loom::createGpuDrivenSubmitPolicy();
+    ASSERT_TRUE(policy);
+
+    loom::detail::FrameContextState state;
+    auto frame = makeFrame(state);
+    const loom::FrameParams params;
+    RecordingCommandBuffer command_buffer;
+
+    loom::Buffer commands("gpu.commands");
+    loom::BorrowedResource<loom::Buffer> borrowed(&commands);
+    loom::BufferHandle command_handle(borrowed);
+    loom::Buffer transforms("item.transforms");
+    loom::BorrowedResource<loom::Buffer> borrowed_transforms(&transforms);
+    loom::BufferHandle transform_handle(borrowed_transforms);
+
+    loom::SubmitContext context{command_buffer, params, frame, items, {}};
+    context.indirect_commands = command_handle;
+    context.indirect_stride = 20;
+    context.gpu_culled = true;
+    context.item_transforms = transform_handle;
+
+    policy->submit(context);
+
+    EXPECT_EQ(command_buffer.indirect_draws, 1u);
+    EXPECT_EQ(command_buffer.last_indirect_count, 3u);
+    EXPECT_TRUE(command_buffer.draws.empty());
 }
 
 TEST(SubmitPolicy, GpuDrivenBatchesConsecutiveSharedMeshAndMaterial) {

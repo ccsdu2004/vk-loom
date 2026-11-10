@@ -78,12 +78,12 @@ void main() {
             commands[base + 1] = 1;
             commands[base + 2] = item.first_index;
             commands[base + 3] = uint(item.vertex_offset);
-            commands[base + 4] = 0;
+            commands[base + 4] = id;
         } else {
             commands[base + 0] = item.vertex_count;
             commands[base + 1] = 1;
             commands[base + 2] = 0;
-            commands[base + 3] = 0;
+            commands[base + 3] = id;
             commands[base + 4] = 0;
         }
 

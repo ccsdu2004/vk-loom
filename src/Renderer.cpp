@@ -3,6 +3,7 @@
 #include <loom/BoundingBox.h>
 #include <loom/Camera.h>
 #include <loom/Window.h>
+#include <loom/internal/Buffer.h>
 #include <loom/internal/FrameContextState.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/internal/ResourceManager.h>
@@ -21,6 +22,7 @@
 #include "policy/AllocatorPoliciesInternal.h"
 #endif
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -127,6 +129,12 @@ struct Renderer::Impl {
         }
         gpu_resources.clear();
 
+        if (context != nullptr && item_transform_token) {
+            (void)context->waitIdle();
+            context->destroyBuffer(item_transform_allocation);
+            item_transform_token.reset();
+        }
+
         if (profile.sync) {
             for (size_t index = 0; index < frame_sync_valid.size(); ++index) {
                 if (frame_sync_valid[index]) {
@@ -149,6 +157,39 @@ struct Renderer::Impl {
         }
     }
 
+    bool ensureItemTransformCapacity(uint32_t count) {
+        if (count <= item_transform_capacity && item_transform_token) {
+            return true;
+        }
+        if (context == nullptr) {
+            return false;
+        }
+
+        const uint32_t capacity = std::max(count, 64u);
+        auto created = context->createMappedBuffer(
+            static_cast<uint64_t>(capacity) * sizeof(glm::mat4),
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        if (!created) {
+            return false;
+        }
+
+        if (item_transform_token) {
+            (void)context->waitIdle();
+            context->destroyBuffer(item_transform_allocation);
+        }
+        item_transform_allocation = *created;
+        item_transform_capacity = capacity;
+        item_transform_token =
+            std::make_unique<Buffer>("frame.item_transforms");
+        item_transform_token->setNativeHandle(
+            reinterpret_cast<void*>(item_transform_allocation.buffer));
+        item_transform_token->setNativeMemory(
+            reinterpret_cast<void*>(item_transform_allocation.memory));
+        item_transform_token->setMappedData(item_transform_allocation.mapped);
+        item_transform_token->setSizeBytes(item_transform_allocation.size);
+        return true;
+    }
+
     Window*                          window = nullptr;
     Profile                          profile;
     std::shared_ptr<ResourceManager> resource_manager;
@@ -157,6 +198,9 @@ struct Renderer::Impl {
     std::shared_ptr<detail::VulkanPipelineCache> pipeline_cache;
     std::shared_ptr<detail::VulkanGpuDrivenBackend> gpu_driven;
     std::vector<std::weak_ptr<GpuResourceLifetime>> gpu_resources;
+    detail::BufferAllocation         item_transform_allocation;
+    std::unique_ptr<Buffer>          item_transform_token;
+    uint32_t                         item_transform_capacity = 0;
     RenderGraph                      graph;
     std::unique_ptr<detail::VulkanCommandBuffer> active_command_buffer;
 
@@ -833,6 +877,61 @@ void Renderer::endFrame() {
             if (index < self.items.size()) {
                 visible_items.push_back(self.items[index]);
             }
+        }
+
+        bool needs_item_transforms = false;
+        for (const RenderItem& item : visible_items) {
+            if (item.material &&
+                item.material.get()->itemTransformBinding() >= 0) {
+                needs_item_transforms = true;
+                break;
+            }
+        }
+
+        if (needs_item_transforms) {
+            if (!self.ensureItemTransformCapacity(
+                    static_cast<uint32_t>(visible_items.size()))) {
+                std::fprintf(stderr,
+                             "loom: Renderer::endFrame: failed to allocate "
+                             "per-item transform buffer\n");
+                self.graph.setItemTransforms({});
+            } else {
+                auto* destination = static_cast<glm::mat4*>(
+                    self.item_transform_allocation.mapped);
+                for (size_t index = 0; index < visible_items.size(); ++index) {
+                    destination[index] =
+                        visible_items[index].world_transform;
+                }
+
+                EscapeHatch escape =
+                    self.active_command_buffer->escapeHatch();
+                auto native = reinterpret_cast<VkCommandBuffer>(
+                    escape.command_buffer());
+                if (native != VK_NULL_HANDLE) {
+                    VkBufferMemoryBarrier barrier{};
+                    barrier.sType =
+                        VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+                    barrier.srcAccessMask = VK_ACCESS_HOST_WRITE_BIT;
+                    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    barrier.buffer =
+                        self.item_transform_allocation.buffer;
+                    barrier.offset = 0;
+                    barrier.size = VK_WHOLE_SIZE;
+                    vkCmdPipelineBarrier(
+                        native, VK_PIPELINE_STAGE_HOST_BIT,
+                        VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 0, nullptr,
+                        1, &barrier, 0, nullptr);
+                }
+
+                BorrowedResource<Buffer> borrowed(
+                    self.item_transform_token.get());
+                BufferHandle transform_handle(borrowed);
+                self.graph.setItemTransforms(transform_handle);
+            }
+        } else {
+            self.graph.setItemTransforms({});
         }
 
         if (self.graph.compile()) {

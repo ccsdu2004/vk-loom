@@ -174,6 +174,7 @@ struct RenderGraph::Impl {
     BufferHandle          indirect_commands;
     uint32_t              indirect_stride = 0;
     bool                  indirect_enabled = false;
+    BufferHandle          item_transforms;
     bool compiled = false;
 
     ~Impl() {
@@ -398,6 +399,7 @@ struct RenderGraph::Impl {
         indirect_commands = {};
         indirect_stride = 0;
         indirect_enabled = false;
+        item_transforms = {};
         compiled = false;
     }
 };
@@ -646,6 +648,7 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
                 context.indirect_commands = impl_->indirect_commands;
                 context.indirect_stride = impl_->indirect_stride;
                 context.gpu_culled = impl_->indirect_enabled;
+                context.item_transforms = impl_->item_transforms;
                 impl_->submit_policy->submit(context);
             }
         }
@@ -664,6 +667,13 @@ void RenderGraph::setIndirectDraw(BufferHandle commands, uint32_t stride,
     impl_->indirect_commands = commands;
     impl_->indirect_stride = stride;
     impl_->indirect_enabled = enabled && static_cast<bool>(commands);
+}
+
+void RenderGraph::setItemTransforms(BufferHandle transforms) {
+    if (impl_ == nullptr) {
+        return;
+    }
+    impl_->item_transforms = transforms;
 }
 
 std::string RenderGraph::exportDot() const {

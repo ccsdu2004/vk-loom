@@ -32,6 +32,7 @@ struct Material::Impl {
     std::vector<StorageBufferDesc>     storage_buffers;
     std::vector<ImageViewDesc>         image_views;
     std::vector<PushConstantRangeDesc> push_constants;
+    int32_t                            item_transform_binding = -1;
     std::map<uint32_t, Entry>          entries;
     std::vector<Binding>               bindings;
     std::vector<std::byte>             push_constant_data;
@@ -219,6 +220,10 @@ bool Material::declaresUniform(uint32_t binding) const noexcept {
     return impl_->findUniform(binding) != nullptr;
 }
 
+int32_t Material::itemTransformBinding() const noexcept {
+    return impl_ != nullptr ? impl_->item_transform_binding : -1;
+}
+
 PipelineHandle Material::pipeline() const noexcept {
     if (impl_ == nullptr || impl_->pipeline == nullptr) {
         return {};
@@ -299,11 +304,28 @@ Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
         }
     }
 
+    if (desc.item_transform_buffer_binding >= 0) {
+        bool declared = false;
+        for (const StorageBufferDesc& storage : desc.storage_buffers) {
+            if (storage.binding ==
+                static_cast<uint32_t>(desc.item_transform_buffer_binding)) {
+                declared = true;
+                break;
+            }
+        }
+        if (!declared) {
+            return Error{Error::Code::InvalidMaterialBinding,
+                         "create_material: item_transform_buffer_binding must "
+                         "be declared in storage_buffers"};
+        }
+    }
+
     auto impl = std::make_unique<Material::Impl>();
     impl->uniform_buffers = desc.uniform_buffers;
     impl->storage_buffers = desc.storage_buffers;
     impl->image_views = desc.image_views;
     impl->push_constants = desc.push_constants;
+    impl->item_transform_binding = desc.item_transform_buffer_binding;
     return std::unique_ptr<Material>(new Material(std::move(impl)));
 }
 

@@ -76,6 +76,7 @@ struct SubmitContext {
   - 索引 item：`{indexCount, instanceCount, firstIndex, vertexOffset, firstInstance}`。
   - 非索引 item：前四个 uint 复用为 `{vertexCount, instanceCount, firstVertex, firstInstance}`；stride 20 对 `vkCmdDrawIndirect` 合法。
   - 被剔除 item 写入 0 count，命令仍保留在原位，索引与 `RenderItem` 顺序一致。
+  - `firstInstance` 写入 item 在输入列表中的下标；配合 `SubmitContext::item_transforms`（mat4 SSBO），shader 用 `gl_InstanceIndex` 取逐 item transform，从而允许 storage-transform 材质合批。
 - compute 后端使用 host-visible + host-coherent 的 storage/indirect buffer；每帧槽位按
   `(frameIndex - 1) % kMaxFrames` 选择，与 command pool 槽位一致。
 - 记录顺序：host 写入 items/planes/counter → `HOST → COMPUTE` 屏障 → dispatch →

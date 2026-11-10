@@ -22,6 +22,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <variant>
 
 namespace {
 
@@ -651,11 +652,16 @@ TEST(Renderer, GpuDrivenReadbackReflectsCulling) {
     visible.bounds.min = glm::vec3(-0.5f, -0.5f, -2.5f);
     visible.bounds.max = glm::vec3(0.5f, 0.5f, -1.5f);
 
+    loom::RenderItem visible_second = visible;
+    visible_second.bounds.min = glm::vec3(0.2f, -0.5f, -2.5f);
+    visible_second.bounds.max = glm::vec3(1.2f, 0.5f, -1.5f);
+
     loom::RenderItem culled = visible;
     culled.bounds.min = glm::vec3(99.0f, -0.5f, -2.5f);
     culled.bounds.max = glm::vec3(100.0f, 0.5f, -1.5f);
 
-    const std::vector<loom::RenderItem> items = {visible, culled};
+    const std::vector<loom::RenderItem> items = {visible, visible_second,
+                                                 culled};
     renderer.submit(items);
 
     renderer.beginFrame();
@@ -663,18 +669,22 @@ TEST(Renderer, GpuDrivenReadbackReflectsCulling) {
 
     loom::detail::GpuDrivenReadback readback;
     ASSERT_TRUE(backend->readbackCull(readback));
-    ASSERT_GE(readback.item_count, 2u);
+    ASSERT_GE(readback.item_count, 3u);
     EXPECT_EQ(readback.indirect_stride, 20u);
-    ASSERT_GE(readback.commands.size(), 10u);
+    ASSERT_GE(readback.commands.size(), 15u);
 
     EXPECT_EQ(readback.commands[0], 3u);
     EXPECT_EQ(readback.commands[1], 1u);
-    EXPECT_EQ(readback.commands[5], 0u);
-    EXPECT_EQ(readback.commands[6], 0u);
+    EXPECT_EQ(readback.commands[4], 0u);
+    EXPECT_EQ(readback.commands[5], 3u);
+    EXPECT_EQ(readback.commands[9], 1u);
+    EXPECT_EQ(readback.commands[10], 0u);
+    EXPECT_EQ(readback.commands[14], 0u);
 
-    EXPECT_EQ(readback.visible_count, 1u);
-    ASSERT_GE(readback.visible_indices.size(), 1u);
+    EXPECT_EQ(readback.visible_count, 2u);
+    ASSERT_GE(readback.visible_indices.size(), 2u);
     EXPECT_EQ(readback.visible_indices[0], 0u);
+    EXPECT_EQ(readback.visible_indices[1], 1u);
 }
 
 TEST(Renderer, MaterialSupportsStorageBufferAndPushConstants) {
@@ -868,6 +878,58 @@ TEST(Renderer, VulkanBuffersUseAllocatorPolicy) {
     renderer.endFrame();
     EXPECT_GE(loom::detail::rendererPolicyAllocationCount(renderer),
               before_graph + 2);
+}
+
+TEST(Renderer, MaterialUsesPerItemTransformStorage) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer item transform storage",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto no_cull = renderer.setCullPolicy(loom::createNoneCullPolicy());
+    ASSERT_TRUE(no_cull);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("transform_storage.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .storage_buffers = {{3}},
+        .item_transform_buffer_binding = 3,
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+
+    renderer.beginFrame();
+    renderer.draw(mesh->view(), material->view(),
+                  glm::translate(glm::mat4(1.0f),
+                                 glm::vec3(0.0f, 0.0f, -2.0f)));
+    renderer.draw(mesh->view(), material->view(),
+                  glm::translate(glm::mat4(1.0f),
+                                 glm::vec3(0.3f, 0.0f, -2.0f)));
+    renderer.endFrame();
+
+    bool found_transform_binding = false;
+    for (const loom::Material::Binding& binding :
+         material->get()->bindings()) {
+        if (binding.binding == 3 &&
+            std::holds_alternative<loom::BufferHandle>(binding.resource)) {
+            found_transform_binding = true;
+        }
+    }
+    EXPECT_TRUE(found_transform_binding);
+
+    renderer.beginFrame();
+    renderer.draw(mesh->view(), material->view());
+    renderer.endFrame();
 }
 
 TEST(Renderer, SharedMaterialUsesPerDrawUniformSlices) {
