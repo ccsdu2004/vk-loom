@@ -302,6 +302,7 @@ namespace loom {
 
 struct ObjImportOptions {
     bool triangulate = true;
+    bool import_texcoords = false;
 };
 
 Expected<MeshData, Error> importObj(
@@ -315,8 +316,30 @@ Expected<MeshData, Error> importObj(
 - 文件不存在或无法打开时返回 `MeshFileNotFound`；解析失败、几何为空或 `MeshData::validate` 失败时返回 `MeshImportFailed`。
 - 默认 `triangulate = true`；为 `false` 时遇到非三角面返回 `MeshImportFailed`。
 - 输出为索引网格：位置在 `location 0`（`FLOAT3`），法线在 `location 1`（`FLOAT3`）。OBJ 缺失法线时使用 `(0, 0, 1)` 回退。
-- 顶点按 `(vertex_index, normal_index)` 去重；`local_bounds` 由顶点位置计算。
+- `import_texcoords = true` 时额外输出 `location 2`（`FLOAT2`）UV；缺失 `vt` 时 UV 为 `(0, 0)`。默认 `false`，保持 position+normal 布局向后兼容。
+- 顶点按 `(vertex_index, normal_index[, texcoord_index])` 去重；`local_bounds` 由顶点位置计算。
 - 不修改 OBJ 源文件；不解析材质（`.mtl` 不影响输出）。
+
+### 1.8 `importTexture`
+
+```
+namespace loom {
+
+struct TextureImage {
+    TextureDesc            desc;
+    std::vector<std::byte> pixels;  // RGBA8, tightly packed
+};
+
+Expected<TextureImage, Error> importTexture(const std::string& path);
+
+} // namespace loom
+```
+
+**契约**：
+
+- 文件不存在或无法打开时返回 `TextureFileNotFound`；解码失败返回 `TextureImportFailed`。
+- 输出固定为 `RGBA8_SRGB`、`mip_levels = 1`、`array_layers = 1`；`pixels` 紧排布，大小为 `width * height * 4`。
+- 结果可直接传给 `Renderer::createTexture(desc, pixels)`，不涉及 GPU 资源所有权。
 
 ------
 
@@ -1634,6 +1657,10 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `importObj` 缺文件返回 `MeshFileNotFound`                 | §1.7 | `test/contract/MeshImporterContract.h`    | `MissingFileReturnsNotFound`          |
 | `importObj` 三角化四边形                                  | §1.7 | 同上                                       | `ImportsTriangulatedQuad`             |
 | `importObj` 关闭三角化时拒绝多边形                        | §1.7 | 同上                                       | `RejectsPolygonsWhenTriangulationDisabled` |
+| `importObj` 默认不导入 UV                                | §1.7 | 同上                                       | `DefaultImportOmitsTexcoords`         |
+| `importObj` 按选项导入 UV                                | §1.7 | 同上                                       | `ImportsTexcoordsWhenRequested`       |
+| `importTexture` 缺文件返回 `TextureFileNotFound`          | §1.8 | `test/contract/ImageImporterContract.h`   | `MissingFileReturnsNotFound`          |
+| `importTexture` 输出 RGBA8 与正确尺寸                     | §1.8 | 同上                                       | `ImportsPpmAsRgba8`                   |
 | `builtin::meshes::cube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
 | `Camera::setPerspective` 设置投影矩阵                     | §4.2 | `test/contract/CameraContract.h`           | `CameraPerspectiveSetsProjection`     |
 | `Camera::lookAt` 设置视图与位置                           | §4.2 | 同上                                       | `CameraLookAtSetsViewAndPosition`     |

@@ -9,6 +9,7 @@
 #include <loom/Error.h>
 #include <loom/EscapeHatch.h>
 #include <loom/FrameContext.h>
+#include <loom/import/Image.h>
 #include <loom/import/Obj.h>
 #include <loom/Material.h>
 #include <loom/Mesh.h>

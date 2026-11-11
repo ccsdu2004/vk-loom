@@ -55,10 +55,26 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(textured_quad textured_quad/Main.cpp)
     target_link_libraries(textured_quad PRIVATE loom::loom)
+    target_compile_definitions(
+        textured_quad PRIVATE
+        LOOM_TEXTURED_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/textured_quad/assets"
+    )
     loom_compile_shaders(
         textured_quad LOOM_TEXTURED_SHADER_DIR
         textured_quad/shaders/quad.vert
         textured_quad/shaders/quad.frag
+    )
+
+    add_executable(textured_model textured_model/Main.cpp)
+    target_link_libraries(textured_model PRIVATE loom::loom)
+    target_compile_definitions(
+        textured_model PRIVATE
+        LOOM_TEXTURED_MODEL_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/textured_model/assets"
+    )
+    loom_compile_shaders(
+        textured_model LOOM_TEXTURED_MODEL_SHADER_DIR
+        textured_model/shaders/model.vert
+        textured_model/shaders/model.frag
     )
 
     add_executable(scene_benchmark scene_benchmark/Main.cpp)

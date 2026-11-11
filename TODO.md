@@ -88,6 +88,8 @@
 - [x] `samples/README.md` 记录示例与后续接口方向
 - [x] `scene_benchmark`：对比 `Simple + CpuSorted` 与 `LargeScene + GpuDriven + GpuCull` 的 CPU 提交耗时
 - [x] `Renderer::createTexture` + `textured_quad` 示例：CPU 像素上传、采样与 `Material::setTexture` 路径
+- [x] `importTexture()`：从图片文件导入 RGBA8 像素，`textured_quad` 已改用该接口
+- [x] `importObj(import_texcoords=true)`：可选 UV 通道 + `textured_model` 示例（OBJ + 图片纹理 + 光照）
 
 ## 阻塞项
 

@@ -38,6 +38,8 @@ struct Error {
         // Import
         MeshFileNotFound,
         MeshImportFailed,
+        TextureFileNotFound,
+        TextureImportFailed,
     };
 
     Code        code;

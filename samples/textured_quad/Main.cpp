@@ -2,39 +2,20 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <span>
 #include <string>
 #include <utility>
-#include <vector>
 
 #ifndef LOOM_TEXTURED_SHADER_DIR
 #define LOOM_TEXTURED_SHADER_DIR "shaders"
 #endif
 
-namespace {
-
-std::vector<std::uint8_t> makeCheckerboard(uint32_t width, uint32_t height) {
-    std::vector<std::uint8_t> pixels(
-        static_cast<size_t>(width) * height * 4u);
-    for (uint32_t y = 0; y < height; ++y) {
-        for (uint32_t x = 0; x < width; ++x) {
-            const bool light = ((x / 32u) + (y / 32u)) % 2u == 0u;
-            const size_t offset =
-                (static_cast<size_t>(y) * width + x) * 4u;
-            pixels[offset + 0] = light ? 230u : 40u;
-            pixels[offset + 1] = light ? 180u : 90u;
-            pixels[offset + 2] = light ? 90u : 160u;
-            pixels[offset + 3] = 255u;
-        }
-    }
-    return pixels;
-}
-
-}  // namespace
+#ifndef LOOM_TEXTURED_ASSET_DIR
+#define LOOM_TEXTURED_ASSET_DIR "assets"
+#endif
 
 int main(int argc, char** argv) {
     int frames = 0;
@@ -66,18 +47,16 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    constexpr uint32_t kTextureSize = 256;
-    std::vector<std::uint8_t> pixels =
-        makeCheckerboard(kTextureSize, kTextureSize);
+    auto imported = loom::importTexture(
+        std::string(LOOM_TEXTURED_ASSET_DIR) + "/checker.ppm");
+    if (!imported) {
+        std::fprintf(stderr, "importTexture failed: %s\n",
+                     imported.error().message.c_str());
+        return 1;
+    }
+
     auto texture_result = renderer.createTexture(
-        loom::TextureDesc{
-            .format = loom::TextureFormat::RGBA8_SRGB,
-            .width = kTextureSize,
-            .height = kTextureSize,
-        },
-        std::span<const std::byte>(
-            reinterpret_cast<const std::byte*>(pixels.data()),
-            pixels.size()));
+        imported->desc, std::span<const std::byte>(imported->pixels));
     if (!texture_result) {
         std::fprintf(stderr, "createTexture failed: %s\n",
                      texture_result.error().message.c_str());

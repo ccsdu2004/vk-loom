@@ -38,6 +38,33 @@ TEST(MeshImporter, ImportsTriangulatedQuad) {
     ASSERT_TRUE(mesh.validate());
 }
 
+TEST(MeshImporter, DefaultImportOmitsTexcoords) {
+    auto result = loom::importObj(testAsset("quad_uv.obj"));
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->layout.attributes.size(), 2u);
+    EXPECT_EQ(result->layout.stride,
+              static_cast<uint32_t>(sizeof(glm::vec3) * 2u));
+}
+
+TEST(MeshImporter, ImportsTexcoordsWhenRequested) {
+    loom::ObjImportOptions options;
+    options.import_texcoords = true;
+
+    auto result = loom::importObj(testAsset("quad_uv.obj"), options);
+    ASSERT_TRUE(result);
+
+    const loom::MeshData& mesh = *result;
+    ASSERT_EQ(mesh.layout.attributes.size(), 3u);
+    EXPECT_EQ(mesh.layout.stride,
+              static_cast<uint32_t>(sizeof(glm::vec3) * 2u +
+                                    sizeof(glm::vec2)));
+    EXPECT_EQ(mesh.indices.size(), 6u);
+    EXPECT_EQ(mesh.layout.attributes[2].location, 2u);
+    EXPECT_EQ(mesh.layout.attributes[2].format,
+              loom::VertexFormat::FLOAT2);
+    ASSERT_TRUE(mesh.validate());
+}
+
 TEST(MeshImporter, RejectsPolygonsWhenTriangulationDisabled) {
     loom::ObjImportOptions options;
     options.triangulate = false;

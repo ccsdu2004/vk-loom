@@ -2,5 +2,6 @@
 #include "BuiltinMeshesContract.h"
 #include "CameraContract.h"
 #include "FrameContextContract.h"
+#include "ImageImporterContract.h"
 #include "MeshDataContract.h"
 #include "MeshImporterContract.h"

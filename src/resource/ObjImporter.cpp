@@ -17,14 +17,34 @@ namespace {
 struct ObjVertex {
     glm::vec3 position{0.0f};
     glm::vec3 normal{0.0f, 0.0f, 1.0f};
+    glm::vec2 uv{0.0f};
 };
 
-uint64_t vertexKey(int vertex_index, int normal_index) noexcept {
-    const uint32_t vertex = static_cast<uint32_t>(vertex_index);
-    const uint32_t normal =
-        normal_index < 0 ? 0xFFFFFFFFu : static_cast<uint32_t>(normal_index);
-    return (static_cast<uint64_t>(vertex) << 32) | normal;
-}
+struct ObjVertexNoUV {
+    glm::vec3 position{0.0f};
+    glm::vec3 normal{0.0f, 0.0f, 1.0f};
+};
+
+struct VertexKey {
+    int vertex = 0;
+    int normal = -1;
+    int texcoord = -1;
+
+    bool operator==(const VertexKey& other) const noexcept {
+        return vertex == other.vertex && normal == other.normal &&
+               texcoord == other.texcoord;
+    }
+};
+
+struct VertexKeyHash {
+    size_t operator()(const VertexKey& key) const noexcept {
+        uint64_t hash = static_cast<uint32_t>(key.vertex);
+        hash = (hash << 32) ^ static_cast<uint32_t>(key.normal);
+        hash = (hash * 1099511628211ull) ^
+               static_cast<uint32_t>(key.texcoord);
+        return static_cast<size_t>(hash);
+    }
+};
 
 }  // namespace
 
@@ -52,7 +72,7 @@ Expected<MeshData, Error> importObj(const std::string& path,
 
     std::vector<ObjVertex> vertices;
     std::vector<uint32_t> indices;
-    std::unordered_map<uint64_t, uint32_t> vertex_cache;
+    std::unordered_map<VertexKey, uint32_t, VertexKeyHash> vertex_cache;
 
     for (const tinyobj::shape_t& shape : shapes) {
         size_t offset = 0;
@@ -73,8 +93,9 @@ Expected<MeshData, Error> importObj(const std::string& path,
                                      path + "'"};
                 }
 
-                const uint64_t key =
-                    vertexKey(index.vertex_index, index.normal_index);
+                const VertexKey key{
+                    index.vertex_index, index.normal_index,
+                    options.import_texcoords ? index.texcoord_index : -1};
                 auto found = vertex_cache.find(key);
                 if (found != vertex_cache.end()) {
                     indices.push_back(found->second);
@@ -94,6 +115,13 @@ Expected<MeshData, Error> importObj(const std::string& path,
                         attrib.normals[index.normal_index * 3 + 1],
                         attrib.normals[index.normal_index * 3 + 2]);
                 }
+                if (options.import_texcoords && index.texcoord_index >= 0 &&
+                    static_cast<size_t>(index.texcoord_index * 2 + 1) <
+                        attrib.texcoords.size()) {
+                    vertex.uv = glm::vec2(
+                        attrib.texcoords[index.texcoord_index * 2 + 0],
+                        attrib.texcoords[index.texcoord_index * 2 + 1]);
+                }
 
                 const uint32_t vertex_index =
                     static_cast<uint32_t>(vertices.size());
@@ -110,18 +138,45 @@ Expected<MeshData, Error> importObj(const std::string& path,
                      "importObj: '" + path + "' contains no geometry"};
     }
 
-    VertexLayout layout{};
-    layout.stride = static_cast<uint32_t>(sizeof(ObjVertex));
-    layout.attributes = {
-        VertexAttribute{0, VertexFormat::FLOAT3,
-                        static_cast<uint32_t>(offsetof(ObjVertex, position))},
-        VertexAttribute{1, VertexFormat::FLOAT3,
-                        static_cast<uint32_t>(offsetof(ObjVertex, normal))},
-    };
-
-    MeshData mesh = mesh_data::fromInterleavedIndexed(
-        std::span<const ObjVertex>(vertices.data(), vertices.size()),
-        std::span<const uint32_t>(indices.data(), indices.size()), layout);
+    MeshData mesh;
+    if (options.import_texcoords) {
+        VertexLayout layout{};
+        layout.stride = static_cast<uint32_t>(sizeof(ObjVertex));
+        layout.attributes = {
+            VertexAttribute{
+                0, VertexFormat::FLOAT3,
+                static_cast<uint32_t>(offsetof(ObjVertex, position))},
+            VertexAttribute{
+                1, VertexFormat::FLOAT3,
+                static_cast<uint32_t>(offsetof(ObjVertex, normal))},
+            VertexAttribute{2, VertexFormat::FLOAT2,
+                            static_cast<uint32_t>(offsetof(ObjVertex, uv))},
+        };
+        mesh = mesh_data::fromInterleavedIndexed(
+            std::span<const ObjVertex>(vertices.data(), vertices.size()),
+            std::span<const uint32_t>(indices.data(), indices.size()),
+            layout);
+    } else {
+        std::vector<ObjVertexNoUV> packed;
+        packed.reserve(vertices.size());
+        for (const ObjVertex& vertex : vertices) {
+            packed.push_back(ObjVertexNoUV{vertex.position, vertex.normal});
+        }
+        VertexLayout layout{};
+        layout.stride = static_cast<uint32_t>(sizeof(ObjVertexNoUV));
+        layout.attributes = {
+            VertexAttribute{
+                0, VertexFormat::FLOAT3,
+                static_cast<uint32_t>(offsetof(ObjVertexNoUV, position))},
+            VertexAttribute{
+                1, VertexFormat::FLOAT3,
+                static_cast<uint32_t>(offsetof(ObjVertexNoUV, normal))},
+        };
+        mesh = mesh_data::fromInterleavedIndexed(
+            std::span<const ObjVertexNoUV>(packed.data(), packed.size()),
+            std::span<const uint32_t>(indices.data(), indices.size()),
+            layout);
+    }
     if (mesh.vertex_data.empty()) {
         return Error{Error::Code::MeshImportFailed,
                      "importObj: imported geometry failed validation"};
