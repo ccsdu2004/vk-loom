@@ -16,6 +16,7 @@
 | `scene_benchmark` | 对比 CPU 排序与 GPU-driven 的 CPU 提交耗时 | `Profile::Simple` / `Profile::LargeScene`、`Renderer::submit`、逐 item transform SSBO | 用可重复的基准数据验证策略组合收益；GPU-driven 路径可利用 storage transform 合并 indirect draw |
 | `textured_quad` | 图片文件导入、CPU 像素上传纹理与采样 | `importTexture`、`Renderer::createTexture`、`Material::setTexture`、`MaterialDesc::image_views` | 把“导入图片”和“上传像素”拆成显式 API；示例只负责数据与 shader |
 | `textured_model` | 带 UV 的 OBJ + 图片纹理 + 光照 | `importObj(import_texcoords=true)`、`importTexture`、binding 0/1/2 | 资产管线按导入 → 上传 → 材质绑定分层；UV 是可选契约而非强加字段 |
+| `outline_model` | 同一 mesh 两次提交：法线外扩 + front-face culling 描边 | `ImmediateSubmitPolicy`、`CullMode::Front`、多个材质同一 frame | 用提交顺序与 culling 表达效果，不引入专用“描边 pass”API |
 
 ## 运行
 
@@ -29,6 +30,7 @@ build\samples\Debug\obj_model.exe --frames 3 --model samples\obj_model\assets\cu
 build\samples\Debug\scene_benchmark.exe --items 2048 --frames 60
 build\samples\Debug\textured_quad.exe --frames 3
 build\samples\Debug\textured_model.exe --frames 3
+build\samples\Debug\outline_model.exe --frames 3
 ```
 
 `scene_benchmark` 默认计时 60 帧，建议用 Release 配置对比；Debug + validation
@@ -43,6 +45,7 @@ build\samples\Debug\textured_model.exe --frames 3
 - `samples/geometry/shaders/geom.geom`：改编自 `shader/geom-mesh-geom/shader.geom`，改为 Loom 的 world-transform 绑定。
 - `samples/tessellation/shaders/tess.tesc` / `tess.tese`：改编自 `shader/geom-mesh-tess`，增加 object-space varying 与不对称细分级别。
 - `samples/obj_model/shaders/model.frag`：改编自 `shader/model-light/gl.frag`，改为 world-space 光照与 Loom push constants。
+- `samples/outline_model/shaders`：改编自 `shader/model-outline`，改为 Loom 的 binding 1/2 与 world-space 法线外扩。
 
 改编文件均在源码头部保留来源说明；原始 zlib 许可要求不得移除版权与许可声明。
 

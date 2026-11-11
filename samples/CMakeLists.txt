@@ -65,6 +65,20 @@ if(LOOM_VULKAN_FOUND)
         textured_quad/shaders/quad.frag
     )
 
+    add_executable(outline_model outline_model/Main.cpp)
+    target_link_libraries(outline_model PRIVATE loom::loom)
+    target_compile_definitions(
+        outline_model PRIVATE
+        LOOM_OUTLINE_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/obj_model/assets"
+    )
+    loom_compile_shaders(
+        outline_model LOOM_OUTLINE_SHADER_DIR
+        outline_model/shaders/outline.vert
+        outline_model/shaders/outline.frag
+        outline_model/shaders/model.vert
+        outline_model/shaders/model.frag
+    )
+
     add_executable(textured_model textured_model/Main.cpp)
     target_link_libraries(textured_model PRIVATE loom::loom)
     target_compile_definitions(
