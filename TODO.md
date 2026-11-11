@@ -91,6 +91,8 @@
 - [x] `importTexture()`：从图片文件导入 RGBA8 像素，`textured_quad` 已改用该接口
 - [x] `importObj(import_texcoords=true)`：可选 UV 通道 + `textured_model` 示例（OBJ + 图片纹理 + 光照）
 - [x] `outline_model` 示例：同 mesh 两次提交 + 法线外扩 + front-face culling 描边
+- [x] `postprocess` 示例：离屏 color texture + 全屏采样 pass，验证 RenderGraph 多 pass 资源依赖
+- [x] GPU timestamp 查询：`Renderer::gpuFrameTimeSeconds()`，帧槽复用时读取上一帧 GPU 时间；benchmark 输出 `gpu_last`
 
 ## 阻塞项
 

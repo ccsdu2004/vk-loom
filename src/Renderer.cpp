@@ -533,6 +533,13 @@ void Renderer::setCamera(Camera* camera) noexcept {
     }
 }
 
+float Renderer::gpuFrameTimeSeconds() const noexcept {
+    if (impl_ == nullptr || impl_->context == nullptr) {
+        return 0.0f;
+    }
+    return impl_->context->lastGpuFrameTimeSeconds();
+}
+
 void Renderer::draw(MeshHandle mesh, MaterialHandle material) {
     draw(mesh, material, glm::mat4(1.0f));
 }

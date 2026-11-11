@@ -179,6 +179,11 @@ void VulkanContext::destroy() noexcept {
     policy_images_.clear();
     allocator_ = nullptr;
 
+    if (timestamp_pool_ != VK_NULL_HANDLE) {
+        vkDestroyQueryPool(device_, timestamp_pool_, nullptr);
+        timestamp_pool_ = VK_NULL_HANDLE;
+    }
+
 #if defined(LOOM_VMA_FOUND)
     if (vma_allocator_ != VK_NULL_HANDLE) {
         vmaDestroyAllocator(vma_allocator_);
@@ -343,6 +348,7 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
     uint32_t best_graphics = 0;
     uint32_t best_present = 0;
     bool best_compute = false;
+    bool best_timestamps = false;
     int best_score = -1;
 
     for (VkPhysicalDevice device : devices) {
@@ -390,6 +396,8 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
         if (graphics_family < 0) {
             continue;
         }
+        const bool timestamp_capable =
+            families[graphics_family].timestampValidBits > 0;
 
         VkBool32 present_supported = VK_FALSE;
         result = vkGetPhysicalDeviceSurfaceSupportKHR(
@@ -443,6 +451,7 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
             best_graphics = static_cast<uint32_t>(graphics_family);
             best_present = static_cast<uint32_t>(present_family);
             best_compute = compute_capable;
+            best_timestamps = timestamp_capable;
         }
     }
 
@@ -456,6 +465,7 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
     graphics_family_ = best_graphics;
     present_family_ = best_present;
     compute_capable_ = best_compute;
+    timestamp_supported_ = best_timestamps;
     return {};
 }
 
@@ -547,6 +557,22 @@ Expected<void, Error> VulkanContext::createDevice() {
             vkGetDeviceProcAddr(device_, "vkCmdEndRenderingKHR"));
         if (begin_rendering_ == nullptr || end_rendering_ == nullptr) {
             dynamic_rendering_ = false;
+        }
+    }
+
+    if (timestamp_supported_) {
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(physical_device_, &properties);
+        timestamp_period_ = properties.limits.timestampPeriod;
+
+        VkQueryPoolCreateInfo query_info{};
+        query_info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+        query_info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        query_info.queryCount = kMaxFramesInFlight * 2;
+        if (vkCreateQueryPool(device_, &query_info, nullptr,
+                              &timestamp_pool_) != VK_SUCCESS) {
+            timestamp_pool_ = VK_NULL_HANDLE;
+            timestamp_supported_ = false;
         }
     }
 
@@ -1484,6 +1510,20 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
         return vulkanError("vkWaitForFences", result);
     }
 
+    if (timestamp_pool_ != VK_NULL_HANDLE && timestamp_written_[slot]) {
+        uint64_t timestamps[2]{};
+        const VkResult query_result = vkGetQueryPoolResults(
+            device_, timestamp_pool_, slot * 2, 2, sizeof(timestamps),
+            timestamps, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+        if (query_result == VK_SUCCESS && timestamps[1] >= timestamps[0]) {
+            const double delta = static_cast<double>(timestamps[1] -
+                                                     timestamps[0]);
+            last_gpu_frame_time_seconds_ = static_cast<float>(
+                delta * static_cast<double>(timestamp_period_) * 1.0e-9);
+        }
+        timestamp_written_[slot] = false;
+    }
+
     uint32_t image_index = 0;
     result = vkAcquireNextImageKHR(
         device_, swapchain_, std::numeric_limits<uint64_t>::max(),
@@ -1516,6 +1556,12 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
         return vulkanError("vkBeginCommandBuffer", result);
     }
 
+    if (timestamp_pool_ != VK_NULL_HANDLE) {
+        vkCmdResetQueryPool(buffer, timestamp_pool_, slot * 2, 2);
+        vkCmdWriteTimestamp(buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            timestamp_pool_, slot * 2);
+    }
+
     result = vkResetFences(device_, 1, &frame_fence);
     if (result != VK_SUCCESS) {
         return vulkanError("vkResetFences", result);
@@ -1536,6 +1582,12 @@ Expected<void, Error> VulkanContext::endFrame(
     VkCommandBuffer active_command_buffer =
         command_buffer != VK_NULL_HANDLE ? command_buffer
                                           : command_buffers_[slot];
+
+    if (timestamp_pool_ != VK_NULL_HANDLE) {
+        vkCmdWriteTimestamp(active_command_buffer,
+                            VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                            timestamp_pool_, slot * 2 + 1);
+    }
 
     VkResult result = vkEndCommandBuffer(active_command_buffer);
     if (result != VK_SUCCESS) {
@@ -1577,6 +1629,9 @@ Expected<void, Error> VulkanContext::endFrame(
     result = vkQueueSubmit(graphics_queue_, 1, &submit_info, frame_fence);
     if (result != VK_SUCCESS) {
         return vulkanError("vkQueueSubmit", result);
+    }
+    if (timestamp_pool_ != VK_NULL_HANDLE) {
+        timestamp_written_[slot] = true;
     }
 
     VkPresentInfoKHR present_info{};

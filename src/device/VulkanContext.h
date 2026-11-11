@@ -10,6 +10,7 @@
 #include <vk_mem_alloc.h>
 #endif
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -78,6 +79,12 @@ public:
         return timeline_semaphore_;
     }
     bool supportsCompute() const noexcept { return compute_capable_; }
+    bool supportsGpuTimestamps() const noexcept {
+        return timestamp_pool_ != VK_NULL_HANDLE;
+    }
+    float lastGpuFrameTimeSeconds() const noexcept {
+        return last_gpu_frame_time_seconds_;
+    }
     bool supportsGeometryShader() const noexcept { return geometry_shader_; }
     bool supportsTessellationShader() const noexcept {
         return tessellation_shader_;
@@ -183,6 +190,11 @@ private:
     VkCommandPool upload_pool_ = VK_NULL_HANDLE;
     VkFence       upload_fence_ = VK_NULL_HANDLE;
 
+    VkQueryPool             timestamp_pool_ = VK_NULL_HANDLE;
+    float                   timestamp_period_ = 0.0f;
+    float                   last_gpu_frame_time_seconds_ = 0.0f;
+    std::array<bool, kMaxFramesInFlight> timestamp_written_{};
+
     PresentMode present_mode_ = PresentMode::Fifo;
     uint32_t    width_ = 0;
     uint32_t    height_ = 0;
@@ -190,6 +202,7 @@ private:
     bool        dynamic_rendering_ = false;
     bool        timeline_semaphore_ = false;
     bool        compute_capable_ = false;
+    bool        timestamp_supported_ = false;
     bool        geometry_shader_ = false;
     bool        tessellation_shader_ = false;
 #if defined(LOOM_VMA_FOUND)

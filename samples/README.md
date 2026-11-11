@@ -17,6 +17,7 @@
 | `textured_quad` | 图片文件导入、CPU 像素上传纹理与采样 | `importTexture`、`Renderer::createTexture`、`Material::setTexture`、`MaterialDesc::image_views` | 把“导入图片”和“上传像素”拆成显式 API；示例只负责数据与 shader |
 | `textured_model` | 带 UV 的 OBJ + 图片纹理 + 光照 | `importObj(import_texcoords=true)`、`importTexture`、binding 0/1/2 | 资产管线按导入 → 上传 → 材质绑定分层；UV 是可选契约而非强加字段 |
 | `outline_model` | 同一 mesh 两次提交：法线外扩 + front-face culling 描边 | `ImmediateSubmitPolicy`、`CullMode::Front`、多个材质同一 frame | 用提交顺序与 culling 表达效果，不引入专用“描边 pass”API |
+| `postprocess` | 离屏渲染 + 全屏采样后处理 | `RenderGraph` 多 pass、`createTexture`、pass callback、`Material::setTexture` | 图资源依赖由 read/write 声明表达；后处理只是另一个 pass |
 
 ## 运行
 
@@ -31,10 +32,12 @@ build\samples\Debug\scene_benchmark.exe --items 2048 --frames 60
 build\samples\Debug\textured_quad.exe --frames 3
 build\samples\Debug\textured_model.exe --frames 3
 build\samples\Debug\outline_model.exe --frames 3
+build\samples\Debug\postprocess.exe --frames 3
 ```
 
 `scene_benchmark` 默认计时 60 帧，建议用 Release 配置对比；Debug + validation
-的数字只用于相对比较，不代表生产性能。
+的数字只用于相对比较，不代表生产性能。输出中的 `gpu_last` 来自
+`Renderer::gpuFrameTimeSeconds()`，表示最近一次完成的帧的 GPU 耗时。
 
 ## 第三方资源与 shader 来源
 

@@ -72,6 +72,10 @@ public:
     FrameContext beginFrame();
     void         endFrame();
 
+    // Last successfully measured GPU frame time (seconds), or 0 when the
+    // device does not support timestamps or no frame has completed.
+    float gpuFrameTimeSeconds() const noexcept;
+
 private:
     struct Impl;
 

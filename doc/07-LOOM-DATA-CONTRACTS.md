@@ -1114,6 +1114,9 @@ public:
     // 帧驱动
     FrameContext begin_frame();
     void         end_frame();
+
+    // 最近一次完成的 GPU 帧耗时（秒）；不支持 timestamp 时为 0
+    float gpu_frame_time_seconds() const noexcept;
 };
 
 } // namespace loom
@@ -1129,6 +1132,7 @@ public:
 - **`submit` 对 `bounds` 的处理**：若 `item.bounds.isValid() == false`，框架用 `transformBounds(item.mesh->localBounds(), item.world_transform)` 自动补全；若 `isValid() == true`，使用使用者提供的值。
 - `graph()` 返回的引用在 `Renderer` 生命周期内有效，**不得跨帧持有**。
 - `create_texture(desc, pixels)` 上传 CPU 像素并返回 `TextureOwner`，可直接传给 `Material::setTexture`。当前只支持 `mip_levels == 1` 且 `array_layers == 1`（否则返回 `NotImplemented`）；`pixels` 字节数必须等于 `width * height * format 字节数`（否则返回 `InvalidAllocationRequest`）。上传完成后纹理处于 `SHADER_READ_ONLY_OPTIMAL`。
+- `gpu_frame_time_seconds()` 返回最近一次**已完成**帧的 GPU 时间（基于 timestamp query）；设备不支持 timestamp 或尚无已完成帧时返回 0。该值在帧槽复用时更新，不阻塞当前帧录制。
 - `set_*_policy` **返回 `Expected<void, Error>`**，在以下情况返回错误：
   - 帧中间调用（`begin_frame` 之后、`end_frame` 之前）→ `PolicyChangeMidFrame`
   - 非法组合（见 `06-LOOM-CHOICE-POINTS.md` §2.0 兼容性矩阵）→ `InvalidPolicyCombination`

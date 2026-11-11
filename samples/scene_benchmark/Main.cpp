@@ -133,8 +133,13 @@ bool runBenchmark(loom::Window& window, loom::Profile profile,
     const double micros_per_item =
         item_count > 0 ? average_ms * 1000.0 / static_cast<double>(item_count)
                        : 0.0;
-    std::printf("%-32s items=%6u frames=%4u avg=%8.3f ms (%7.3f us/item)\n",
-                label, item_count, timed_frames, average_ms, micros_per_item);
+    const double gpu_ms =
+        static_cast<double>(renderer.gpuFrameTimeSeconds()) * 1000.0;
+    std::printf(
+        "%-32s items=%6u frames=%4u cpu=%8.3f ms (%7.3f us/item) "
+        "gpu_last=%7.3f ms\n",
+        label, item_count, timed_frames, average_ms, micros_per_item,
+        gpu_ms);
     return true;
 }
 

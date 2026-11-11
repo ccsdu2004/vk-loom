@@ -65,6 +65,16 @@ if(LOOM_VULKAN_FOUND)
         textured_quad/shaders/quad.frag
     )
 
+    add_executable(postprocess postprocess/Main.cpp)
+    target_link_libraries(postprocess PRIVATE loom::loom)
+    loom_compile_shaders(
+        postprocess LOOM_POSTPROCESS_SHADER_DIR
+        postprocess/shaders/scene.vert
+        postprocess/shaders/scene.frag
+        postprocess/shaders/fullscreen.vert
+        postprocess/shaders/fullscreen.frag
+    )
+
     add_executable(outline_model outline_model/Main.cpp)
     target_link_libraries(outline_model PRIVATE loom::loom)
     target_compile_definitions(
