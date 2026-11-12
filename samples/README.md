@@ -18,6 +18,7 @@
 | `textured_model` | 带 UV 的 OBJ + 图片纹理 + 光照 | `importObj(import_texcoords=true)`、`importTexture`、binding 0/1/2 | 资产管线按导入 → 上传 → 材质绑定分层；UV 是可选契约而非强加字段 |
 | `outline_model` | 同一 mesh 两次提交：法线外扩 + front-face culling 描边 | `ImmediateSubmitPolicy`、`CullMode::Front`、多个材质同一 frame | 用提交顺序与 culling 表达效果，不引入专用“描边 pass”API |
 | `postprocess` | 离屏渲染 + 全屏采样后处理 | `RenderGraph` 多 pass、`createTexture`、pass callback、`Material::setTexture` | 图资源依赖由 read/write 声明表达；后处理只是另一个 pass |
+| `toon_model` | 卡通分层光照 | 单个 `MaterialDesc`、world-space normal、binding 1/2 | 风格化在 shader 内完成，不扩展材质 API |
 
 ## 运行
 
@@ -33,6 +34,7 @@ build\samples\Debug\textured_quad.exe --frames 3
 build\samples\Debug\textured_model.exe --frames 3
 build\samples\Debug\outline_model.exe --frames 3
 build\samples\Debug\postprocess.exe --frames 3
+build\samples\Debug\toon_model.exe --frames 3
 ```
 
 `scene_benchmark` 默认计时 60 帧，建议用 Release 配置对比；Debug + validation
@@ -49,6 +51,7 @@ build\samples\Debug\postprocess.exe --frames 3
 - `samples/tessellation/shaders/tess.tesc` / `tess.tese`：改编自 `shader/geom-mesh-tess`，增加 object-space varying 与不对称细分级别。
 - `samples/obj_model/shaders/model.frag`：改编自 `shader/model-light/gl.frag`，改为 world-space 光照与 Loom push constants。
 - `samples/outline_model/shaders`：改编自 `shader/model-outline`，改为 Loom 的 binding 1/2 与 world-space 法线外扩。
+- `samples/toon_model/shaders`：改编自 `shader/model-toon`，改为分层光照与 Loom binding 1/2。
 
 改编文件均在源码头部保留来源说明；原始 zlib 许可要求不得移除版权与许可声明。
 

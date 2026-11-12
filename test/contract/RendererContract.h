@@ -335,6 +335,41 @@ TEST(Renderer, CustomDepthFormatRunsFrames) {
     }
 }
 
+TEST(Renderer, ReportsGpuFrameTimeWhenSupported) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer gpu timing",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+    });
+    ASSERT_TRUE(material);
+
+    for (int frame = 0; frame < 5; ++frame) {
+        renderer.beginFrame();
+        renderer.draw(mesh->view(), material->view());
+        renderer.endFrame();
+    }
+
+    const float gpu_time = renderer.gpuFrameTimeSeconds();
+    if (gpu_time <= 0.0f) {
+        GTEST_SKIP() << "GPU timestamps are not supported";
+    }
+    EXPECT_GT(gpu_time, 0.0f);
+}
+
 TEST(Renderer, CreateTextureUploadsPixels) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer texture upload",

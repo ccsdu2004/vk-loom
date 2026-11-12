@@ -65,6 +65,18 @@ if(LOOM_VULKAN_FOUND)
         textured_quad/shaders/quad.frag
     )
 
+    add_executable(toon_model toon_model/Main.cpp)
+    target_link_libraries(toon_model PRIVATE loom::loom)
+    target_compile_definitions(
+        toon_model PRIVATE
+        LOOM_TOON_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/obj_model/assets"
+    )
+    loom_compile_shaders(
+        toon_model LOOM_TOON_SHADER_DIR
+        toon_model/shaders/toon.vert
+        toon_model/shaders/toon.frag
+    )
+
     add_executable(postprocess postprocess/Main.cpp)
     target_link_libraries(postprocess PRIVATE loom::loom)
     loom_compile_shaders(

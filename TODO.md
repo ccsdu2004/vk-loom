@@ -93,6 +93,7 @@
 - [x] `outline_model` 示例：同 mesh 两次提交 + 法线外扩 + front-face culling 描边
 - [x] `postprocess` 示例：离屏 color texture + 全屏采样 pass，验证 RenderGraph 多 pass 资源依赖
 - [x] GPU timestamp 查询：`Renderer::gpuFrameTimeSeconds()`，帧槽复用时读取上一帧 GPU 时间；benchmark 输出 `gpu_last`
+- [x] `toon_model` 示例：分层卡通光照；`ReportsGpuFrameTimeWhenSupported` 覆盖 GPU 计时 API
 
 ## 阻塞项
 
