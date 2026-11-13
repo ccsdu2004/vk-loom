@@ -106,6 +106,9 @@ public:
     bool supportsSamplerAnisotropy() const noexcept {
         return sampler_anisotropy_;
     }
+    bool supportsPushDescriptors() const noexcept {
+        return push_descriptor_;
+    }
     uint32_t maxViewports() const noexcept { return max_viewports_; }
     uint32_t maxColorAttachments() const noexcept {
         return max_color_attachments_;
@@ -139,6 +142,9 @@ public:
     }
     PFN_vkCmdEndRenderingKHR cmdEndRendering() const noexcept {
         return end_rendering_;
+    }
+    PFN_vkCmdPushDescriptorSetKHR cmdPushDescriptorSet() const noexcept {
+        return push_descriptor_set_;
     }
 
     Expected<void, Error> recreate(uint32_t width, uint32_t height);
@@ -252,6 +258,8 @@ private:
     bool        occlusion_query_ = true;
     bool        occlusion_query_precise_ = false;
     bool        sampler_anisotropy_ = false;
+    bool        push_descriptor_ = false;
+    PFN_vkCmdPushDescriptorSetKHR push_descriptor_set_ = nullptr;
     uint32_t    max_viewports_ = 1;
     uint32_t    max_color_attachments_ = 1;
     float       max_sampler_anisotropy_ = 1.0f;

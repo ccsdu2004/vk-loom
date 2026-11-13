@@ -18,8 +18,10 @@ struct MaterialGpuData;
 
 class VulkanCommandBuffer final : public CommandBuffer {
 public:
-    VulkanCommandBuffer(VkCommandBuffer command_buffer, VkDevice device,
-                        VulkanPipelineCache* pipeline_cache = nullptr) noexcept;
+    VulkanCommandBuffer(
+        VkCommandBuffer command_buffer, VkDevice device,
+        VulkanPipelineCache* pipeline_cache = nullptr,
+        PFN_vkCmdPushDescriptorSetKHR push_descriptor_set = nullptr) noexcept;
 
     void bindVertexBuffer(uint32_t binding, BufferHandle buffer,
                           uint64_t offset = 0) override;
@@ -73,10 +75,13 @@ private:
                         uint32_t slice);
     std::vector<uint32_t> dynamicUniformOffsets(const MaterialGpuData& gpu,
                                                 uint32_t slice) const;
+    bool pushDescriptors(const Material& material, const MaterialGpuData& gpu,
+                         uint32_t slice, VkPipelineBindPoint bind_point);
 
     VkCommandBuffer      command_buffer_ = VK_NULL_HANDLE;
     VkDevice             device_ = VK_NULL_HANDLE;
     VulkanPipelineCache* pipeline_cache_ = nullptr;
+    PFN_vkCmdPushDescriptorSetKHR push_descriptor_set_ = nullptr;
     bool                 pipeline_bound_ = false;
     bool                 compute_pipeline_bound_ = false;
     bool                 rendering_active_ = false;

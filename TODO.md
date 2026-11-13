@@ -111,13 +111,13 @@
 - [x] 纹理数组：`TextureDesc::array_layers` 真正支持上传、2D_ARRAY view 与 descriptor 采样（`RendererContract` 覆盖）
 - [x] KTX 纹理导入：`importKTX()` 支持未压缩 KTX1（RGB8/RGBA8、mip 计数、texture array；KTX2 / 压缩格式仍不支持）
 - [x] 图像操作 API：`Renderer::copyTexture` / `blitTexture` / `clearTexture` / `readTexture` / `saveTexture`（含 mip 自动生成与 PPM 导出；`texture_ops` 示例）
-- [ ] 纹理格式扩展：sRGB/线性转换策略、更多压缩格式
+- [x] 纹理格式扩展：sRGB/UNORM 双格式、R8/RG8/BGRA8/R16F/RG16F（压缩格式仍不支持）
 
 #### 5.3 管线与命令录制
 
 - [ ] Input attachment / 多 subpass：`MaterialDesc` 声明 input attachment，`BackendPolicy::supports_subpass_input()` 落地
 - [ ] Secondary command buffers：录制复用 / 多线程录制路径
-- [ ] Push descriptors（`VK_KHR_push_descriptor`）或 descriptor buffer 路径
+- [x] Push descriptors（`VK_KHR_push_descriptor`；`MaterialDesc::push_descriptors`，不支持时创建失败，可用 `LOOM_DISABLE_PUSH_DESCRIPTOR` 验证回退）
 - [x] Uniform / storage texel buffer：`BufferView` + descriptor 类型（`Renderer::createBufferView`、`Material::setBufferView`）
 - [x] 动态状态扩展：line width、polygon mode、multi-viewport 接口与 fillModeNonSolid 用例（`MaterialDesc::polygon_mode` / `line_width` / `viewport_count`；`CommandBuffer::setViewports`；`wireframe` 示例）
 - [x] 实例化绘制：`MaterialDesc::instance_layout` + `RenderItem::instance_buffer` + `Renderer::drawInstanced`（与 storage transform 路径互补；`instancing` 示例）

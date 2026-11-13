@@ -102,6 +102,18 @@ VkFormat toVulkanFormat(TextureFormat format) noexcept {
             return VK_FORMAT_R16G16B16A16_SFLOAT;
         case TextureFormat::RGBA32_FLOAT:
             return VK_FORMAT_R32G32B32A32_SFLOAT;
+        case TextureFormat::R8_UNORM:
+            return VK_FORMAT_R8_UNORM;
+        case TextureFormat::RG8_UNORM:
+            return VK_FORMAT_R8G8_UNORM;
+        case TextureFormat::BGRA8_UNORM:
+            return VK_FORMAT_B8G8R8A8_UNORM;
+        case TextureFormat::BGRA8_SRGB:
+            return VK_FORMAT_B8G8R8A8_SRGB;
+        case TextureFormat::R16_FLOAT:
+            return VK_FORMAT_R16_SFLOAT;
+        case TextureFormat::RG16_FLOAT:
+            return VK_FORMAT_R16G16_SFLOAT;
     }
     return VK_FORMAT_R8G8B8A8_UNORM;
 }
@@ -201,6 +213,12 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     auto load_extra = load_shader;
 
     const bool is_compute = !desc.compute_shader.empty();
+    const bool use_push_descriptors = desc.push_descriptors;
+    if (use_push_descriptors && !context.supportsPushDescriptors()) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "create_material: push descriptors are not supported by "
+                     "the device"};
+    }
     if (is_compute) {
         auto module = load_shader(desc.compute_shader);
         if (!module) {
@@ -337,7 +355,9 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     for (const UniformBufferDesc& uniform : desc.uniform_buffers) {
         VkDescriptorSetLayoutBinding binding{};
         binding.binding = uniform.binding;
-        binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        binding.descriptorType =
+            use_push_descriptors ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+                                 : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
         binding.descriptorCount = 1;
         binding.stageFlags =
             descriptor_stages;
@@ -381,6 +401,10 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
 
     VkDescriptorSetLayoutCreateInfo layout_info{};
     layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    if (use_push_descriptors) {
+        layout_info.flags =
+            VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    }
     layout_info.bindingCount = static_cast<uint32_t>(bindings.size());
     layout_info.pBindings = bindings.empty() ? nullptr : bindings.data();
 
@@ -456,7 +480,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
 
     VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
     VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
-    if (!bindings.empty()) {
+    if (!bindings.empty() && !use_push_descriptors) {
         uint32_t uniform_count = 0;
         uint32_t storage_count = 0;
         uint32_t image_count = 0;
@@ -635,6 +659,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     gpu.polygon_mode = static_cast<uint32_t>(desc.polygon_mode);
     gpu.line_width = line_width;
     gpu.viewport_count = desc.viewport_count == 0 ? 1 : desc.viewport_count;
+    gpu.push_descriptors = use_push_descriptors;
     if (desc.instance_layout.has_value()) {
         gpu.instance_layout = *desc.instance_layout;
         gpu.instance_layout.input_rate = VertexInputRate::PerInstance;

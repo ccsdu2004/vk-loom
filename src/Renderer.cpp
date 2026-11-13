@@ -101,6 +101,18 @@ VkFormat toVulkanFormat(TextureFormat format) noexcept {
             return VK_FORMAT_R16G16B16A16_SFLOAT;
         case TextureFormat::RGBA32_FLOAT:
             return VK_FORMAT_R32G32B32A32_SFLOAT;
+        case TextureFormat::R8_UNORM:
+            return VK_FORMAT_R8_UNORM;
+        case TextureFormat::RG8_UNORM:
+            return VK_FORMAT_R8G8_UNORM;
+        case TextureFormat::BGRA8_UNORM:
+            return VK_FORMAT_B8G8R8A8_UNORM;
+        case TextureFormat::BGRA8_SRGB:
+            return VK_FORMAT_B8G8R8A8_SRGB;
+        case TextureFormat::R16_FLOAT:
+            return VK_FORMAT_R16_SFLOAT;
+        case TextureFormat::RG16_FLOAT:
+            return VK_FORMAT_R16G16_SFLOAT;
     }
     return VK_FORMAT_R8G8B8A8_UNORM;
 }
@@ -114,6 +126,17 @@ uint32_t textureFormatBytes(TextureFormat format) noexcept {
             return 8;
         case TextureFormat::RGBA32_FLOAT:
             return 16;
+        case TextureFormat::R8_UNORM:
+            return 1;
+        case TextureFormat::RG8_UNORM:
+            return 2;
+        case TextureFormat::BGRA8_UNORM:
+        case TextureFormat::BGRA8_SRGB:
+            return 4;
+        case TextureFormat::R16_FLOAT:
+            return 2;
+        case TextureFormat::RG16_FLOAT:
+            return 4;
     }
     return 4;
 }
@@ -140,6 +163,7 @@ DeviceCapabilities makeCapabilities(const detail::VulkanContext& context) {
         context.supportsPreciseOcclusionQuery();
     capabilities.timestamp_query = context.supportsGpuTimestamps();
     capabilities.sampler_anisotropy = context.supportsSamplerAnisotropy();
+    capabilities.push_descriptor = context.supportsPushDescriptors();
     capabilities.max_viewports = context.maxViewports();
     capabilities.max_color_attachments = context.maxColorAttachments();
     capabilities.max_sampler_anisotropy = context.maxSamplerAnisotropy();
@@ -1525,7 +1549,8 @@ FrameContext Renderer::beginFrame() {
             command_buffer != VK_NULL_HANDLE
                 ? command_buffer
                 : self.context->commandBuffer(self.slot),
-            self.context->device(), self.pipeline_cache.get());
+            self.context->device(), self.pipeline_cache.get(),
+            self.context->cmdPushDescriptorSet());
 
     ++self.retire_value;
     self.frame_state.timeline_value = timeline_value;

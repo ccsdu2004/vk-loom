@@ -621,6 +621,36 @@ TEST(Renderer, TextureCopyClearAndReadback) {
     }
 }
 
+TEST(Renderer, UploadsSingleChannelTexture) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer single channel texture",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    std::vector<std::byte> pixels(16, std::byte{0x5A});
+    auto texture = renderer.createTexture(
+        loom::TextureDesc{
+            .format = loom::TextureFormat::R8_UNORM,
+            .width = 4,
+            .height = 4,
+        },
+        pixels);
+    ASSERT_TRUE(texture);
+
+    auto readback = renderer.readTexture(texture->view());
+    ASSERT_TRUE(readback);
+    ASSERT_EQ(readback->size(), pixels.size());
+    EXPECT_EQ(std::memcmp(readback->data(), pixels.data(), pixels.size()), 0);
+}
+
 TEST(Renderer, InstancedDrawUsesInstanceBuffer) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer instancing",
@@ -669,6 +699,40 @@ TEST(Renderer, InstancedDrawUsesInstanceBuffer) {
                            instances->view(),
                            static_cast<uint32_t>(transforms.size()));
     renderer.endFrame();
+}
+
+TEST(Renderer, PushDescriptorMaterialRunsFrames) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer push descriptors",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    if (!renderer.capabilities().push_descriptor) {
+        GTEST_SKIP() << "VK_KHR_push_descriptor is not available";
+    }
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .push_descriptors = true,
+    });
+    ASSERT_TRUE(material);
+
+    for (uint32_t frame = 0; frame < 3; ++frame) {
+        renderer.beginFrame();
+        renderer.draw(mesh->view(), material->view());
+        renderer.endFrame();
+    }
 }
 
 TEST(Renderer, TexelBufferViewBindsToMaterial) {

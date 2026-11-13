@@ -499,6 +499,15 @@ Expected<void, Error> VulkanContext::createDevice() {
 
     std::vector<const char*> extensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
+    const bool push_descriptor_requested =
+        std::getenv("LOOM_DISABLE_PUSH_DESCRIPTOR") == nullptr;
+    if (push_descriptor_requested &&
+        supportsExtension(available_extensions,
+                          VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)) {
+        extensions.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
+        push_descriptor_ = true;
+    }
+
     VkPhysicalDeviceTimelineSemaphoreFeatures timeline_features{};
     timeline_features.sType =
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
@@ -609,6 +618,13 @@ Expected<void, Error> VulkanContext::createDevice() {
             vkGetDeviceProcAddr(device_, "vkCmdEndRenderingKHR"));
         if (begin_rendering_ == nullptr || end_rendering_ == nullptr) {
             dynamic_rendering_ = false;
+        }
+    }
+    if (push_descriptor_) {
+        push_descriptor_set_ = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(
+            vkGetDeviceProcAddr(device_, "vkCmdPushDescriptorSetKHR"));
+        if (push_descriptor_set_ == nullptr) {
+            push_descriptor_ = false;
         }
     }
 

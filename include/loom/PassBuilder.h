@@ -15,6 +15,12 @@ enum class TextureFormat : uint8_t {
     RGBA8_SRGB,
     RGBA16_FLOAT,
     RGBA32_FLOAT,
+    R8_UNORM,
+    RG8_UNORM,
+    BGRA8_UNORM,
+    BGRA8_SRGB,
+    R16_FLOAT,
+    RG16_FLOAT,
 };
 
 struct TextureDesc {

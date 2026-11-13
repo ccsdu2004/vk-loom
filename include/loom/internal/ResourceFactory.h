@@ -70,6 +70,7 @@ struct MaterialGpuData {
     float    line_width = 1.0f;
     uint32_t viewport_count = 1;
     uint32_t patch_control_points = 3;
+    bool     push_descriptors = false;
     VertexLayout instance_layout{};
     bool     has_instance_layout = false;
     std::function<void()> destroy;

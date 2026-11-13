@@ -136,6 +136,10 @@ struct MaterialDesc {
     float       line_width     = 1.0f;
     uint32_t    viewport_count = 1;
     uint32_t    patch_control_points = 3;
+
+    // Uses VK_KHR_push_descriptor instead of a pooled descriptor set when the
+    // device supports it.
+    bool push_descriptors = false;
 };
 
 class Material {
