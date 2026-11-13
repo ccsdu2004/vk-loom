@@ -118,6 +118,33 @@ uint32_t textureFormatBytes(TextureFormat format) noexcept {
     return 4;
 }
 
+DeviceCapabilities makeCapabilities(const detail::VulkanContext& context) {
+    DeviceCapabilities capabilities;
+    capabilities.dynamic_rendering = context.supportsDynamicRendering();
+    capabilities.timeline_semaphore = context.supportsTimelineSemaphore();
+    capabilities.compute = context.supportsCompute();
+    capabilities.geometry_shader = context.supportsGeometryShader();
+    capabilities.tessellation_shader = context.supportsTessellationShader();
+    capabilities.multi_draw_indirect = context.supportsMultiDrawIndirect();
+    capabilities.draw_indirect_first_instance =
+        context.supportsDrawIndirectFirstInstance();
+    capabilities.shader_draw_parameters =
+        context.supportsShaderDrawParameters();
+    capabilities.fill_mode_non_solid = context.supportsFillModeNonSolid();
+    capabilities.multi_viewport = context.supportsMultiViewport();
+    capabilities.wide_lines = context.supportsWideLines();
+    capabilities.pipeline_statistics_query =
+        context.supportsPipelineStatisticsQuery();
+    capabilities.occlusion_query = context.supportsOcclusionQuery();
+    capabilities.timestamp_query = context.supportsGpuTimestamps();
+    capabilities.sampler_anisotropy = context.supportsSamplerAnisotropy();
+    capabilities.max_viewports = context.maxViewports();
+    capabilities.max_color_attachments = context.maxColorAttachments();
+    capabilities.max_sampler_anisotropy = context.maxSamplerAnisotropy();
+    capabilities.max_line_width = context.maxLineWidth();
+    return capabilities;
+}
+
 FrameParams makeFrameParams(const Camera* camera, const Camera& default_camera,
                             float elapsed_time) {
     const Camera& active = camera != nullptr ? *camera : default_camera;
@@ -234,6 +261,7 @@ struct Renderer::Impl {
 
     Camera*                  camera = nullptr;
     Camera                   default_camera;
+    DeviceCapabilities       capabilities;
     std::vector<RenderItem>  items;
     detail::FrameContextState frame_state;
     FrameParams               frame_params;
@@ -286,6 +314,7 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     auto impl = std::make_unique<Impl>(window, std::move(profile));
     impl->context = std::shared_ptr<detail::VulkanContext>(
         std::move(*context));
+    impl->capabilities = makeCapabilities(*impl->context);
 #if defined(LOOM_VMA_FOUND)
     if (auto* allocator_binding =
             detail::asVulkanAllocatorBinding(*impl->profile.allocator)) {
@@ -343,6 +372,9 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     impl->backend->onSwapchainRecreated();
     impl->graph = detail::ResourceFactory::makeRenderGraph(
         *impl->profile.submit, impl->backend.get());
+    impl->graph.setSubmitCapabilities(impl->context->supportsMultiDrawIndirect(),
+                                      impl->context
+                                          ->supportsDrawIndirectFirstInstance());
     addDefaultForwardPass(impl->graph);
     if (!impl->graph.compile()) {
         return Error{Error::Code::VulkanCreationFailed,
@@ -464,31 +496,36 @@ Expected<TextureOwner, Error> Renderer::createTexture(
         return Error{Error::Code::InvalidAllocationRequest,
                      "Renderer::createTexture: invalid texture extent"};
     }
-    if (desc.mip_levels != 1 || desc.array_layers != 1) {
-        return Error{Error::Code::NotImplemented,
-                     "Renderer::createTexture: only single mip/layer uploads "
-                     "are supported"};
-    }
+
+    TextureDesc resolved = desc;
+    resolved.mip_levels = std::max(1u, desc.mip_levels);
+    resolved.array_layers = std::max(1u, desc.array_layers);
 
     const uint64_t expected_bytes =
-        static_cast<uint64_t>(desc.width) * desc.height *
-        textureFormatBytes(desc.format);
+        static_cast<uint64_t>(resolved.width) * resolved.height *
+        textureFormatBytes(resolved.format) * resolved.array_layers;
     if (pixels.size() != expected_bytes) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "Renderer::createTexture: pixel data size does not match "
                      "the texture descriptor"};
     }
 
-    const VkFormat format = toVulkanFormat(desc.format);
+    const VkFormat format = toVulkanFormat(resolved.format);
+    // Transfer source is needed for mip generation, blits, copies and
+    // readbacks; transfer destination covers uploads and clears.
+    VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT |
+                              VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                              VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     auto image = impl_->context->createImage(
-        desc.width, desc.height, 1, 1, 1, format,
-        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        resolved.width, resolved.height, 1, resolved.mip_levels,
+        resolved.array_layers, format, usage);
     if (!image) {
         return image.error();
     }
 
-    auto uploaded = impl_->context->uploadImage(*image, desc.width, desc.height,
-                                                pixels);
+    auto uploaded = impl_->context->uploadImage(
+        *image, resolved.width, resolved.height, pixels,
+        resolved.array_layers, resolved.mip_levels);
     if (!uploaded) {
         impl_->context->destroyImage(*image);
         return uploaded.error();
@@ -497,11 +534,13 @@ Expected<TextureOwner, Error> Renderer::createTexture(
     VkImageViewCreateInfo view_info{};
     view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     view_info.image = image->image;
-    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view_info.viewType = resolved.array_layers > 1
+                             ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                             : VK_IMAGE_VIEW_TYPE_2D;
     view_info.format = format;
     view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    view_info.subresourceRange.levelCount = 1;
-    view_info.subresourceRange.layerCount = 1;
+    view_info.subresourceRange.levelCount = resolved.mip_levels;
+    view_info.subresourceRange.layerCount = resolved.array_layers;
 
     VkImageView view = VK_NULL_HANDLE;
     if (vkCreateImageView(impl_->context->device(), &view_info, nullptr,
@@ -513,6 +552,8 @@ Expected<TextureOwner, Error> Renderer::createTexture(
 
     auto texture = std::make_unique<Texture>("uploaded_texture");
     texture->setNativeView(reinterpret_cast<void*>(view));
+    texture->setNativeImage(reinterpret_cast<void*>(image->image));
+    texture->setDesc(resolved);
 
     detail::ImageAllocation allocation = *image;
     std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
@@ -527,6 +568,389 @@ Expected<TextureOwner, Error> Renderer::createTexture(
     return impl_->resource_manager->adopt(texture.release());
 }
 
+Expected<TextureOwner, Error> Renderer::copyTexture(TextureHandle source) {
+    if (impl_ == nullptr || !source || source.get()->nativeImage() == nullptr) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::copyTexture: source texture is empty"};
+    }
+
+    const TextureDesc desc = source.get()->desc();
+    const VkFormat format = toVulkanFormat(desc.format);
+    auto image = impl_->context->createImage(
+        desc.width, desc.height, 1, desc.mip_levels, desc.array_layers, format,
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+    if (!image) {
+        return image.error();
+    }
+
+    VkImageViewCreateInfo view_info{};
+    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view_info.image = image->image;
+    view_info.viewType = desc.array_layers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                                               : VK_IMAGE_VIEW_TYPE_2D;
+    view_info.format = format;
+    view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    view_info.subresourceRange.levelCount = desc.mip_levels;
+    view_info.subresourceRange.layerCount = desc.array_layers;
+
+    VkImageView view = VK_NULL_HANDLE;
+    if (vkCreateImageView(impl_->context->device(), &view_info, nullptr,
+                          &view) != VK_SUCCESS) {
+        impl_->context->destroyImage(*image);
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::copyTexture: vkCreateImageView failed"};
+    }
+
+    auto texture = std::make_unique<Texture>("copied_texture");
+    texture->setNativeView(reinterpret_cast<void*>(view));
+    texture->setNativeImage(reinterpret_cast<void*>(image->image));
+    texture->setDesc(desc);
+
+    detail::ImageAllocation allocation = *image;
+    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
+    texture->setDestroy([weak_context, allocation, view]() mutable {
+        if (auto context = weak_context.lock()) {
+            (void)context->waitIdle();
+            vkDestroyImageView(context->device(), view, nullptr);
+            context->destroyImage(allocation);
+        }
+    });
+
+    TextureOwner owner = impl_->resource_manager->adopt(texture.release());
+    auto copied = blitTexture(source, owner);
+    if (!copied) {
+        return copied.error();
+    }
+    return owner;
+}
+
+Expected<void, Error> Renderer::blitTexture(TextureHandle source,
+                                            TextureHandle destination) {
+    if (impl_ == nullptr || !source || !destination ||
+        source.get()->nativeImage() == nullptr ||
+        destination.get()->nativeImage() == nullptr) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::blitTexture: texture is empty"};
+    }
+
+    const TextureDesc& src_desc = source.get()->desc();
+    const TextureDesc& dst_desc = destination.get()->desc();
+    if (src_desc.format != dst_desc.format ||
+        src_desc.width != dst_desc.width ||
+        src_desc.height != dst_desc.height ||
+        src_desc.array_layers != dst_desc.array_layers ||
+        src_desc.mip_levels != dst_desc.mip_levels) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::blitTexture: source and destination texture "
+                     "descriptors do not match"};
+    }
+
+    const VkImage src_image =
+        reinterpret_cast<VkImage>(source.get()->nativeImage());
+    const VkImage dst_image =
+        reinterpret_cast<VkImage>(destination.get()->nativeImage());
+    return impl_->context->immediateSubmit([&](VkCommandBuffer command_buffer) {
+        VkImageMemoryBarrier barriers[2]{};
+        for (VkImageMemoryBarrier& barrier : barriers) {
+            barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            barrier.subresourceRange.baseMipLevel = 0;
+            barrier.subresourceRange.levelCount = src_desc.mip_levels;
+            barrier.subresourceRange.baseArrayLayer = 0;
+            barrier.subresourceRange.layerCount = src_desc.array_layers;
+        }
+        barriers[0].image = src_image;
+        barriers[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barriers[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        barriers[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        barriers[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        barriers[1].image = dst_image;
+        barriers[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        barriers[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barriers[1].srcAccessMask = 0;
+        barriers[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        vkCmdPipelineBarrier(
+            command_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2,
+            barriers);
+
+        VkImageBlit blit{};
+        blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        blit.srcSubresource.mipLevel = 0;
+        blit.srcSubresource.baseArrayLayer = 0;
+        blit.srcSubresource.layerCount = src_desc.array_layers;
+        blit.srcOffsets[1] = {static_cast<int32_t>(src_desc.width),
+                              static_cast<int32_t>(src_desc.height), 1};
+        blit.dstSubresource = blit.srcSubresource;
+        blit.dstOffsets[1] = blit.srcOffsets[1];
+        vkCmdBlitImage(command_buffer, src_image,
+                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst_image,
+                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                       VK_FILTER_NEAREST);
+
+        barriers[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        barriers[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barriers[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        barriers[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barriers[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barriers[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barriers[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        vkCmdPipelineBarrier(
+            command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
+            2, barriers);
+    });
+}
+
+Expected<void, Error> Renderer::clearTexture(TextureHandle texture,
+                                             glm::vec4 color) {
+    if (impl_ == nullptr || !texture ||
+        texture.get()->nativeImage() == nullptr) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::clearTexture: texture is empty"};
+    }
+
+    const TextureDesc& desc = texture.get()->desc();
+    const VkImage image =
+        reinterpret_cast<VkImage>(texture.get()->nativeImage());
+    return impl_->context->immediateSubmit([&](VkCommandBuffer command_buffer) {
+        VkImageMemoryBarrier barrier{};
+        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = image;
+        barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        barrier.subresourceRange.baseMipLevel = 0;
+        barrier.subresourceRange.levelCount = desc.mip_levels;
+        barrier.subresourceRange.baseArrayLayer = 0;
+        barrier.subresourceRange.layerCount = desc.array_layers;
+        barrier.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        vkCmdPipelineBarrier(
+            command_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+            &barrier);
+
+        VkClearColorValue clear{};
+        clear.float32[0] = color.r;
+        clear.float32[1] = color.g;
+        clear.float32[2] = color.b;
+        clear.float32[3] = color.a;
+        const VkImageSubresourceRange range = barrier.subresourceRange;
+        vkCmdClearColorImage(command_buffer, image,
+                             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1,
+                             &range);
+
+        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        vkCmdPipelineBarrier(
+            command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
+            1, &barrier);
+    });
+}
+
+Expected<std::vector<std::byte>, Error> Renderer::readTexture(
+    TextureHandle texture) {
+    if (impl_ == nullptr || !texture ||
+        texture.get()->nativeImage() == nullptr) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::readTexture: texture is empty"};
+    }
+
+    const TextureDesc& desc = texture.get()->desc();
+    const uint64_t layer_bytes = static_cast<uint64_t>(desc.width) *
+                                 desc.height *
+                                 textureFormatBytes(desc.format);
+    const uint64_t total_bytes = layer_bytes * desc.array_layers;
+    auto staging = impl_->context->createMappedBuffer(
+        total_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+    if (!staging) {
+        return staging.error();
+    }
+
+    const VkImage image =
+        reinterpret_cast<VkImage>(texture.get()->nativeImage());
+    auto submitted =
+        impl_->context->immediateSubmit([&](VkCommandBuffer command_buffer) {
+            VkImageMemoryBarrier barrier{};
+            barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.image = image;
+            barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            barrier.subresourceRange.baseMipLevel = 0;
+            barrier.subresourceRange.levelCount = 1;
+            barrier.subresourceRange.baseArrayLayer = 0;
+            barrier.subresourceRange.layerCount = desc.array_layers;
+            barrier.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            vkCmdPipelineBarrier(
+                command_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                &barrier);
+
+            std::vector<VkBufferImageCopy> regions;
+            regions.reserve(desc.array_layers);
+            for (uint32_t layer = 0; layer < desc.array_layers; ++layer) {
+                VkBufferImageCopy region{};
+                region.bufferOffset = layer * layer_bytes;
+                region.imageSubresource.aspectMask =
+                    VK_IMAGE_ASPECT_COLOR_BIT;
+                region.imageSubresource.mipLevel = 0;
+                region.imageSubresource.baseArrayLayer = layer;
+                region.imageSubresource.layerCount = 1;
+                region.imageExtent = {desc.width, desc.height, 1};
+                regions.push_back(region);
+            }
+            vkCmdCopyImageToBuffer(
+                command_buffer, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                staging->buffer, static_cast<uint32_t>(regions.size()),
+                regions.data());
+
+            barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            vkCmdPipelineBarrier(
+                command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0,
+                nullptr, 1, &barrier);
+        });
+
+    std::vector<std::byte> pixels;
+    if (submitted) {
+        pixels.resize(static_cast<size_t>(total_bytes));
+        std::memcpy(pixels.data(), staging->mapped,
+                    static_cast<size_t>(total_bytes));
+    }
+    impl_->context->destroyBuffer(*staging);
+    if (!submitted) {
+        return submitted.error();
+    }
+    return pixels;
+}
+
+Expected<void, Error> Renderer::saveTexture(TextureHandle texture,
+                                            const std::string& path) {
+    if (impl_ == nullptr || !texture) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::saveTexture: texture is empty"};
+    }
+    const TextureDesc& desc = texture.get()->desc();
+    if (desc.format != TextureFormat::RGBA8_UNORM &&
+        desc.format != TextureFormat::RGBA8_SRGB) {
+        return Error{Error::Code::NotImplemented,
+                     "Renderer::saveTexture: only RGBA8 textures can be saved"};
+    }
+
+    auto pixels = readTexture(texture);
+    if (!pixels) {
+        return pixels.error();
+    }
+
+    std::FILE* file = std::fopen(path.c_str(), "wb");
+    if (file == nullptr) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::saveTexture: cannot open '" + path + "'"};
+    }
+
+    std::fprintf(file, "P6\n%u %u\n255\n", desc.width, desc.height);
+    for (uint32_t layer = 0; layer < desc.array_layers; ++layer) {
+        const uint64_t offset =
+            static_cast<uint64_t>(layer) * desc.width * desc.height * 4;
+        for (uint64_t pixel = 0;
+             pixel < static_cast<uint64_t>(desc.width) * desc.height;
+             ++pixel) {
+            const std::byte* texel = pixels->data() + offset + pixel * 4;
+            const std::byte rgb[3] = {texel[0], texel[1], texel[2]};
+            std::fwrite(rgb, 1, 3, file);
+        }
+    }
+    std::fclose(file);
+    return {};
+}
+
+Expected<BufferOwner, Error> Renderer::createBuffer(
+    const BufferDesc& desc, std::span<const std::byte> data) {
+    if (impl_ == nullptr || impl_->context == nullptr) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::createBuffer: renderer is empty"};
+    }
+    if (desc.size_bytes == 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::createBuffer: buffer size is zero"};
+    }
+    if (data.size() > desc.size_bytes) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::createBuffer: initial data exceeds the buffer "
+                     "size"};
+    }
+
+    const VkBufferUsageFlags usage =
+        desc.usage_flags == 0 ? VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
+                              : static_cast<VkBufferUsageFlags>(
+                                    desc.usage_flags);
+    auto allocation =
+        impl_->context->createMappedBuffer(desc.size_bytes, usage);
+    if (!allocation) {
+        return allocation.error();
+    }
+    if (!data.empty()) {
+        std::memcpy(allocation->mapped, data.data(), data.size());
+    }
+
+    auto buffer = std::make_unique<Buffer>("uploaded_buffer");
+    buffer->setNativeHandle(reinterpret_cast<void*>(allocation->buffer));
+    buffer->setNativeMemory(reinterpret_cast<void*>(allocation->memory));
+    buffer->setMappedData(allocation->mapped);
+    buffer->setSizeBytes(allocation->size);
+
+    detail::BufferAllocation stored = *allocation;
+    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
+    buffer->setDestroy([weak_context, stored]() mutable {
+        if (auto context = weak_context.lock()) {
+            (void)context->waitIdle();
+            context->destroyBuffer(stored);
+        }
+    });
+
+    return impl_->resource_manager->adopt(buffer.release());
+}
+
+Expected<void, Error> Renderer::updateBuffer(BufferHandle buffer,
+                                             std::span<const std::byte> data,
+                                             uint64_t offset) {
+    if (impl_ == nullptr || !buffer) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::updateBuffer: buffer is empty"};
+    }
+    if (buffer.get()->mappedData() == nullptr) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::updateBuffer: buffer is not host visible"};
+    }
+    if (offset + data.size() > buffer.get()->sizeBytes()) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::updateBuffer: write exceeds the buffer size"};
+    }
+    if (!data.empty()) {
+        auto* destination =
+            static_cast<std::byte*>(buffer.get()->mappedData()) + offset;
+        std::memcpy(destination, data.data(), data.size());
+    }
+    return {};
+}
+
 void Renderer::setCamera(Camera* camera) noexcept {
     if (impl_ != nullptr) {
         impl_->camera = camera;
@@ -538,6 +962,11 @@ float Renderer::gpuFrameTimeSeconds() const noexcept {
         return 0.0f;
     }
     return impl_->context->lastGpuFrameTimeSeconds();
+}
+
+const DeviceCapabilities& Renderer::capabilities() const noexcept {
+    static const DeviceCapabilities empty{};
+    return impl_ == nullptr ? empty : impl_->capabilities;
 }
 
 void Renderer::draw(MeshHandle mesh, MaterialHandle material) {
@@ -554,6 +983,26 @@ void Renderer::draw(MeshHandle mesh, MaterialHandle material,
     item.mesh = mesh;
     item.material = material;
     item.world_transform = world_transform;
+    if (mesh) {
+        item.bounds = transformBounds(mesh.get()->localBounds(), world_transform);
+    }
+    impl_->items.push_back(item);
+}
+
+void Renderer::drawInstanced(MeshHandle mesh, MaterialHandle material,
+                             BufferHandle instance_buffer,
+                             uint32_t instance_count,
+                             const glm::mat4& world_transform) {
+    if (impl_ == nullptr) {
+        return;
+    }
+
+    RenderItem item;
+    item.mesh = mesh;
+    item.material = material;
+    item.world_transform = world_transform;
+    item.instance_buffer = instance_buffer;
+    item.instance_count = instance_count;
     if (mesh) {
         item.bounds = transformBounds(mesh.get()->localBounds(), world_transform);
     }
@@ -1139,6 +1588,13 @@ bool rendererGpuAllocatorActive(Renderer& renderer) {
     return renderer.impl_ != nullptr &&
            renderer.impl_->profile.allocator != nullptr &&
            renderer.impl_->profile.allocator->supportsGpuAllocation();
+}
+
+bool rendererSupportsDrawIndirectFirstInstance(Renderer& renderer) {
+    if (renderer.impl_ == nullptr || renderer.impl_->context == nullptr) {
+        return false;
+    }
+    return renderer.impl_->context->supportsDrawIndirectFirstInstance();
 }
 
 }  // namespace detail

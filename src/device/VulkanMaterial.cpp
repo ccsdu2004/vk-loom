@@ -66,6 +66,62 @@ constexpr VkShaderStageFlags kGraphicsShaderStages =
     VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT |
     VK_SHADER_STAGE_GEOMETRY_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
+VkFilter toVulkanFilter(FilterMode mode) noexcept {
+    return mode == FilterMode::Nearest ? VK_FILTER_NEAREST
+                                       : VK_FILTER_LINEAR;
+}
+
+VkSamplerMipmapMode toVulkanMipmapMode(MipmapMode mode) noexcept {
+    return mode == MipmapMode::Nearest ? VK_SAMPLER_MIPMAP_MODE_NEAREST
+                                       : VK_SAMPLER_MIPMAP_MODE_LINEAR;
+}
+
+VkSamplerAddressMode toVulkanAddressMode(AddressMode mode) noexcept {
+    switch (mode) {
+        case AddressMode::Repeat:
+            return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        case AddressMode::MirroredRepeat:
+            return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+        case AddressMode::ClampToEdge:
+            return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        case AddressMode::ClampToBorder:
+            return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+        case AddressMode::MirrorClampToEdge:
+            return VK_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE;
+    }
+    return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+}
+
+VkSampler createSampler(VkDevice device, const SamplerDesc& desc,
+                        bool anisotropy_supported,
+                        float max_anisotropy) noexcept {
+    VkSamplerCreateInfo sampler_info{};
+    sampler_info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    sampler_info.magFilter = toVulkanFilter(desc.mag_filter);
+    sampler_info.minFilter = toVulkanFilter(desc.min_filter);
+    sampler_info.mipmapMode = toVulkanMipmapMode(desc.mipmap_mode);
+    sampler_info.addressModeU = toVulkanAddressMode(desc.address_u);
+    sampler_info.addressModeV = toVulkanAddressMode(desc.address_v);
+    sampler_info.addressModeW = toVulkanAddressMode(desc.address_w);
+    sampler_info.mipLodBias = desc.mip_lod_bias;
+    sampler_info.minLod = desc.min_lod;
+    sampler_info.maxLod = desc.max_lod;
+    if (desc.anisotropy_enable && anisotropy_supported) {
+        sampler_info.anisotropyEnable = VK_TRUE;
+        const float requested = static_cast<float>(
+            desc.max_anisotropy == 0 ? 1 : desc.max_anisotropy);
+        sampler_info.maxAnisotropy =
+            std::max(1.0f, std::min(requested, max_anisotropy));
+    }
+
+    VkSampler sampler = VK_NULL_HANDLE;
+    if (vkCreateSampler(device, &sampler_info, nullptr, &sampler) !=
+        VK_SUCCESS) {
+        return VK_NULL_HANDLE;
+    }
+    return sampler;
+}
+
 struct ExtraShaderModules {
     VkDevice device = VK_NULL_HANDLE;
     std::vector<VkShaderModule> modules;
@@ -211,6 +267,51 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         extra_modules.add(tessellation_evaluation_module);
     }
 
+    if (!is_compute) {
+        if (desc.polygon_mode != PolygonMode::Fill &&
+            !context.supportsFillModeNonSolid()) {
+            cleanup_base();
+            return Error{Error::Code::VulkanCreationFailed,
+                         "create_material: non-solid polygon modes are not "
+                         "supported by the device"};
+        }
+        if (desc.viewport_count > 1 && !context.supportsMultiViewport()) {
+            cleanup_base();
+            return Error{Error::Code::VulkanCreationFailed,
+                         "create_material: multiple viewports are not "
+                         "supported by the device"};
+        }
+        if (desc.viewport_count > context.maxViewports()) {
+            cleanup_base();
+            return Error{Error::Code::VulkanCreationFailed,
+                         "create_material: viewport_count exceeds the device "
+                         "limit"};
+        }
+    }
+    const float line_width =
+        std::clamp(desc.line_width, 1.0f,
+                   context.supportsWideLines() ? context.maxLineWidth()
+                                               : 1.0f);
+
+    if (desc.instance_layout.has_value()) {
+        const VertexLayout& layout = *desc.instance_layout;
+        if (layout.stride == 0 && !layout.attributes.empty()) {
+            cleanup_base();
+            return Error{Error::Code::InvalidMeshStride,
+                         "create_material: instance_layout has attributes but "
+                         "zero stride"};
+        }
+        for (const VertexAttribute& attribute : layout.attributes) {
+            if (attribute.offset + formatSize(attribute.format) >
+                layout.stride) {
+                cleanup_base();
+                return Error{Error::Code::InvalidMeshLayout,
+                             "create_material: instance attribute exceeds the "
+                             "instance layout stride"};
+            }
+        }
+    }
+
     const VkShaderStageFlags descriptor_stages =
         is_compute ? VK_SHADER_STAGE_COMPUTE_BIT : kGraphicsShaderStages;
 
@@ -241,7 +342,8 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         VkDescriptorSetLayoutBinding binding{};
         binding.binding = image.binding;
         binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        binding.descriptorCount = 1;
+        binding.descriptorCount =
+            image.descriptor_count == 0 ? 1 : image.descriptor_count;
         binding.stageFlags =
             descriptor_stages;
         bindings.push_back(binding);
@@ -331,12 +433,12 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         for (const VkDescriptorSetLayoutBinding& binding : bindings) {
             if (binding.descriptorType ==
                     VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC) {
-                ++uniform_count;
+                uniform_count += binding.descriptorCount;
             } else if (binding.descriptorType ==
                        VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
-                ++storage_count;
+                storage_count += binding.descriptorCount;
             } else {
-                ++image_count;
+                image_count += binding.descriptorCount;
             }
         }
 
@@ -430,20 +532,19 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         }
     }
 
-    VkSampler sampler = VK_NULL_HANDLE;
-    if (!desc.image_views.empty()) {
-        VkSamplerCreateInfo sampler_info{};
-        sampler_info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-        sampler_info.magFilter = VK_FILTER_LINEAR;
-        sampler_info.minFilter = VK_FILTER_LINEAR;
-        sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-        sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        sampler_info.maxLod = VK_LOD_CLAMP_NONE;
-
-        result = vkCreateSampler(device, &sampler_info, nullptr, &sampler);
-        if (result != VK_SUCCESS) {
+    std::vector<MaterialSampler> samplers;
+    samplers.reserve(desc.image_views.size());
+    for (const ImageViewDesc& image : desc.image_views) {
+        const VkSampler sampler =
+            createSampler(device, image.sampler,
+                          context.supportsSamplerAnisotropy(),
+                          context.maxSamplerAnisotropy());
+        if (sampler == VK_NULL_HANDLE) {
+            for (const MaterialSampler& created : samplers) {
+                vkDestroySampler(device,
+                                 reinterpret_cast<VkSampler>(created.sampler),
+                                 nullptr);
+            }
             if (descriptor_pool != VK_NULL_HANDLE) {
                 vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
             }
@@ -457,6 +558,9 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             return Error{Error::Code::VulkanCreationFailed,
                          "create_material: vkCreateSampler failed"};
         }
+        samplers.push_back(
+            MaterialSampler{image.binding,
+                            reinterpret_cast<void*>(sampler)});
     }
 
     MaterialGpuData gpu;
@@ -474,12 +578,20 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     gpu.pipeline_layout = reinterpret_cast<void*>(pipeline_layout);
     gpu.descriptor_pool = reinterpret_cast<void*>(descriptor_pool);
     gpu.descriptor_set = reinterpret_cast<void*>(descriptor_set);
-    gpu.sampler = reinterpret_cast<void*>(sampler);
+    gpu.samplers = samplers;
     gpu.requires_depth = desc.requires_depth;
     gpu.depth_test = desc.depth_test;
     gpu.depth_write = desc.depth_write;
     gpu.blend_mode = static_cast<uint32_t>(desc.blend_mode);
     gpu.cull_mode = static_cast<uint32_t>(desc.cull_mode);
+    gpu.polygon_mode = static_cast<uint32_t>(desc.polygon_mode);
+    gpu.line_width = line_width;
+    gpu.viewport_count = desc.viewport_count == 0 ? 1 : desc.viewport_count;
+    if (desc.instance_layout.has_value()) {
+        gpu.instance_layout = *desc.instance_layout;
+        gpu.instance_layout.input_rate = VertexInputRate::PerInstance;
+        gpu.has_instance_layout = !gpu.instance_layout.attributes.empty();
+    }
 
     for (size_t index = 0; index < uniform_allocations.size(); ++index) {
         MaterialUniformBuffer uniform;
@@ -510,7 +622,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                    descriptor_set_layout = gpu.descriptor_set_layout,
                    pipeline_layout = gpu.pipeline_layout,
                    descriptor_pool = gpu.descriptor_pool,
-                   sampler = gpu.sampler,
+                   samplers = gpu.samplers,
                    uniform_buffers = gpu.uniform_buffers]() {
         auto context = lifetime.lock();
         if (!context) {
@@ -530,9 +642,12 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
 #endif
             context->destroyBuffer(allocation);
         }
-        if (sampler != nullptr) {
-            vkDestroySampler(device, reinterpret_cast<VkSampler>(sampler),
-                             nullptr);
+        for (const MaterialSampler& sampler : samplers) {
+            if (sampler.sampler != nullptr) {
+                vkDestroySampler(
+                    device, reinterpret_cast<VkSampler>(sampler.sampler),
+                    nullptr);
+            }
         }
         if (descriptor_pool != nullptr) {
             vkDestroyDescriptorPool(

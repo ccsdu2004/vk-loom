@@ -53,7 +53,9 @@ void hostToComputeBarrier(VkCommandBuffer command_buffer,
 
 VulkanGpuDrivenBackend::VulkanGpuDrivenBackend(
     VulkanContext& context, VulkanPipelineCache& pipeline_cache) noexcept
-    : context_(context), pipeline_cache_(pipeline_cache) {}
+    : context_(context),
+      pipeline_cache_(pipeline_cache),
+      use_first_instance_(context.supportsDrawIndirectFirstInstance()) {}
 
 VulkanGpuDrivenBackend::~VulkanGpuDrivenBackend() {
     if (context_.device() != VK_NULL_HANDLE) {
@@ -314,9 +316,11 @@ const GpuDrivenFrame& VulkanGpuDrivenBackend::recordCull(
 
     resources.pipeline->bind(native);
     const uint32_t item_count = static_cast<uint32_t>(items.size());
+    const uint32_t push_constants[2] = {
+        item_count, use_first_instance_ ? 1u : 0u};
     vkCmdPushConstants(native, resources.pipeline->layout(),
-                       VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(item_count),
-                       &item_count);
+                       VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push_constants),
+                       push_constants);
     const uint32_t group_count = (item_count + 63) / 64;
     resources.pipeline->dispatch(native, group_count);
 

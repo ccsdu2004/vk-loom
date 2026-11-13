@@ -1,11 +1,13 @@
 #pragma once
 
 #include <loom/Error.h>
+#include <loom/MeshData.h>
 #include <loom/ResourceHandle.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -28,6 +30,12 @@ enum class CullMode : uint8_t {
     Front,
 };
 
+enum class PolygonMode : uint8_t {
+    Fill,
+    Line,
+    Point,
+};
+
 struct UniformBufferDesc {
     uint32_t binding;
     uint32_t size;
@@ -37,8 +45,44 @@ struct StorageBufferDesc {
     uint32_t binding;
 };
 
+enum class FilterMode : uint8_t {
+    Nearest,
+    Linear,
+};
+
+enum class MipmapMode : uint8_t {
+    Nearest,
+    Linear,
+};
+
+enum class AddressMode : uint8_t {
+    Repeat,
+    MirroredRepeat,
+    ClampToEdge,
+    ClampToBorder,
+    MirrorClampToEdge,
+};
+
+struct SamplerDesc {
+    FilterMode  mag_filter = FilterMode::Linear;
+    FilterMode  min_filter = FilterMode::Linear;
+    MipmapMode  mipmap_mode = MipmapMode::Linear;
+    AddressMode address_u = AddressMode::Repeat;
+    AddressMode address_v = AddressMode::Repeat;
+    AddressMode address_w = AddressMode::Repeat;
+    float       min_lod = 0.0f;
+    float       max_lod = 1000.0f;
+    float       mip_lod_bias = 0.0f;
+    uint32_t    max_anisotropy = 1;
+    bool        anisotropy_enable = false;
+};
+
 struct ImageViewDesc {
-    uint32_t binding;
+    uint32_t    binding;
+    // Descriptor count. Set this to the number of texture array elements when
+    // the shader declares a fixed-size sampler array.
+    uint32_t    descriptor_count = 1;
+    SamplerDesc sampler{};
 };
 
 struct PushConstantRangeDesc {
@@ -66,12 +110,19 @@ struct MaterialDesc {
     // submitted item (shader indexes it with gl_InstanceIndex). -1 disables.
     int32_t   item_transform_buffer_binding = -1;
 
+    // Optional per-instance vertex stream. When set, binding 1 is reserved for
+    // the instance buffer and instance attributes are read from it.
+    std::optional<VertexLayout> instance_layout;
+
     bool      requires_depth = false;
     bool      depth_test     = true;
     bool      depth_write    = true;
-    BlendMode blend_mode     = BlendMode::Opaque;
-    CullMode  cull_mode      = CullMode::Back;
-    uint32_t  patch_control_points = 3;
+    BlendMode   blend_mode     = BlendMode::Opaque;
+    CullMode    cull_mode      = CullMode::Back;
+    PolygonMode polygon_mode   = PolygonMode::Fill;
+    float       line_width     = 1.0f;
+    uint32_t    viewport_count = 1;
+    uint32_t    patch_control_points = 3;
 };
 
 class Material {
@@ -85,6 +136,11 @@ public:
     Material& operator=(const Material&) = delete;
 
     Expected<void, Error> setTexture(uint32_t binding, TextureHandle texture);
+    // Binds one or more textures to a combined image sampler binding. The
+    // count must match ImageViewDesc::descriptor_count when that is greater
+    // than one.
+    Expected<void, Error> setTextures(
+        uint32_t binding, std::span<const TextureHandle> textures);
     Expected<void, Error> setUniform(uint32_t binding,
                                      std::span<const std::byte> data);
     Expected<void, Error> setStorage(uint32_t binding, BufferHandle buffer);
@@ -100,9 +156,10 @@ public:
     int32_t itemTransformBinding() const noexcept;
 
     struct Binding {
-        uint32_t                   binding;
-        ResourceHandle             resource;
-        std::span<const std::byte> uniform_data;
+        uint32_t                       binding;
+        ResourceHandle                 resource;
+        std::span<const std::byte>     uniform_data;
+        std::span<const TextureHandle> textures;
     };
 
     std::span<const Binding> bindings() const noexcept;

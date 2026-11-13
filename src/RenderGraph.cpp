@@ -175,7 +175,9 @@ struct RenderGraph::Impl {
     uint32_t              indirect_stride = 0;
     bool                  indirect_enabled = false;
     BufferHandle          item_transforms;
-    bool compiled = false;
+    bool                  supports_multi_draw_indirect = true;
+    bool                  supports_draw_indirect_first_instance = true;
+    bool                  compiled = false;
 
     ~Impl() {
         destroyBackendResources();
@@ -649,6 +651,10 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
                 context.indirect_stride = impl_->indirect_stride;
                 context.gpu_culled = impl_->indirect_enabled;
                 context.item_transforms = impl_->item_transforms;
+                context.supports_multi_draw_indirect =
+                    impl_->supports_multi_draw_indirect;
+                context.supports_draw_indirect_first_instance =
+                    impl_->supports_draw_indirect_first_instance;
                 impl_->submit_policy->submit(context);
             }
         }
@@ -674,6 +680,16 @@ void RenderGraph::setItemTransforms(BufferHandle transforms) {
         return;
     }
     impl_->item_transforms = transforms;
+}
+
+void RenderGraph::setSubmitCapabilities(bool multi_draw_indirect,
+                                        bool draw_indirect_first_instance) {
+    if (impl_ == nullptr) {
+        return;
+    }
+    impl_->supports_multi_draw_indirect = multi_draw_indirect;
+    impl_->supports_draw_indirect_first_instance =
+        draw_indirect_first_instance;
 }
 
 std::string RenderGraph::exportDot() const {

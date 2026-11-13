@@ -15,10 +15,11 @@ struct Material::Impl {
     enum class EntryKind { Uniform, Texture, Storage };
 
     struct Entry {
-        EntryKind              kind = EntryKind::Uniform;
-        TextureHandle          texture;
-        BufferHandle           storage;
-        std::vector<std::byte> data;
+        EntryKind                     kind = EntryKind::Uniform;
+        TextureHandle                 texture;
+        std::vector<TextureHandle>    textures;
+        BufferHandle                  storage;
+        std::vector<std::byte>        data;
     };
 
     ~Impl() {
@@ -74,7 +75,11 @@ struct Material::Impl {
             view.binding = binding;
             switch (entry.kind) {
                 case EntryKind::Texture:
-                    view.resource = entry.texture;
+                    view.resource = entry.textures.empty()
+                                        ? entry.texture
+                                        : entry.textures.front();
+                    view.textures = std::span<const TextureHandle>(
+                        entry.textures.data(), entry.textures.size());
                     break;
                 case EntryKind::Storage:
                     view.resource = entry.storage;
@@ -105,15 +110,58 @@ Expected<void, Error> Material::setTexture(uint32_t binding,
     }
 
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    if (impl_->findImage(binding) == nullptr) {
+    const ImageViewDesc* image = impl_->findImage(binding);
+    if (image == nullptr) {
         return Error{Error::Code::InvalidMaterialBinding,
                      "Material::setTexture: binding is not declared in "
                      "MaterialDesc::image_views"};
+    }
+    if (image->descriptor_count > 1) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setTexture: binding declares multiple "
+                     "descriptors; use setTextures"};
     }
 
     Impl::Entry& entry = impl_->entries[binding];
     entry.kind = Impl::EntryKind::Texture;
     entry.texture = texture;
+    entry.textures.clear();
+    entry.storage = BufferHandle{};
+    entry.data.clear();
+    impl_->rebuildBindings();
+    return {};
+}
+
+Expected<void, Error> Material::setTextures(
+    uint32_t binding, std::span<const TextureHandle> textures) {
+    if (impl_ == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setTextures: material is empty"};
+    }
+    if (textures.empty()) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setTextures: texture list is empty"};
+    }
+
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    const ImageViewDesc* image = impl_->findImage(binding);
+    if (image == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setTextures: binding is not declared in "
+                     "MaterialDesc::image_views"};
+    }
+    const uint32_t declared =
+        image->descriptor_count == 0 ? 1 : image->descriptor_count;
+    if (textures.size() != declared) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setTextures: texture count does not match "
+                     "ImageViewDesc::descriptor_count"};
+    }
+
+    Impl::Entry& entry = impl_->entries[binding];
+    entry.kind = Impl::EntryKind::Texture;
+    entry.texture = textures.front();
+    entry.textures.assign(textures.begin(), textures.end());
     entry.storage = BufferHandle{};
     entry.data.clear();
     impl_->rebuildBindings();
@@ -143,6 +191,7 @@ Expected<void, Error> Material::setUniform(uint32_t binding,
     Impl::Entry& entry = impl_->entries[binding];
     entry.kind = Impl::EntryKind::Uniform;
     entry.texture = TextureHandle{};
+    entry.textures.clear();
     entry.storage = BufferHandle{};
     entry.data.assign(data.begin(), data.end());
     impl_->rebuildBindings();
@@ -170,6 +219,7 @@ Expected<void, Error> Material::setStorage(uint32_t binding,
     Impl::Entry& entry = impl_->entries[binding];
     entry.kind = Impl::EntryKind::Storage;
     entry.texture = TextureHandle{};
+    entry.textures.clear();
     entry.storage = buffer;
     entry.data.clear();
     impl_->rebuildBindings();

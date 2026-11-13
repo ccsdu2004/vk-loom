@@ -17,6 +17,10 @@ struct RenderItem {
     uint32_t       layer_mask = 0;
     uint64_t       sort_key = 0;
     uint32_t       custom_data = 0;
+
+    // Optional per-instance vertex stream (MaterialDesc::instance_layout).
+    BufferHandle   instance_buffer;
+    uint32_t       instance_count = 0;
 };
 
 }  // namespace loom

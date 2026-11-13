@@ -40,6 +40,11 @@ struct DescriptorCacheEntry {
     const void* value = nullptr;
 };
 
+struct MaterialSampler {
+    uint32_t binding = 0;
+    void*    sampler = nullptr;
+};
+
 struct MaterialGpuData {
     void* vertex_shader = nullptr;
     void* fragment_shader = nullptr;
@@ -51,7 +56,7 @@ struct MaterialGpuData {
     void* pipeline_layout = nullptr;
     void* descriptor_pool = nullptr;
     void* descriptor_set = nullptr;
-    void* sampler = nullptr;
+    std::vector<MaterialSampler> samplers;
     std::vector<MaterialUniformBuffer> uniform_buffers;
     std::vector<DescriptorCacheEntry>  bound_images;
     std::vector<DescriptorCacheEntry>  bound_storage;
@@ -60,7 +65,12 @@ struct MaterialGpuData {
     bool  depth_write = true;
     uint32_t blend_mode = 0;
     uint32_t cull_mode = 0;
+    uint32_t polygon_mode = 0;
+    float    line_width = 1.0f;
+    uint32_t viewport_count = 1;
     uint32_t patch_control_points = 3;
+    VertexLayout instance_layout{};
+    bool     has_instance_layout = false;
     std::function<void()> destroy;
 };
 

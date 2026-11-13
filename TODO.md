@@ -95,10 +95,54 @@
 - [x] GPU timestamp 查询：`Renderer::gpuFrameTimeSeconds()`，帧槽复用时读取上一帧 GPU 时间；benchmark 输出 `gpu_last`
 - [x] `toon_model` 示例：分层卡通光照；`ReportsGpuFrameTimeWhenSupported` 覆盖 GPU 计时 API
 
+### 5. vulkan-cpp-demo 能力差距
+
+> 对照 `F:\project\vulkan-cpp-demo\demo` 的示例能力整理；标 [x] 的已覆盖。
+
+#### 5.1 正确性与能力门控
+
+- [x] `multiDrawIndirect` / `drawIndirectFirstInstance` 能力门控：compute 按能力写 `firstInstance`，不合批 / storage transform 回退 CPU；可用 `LOOM_DISABLE_MULTI_DRAW_INDIRECT` / `LOOM_DISABLE_DRAW_INDIRECT_FIRST_INSTANCE` 验证
+- [x] `shaderDrawParameters` / `gl_DrawID` 能力查询，为后续按 draw 索引取数据预留（设备创建时启用 feature，`Renderer::capabilities()` 暴露；`LOOM_DISABLE_SHADER_DRAW_PARAMETERS` 可验证回退）
+- [x] 设备 feature 查询面扩展（fillModeNonSolid、multiViewport、pipelineStatisticsQuery 等；`DeviceCapabilities` 同时暴露口径/限制）
+
+#### 5.2 纹理与采样
+
+- [x] 自定义采样器：`ImageViewDesc::sampler` 支持 filter / wrap / mip / anisotropy 配置（`SamplerDesc`；`custom_sampler` 示例）
+- [x] 纹理数组：`TextureDesc::array_layers` 真正支持上传、2D_ARRAY view 与 descriptor 采样（`RendererContract` 覆盖）
+- [ ] KTX 纹理导入：libktx 已 vendored 但未使用；支持 KTX/KTX2 与 texture array
+- [x] 图像操作 API：`Renderer::copyTexture` / `blitTexture` / `clearTexture` / `readTexture` / `saveTexture`（含 mip 自动生成与 PPM 导出；`texture_ops` 示例）
+- [ ] 纹理格式扩展：sRGB/线性转换策略、更多压缩格式
+
+#### 5.3 管线与命令录制
+
+- [ ] Input attachment / 多 subpass：`MaterialDesc` 声明 input attachment，`BackendPolicy::supports_subpass_input()` 落地
+- [ ] Secondary command buffers：录制复用 / 多线程录制路径
+- [ ] Push descriptors（`VK_KHR_push_descriptor`）或 descriptor buffer 路径
+- [ ] Uniform / storage texel buffer：`BufferView` + descriptor 类型
+- [x] 动态状态扩展：line width、polygon mode、multi-viewport 接口与 fillModeNonSolid 用例（`MaterialDesc::polygon_mode` / `line_width` / `viewport_count`；`CommandBuffer::setViewports`；`wireframe` 示例）
+- [x] 实例化绘制：`MaterialDesc::instance_layout` + `RenderItem::instance_buffer` + `Renderer::drawInstanced`（与 storage transform 路径互补；`instancing` 示例）
+
+#### 5.4 Query 与诊断
+
+- [ ] Query pool 扩展：occlusion query、pipeline statistics（当前只有 timestamp）
+- [ ] GPU 计时结果扩展到 `FrameContext` / benchmark 的分阶段统计
+
+#### 5.5 示例补齐
+
+- [x] blend / alpha 示例（`samples/blend`）
+- [x] 自定义 sampler 示例（`samples/custom_sampler`）
+- [x] texture copy / blit / clear / save 示例（`samples/texture_ops`）
+- [ ] storage texel buffer / uniform texel buffer 示例
+- [ ] texture array / KTX 示例
+- [ ] input attachment / subpass 示例
+- [ ] secondary command buffer 示例
+- [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
+- [x] instancing 示例（`samples/instancing`）
+
 ## 阻塞项
 
 - [x] LegacyRenderPass 回退：不支持 dynamic rendering 时 `VulkanGraphBackend` / `VulkanPipelineCache` 自动改用 render pass + framebuffer；可用 `LOOM_FORCE_LEGACY_RENDER_PASS=1` 验证
 - [x] CMake 从 Vulkan SDK 找到 VMA（`D:\vullkan-sdk\Include\vma`），并编译 `loom_vma_impl`
 - [x] `RefCountLifetimePolicy`：新增 `retain` / `release` 与引用计数策略、契约测试
-- [ ] `Texture` / `Buffer` 尚未接入共享路径，`RefCountLifetimePolicy` 暂不用于图形资源
+- [x] `Texture` / `Buffer` 保持单所有者；`RefCountLifetimePolicy` 保留但不接入图形资源（ADR-023）
 - [x] GLFW vendored 静态库的 `LNK4098` 运行时库警告（Debug 下对 GLFW 目标加 `/NODEFAULTLIB:MSVCRT`）

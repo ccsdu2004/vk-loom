@@ -58,17 +58,20 @@ void drawItem(CommandBuffer& command_buffer, const RenderItem& item,
         return;
     }
 
+    const uint32_t instance_count =
+        item.instance_count == 0 ? 1u : item.instance_count;
     const uint32_t index_count =
         static_cast<uint32_t>(item.mesh.get()->indexCount());
     if (index_count > 0) {
-        command_buffer.drawIndexed(index_count, 1, 0, 0, first_instance);
+        command_buffer.drawIndexed(index_count, instance_count, 0, 0,
+                                   first_instance);
         return;
     }
 
     const uint32_t vertex_count =
         static_cast<uint32_t>(item.mesh.get()->vertexCount());
     if (vertex_count > 0) {
-        command_buffer.draw(vertex_count, 1, 0, first_instance);
+        command_buffer.draw(vertex_count, instance_count, 0, first_instance);
     }
 }
 
@@ -96,6 +99,9 @@ void submitItem(const SubmitContext& context, const RenderItem& item,
 
     const bool storage_transforms = usesTransformStorage(material);
     bindMesh(context.command_buffer, item);
+    if (item.instance_buffer) {
+        context.command_buffer.bindInstanceBuffer(item.instance_buffer);
+    }
     if (!storage_transforms) {
         writeWorldTransform(material, per_item_transform_binding,
                             item.world_transform);
@@ -216,6 +222,15 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
         return;
     }
 
+    for (const RenderItem& item : context.items) {
+        if (item.instance_buffer) {
+            // Per-instance vertex streams are not encoded in the indirect
+            // command format; use the CPU path for those items.
+            fallback_.submit(context);
+            return;
+        }
+    }
+
     uint32_t command_index = 0;
     while (command_index < context.items.size()) {
         const RenderItem& item = context.items[command_index];
@@ -228,8 +243,13 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
         const Mesh* mesh = item.mesh ? item.mesh.get() : nullptr;
         const bool indexed = mesh != nullptr && mesh->indexCount() > 0;
         const bool storage_transforms = usesTransformStorage(material);
+        if (storage_transforms &&
+            !context.supports_draw_indirect_first_instance) {
+            fallback_.submit(context);
+            return;
+        }
         const bool can_batch =
-            mesh != nullptr &&
+            context.supports_multi_draw_indirect && mesh != nullptr &&
             (storage_transforms ||
              !material.get()->declaresUniform(per_item_transform_binding_));
 

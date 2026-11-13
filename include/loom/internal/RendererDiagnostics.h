@@ -17,5 +17,8 @@ std::size_t rendererPolicyAllocationCount(Renderer& renderer);
 // True when the profile's AllocatorPolicy allocates Vulkan buffers.
 bool rendererGpuAllocatorActive(Renderer& renderer);
 
+// Device capability queries used by contract tests.
+bool rendererSupportsDrawIndirectFirstInstance(Renderer& renderer);
+
 }  // namespace loom::detail
 

@@ -57,6 +57,28 @@ std::unique_ptr<MaterialHolder> makeMaterialHolder(bool declare_transform,
     return std::make_unique<MaterialHolder>(std::move(*created));
 }
 
+std::unique_ptr<MaterialHolder> makeInstancedMaterialHolder() {
+    loom::MaterialDesc desc;
+    desc.vertex_shader = "basic.vert.spv";
+    desc.fragment_shader = "basic.frag.spv";
+    loom::VertexLayout instance_layout;
+    instance_layout.stride = static_cast<uint32_t>(sizeof(glm::mat4));
+    instance_layout.input_rate = loom::VertexInputRate::PerInstance;
+    instance_layout.attributes = {
+        {3, loom::VertexFormat::FLOAT4, 0},
+        {4, loom::VertexFormat::FLOAT4, 16},
+        {5, loom::VertexFormat::FLOAT4, 32},
+        {6, loom::VertexFormat::FLOAT4, 48},
+    };
+    desc.instance_layout = std::move(instance_layout);
+
+    auto created = loom::detail::ResourceFactory::makeMaterial(desc);
+    if (!created) {
+        return nullptr;
+    }
+    return std::make_unique<MaterialHolder>(std::move(*created));
+}
+
 std::unique_ptr<MaterialHolder> makeTransformStorageMaterialHolder(
     uint32_t binding = 3) {
     loom::MaterialDesc desc;
@@ -113,6 +135,7 @@ struct DrawRecord {
     bool            has_transform = false;
     bool            indexed = false;
     uint32_t        count = 0;
+    uint32_t        instance_count = 1;
     uint32_t        first_instance = 0;
 };
 
@@ -132,6 +155,13 @@ public:
         ++index_bind_calls;
     }
 
+    void bindInstanceBuffer(loom::BufferHandle buffer,
+                            uint64_t offset) override {
+        (void)buffer;
+        (void)offset;
+        ++instance_bind_calls;
+    }
+
     void bindMaterial(loom::MaterialHandle material) override {
         bound_material_ = material.get();
         bind_calls.push_back(bound_material_);
@@ -145,18 +175,16 @@ public:
 
     void draw(uint32_t vertex_count, uint32_t instance_count,
               uint32_t first_vertex, uint32_t first_instance) override {
-        (void)instance_count;
         (void)first_vertex;
-        recordDraw(vertex_count, false, first_instance);
+        recordDraw(vertex_count, false, first_instance, instance_count);
     }
 
     void drawIndexed(uint32_t index_count, uint32_t instance_count,
                      uint32_t first_index, int32_t vertex_offset,
                      uint32_t first_instance) override {
-        (void)instance_count;
         (void)first_index;
         (void)vertex_offset;
-        recordDraw(index_count, true, first_instance);
+        recordDraw(index_count, true, first_instance, instance_count);
     }
 
     void drawIndexedIndirect(loom::BufferHandle buffer, uint64_t offset,
@@ -198,17 +226,20 @@ public:
     uint32_t                  transform_binding = 1;
     uint32_t                  vertex_bind_calls = 0;
     uint32_t                  index_bind_calls = 0;
+    uint32_t                  instance_bind_calls = 0;
     uint32_t                  indirect_draws = 0;
     uint32_t                  last_indirect_count = 0;
     uint32_t                  layout_stride = 0;
 
 private:
     void recordDraw(uint32_t count, bool indexed,
-                    uint32_t first_instance = 0) {
+                    uint32_t first_instance = 0,
+                    uint32_t instance_count = 1) {
         DrawRecord record;
         record.material = bound_material_;
         record.indexed = indexed;
         record.count = count;
+        record.instance_count = instance_count;
         record.first_instance = first_instance;
         captureTransform(record);
         draws.push_back(record);
@@ -703,6 +734,86 @@ TEST(SubmitPolicy, GpuDrivenBatchesWithTransformStorage) {
     EXPECT_TRUE(command_buffer.draws.empty());
 }
 
+TEST(SubmitPolicy, GpuDrivenSkipsBatchingWithoutMultiDraw) {
+    auto material = makeMaterialHolder(false);
+    auto mesh = makeMeshHolder(true);
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(mesh);
+    attachDummyGpuBuffers(*mesh, true);
+
+    const std::vector<loom::RenderItem> items = {
+        makeItem(*material, *mesh, 0),
+        makeItem(*material, *mesh, 1),
+        makeItem(*material, *mesh, 2),
+    };
+
+    auto policy = loom::createGpuDrivenSubmitPolicy();
+    ASSERT_TRUE(policy);
+
+    loom::detail::FrameContextState state;
+    auto frame = makeFrame(state);
+    const loom::FrameParams params;
+    RecordingCommandBuffer command_buffer;
+
+    loom::Buffer commands("gpu.commands");
+    loom::BorrowedResource<loom::Buffer> borrowed(&commands);
+    loom::BufferHandle handle(borrowed);
+
+    loom::SubmitContext context{command_buffer, params, frame, items, {}};
+    context.indirect_commands = handle;
+    context.indirect_stride = 20;
+    context.gpu_culled = true;
+    context.supports_multi_draw_indirect = false;
+
+    policy->submit(context);
+
+    EXPECT_EQ(command_buffer.indirect_draws, 3u);
+    EXPECT_EQ(command_buffer.last_indirect_count, 1u);
+    EXPECT_TRUE(command_buffer.draws.empty());
+}
+
+TEST(SubmitPolicy, GpuDrivenFallsBackForStorageTransformsWithoutFirstInstance) {
+    auto material = makeTransformStorageMaterialHolder(3);
+    auto mesh = makeMeshHolder(true);
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(mesh);
+    attachDummyGpuBuffers(*mesh, true);
+
+    const std::vector<loom::RenderItem> items = {
+        makeItem(*material, *mesh, 0),
+        makeItem(*material, *mesh, 1),
+    };
+
+    auto policy = loom::createGpuDrivenSubmitPolicy();
+    ASSERT_TRUE(policy);
+
+    loom::detail::FrameContextState state;
+    auto frame = makeFrame(state);
+    const loom::FrameParams params;
+    RecordingCommandBuffer command_buffer;
+
+    loom::Buffer commands("gpu.commands");
+    loom::BorrowedResource<loom::Buffer> borrowed(&commands);
+    loom::BufferHandle command_handle(borrowed);
+    loom::Buffer transforms("item.transforms");
+    loom::BorrowedResource<loom::Buffer> borrowed_transforms(&transforms);
+    loom::BufferHandle transform_handle(borrowed_transforms);
+
+    loom::SubmitContext context{command_buffer, params, frame, items, {}};
+    context.indirect_commands = command_handle;
+    context.indirect_stride = 20;
+    context.gpu_culled = true;
+    context.item_transforms = transform_handle;
+    context.supports_draw_indirect_first_instance = false;
+
+    policy->submit(context);
+
+    EXPECT_EQ(command_buffer.indirect_draws, 0u);
+    ASSERT_EQ(command_buffer.draws.size(), 2u);
+    EXPECT_EQ(command_buffer.draws[0].first_instance, 0u);
+    EXPECT_EQ(command_buffer.draws[1].first_instance, 1u);
+}
+
 TEST(SubmitPolicy, GpuDrivenBatchesConsecutiveSharedMeshAndMaterial) {
     auto material = makeMaterialHolder(false);
     auto mesh = makeMeshHolder(true);
@@ -802,4 +913,73 @@ TEST(SubmitPolicy, GpuDrivenFallsBackWithoutIndirectCommands) {
     EXPECT_EQ(command_buffer.indirect_draws, 0u);
     ASSERT_EQ(command_buffer.draws.size(), 1u);
     EXPECT_TRUE(command_buffer.draws[0].indexed);
+}
+
+TEST(SubmitPolicy, InstancedItemBindsInstanceBufferAndDrawsInstances) {
+    auto material = makeInstancedMaterialHolder();
+    auto mesh = makeMeshHolder(true);
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(mesh);
+    attachDummyGpuBuffers(*mesh, true);
+
+    loom::Buffer instances("instances");
+    loom::BorrowedResource<loom::Buffer> borrowed(&instances);
+    loom::BufferHandle instance_handle(borrowed);
+
+    loom::RenderItem item = makeItem(*material, *mesh, 0);
+    item.instance_buffer = instance_handle;
+    item.instance_count = 7;
+
+    const std::vector<loom::RenderItem> items = {item};
+
+    auto policy = loom::createImmediateSubmitPolicy();
+    ASSERT_TRUE(policy);
+
+    loom::detail::FrameContextState state;
+    auto frame = makeFrame(state);
+    const loom::FrameParams params;
+    RecordingCommandBuffer command_buffer;
+    const loom::SubmitContext context{command_buffer, params, frame, items, {}};
+    policy->submit(context);
+
+    ASSERT_EQ(command_buffer.draws.size(), 1u);
+    EXPECT_EQ(command_buffer.draws[0].instance_count, 7u);
+    EXPECT_EQ(command_buffer.instance_bind_calls, 1u);
+}
+
+TEST(SubmitPolicy, GpuDrivenFallsBackForInstancedItems) {
+    auto material = makeInstancedMaterialHolder();
+    auto mesh = makeMeshHolder(true);
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(mesh);
+    attachDummyGpuBuffers(*mesh, true);
+
+    loom::Buffer instances("instances");
+    loom::BorrowedResource<loom::Buffer> borrowed(&instances);
+    loom::BufferHandle instance_handle(borrowed);
+    loom::Buffer commands("gpu.commands");
+    loom::BorrowedResource<loom::Buffer> borrowed_commands(&commands);
+    loom::BufferHandle command_handle(borrowed_commands);
+
+    loom::RenderItem item = makeItem(*material, *mesh, 0);
+    item.instance_buffer = instance_handle;
+    item.instance_count = 4;
+    const std::vector<loom::RenderItem> items = {item};
+
+    auto policy = loom::createGpuDrivenSubmitPolicy();
+    ASSERT_TRUE(policy);
+
+    loom::detail::FrameContextState state;
+    auto frame = makeFrame(state);
+    const loom::FrameParams params;
+    RecordingCommandBuffer command_buffer;
+    loom::SubmitContext context{command_buffer, params, frame, items, {}};
+    context.indirect_commands = command_handle;
+    context.indirect_stride = 20;
+    context.gpu_culled = true;
+    policy->submit(context);
+
+    EXPECT_EQ(command_buffer.indirect_draws, 0u);
+    ASSERT_EQ(command_buffer.draws.size(), 1u);
+    EXPECT_EQ(command_buffer.draws[0].instance_count, 4u);
 }

@@ -508,12 +508,47 @@ Expected<void, Error> VulkanContext::createDevice() {
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES;
     dynamic_rendering_features.pNext = &timeline_features;
 
+    VkPhysicalDeviceShaderDrawParametersFeatures shader_draw_features{};
+    shader_draw_features.sType =
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES;
+    shader_draw_features.pNext = &dynamic_rendering_features;
+
     VkPhysicalDeviceFeatures2 features{};
     features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-    features.pNext = &dynamic_rendering_features;
+    features.pNext = &shader_draw_features;
     vkGetPhysicalDeviceFeatures2(physical_device_, &features);
     geometry_shader_ = features.features.geometryShader == VK_TRUE;
     tessellation_shader_ = features.features.tessellationShader == VK_TRUE;
+    fill_mode_non_solid_ = features.features.fillModeNonSolid == VK_TRUE;
+    multi_viewport_ = features.features.multiViewport == VK_TRUE;
+    wide_lines_ = features.features.wideLines == VK_TRUE;
+    pipeline_statistics_query_ =
+        features.features.pipelineStatisticsQuery == VK_TRUE;
+    occlusion_query_ = features.features.occlusionQueryPrecise == VK_TRUE;
+    sampler_anisotropy_ = features.features.samplerAnisotropy == VK_TRUE;
+
+    if (std::getenv("LOOM_DISABLE_MULTI_DRAW_INDIRECT") != nullptr) {
+        features.features.multiDrawIndirect = VK_FALSE;
+    }
+    if (std::getenv("LOOM_DISABLE_DRAW_INDIRECT_FIRST_INSTANCE") != nullptr) {
+        features.features.drawIndirectFirstInstance = VK_FALSE;
+    }
+    if (std::getenv("LOOM_DISABLE_SHADER_DRAW_PARAMETERS") != nullptr) {
+        shader_draw_features.shaderDrawParameters = VK_FALSE;
+    }
+    if (std::getenv("LOOM_DISABLE_FILL_MODE_NON_SOLID") != nullptr) {
+        features.features.fillModeNonSolid = VK_FALSE;
+    }
+    if (std::getenv("LOOM_DISABLE_MULTI_VIEWPORT") != nullptr) {
+        features.features.multiViewport = VK_FALSE;
+    }
+    multi_draw_indirect_ = features.features.multiDrawIndirect == VK_TRUE;
+    draw_indirect_first_instance_ =
+        features.features.drawIndirectFirstInstance == VK_TRUE;
+    shader_draw_parameters_ =
+        shader_draw_features.shaderDrawParameters == VK_TRUE;
+    fill_mode_non_solid_ = features.features.fillModeNonSolid == VK_TRUE;
+    multi_viewport_ = features.features.multiViewport == VK_TRUE;
 
     const bool force_legacy =
         std::getenv("LOOM_FORCE_LEGACY_RENDER_PASS") != nullptr;
@@ -527,9 +562,24 @@ Expected<void, Error> VulkanContext::createDevice() {
         dynamic_rendering_ = true;
     } else {
         dynamic_rendering_features.dynamicRendering = VK_FALSE;
-        features.pNext = &timeline_features;
     }
     timeline_semaphore_ = timeline_features.timelineSemaphore == VK_TRUE;
+
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical_device_, &properties);
+    max_viewports_ = properties.limits.maxViewports == 0
+                         ? 1
+                         : properties.limits.maxViewports;
+    max_color_attachments_ = properties.limits.maxColorAttachments == 0
+                                 ? 1
+                                 : properties.limits.maxColorAttachments;
+    max_sampler_anisotropy_ =
+        properties.limits.maxSamplerAnisotropy == 0.0f
+            ? 1.0f
+            : properties.limits.maxSamplerAnisotropy;
+    max_line_width_ = wide_lines_ && properties.limits.lineWidthRange[1] > 0.0f
+                          ? properties.limits.lineWidthRange[1]
+                          : 1.0f;
 
     VkDeviceCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
@@ -1034,13 +1084,26 @@ void VulkanContext::destroyImage(ImageAllocation& allocation) noexcept {
 
 Expected<void, Error> VulkanContext::uploadImage(
     ImageAllocation& image, uint32_t width, uint32_t height,
-    std::span<const std::byte> pixels) {
+    std::span<const std::byte> pixels, uint32_t array_layers,
+    uint32_t mip_levels) {
+    const uint32_t layers = array_layers == 0 ? 1 : array_layers;
+    const uint32_t levels = mip_levels == 0 ? 1 : mip_levels;
     if (device_ == VK_NULL_HANDLE || upload_pool_ == VK_NULL_HANDLE ||
         upload_fence_ == VK_NULL_HANDLE || image.image == VK_NULL_HANDLE ||
         width == 0 || height == 0 || pixels.empty()) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "VulkanContext::uploadImage: invalid upload request"};
     }
+    const uint64_t texels =
+        static_cast<uint64_t>(width) * height * layers;
+    if (pixels.size() % texels != 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "VulkanContext::uploadImage: pixel data does not match "
+                     "the extent and layer count"};
+    }
+    const uint64_t bytes_per_pixel = pixels.size() / texels;
+    const uint64_t layer_size = static_cast<uint64_t>(width) * height *
+                                bytes_per_pixel;
 
     auto staging = createMappedBuffer(pixels.size(),
                                       VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
@@ -1080,9 +1143,9 @@ Expected<void, Error> VulkanContext::uploadImage(
     barrier.image = image.image;
     barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     barrier.subresourceRange.baseMipLevel = 0;
-    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.levelCount = levels;
     barrier.subresourceRange.baseArrayLayer = 0;
-    barrier.subresourceRange.layerCount = 1;
+    barrier.subresourceRange.layerCount = layers;
 
     if (result == VK_SUCCESS) {
         barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -1093,24 +1156,83 @@ Expected<void, Error> VulkanContext::uploadImage(
                              VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
                              nullptr, 1, &barrier);
 
-        VkBufferImageCopy region{};
-        region.bufferOffset = 0;
-        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        region.imageSubresource.mipLevel = 0;
-        region.imageSubresource.baseArrayLayer = 0;
-        region.imageSubresource.layerCount = 1;
-        region.imageExtent = {width, height, 1};
+        std::vector<VkBufferImageCopy> regions;
+        regions.reserve(layers);
+        for (uint32_t layer = 0; layer < layers; ++layer) {
+            VkBufferImageCopy region{};
+            region.bufferOffset = layer * layer_size;
+            region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            region.imageSubresource.mipLevel = 0;
+            region.imageSubresource.baseArrayLayer = layer;
+            region.imageSubresource.layerCount = 1;
+            region.imageExtent = {width, height, 1};
+            regions.push_back(region);
+        }
         vkCmdCopyBufferToImage(command_buffer, staging->buffer, image.image,
-                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                               &region);
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                               static_cast<uint32_t>(regions.size()),
+                               regions.data());
 
-        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
-                             nullptr, 0, nullptr, 1, &barrier);
+        for (uint32_t level = 1; level < levels; ++level) {
+            VkImageMemoryBarrier source_barrier = barrier;
+            source_barrier.subresourceRange.baseMipLevel = level - 1;
+            source_barrier.subresourceRange.levelCount = 1;
+            source_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            source_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            source_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            source_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            vkCmdPipelineBarrier(
+                command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                &source_barrier);
+
+            VkImageBlit blit{};
+            blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            blit.srcSubresource.mipLevel = level - 1;
+            blit.srcSubresource.baseArrayLayer = 0;
+            blit.srcSubresource.layerCount = layers;
+            blit.srcOffsets[1] = {
+                static_cast<int32_t>(std::max(1u, width >> (level - 1))),
+                static_cast<int32_t>(std::max(1u, height >> (level - 1))), 1};
+            blit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            blit.dstSubresource.mipLevel = level;
+            blit.dstSubresource.baseArrayLayer = 0;
+            blit.dstSubresource.layerCount = layers;
+            blit.dstOffsets[1] = {
+                static_cast<int32_t>(std::max(1u, width >> level)),
+                static_cast<int32_t>(std::max(1u, height >> level)), 1};
+            vkCmdBlitImage(command_buffer, image.image,
+                           VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image.image,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                           VK_FILTER_LINEAR);
+        }
+
+        if (levels > 1) {
+            VkImageMemoryBarrier read_barrier = barrier;
+            read_barrier.subresourceRange.baseMipLevel = 0;
+            read_barrier.subresourceRange.levelCount = levels - 1;
+            read_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            read_barrier.newLayout =
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            read_barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            read_barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            vkCmdPipelineBarrier(
+                command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0,
+                nullptr, 1, &read_barrier);
+        }
+
+        VkImageMemoryBarrier last_barrier = barrier;
+        last_barrier.subresourceRange.baseMipLevel = levels - 1;
+        last_barrier.subresourceRange.levelCount = 1;
+        last_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        last_barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        last_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        last_barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        vkCmdPipelineBarrier(
+            command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
+            1, &last_barrier);
 
         result = vkEndCommandBuffer(command_buffer);
     }
@@ -1135,6 +1257,64 @@ Expected<void, Error> VulkanContext::uploadImage(
     destroyBuffer(*staging);
     if (result != VK_SUCCESS) {
         return vulkanError("VulkanContext::uploadImage", result);
+    }
+    return {};
+}
+
+Expected<void, Error> VulkanContext::immediateSubmit(
+    const std::function<void(VkCommandBuffer)>& record) {
+    if (device_ == VK_NULL_HANDLE || upload_pool_ == VK_NULL_HANDLE ||
+        upload_fence_ == VK_NULL_HANDLE) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::immediateSubmit: upload resources are "
+                     "not ready"};
+    }
+
+    VkResult result = vkResetCommandPool(device_, upload_pool_, 0);
+    if (result != VK_SUCCESS) {
+        return vulkanError("vkResetCommandPool", result);
+    }
+
+    VkCommandBufferAllocateInfo allocate_info{};
+    allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    allocate_info.commandPool = upload_pool_;
+    allocate_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    allocate_info.commandBufferCount = 1;
+
+    VkCommandBuffer command_buffer = VK_NULL_HANDLE;
+    result = vkAllocateCommandBuffers(device_, &allocate_info, &command_buffer);
+    if (result != VK_SUCCESS) {
+        return vulkanError("vkAllocateCommandBuffers", result);
+    }
+
+    VkCommandBufferBeginInfo begin_info{};
+    begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    result = vkBeginCommandBuffer(command_buffer, &begin_info);
+    if (result == VK_SUCCESS) {
+        record(command_buffer);
+        result = vkEndCommandBuffer(command_buffer);
+    }
+
+    if (result == VK_SUCCESS) {
+        result = vkResetFences(device_, 1, &upload_fence_);
+    }
+    if (result == VK_SUCCESS) {
+        VkSubmitInfo submit_info{};
+        submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submit_info.commandBufferCount = 1;
+        submit_info.pCommandBuffers = &command_buffer;
+        result = vkQueueSubmit(graphics_queue_, 1, &submit_info, upload_fence_);
+    }
+    if (result == VK_SUCCESS) {
+        result = vkWaitForFences(
+            device_, 1, &upload_fence_, VK_TRUE,
+            std::numeric_limits<uint64_t>::max());
+    }
+
+    vkFreeCommandBuffers(device_, upload_pool_, 1, &command_buffer);
+    if (result != VK_SUCCESS) {
+        return vulkanError("VulkanContext::immediateSubmit", result);
     }
     return {};
 }

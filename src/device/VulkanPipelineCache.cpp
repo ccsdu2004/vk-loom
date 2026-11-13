@@ -134,6 +134,18 @@ VkFormat VulkanPipelineCache::toVulkanFormat(VertexFormat format) noexcept {
     return VK_FORMAT_R32G32B32_SFLOAT;
 }
 
+VkPolygonMode toVulkanPolygon(PolygonMode mode) noexcept {
+    switch (mode) {
+        case PolygonMode::Fill:
+            return VK_POLYGON_MODE_FILL;
+        case PolygonMode::Line:
+            return VK_POLYGON_MODE_LINE;
+        case PolygonMode::Point:
+            return VK_POLYGON_MODE_POINT;
+    }
+    return VK_POLYGON_MODE_FILL;
+}
+
 VkCullModeFlags VulkanPipelineCache::toVulkanCull(CullMode mode) noexcept {
     switch (mode) {
         case CullMode::None:
@@ -175,15 +187,29 @@ VkPipeline VulkanPipelineCache::createPipeline(
         material.tessellation_control_shader != nullptr &&
         material.tessellation_evaluation_shader != nullptr;
 
-    VkVertexInputBindingDescription binding{};
-    binding.binding = 0;
-    binding.stride = layout.stride;
-    binding.inputRate = layout.input_rate == VertexInputRate::PerInstance
-                            ? VK_VERTEX_INPUT_RATE_INSTANCE
-                            : VK_VERTEX_INPUT_RATE_VERTEX;
+    VkVertexInputBindingDescription bindings[2]{};
+    uint32_t binding_count = 0;
+    if (layout.stride != 0) {
+        bindings[binding_count].binding = 0;
+        bindings[binding_count].stride = layout.stride;
+        bindings[binding_count].inputRate =
+            layout.input_rate == VertexInputRate::PerInstance
+                ? VK_VERTEX_INPUT_RATE_INSTANCE
+                : VK_VERTEX_INPUT_RATE_VERTEX;
+        ++binding_count;
+    }
+    const bool has_instance_layout =
+        material.has_instance_layout && material.instance_layout.stride != 0;
+    if (has_instance_layout) {
+        bindings[binding_count].binding = 1;
+        bindings[binding_count].stride = material.instance_layout.stride;
+        bindings[binding_count].inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
+        ++binding_count;
+    }
 
     std::vector<VkVertexInputAttributeDescription> attributes;
-    attributes.reserve(layout.attributes.size());
+    attributes.reserve(layout.attributes.size() +
+                       material.instance_layout.attributes.size());
     for (const VertexAttribute& attribute : layout.attributes) {
         VkVertexInputAttributeDescription description{};
         description.location = attribute.location;
@@ -192,13 +218,24 @@ VkPipeline VulkanPipelineCache::createPipeline(
         description.offset = attribute.offset;
         attributes.push_back(description);
     }
+    if (has_instance_layout) {
+        for (const VertexAttribute& attribute :
+             material.instance_layout.attributes) {
+            VkVertexInputAttributeDescription description{};
+            description.location = attribute.location;
+            description.binding = 1;
+            description.format = toVulkanFormat(attribute.format);
+            description.offset = attribute.offset;
+            attributes.push_back(description);
+        }
+    }
 
     VkPipelineVertexInputStateCreateInfo vertex_input{};
     vertex_input.sType =
         VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertex_input.vertexBindingDescriptionCount = layout.stride == 0 ? 0 : 1;
+    vertex_input.vertexBindingDescriptionCount = binding_count;
     vertex_input.pVertexBindingDescriptions =
-        layout.stride == 0 ? nullptr : &binding;
+        binding_count == 0 ? nullptr : bindings;
     vertex_input.vertexAttributeDescriptionCount =
         static_cast<uint32_t>(attributes.size());
     vertex_input.pVertexAttributeDescriptions =
@@ -220,20 +257,25 @@ VkPipeline VulkanPipelineCache::createPipeline(
                                                : material.patch_control_points;
     }
 
+    const uint32_t viewport_count =
+        material.viewport_count == 0 ? 1 : material.viewport_count;
     VkPipelineViewportStateCreateInfo viewport_state{};
     viewport_state.sType =
         VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport_state.viewportCount = 1;
-    viewport_state.scissorCount = 1;
+    viewport_state.viewportCount = viewport_count;
+    viewport_state.scissorCount = viewport_count;
 
     VkPipelineRasterizationStateCreateInfo rasterization{};
     rasterization.sType =
         VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterization.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterization.polygonMode = toVulkanPolygon(
+        static_cast<PolygonMode>(material.polygon_mode));
     rasterization.cullMode = toVulkanCull(
         static_cast<CullMode>(material.cull_mode));
     rasterization.frontFace = VK_FRONT_FACE_CLOCKWISE;
-    rasterization.lineWidth = 1.0f;
+    rasterization.lineWidth = material.line_width <= 0.0f
+                                  ? 1.0f
+                                  : material.line_width;
 
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType =
@@ -273,10 +315,11 @@ VkPipeline VulkanPipelineCache::createPipeline(
     color_blend.pAttachments = &color_attachment;
 
     const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT,
-                                             VK_DYNAMIC_STATE_SCISSOR};
+                                             VK_DYNAMIC_STATE_SCISSOR,
+                                             VK_DYNAMIC_STATE_LINE_WIDTH};
     VkPipelineDynamicStateCreateInfo dynamic{};
     dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic.dynamicStateCount = 2;
+    dynamic.dynamicStateCount = 3;
     dynamic.pDynamicStates = dynamic_states;
 
     const bool has_color = color_format != VK_FORMAT_UNDEFINED;

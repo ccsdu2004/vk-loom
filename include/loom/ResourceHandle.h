@@ -157,6 +157,7 @@ using MeshOwner     = OwnedResource<Mesh>;
 using MaterialOwner = OwnedResource<Material>;
 using PipelineOwner = OwnedResource<Pipeline>;
 using TextureOwner  = OwnedResource<Texture>;
+using BufferOwner   = OwnedResource<Buffer>;
 
 using MeshHandle     = ResourceView<Mesh>;
 using MaterialHandle = ResourceView<Material>;

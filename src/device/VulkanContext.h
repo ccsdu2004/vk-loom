@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <unordered_map>
@@ -79,6 +80,37 @@ public:
         return timeline_semaphore_;
     }
     bool supportsCompute() const noexcept { return compute_capable_; }
+    bool supportsMultiDrawIndirect() const noexcept {
+        return multi_draw_indirect_;
+    }
+    bool supportsDrawIndirectFirstInstance() const noexcept {
+        return draw_indirect_first_instance_;
+    }
+    bool supportsShaderDrawParameters() const noexcept {
+        return shader_draw_parameters_;
+    }
+    bool supportsFillModeNonSolid() const noexcept {
+        return fill_mode_non_solid_;
+    }
+    bool supportsMultiViewport() const noexcept {
+        return multi_viewport_;
+    }
+    bool supportsWideLines() const noexcept { return wide_lines_; }
+    bool supportsPipelineStatisticsQuery() const noexcept {
+        return pipeline_statistics_query_;
+    }
+    bool supportsOcclusionQuery() const noexcept { return occlusion_query_; }
+    bool supportsSamplerAnisotropy() const noexcept {
+        return sampler_anisotropy_;
+    }
+    uint32_t maxViewports() const noexcept { return max_viewports_; }
+    uint32_t maxColorAttachments() const noexcept {
+        return max_color_attachments_;
+    }
+    float maxSamplerAnisotropy() const noexcept {
+        return max_sampler_anisotropy_;
+    }
+    float maxLineWidth() const noexcept { return max_line_width_; }
     bool supportsGpuTimestamps() const noexcept {
         return timestamp_pool_ != VK_NULL_HANDLE;
     }
@@ -136,7 +168,12 @@ public:
         VkImageUsageFlags usage);
     Expected<void, Error> uploadImage(ImageAllocation& image, uint32_t width,
                                       uint32_t height,
-                                      std::span<const std::byte> pixels);
+                                      std::span<const std::byte> pixels,
+                                      uint32_t array_layers = 1,
+                                      uint32_t mip_levels = 1);
+    // Records and synchronously submits one one-time command buffer.
+    Expected<void, Error> immediateSubmit(
+        const std::function<void(VkCommandBuffer)>& record);
     void destroyImage(ImageAllocation& allocation) noexcept;
     Expected<void, Error> waitIdle();
 
@@ -202,6 +239,19 @@ private:
     bool        dynamic_rendering_ = false;
     bool        timeline_semaphore_ = false;
     bool        compute_capable_ = false;
+    bool        multi_draw_indirect_ = false;
+    bool        draw_indirect_first_instance_ = false;
+    bool        shader_draw_parameters_ = false;
+    bool        fill_mode_non_solid_ = false;
+    bool        multi_viewport_ = false;
+    bool        wide_lines_ = false;
+    bool        pipeline_statistics_query_ = false;
+    bool        occlusion_query_ = false;
+    bool        sampler_anisotropy_ = false;
+    uint32_t    max_viewports_ = 1;
+    uint32_t    max_color_attachments_ = 1;
+    float       max_sampler_anisotropy_ = 1.0f;
+    float       max_line_width_ = 1.0f;
     bool        timestamp_supported_ = false;
     bool        geometry_shader_ = false;
     bool        tessellation_shader_ = false;

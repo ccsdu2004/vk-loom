@@ -120,4 +120,52 @@ if(LOOM_VULKAN_FOUND)
         scene_benchmark/shaders/bench.vert
         scene_benchmark/shaders/bench.frag
     )
+
+    add_executable(instancing instancing/Main.cpp)
+    target_link_libraries(instancing PRIVATE loom::loom)
+    loom_compile_shaders(
+        instancing LOOM_INSTANCING_SHADER_DIR
+        instancing/shaders/instance.vert
+        instancing/shaders/instance.frag
+    )
+
+    add_executable(wireframe wireframe/Main.cpp)
+    target_link_libraries(wireframe PRIVATE loom::loom)
+    loom_compile_shaders(
+        wireframe LOOM_WIREFRAME_SHADER_DIR
+        wireframe/shaders/wire.vert
+        wireframe/shaders/wire.frag
+    )
+
+    add_executable(blend blend/Main.cpp)
+    target_link_libraries(blend PRIVATE loom::loom)
+    loom_compile_shaders(
+        blend LOOM_BLEND_SHADER_DIR
+        blend/shaders/blend.vert
+        blend/shaders/blend.frag
+    )
+
+    add_executable(custom_sampler custom_sampler/Main.cpp)
+    target_link_libraries(custom_sampler PRIVATE loom::loom)
+    target_compile_definitions(
+        custom_sampler PRIVATE
+        LOOM_SAMPLER_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/custom_sampler"
+    )
+    loom_compile_shaders(
+        custom_sampler LOOM_SAMPLER_SHADER_DIR
+        custom_sampler/shaders/sampler.vert
+        custom_sampler/shaders/sampler.frag
+    )
+
+    add_executable(texture_ops texture_ops/Main.cpp)
+    target_link_libraries(texture_ops PRIVATE loom::loom)
+    target_compile_definitions(
+        texture_ops PRIVATE
+        LOOM_TEXOPS_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/texture_ops"
+    )
+    loom_compile_shaders(
+        texture_ops LOOM_TEXOPS_SHADER_DIR
+        texture_ops/shaders/ops.vert
+        texture_ops/shaders/ops.frag
+    )
 endif()

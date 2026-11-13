@@ -10,7 +10,8 @@ TEST(Camera, CameraPerspectiveSetsProjection) {
 
     const glm::mat4& projection = camera.projection();
     ASSERT_TRUE(projection[0][0] > 0.0f);
-    ASSERT_TRUE(projection[1][1] > 0.0f);
+    // Vulkan NDC uses +Y down, so the Y scale is negative.
+    ASSERT_TRUE(projection[1][1] < 0.0f);
     ASSERT_TRUE(projection[2][3] == -1.0f);
 }
 

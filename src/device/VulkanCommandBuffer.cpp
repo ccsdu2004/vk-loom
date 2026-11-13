@@ -153,6 +153,8 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
 
     vkCmdBindPipeline(command_buffer_, VK_PIPELINE_BIND_POINT_GRAPHICS,
                       pipeline);
+    vkCmdSetLineWidth(command_buffer_,
+                      gpu.line_width <= 0.0f ? 1.0f : gpu.line_width);
 
     const std::span<const Material::Binding> bindings =
         material_ref.bindings();
@@ -166,48 +168,86 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
 
     const auto descriptor_set =
         reinterpret_cast<VkDescriptorSet>(gpu.descriptor_set);
-    if (descriptor_set != VK_NULL_HANDLE && gpu.sampler != nullptr) {
-        std::vector<VkDescriptorImageInfo> image_infos;
-        std::vector<uint32_t> image_bindings;
-        image_infos.reserve(bindings.size());
-        image_bindings.reserve(bindings.size());
+    if (descriptor_set != VK_NULL_HANDLE) {
+        struct ImageWrite {
+            uint32_t                     binding = 0;
+            uint32_t                     count = 0;
+            std::vector<VkDescriptorImageInfo> infos;
+        };
+        std::vector<ImageWrite> image_writes;
+        image_writes.reserve(bindings.size());
 
         for (const Material::Binding& binding : bindings) {
-            if (!binding.uniform_data.empty() ||
-                !std::holds_alternative<TextureHandle>(binding.resource)) {
-                continue;
-            }
-            const TextureHandle texture =
-                std::get<TextureHandle>(binding.resource);
-            if (!texture || texture.get()->nativeView() == nullptr) {
-                continue;
-            }
-            if (!descriptorChanged(mutable_gpu.bound_images,
-                                   binding.binding,
-                                   texture.get()->nativeView())) {
+            if (!binding.uniform_data.empty()) {
                 continue;
             }
 
-            VkDescriptorImageInfo info{};
-            info.sampler = reinterpret_cast<VkSampler>(gpu.sampler);
-            info.imageView =
-                reinterpret_cast<VkImageView>(texture.get()->nativeView());
-            info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            image_infos.push_back(info);
-            image_bindings.push_back(binding.binding);
+            std::span<const TextureHandle> textures = binding.textures;
+            TextureHandle single;
+            if (textures.empty()) {
+                if (!std::holds_alternative<TextureHandle>(binding.resource)) {
+                    continue;
+                }
+                single = std::get<TextureHandle>(binding.resource);
+                if (!single) {
+                    continue;
+                }
+                textures = std::span<const TextureHandle>(&single, 1);
+            }
+
+            VkSampler sampler = VK_NULL_HANDLE;
+            for (const MaterialSampler& entry : gpu.samplers) {
+                if (entry.binding == binding.binding) {
+                    sampler = reinterpret_cast<VkSampler>(entry.sampler);
+                    break;
+                }
+            }
+            if (sampler == VK_NULL_HANDLE) {
+                continue;
+            }
+
+            const bool array = textures.size() > 1;
+            if (!array &&
+                !descriptorChanged(mutable_gpu.bound_images,
+                                   binding.binding,
+                                   textures.front().get()->nativeView())) {
+                continue;
+            }
+
+            ImageWrite write;
+            write.binding = binding.binding;
+            write.count = static_cast<uint32_t>(textures.size());
+            write.infos.reserve(textures.size());
+            bool valid = true;
+            for (const TextureHandle& texture : textures) {
+                if (!texture || texture.get()->nativeView() == nullptr) {
+                    valid = false;
+                    break;
+                }
+                VkDescriptorImageInfo info{};
+                info.sampler = sampler;
+                info.imageView = reinterpret_cast<VkImageView>(
+                    texture.get()->nativeView());
+                info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                write.infos.push_back(info);
+            }
+            if (valid && !write.infos.empty()) {
+                image_writes.push_back(std::move(write));
+            }
         }
 
-        if (!image_infos.empty()) {
-            std::vector<VkWriteDescriptorSet> writes(image_infos.size());
-            for (size_t index = 0; index < image_infos.size(); ++index) {
+        if (!image_writes.empty()) {
+            std::vector<VkWriteDescriptorSet> writes(image_writes.size());
+            for (size_t index = 0; index < image_writes.size(); ++index) {
                 writes[index].sType =
                     VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
                 writes[index].dstSet = descriptor_set;
-                writes[index].dstBinding = image_bindings[index];
-                writes[index].descriptorCount = 1;
+                writes[index].dstBinding = image_writes[index].binding;
+                writes[index].descriptorCount = image_writes[index].count;
                 writes[index].descriptorType =
                     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-                writes[index].pImageInfo = &image_infos[index];
+                writes[index].pImageInfo =
+                    image_writes[index].infos.data();
             }
             vkUpdateDescriptorSets(
                 device_, static_cast<uint32_t>(writes.size()), writes.data(),
@@ -470,6 +510,28 @@ void VulkanCommandBuffer::setViewport(const Viewport& viewport) {
     vk_viewport.minDepth = viewport.min_depth;
     vk_viewport.maxDepth = viewport.max_depth;
     vkCmdSetViewport(command_buffer_, 0, 1, &vk_viewport);
+}
+
+void VulkanCommandBuffer::setViewports(
+    std::span<const Viewport> viewports) {
+    if (command_buffer_ == VK_NULL_HANDLE || viewports.empty()) {
+        return;
+    }
+    std::vector<VkViewport> converted;
+    converted.reserve(viewports.size());
+    for (const Viewport& viewport : viewports) {
+        VkViewport vk_viewport{};
+        vk_viewport.x = viewport.x;
+        vk_viewport.y = viewport.y;
+        vk_viewport.width = viewport.width;
+        vk_viewport.height = viewport.height;
+        vk_viewport.minDepth = viewport.min_depth;
+        vk_viewport.maxDepth = viewport.max_depth;
+        converted.push_back(vk_viewport);
+    }
+    vkCmdSetViewport(command_buffer_, 0,
+                     static_cast<uint32_t>(converted.size()),
+                     converted.data());
 }
 
 void VulkanCommandBuffer::setScissor(const Rect2D& scissor) {

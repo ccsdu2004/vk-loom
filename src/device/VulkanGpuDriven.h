@@ -82,6 +82,7 @@ private:
     uint32_t             last_slot_ = 0;
     uint32_t             last_item_count_ = 0;
     bool                 last_valid_ = false;
+    bool                 use_first_instance_ = false;
 };
 
 }  // namespace loom::detail

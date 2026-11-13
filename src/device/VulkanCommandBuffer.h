@@ -46,6 +46,7 @@ public:
                       uint32_t stride = 16) override;
 
     void setViewport(const Viewport& viewport) override;
+    void setViewports(std::span<const Viewport> viewports) override;
     void setScissor(const Rect2D& scissor) override;
 
     void debugMarkerBegin(const char* name, glm::vec4 color) override;

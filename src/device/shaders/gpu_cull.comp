@@ -37,6 +37,7 @@ layout(std430, binding = 4) buffer VisibleCount {
 
 layout(push_constant) uniform PushConstants {
     uint item_count;
+    uint use_first_instance;
 } push;
 
 bool isOutside(vec4 plane, vec3 center, vec3 extents) {
@@ -71,6 +72,7 @@ void main() {
     // as VkDrawIndirectCommand { vertexCount, instanceCount, firstVertex,
     // firstInstance } and a stride of 20 is valid for both draw calls.
     uint base = id * 5;
+    uint first_instance = push.use_first_instance != 0 ? id : 0;
     bool indexed = item.index_count > 0;
     if (visible) {
         if (indexed) {
@@ -78,12 +80,12 @@ void main() {
             commands[base + 1] = 1;
             commands[base + 2] = item.first_index;
             commands[base + 3] = uint(item.vertex_offset);
-            commands[base + 4] = id;
+            commands[base + 4] = first_instance;
         } else {
             commands[base + 0] = item.vertex_count;
             commands[base + 1] = 1;
             commands[base + 2] = 0;
-            commands[base + 3] = id;
+            commands[base + 3] = first_instance;
             commands[base + 4] = 0;
         }
 

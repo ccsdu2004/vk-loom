@@ -649,6 +649,7 @@ public:
 - `Camera` 的生命周期由使用者保证"在 `Renderer` 使用它的期间有效"。
 - **`Camera` 一旦被 `Renderer::set_camera` 注册，使用者修改它（`lookAt` / `setPerspective`）在下一次 `begin_frame` 时生效。**
 - `viewProjection()` 返回 `projection() * view()` 的组合矩阵，用于把世界空间位置直接变换到 clip space；返回值是快照，不随后续相机修改自动更新。
+- `setPerspective` 直接生成 **Vulkan NDC** 投影：Y 轴向下、深度范围 `[0, 1]`。世界空间 `+Y` 会渲染到画面顶部，不随 GL/Vulkan 差异上下颠倒。
 
 ### 4.3 `FrameParams`
 
@@ -1196,6 +1197,9 @@ struct SubmitContext {
     uint32_t     indirect_stride;
     bool         gpu_culled;
     BufferHandle item_transforms; // 与 items 同序的 mat4 SSBO
+
+    bool supports_multi_draw_indirect;
+    bool supports_draw_indirect_first_instance;
 };
 
 class SubmitPolicy {
@@ -1222,6 +1226,7 @@ std::unique_ptr<SubmitPolicy> createImmediateSubmitPolicy(
 - `override_material` [ADR-015] 由 `PassBuilder::submitItems()` 的实参填充；空视图表示逐个使用 `item.material`，非空表示本批全部使用它。策略不得改写 `items` 或 `override_material`。
 - 当材质声明 `item_transform_buffer_binding >= 0` 时，`SubmitPolicy` 把该 storage binding 指向 `context.item_transforms`，并跳过逐 item uniform 写入（ADR-016 的 binding 1 路径）。CPU 路径使用 `firstInstance = item 在 items 中的下标`；GPU-driven 路径由 indirect 命令的 `firstInstance` 携带同一值，shader 用 `gl_InstanceIndex` 索引变换数组。此模式下允许按 mesh / material 合并 indirect draw。
 - `item_transforms` 与 `items` 同序，生命周期只到本次 `execute()`；`Renderer` 负责每帧上传并插入 host-write → vertex-shader-read 屏障。
+- `supports_multi_draw_indirect == false` 时 `GpuDrivenSubmitPolicy` 不做合批，每次只发 `draw_count = 1`。`supports_draw_indirect_first_instance == false` 时 compute 把 `firstInstance` 写 0；使用 storage transform 的材质回退 CPU 提交（直接 draw 时 `firstInstance` 仍可用）。
 
 ### 7.1 `PassBuilder`
 
@@ -1880,3 +1885,4 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | D19 | ADR-020：策略实现不进入公开头文件；内置策略由 `create*Policy()` 返回 `unique_ptr<Interface>`，实现放 `src/policy` | §9、06 §2.10、adr/README |
 | D20 | ADR-021：`Mesh` 暴露 `vertexLayout` / `vertexBuffer` / `indexBuffer`；`CommandBuffer` 增加 layout-aware `bindMaterial`；`SubmitPolicy` 在材质前绑定 mesh buffer | §3.3、§4.5、§10、adr/README |
 | D21 | ADR-022：GPU-driven 剔除写入逐 item indirect 命令；索引/非索引共用 5-uint 槽位；无 compute 时回退 CPU | §2.6、§3.1、§4.5、§14、adr/README |
+| D22 | ADR-023：`Texture` / `Buffer` 保持单所有者；`RefCountLifetimePolicy` 保留但暂不接入图形资源 | §3.3、§9、§14、adr/README |

@@ -1,0 +1,32 @@
+#pragma once
+
+#include <cstdint>
+
+namespace loom {
+
+// Device features that affect which rendering paths are available. Values are
+// resolved once when the Renderer creates its Vulkan device.
+struct DeviceCapabilities {
+    bool dynamic_rendering = false;
+    bool timeline_semaphore = false;
+    bool compute = false;
+    bool geometry_shader = false;
+    bool tessellation_shader = false;
+    bool multi_draw_indirect = false;
+    bool draw_indirect_first_instance = false;
+    bool shader_draw_parameters = false;
+    bool fill_mode_non_solid = false;
+    bool multi_viewport = false;
+    bool wide_lines = false;
+    bool pipeline_statistics_query = false;
+    bool occlusion_query = false;
+    bool timestamp_query = false;
+    bool sampler_anisotropy = false;
+
+    uint32_t max_viewports = 1;
+    uint32_t max_color_attachments = 1;
+    float    max_sampler_anisotropy = 1.0f;
+    float    max_line_width = 1.0f;
+};
+
+}  // namespace loom

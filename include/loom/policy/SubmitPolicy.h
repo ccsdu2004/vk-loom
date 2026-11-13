@@ -26,6 +26,10 @@ struct SubmitContext {
     // Per-item world transforms for materials that declare
     // MaterialDesc::item_transform_buffer_binding. Ordered like `items`.
     BufferHandle item_transforms;
+
+    // Device capabilities for the GPU-driven paths.
+    bool supports_multi_draw_indirect = true;
+    bool supports_draw_indirect_first_instance = true;
 };
 
 class SubmitPolicy {

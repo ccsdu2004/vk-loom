@@ -424,6 +424,172 @@ TEST(Renderer, CreateTextureUploadsPixels) {
     renderer.endFrame();
 }
 
+TEST(Renderer, ReportsDeviceCapabilities) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer capabilities",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    const loom::DeviceCapabilities& capabilities = renderer.capabilities();
+    EXPECT_GE(capabilities.max_viewports, 1u);
+    EXPECT_GE(capabilities.max_color_attachments, 1u);
+    EXPECT_GT(capabilities.max_sampler_anisotropy, 0.0f);
+    EXPECT_GT(capabilities.max_line_width, 0.0f);
+    EXPECT_TRUE(capabilities.compute || !capabilities.multi_draw_indirect);
+    EXPECT_GE(renderer.gpuFrameTimeSeconds(), 0.0f);
+}
+
+TEST(Renderer, TextureArraysAndMipLevelsUpload) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer texture arrays",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    std::vector<std::byte> pixels(4u * 4u * 4u * 2u, std::byte{0x40});
+    for (size_t index = pixels.size() / 2; index < pixels.size(); ++index) {
+        pixels[index] = std::byte{0xC0};
+    }
+
+    auto texture = renderer.createTexture(
+        loom::TextureDesc{
+            .format = loom::TextureFormat::RGBA8_UNORM,
+            .width = 4,
+            .height = 4,
+            .mip_levels = 3,
+            .array_layers = 2,
+        },
+        pixels);
+    ASSERT_TRUE(texture);
+    EXPECT_EQ(texture->get()->desc().array_layers, 2u);
+    EXPECT_EQ(texture->get()->desc().mip_levels, 3u);
+    EXPECT_TRUE(texture->get()->nativeView() != nullptr);
+
+    const auto& capabilities = renderer.capabilities();
+    if (!capabilities.sampler_anisotropy) {
+        return;
+    }
+    loom::SamplerDesc sampler;
+    sampler.min_filter = loom::FilterMode::Nearest;
+    sampler.mag_filter = loom::FilterMode::Nearest;
+    sampler.address_u = loom::AddressMode::ClampToEdge;
+    sampler.anisotropy_enable = true;
+    sampler.max_anisotropy = 4;
+
+    loom::MaterialDesc desc;
+    desc.vertex_shader = testShader("triangle.vert.spv");
+    desc.fragment_shader = testShader("triangle.frag.spv");
+    desc.image_views.push_back({0, 1, sampler});
+    auto material = renderer.createMaterial(std::move(desc));
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(material->get()->setTexture(0, texture->view()));
+}
+
+TEST(Renderer, TextureCopyClearAndReadback) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer texture ops",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    std::vector<std::byte> pixels(4u * 4u * 4u, std::byte{0x22});
+    auto texture = renderer.createTexture(
+        loom::TextureDesc{
+            .format = loom::TextureFormat::RGBA8_UNORM,
+            .width = 4,
+            .height = 4,
+        },
+        pixels);
+    ASSERT_TRUE(texture);
+
+    auto copy = renderer.copyTexture(texture->view());
+    ASSERT_TRUE(copy);
+    auto copied = renderer.readTexture(copy->view());
+    ASSERT_TRUE(copied);
+    ASSERT_EQ(copied->size(), pixels.size());
+    EXPECT_EQ(std::memcmp(copied->data(), pixels.data(), pixels.size()), 0);
+
+    ASSERT_TRUE(renderer.clearTexture(copy->view(), glm::vec4(1.0f)));
+    auto cleared = renderer.readTexture(copy->view());
+    ASSERT_TRUE(cleared);
+    ASSERT_EQ(cleared->size(), pixels.size());
+    for (size_t index = 0; index < cleared->size(); ++index) {
+        EXPECT_EQ(cleared->at(index), std::byte{0xFF});
+    }
+}
+
+TEST(Renderer, InstancedDrawUsesInstanceBuffer) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer instancing",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    loom::VertexLayout instance_layout;
+    instance_layout.stride = static_cast<uint32_t>(sizeof(glm::mat4));
+    instance_layout.input_rate = loom::VertexInputRate::PerInstance;
+    instance_layout.attributes = {
+        {3, loom::VertexFormat::FLOAT4, 0},
+        {4, loom::VertexFormat::FLOAT4, 16},
+        {5, loom::VertexFormat::FLOAT4, 32},
+        {6, loom::VertexFormat::FLOAT4, 48},
+    };
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("instance.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .instance_layout = instance_layout,
+    });
+    ASSERT_TRUE(material);
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+
+    std::vector<glm::mat4> transforms(4, glm::mat4(1.0f));
+    auto instances = renderer.createBuffer(
+        loom::BufferDesc{
+            .size_bytes = transforms.size() * sizeof(glm::mat4),
+            .usage_flags = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+        },
+        std::as_bytes(std::span<const glm::mat4>(transforms)));
+    ASSERT_TRUE(instances);
+
+    renderer.beginFrame();
+    renderer.drawInstanced(mesh->view(), material->view(),
+                           instances->view(),
+                           static_cast<uint32_t>(transforms.size()));
+    renderer.endFrame();
+}
+
 TEST(Renderer, MeshUploadsVertexBuffer) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer mesh upload",
@@ -765,11 +931,13 @@ TEST(Renderer, GpuDrivenReadbackReflectsCulling) {
     EXPECT_EQ(readback.indirect_stride, 20u);
     ASSERT_GE(readback.commands.size(), 15u);
 
+    const bool first_instance_supported =
+        loom::detail::rendererSupportsDrawIndirectFirstInstance(renderer);
     EXPECT_EQ(readback.commands[0], 3u);
     EXPECT_EQ(readback.commands[1], 1u);
     EXPECT_EQ(readback.commands[4], 0u);
     EXPECT_EQ(readback.commands[5], 3u);
-    EXPECT_EQ(readback.commands[9], 1u);
+    EXPECT_EQ(readback.commands[9], first_instance_supported ? 1u : 0u);
     EXPECT_EQ(readback.commands[10], 0u);
     EXPECT_EQ(readback.commands[14], 0u);
 

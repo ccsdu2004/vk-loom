@@ -43,6 +43,10 @@ public:
     // execute(). Pass an empty handle to disable.
     void setItemTransforms(BufferHandle transforms);
 
+    // Device capabilities forwarded to SubmitContext for GPU-driven gating.
+    void setSubmitCapabilities(bool multi_draw_indirect,
+                               bool draw_indirect_first_instance);
+
     std::string exportDot() const;
     std::string exportJson() const;
 

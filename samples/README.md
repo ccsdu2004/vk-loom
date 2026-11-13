@@ -19,6 +19,11 @@
 | `outline_model` | 同一 mesh 两次提交：法线外扩 + front-face culling 描边 | `ImmediateSubmitPolicy`、`CullMode::Front`、多个材质同一 frame | 用提交顺序与 culling 表达效果，不引入专用“描边 pass”API |
 | `postprocess` | 离屏渲染 + 全屏采样后处理 | `RenderGraph` 多 pass、`createTexture`、pass callback、`Material::setTexture` | 图资源依赖由 read/write 声明表达；后处理只是另一个 pass |
 | `toon_model` | 卡通分层光照 | 单个 `MaterialDesc`、world-space normal、binding 1/2 | 风格化在 shader 内完成，不扩展材质 API |
+| `instancing` | per-instance 顶点流与 `drawIndexedInstanced` | `MaterialDesc::instance_layout`、`Renderer::createBuffer`、`Renderer::drawInstanced` | 实例布局是材质契约；实例数据来自 buffer 而非逐 draw uniform |
+| `wireframe` | `fillModeNonSolid` + 动态 line width | `MaterialDesc::polygon_mode` / `line_width`、`Renderer::capabilities()` | 非实体模式显式声明并受设备能力门控 |
+| `blend` | alpha blending 与透明深度写入策略 | `BlendMode::AlphaBlend`、`depth_write = false`、`ImmediateSubmitPolicy` | 混合顺序由提交顺序表达，不新增专用透明 pass |
+| `custom_sampler` | 自定义 filter / wrap / anisotropy 与 mip | `SamplerDesc`、`ImageViewDesc::sampler`、`TextureDesc::mip_levels` | 采样状态属于绑定契约，而不是全局硬编码 |
+| `texture_ops` | 纹理 copy / clear / readback / save | `Renderer::copyTexture` / `clearTexture` / `readTexture` / `saveTexture` | 图像操作是资源 API；示例只负责调用并展示结果 |
 
 ## 运行
 
@@ -35,6 +40,11 @@ build\samples\Debug\textured_model.exe --frames 3
 build\samples\Debug\outline_model.exe --frames 3
 build\samples\Debug\postprocess.exe --frames 3
 build\samples\Debug\toon_model.exe --frames 3
+build\samples\Debug\instancing.exe --frames 3
+build\samples\Debug\wireframe.exe --frames 3
+build\samples\Debug\blend.exe --frames 3
+build\samples\Debug\custom_sampler.exe --frames 3
+build\samples\Debug\texture_ops.exe --frames 3
 ```
 
 `scene_benchmark` 默认计时 60 帧，建议用 Release 配置对比；Debug + validation

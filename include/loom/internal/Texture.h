@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/PassBuilder.h>
+
 #include <functional>
 #include <string>
 #include <utility>
@@ -26,13 +28,21 @@ public:
     void* nativeView() const noexcept { return native_view_; }
     void setNativeView(void* view) noexcept { native_view_ = view; }
 
+    void* nativeImage() const noexcept { return native_image_; }
+    void setNativeImage(void* image) noexcept { native_image_ = image; }
+
+    const TextureDesc& desc() const noexcept { return desc_; }
+    void setDesc(const TextureDesc& desc) noexcept { desc_ = desc; }
+
     void setDestroy(std::function<void()> destroy) {
         destroy_ = std::move(destroy);
     }
 
 private:
-    std::string          name_;
-    void*                native_view_ = nullptr;
+    std::string           name_;
+    void*                 native_view_ = nullptr;
+    void*                 native_image_ = nullptr;
+    TextureDesc           desc_{};
     std::function<void()> destroy_;
 };
 

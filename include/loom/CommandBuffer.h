@@ -4,6 +4,7 @@
 #include <loom/ResourceHandle.h>
 
 #include <cstdint>
+#include <span>
 
 #include <glm/glm.hpp>
 
@@ -34,6 +35,12 @@ public:
     virtual void bindVertexBuffer(uint32_t binding, BufferHandle buffer,
                                   uint64_t offset = 0) = 0;
     virtual void bindIndexBuffer(BufferHandle buffer, uint64_t offset = 0) = 0;
+    // Binds the per-instance stream to vertex binding 1.
+    virtual void bindInstanceBuffer(BufferHandle buffer, uint64_t offset = 0) {
+        if (buffer) {
+            bindVertexBuffer(1, buffer, offset);
+        }
+    }
 
     // Binds the material's pipeline and descriptor sets atomically (ADR-017).
     virtual void bindMaterial(MaterialHandle material) = 0;
@@ -87,6 +94,12 @@ public:
     }
 
     virtual void setViewport(const Viewport& viewport) = 0;
+    // Sets several viewports at once for materials with viewport_count > 1.
+    virtual void setViewports(std::span<const Viewport> viewports) {
+        if (!viewports.empty()) {
+            setViewport(viewports.front());
+        }
+    }
     virtual void setScissor(const Rect2D& scissor) = 0;
 
     virtual void debugMarkerBegin(const char* name, glm::vec4 color) = 0;
