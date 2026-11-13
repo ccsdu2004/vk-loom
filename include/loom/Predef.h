@@ -21,6 +21,7 @@ class Mesh;
 class PassBuilder;
 class Pipeline;
 class PresentPolicy;
+class QueryPool;
 class Renderer;
 class RenderGraph;
 class ResourceManager;

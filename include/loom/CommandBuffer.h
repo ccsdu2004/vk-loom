@@ -93,6 +93,20 @@ public:
         (void)stride;
     }
 
+    // Query recording. resetQueryPool must be recorded outside a render pass;
+    // occlusion queries may then be recorded inside a pass.
+    virtual void resetQueryPool(QueryPoolHandle pool, uint32_t first = 0,
+                                uint32_t count = 0) {
+        (void)pool;
+        (void)first;
+        (void)count;
+    }
+    virtual void beginQuery(QueryPoolHandle pool, uint32_t index) {
+        (void)pool;
+        (void)index;
+    }
+    virtual void endQuery(QueryPoolHandle pool) { (void)pool; }
+
     virtual void setViewport(const Viewport& viewport) = 0;
     // Sets several viewports at once for materials with viewport_count > 1.
     virtual void setViewports(std::span<const Viewport> viewports) {

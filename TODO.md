@@ -109,7 +109,7 @@
 
 - [x] 自定义采样器：`ImageViewDesc::sampler` 支持 filter / wrap / mip / anisotropy 配置（`SamplerDesc`；`custom_sampler` 示例）
 - [x] 纹理数组：`TextureDesc::array_layers` 真正支持上传、2D_ARRAY view 与 descriptor 采样（`RendererContract` 覆盖）
-- [ ] KTX 纹理导入：libktx 已 vendored 但未使用；支持 KTX/KTX2 与 texture array
+- [x] KTX 纹理导入：`importKTX()` 支持未压缩 KTX1（RGB8/RGBA8、mip 计数、texture array；KTX2 / 压缩格式仍不支持）
 - [x] 图像操作 API：`Renderer::copyTexture` / `blitTexture` / `clearTexture` / `readTexture` / `saveTexture`（含 mip 自动生成与 PPM 导出；`texture_ops` 示例）
 - [ ] 纹理格式扩展：sRGB/线性转换策略、更多压缩格式
 
@@ -124,7 +124,7 @@
 
 #### 5.4 Query 与诊断
 
-- [ ] Query pool 扩展：occlusion query、pipeline statistics（当前只有 timestamp）
+- [x] Query pool 扩展：occlusion query、pipeline statistics（`Renderer::createQueryPool` / `readQueryPool`、`CommandBuffer::beginQuery` / `endQuery`）
 - [ ] GPU 计时结果扩展到 `FrameContext` / benchmark 的分阶段统计
 
 #### 5.5 示例补齐
@@ -133,7 +133,7 @@
 - [x] 自定义 sampler 示例（`samples/custom_sampler`）
 - [x] texture copy / blit / clear / save 示例（`samples/texture_ops`）
 - [ ] storage texel buffer / uniform texel buffer 示例
-- [ ] texture array / KTX 示例
+- [x] texture array / KTX 示例（`samples/texture_array`）
 - [ ] input attachment / subpass 示例
 - [ ] secondary command buffer 示例
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露

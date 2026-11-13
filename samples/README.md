@@ -24,6 +24,7 @@
 | `blend` | alpha blending 与透明深度写入策略 | `BlendMode::AlphaBlend`、`depth_write = false`、`ImmediateSubmitPolicy` | 混合顺序由提交顺序表达，不新增专用透明 pass |
 | `custom_sampler` | 自定义 filter / wrap / anisotropy 与 mip | `SamplerDesc`、`ImageViewDesc::sampler`、`TextureDesc::mip_levels` | 采样状态属于绑定契约，而不是全局硬编码 |
 | `texture_ops` | 纹理 copy / clear / readback / save | `Renderer::copyTexture` / `clearTexture` / `readTexture` / `saveTexture` | 图像操作是资源 API；示例只负责调用并展示结果 |
+| `texture_array` | KTX1 纹理数组 + `sampler2DArray` | `importKTX`、`TextureDesc::array_layers`、`ImageViewDesc` | 导入与上传分层；数组层数由纹理契约表达 |
 
 ## 运行
 
@@ -45,6 +46,7 @@ build\samples\Debug\wireframe.exe --frames 3
 build\samples\Debug\blend.exe --frames 3
 build\samples\Debug\custom_sampler.exe --frames 3
 build\samples\Debug\texture_ops.exe --frames 3
+build\samples\Debug\texture_array.exe --frames 3
 ```
 
 `scene_benchmark` 默认计时 60 帧，建议用 Release 配置对比；Debug + validation

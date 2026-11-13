@@ -156,14 +156,16 @@ ResourceView<T>::ResourceView(const SharedResource<T>& shared) noexcept
 using MeshOwner     = OwnedResource<Mesh>;
 using MaterialOwner = OwnedResource<Material>;
 using PipelineOwner = OwnedResource<Pipeline>;
-using TextureOwner  = OwnedResource<Texture>;
-using BufferOwner   = OwnedResource<Buffer>;
+using TextureOwner   = OwnedResource<Texture>;
+using BufferOwner    = OwnedResource<Buffer>;
+using QueryPoolOwner = OwnedResource<QueryPool>;
 
-using MeshHandle     = ResourceView<Mesh>;
-using MaterialHandle = ResourceView<Material>;
-using PipelineHandle = ResourceView<Pipeline>;
-using TextureHandle  = ResourceView<Texture>;
-using BufferHandle   = ResourceView<Buffer>;
+using MeshHandle      = ResourceView<Mesh>;
+using MaterialHandle  = ResourceView<Material>;
+using PipelineHandle  = ResourceView<Pipeline>;
+using TextureHandle   = ResourceView<Texture>;
+using BufferHandle    = ResourceView<Buffer>;
+using QueryPoolHandle = ResourceView<QueryPool>;
 
 using ResourceHandle = std::variant<TextureHandle, BufferHandle>;
 

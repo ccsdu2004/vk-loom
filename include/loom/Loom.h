@@ -10,11 +10,13 @@
 #include <loom/EscapeHatch.h>
 #include <loom/FrameContext.h>
 #include <loom/import/Image.h>
+#include <loom/import/Ktx.h>
 #include <loom/import/Obj.h>
 #include <loom/Material.h>
 #include <loom/Mesh.h>
 #include <loom/MeshData.h>
 #include <loom/Profile.h>
+#include <loom/QueryPool.h>
 #include <loom/RenderGraph.h>
 #include <loom/RenderItem.h>
 #include <loom/Renderer.h>

@@ -157,6 +157,18 @@ if(LOOM_VULKAN_FOUND)
         custom_sampler/shaders/sampler.frag
     )
 
+    add_executable(texture_array texture_array/Main.cpp)
+    target_link_libraries(texture_array PRIVATE loom::loom)
+    target_compile_definitions(
+        texture_array PRIVATE
+        LOOM_ARRAY_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/texture_array"
+    )
+    loom_compile_shaders(
+        texture_array LOOM_ARRAY_SHADER_DIR
+        texture_array/shaders/array.vert
+        texture_array/shaders/array.frag
+    )
+
     add_executable(texture_ops texture_ops/Main.cpp)
     target_link_libraries(texture_ops PRIVATE loom::loom)
     target_compile_definitions(

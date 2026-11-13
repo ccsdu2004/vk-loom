@@ -7,6 +7,7 @@
 #include <loom/MeshData.h>
 #include <loom/Predef.h>
 #include <loom/Profile.h>
+#include <loom/QueryPool.h>
 #include <loom/RenderGraph.h>
 #include <loom/RenderItem.h>
 #include <loom/ResourceHandle.h>
@@ -77,6 +78,15 @@ public:
     Expected<void, Error> updateBuffer(BufferHandle buffer,
                                        std::span<const std::byte> data,
                                        uint64_t offset = 0);
+
+    // Creates an occlusion or pipeline-statistics query pool.
+    Expected<QueryPoolOwner, Error> createQueryPool(
+        const QueryPoolDesc& desc);
+    // Waits for the device and reads all query results. Occlusion queries
+    // return one value each; pipeline statistics return four values each
+    // (input assembly vertices/primitives, vertex and fragment invocations).
+    Expected<std::vector<uint64_t>, Error> readQueryPool(
+        QueryPoolHandle pool);
 
     void setCamera(Camera* camera) noexcept;
 

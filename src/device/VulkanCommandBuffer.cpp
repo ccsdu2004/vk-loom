@@ -4,6 +4,7 @@
 #include "VulkanPipelineCache.h"
 
 #include <loom/Material.h>
+#include <loom/QueryPool.h>
 #include <loom/internal/Buffer.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/internal/Texture.h>
@@ -496,6 +497,55 @@ void VulkanCommandBuffer::drawIndirect(BufferHandle buffer, uint64_t offset,
     }
     vkCmdDrawIndirect(command_buffer_, vk_buffer,
                       static_cast<VkDeviceSize>(offset), draw_count, stride);
+}
+
+void VulkanCommandBuffer::resetQueryPool(QueryPoolHandle pool,
+                                          uint32_t first, uint32_t count) {
+    if (command_buffer_ == VK_NULL_HANDLE || !pool ||
+        pool.get()->nativeHandle() == nullptr) {
+        return;
+    }
+    const uint32_t pool_count = pool.get()->count();
+    if (pool_count == 0 || first >= pool_count) {
+        return;
+    }
+    const uint32_t reset_count =
+        count == 0 ? pool_count - first
+                   : std::min(count, pool_count - first);
+    vkCmdResetQueryPool(
+        command_buffer_,
+        reinterpret_cast<VkQueryPool>(pool.get()->nativeHandle()), first,
+        reset_count);
+}
+
+void VulkanCommandBuffer::beginQuery(QueryPoolHandle pool, uint32_t index) {
+    if (command_buffer_ == VK_NULL_HANDLE || !pool ||
+        pool.get()->nativeHandle() == nullptr) {
+        return;
+    }
+    if (index >= pool.get()->count()) {
+        return;
+    }
+    const VkQueryPool query_pool =
+        reinterpret_cast<VkQueryPool>(pool.get()->nativeHandle());
+    active_query_pool_ = query_pool;
+    active_query_index_ = index;
+    vkCmdBeginQuery(command_buffer_, query_pool, index, 0);
+}
+
+void VulkanCommandBuffer::endQuery(QueryPoolHandle pool) {
+    if (command_buffer_ == VK_NULL_HANDLE || !pool ||
+        pool.get()->nativeHandle() == nullptr) {
+        return;
+    }
+    const VkQueryPool query_pool =
+        reinterpret_cast<VkQueryPool>(pool.get()->nativeHandle());
+    if (active_query_pool_ != query_pool) {
+        return;
+    }
+    vkCmdEndQuery(command_buffer_, query_pool, active_query_index_);
+    active_query_pool_ = VK_NULL_HANDLE;
+    active_query_index_ = 0;
 }
 
 void VulkanCommandBuffer::setViewport(const Viewport& viewport) {

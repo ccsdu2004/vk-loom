@@ -100,6 +100,9 @@ public:
         return pipeline_statistics_query_;
     }
     bool supportsOcclusionQuery() const noexcept { return occlusion_query_; }
+    bool supportsPreciseOcclusionQuery() const noexcept {
+        return occlusion_query_precise_;
+    }
     bool supportsSamplerAnisotropy() const noexcept {
         return sampler_anisotropy_;
     }
@@ -246,7 +249,8 @@ private:
     bool        multi_viewport_ = false;
     bool        wide_lines_ = false;
     bool        pipeline_statistics_query_ = false;
-    bool        occlusion_query_ = false;
+    bool        occlusion_query_ = true;
+    bool        occlusion_query_precise_ = false;
     bool        sampler_anisotropy_ = false;
     uint32_t    max_viewports_ = 1;
     uint32_t    max_color_attachments_ = 1;

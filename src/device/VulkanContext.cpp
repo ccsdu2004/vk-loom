@@ -524,7 +524,9 @@ Expected<void, Error> VulkanContext::createDevice() {
     wide_lines_ = features.features.wideLines == VK_TRUE;
     pipeline_statistics_query_ =
         features.features.pipelineStatisticsQuery == VK_TRUE;
-    occlusion_query_ = features.features.occlusionQueryPrecise == VK_TRUE;
+    occlusion_query_ = true;
+    occlusion_query_precise_ =
+        features.features.occlusionQueryPrecise == VK_TRUE;
     sampler_anisotropy_ = features.features.samplerAnisotropy == VK_TRUE;
 
     if (std::getenv("LOOM_DISABLE_MULTI_DRAW_INDIRECT") != nullptr) {

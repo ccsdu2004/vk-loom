@@ -8,6 +8,7 @@ add_library(loom STATIC
     resource/ExternalSemaphore.cpp
     resource/FrameContext.cpp
     resource/ImageImporter.cpp
+    resource/KtxImporter.cpp
     resource/Material.cpp
     resource/Mesh.cpp
     resource/ObjImporter.cpp

@@ -136,6 +136,8 @@ DeviceCapabilities makeCapabilities(const detail::VulkanContext& context) {
     capabilities.pipeline_statistics_query =
         context.supportsPipelineStatisticsQuery();
     capabilities.occlusion_query = context.supportsOcclusionQuery();
+    capabilities.occlusion_query_precise =
+        context.supportsPreciseOcclusionQuery();
     capabilities.timestamp_query = context.supportsGpuTimestamps();
     capabilities.sampler_anisotropy = context.supportsSamplerAnisotropy();
     capabilities.max_viewports = context.maxViewports();
@@ -144,6 +146,14 @@ DeviceCapabilities makeCapabilities(const detail::VulkanContext& context) {
     capabilities.max_line_width = context.maxLineWidth();
     return capabilities;
 }
+
+constexpr VkQueryPipelineStatisticFlags kPipelineStatisticsFlags =
+    VK_QUERY_PIPELINE_STATISTIC_INPUT_ASSEMBLY_VERTICES_BIT |
+    VK_QUERY_PIPELINE_STATISTIC_INPUT_ASSEMBLY_PRIMITIVES_BIT |
+    VK_QUERY_PIPELINE_STATISTIC_VERTEX_SHADER_INVOCATIONS_BIT |
+    VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT;
+
+constexpr uint32_t kPipelineStatisticsValues = 4;
 
 FrameParams makeFrameParams(const Camera* camera, const Camera& default_camera,
                             float elapsed_time) {
@@ -949,6 +959,94 @@ Expected<void, Error> Renderer::updateBuffer(BufferHandle buffer,
         std::memcpy(destination, data.data(), data.size());
     }
     return {};
+}
+
+Expected<QueryPoolOwner, Error> Renderer::createQueryPool(
+    const QueryPoolDesc& desc) {
+    if (impl_ == nullptr || impl_->context == nullptr) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::createQueryPool: renderer is empty"};
+    }
+    if (desc.count == 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::createQueryPool: count is zero"};
+    }
+
+    VkQueryPoolCreateInfo create_info{};
+    create_info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+    create_info.queryCount = desc.count;
+    uint32_t values_per_query = 1;
+    switch (desc.type) {
+        case QueryType::Occlusion:
+            create_info.queryType = VK_QUERY_TYPE_OCCLUSION;
+            break;
+        case QueryType::PipelineStatistics:
+            if (!impl_->capabilities.pipeline_statistics_query) {
+                return Error{Error::Code::VulkanCreationFailed,
+                             "Renderer::createQueryPool: pipeline statistics "
+                             "queries are not supported by the device"};
+            }
+            create_info.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;
+            create_info.pipelineStatistics = kPipelineStatisticsFlags;
+            values_per_query = kPipelineStatisticsValues;
+            break;
+        default:
+            return Error{Error::Code::InvalidAllocationRequest,
+                         "Renderer::createQueryPool: unknown query type"};
+    }
+
+    VkQueryPool query_pool = VK_NULL_HANDLE;
+    const VkResult result = vkCreateQueryPool(
+        impl_->context->device(), &create_info, nullptr, &query_pool);
+    if (result != VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::createQueryPool: vkCreateQueryPool failed"};
+    }
+
+    auto pool = std::make_unique<QueryPool>("query_pool");
+    pool->setType(desc.type);
+    pool->setCount(desc.count);
+    pool->setValuesPerQuery(values_per_query);
+    pool->setNativeHandle(reinterpret_cast<void*>(query_pool));
+
+    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
+    pool->setDestroy([weak_context, query_pool]() {
+        if (auto context = weak_context.lock()) {
+            (void)context->waitIdle();
+            vkDestroyQueryPool(context->device(), query_pool, nullptr);
+        }
+    });
+
+    return impl_->resource_manager->adopt(pool.release());
+}
+
+Expected<std::vector<uint64_t>, Error> Renderer::readQueryPool(
+    QueryPoolHandle pool) {
+    if (impl_ == nullptr || !pool || impl_->context == nullptr ||
+        pool.get()->nativeHandle() == nullptr) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::readQueryPool: query pool is empty"};
+    }
+    const uint32_t count = pool.get()->count();
+    const uint32_t values_per_query = pool.get()->valuesPerQuery();
+    if (count == 0 || values_per_query == 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::readQueryPool: query pool has no queries"};
+    }
+
+    (void)impl_->context->waitIdle();
+    std::vector<uint64_t> values(
+        static_cast<size_t>(count) * values_per_query, 0);
+    const VkResult result = vkGetQueryPoolResults(
+        impl_->context->device(),
+        reinterpret_cast<VkQueryPool>(pool.get()->nativeHandle()), 0, count,
+        values.size() * sizeof(uint64_t), values.data(), sizeof(uint64_t),
+        VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+    if (result != VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::readQueryPool: vkGetQueryPoolResults failed"};
+    }
+    return values;
 }
 
 void Renderer::setCamera(Camera* camera) noexcept {

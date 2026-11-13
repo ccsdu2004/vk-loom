@@ -45,6 +45,11 @@ public:
                       uint32_t draw_count = 1,
                       uint32_t stride = 16) override;
 
+    void resetQueryPool(QueryPoolHandle pool, uint32_t first = 0,
+                        uint32_t count = 0) override;
+    void beginQuery(QueryPoolHandle pool, uint32_t index) override;
+    void endQuery(QueryPoolHandle pool) override;
+
     void setViewport(const Viewport& viewport) override;
     void setViewports(std::span<const Viewport> viewports) override;
     void setScissor(const Rect2D& scissor) override;
@@ -76,6 +81,8 @@ private:
     bool                 compute_pipeline_bound_ = false;
     bool                 rendering_active_ = false;
     uint32_t             uniform_slice_ = 0;
+    VkQueryPool          active_query_pool_ = VK_NULL_HANDLE;
+    uint32_t             active_query_index_ = 0;
     bool                 depth_attachment_ = false;
     VkFormat             depth_format_ = VK_FORMAT_UNDEFINED;
     VkFormat             color_attachment_format_ = VK_FORMAT_UNDEFINED;

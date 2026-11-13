@@ -447,6 +447,87 @@ TEST(Renderer, ReportsDeviceCapabilities) {
     EXPECT_GE(renderer.gpuFrameTimeSeconds(), 0.0f);
 }
 
+TEST(Renderer, OcclusionQueryReadback) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer occlusion query",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto pool = renderer.createQueryPool(loom::QueryPoolDesc{
+        .type = loom::QueryType::Occlusion,
+        .count = 1,
+    });
+    ASSERT_TRUE(pool);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+    });
+    ASSERT_TRUE(material);
+
+    renderer.graph().clear();
+    renderer.graph().addPass("query", [&](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+        builder.setCallback(
+            [&](loom::CommandBuffer& command_buffer,
+                const loom::FrameParams&) {
+                command_buffer.beginQuery(pool->view(), 0);
+                command_buffer.bindVertexBuffer(
+                    0, mesh->get()->vertexBuffer());
+                command_buffer.bindMaterial(material->view(),
+                                            mesh->get()->vertexLayout());
+                command_buffer.draw(3);
+                command_buffer.endQuery(pool->view());
+            });
+    });
+
+    loom::FrameContext context = renderer.beginFrame();
+    context.commandBuffer().resetQueryPool(pool->view());
+    renderer.endFrame();
+
+    auto values = renderer.readQueryPool(pool->view());
+    ASSERT_TRUE(values);
+    ASSERT_EQ(values->size(), 1u);
+    EXPECT_GT((*values)[0], 0u);
+}
+
+TEST(Renderer, PipelineStatisticsQueryPoolIsCreatedWhenSupported) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer pipeline stats",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto pool = renderer.createQueryPool(loom::QueryPoolDesc{
+        .type = loom::QueryType::PipelineStatistics,
+        .count = 2,
+    });
+    if (!renderer.capabilities().pipeline_statistics_query) {
+        EXPECT_FALSE(pool);
+        return;
+    }
+    ASSERT_TRUE(pool);
+    EXPECT_EQ(pool->get()->count(), 2u);
+    EXPECT_EQ(pool->get()->valuesPerQuery(), 4u);
+}
+
 TEST(Renderer, TextureArraysAndMipLevelsUpload) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer texture arrays",

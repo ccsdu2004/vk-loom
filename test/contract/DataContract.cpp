@@ -3,5 +3,6 @@
 #include "CameraContract.h"
 #include "FrameContextContract.h"
 #include "ImageImporterContract.h"
+#include "KtxImporterContract.h"
 #include "MeshDataContract.h"
 #include "MeshImporterContract.h"

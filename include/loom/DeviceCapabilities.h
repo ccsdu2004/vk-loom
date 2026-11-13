@@ -20,6 +20,7 @@ struct DeviceCapabilities {
     bool wide_lines = false;
     bool pipeline_statistics_query = false;
     bool occlusion_query = false;
+    bool occlusion_query_precise = false;
     bool timestamp_query = false;
     bool sampler_anisotropy = false;
 
