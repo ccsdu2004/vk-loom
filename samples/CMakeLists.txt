@@ -157,6 +157,14 @@ if(LOOM_VULKAN_FOUND)
         custom_sampler/shaders/sampler.frag
     )
 
+    add_executable(texel_buffer texel_buffer/Main.cpp)
+    target_link_libraries(texel_buffer PRIVATE loom::loom)
+    loom_compile_shaders(
+        texel_buffer LOOM_TEXEL_SHADER_DIR
+        texel_buffer/shaders/texel.vert
+        texel_buffer/shaders/texel.frag
+    )
+
     add_executable(texture_array texture_array/Main.cpp)
     target_link_libraries(texture_array PRIVATE loom::loom)
     target_compile_definitions(

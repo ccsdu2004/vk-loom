@@ -1,5 +1,6 @@
 #pragma once
 
+#include <loom/BufferView.h>
 #include <loom/DeviceCapabilities.h>
 #include <loom/Error.h>
 #include <loom/FrameContext.h>
@@ -78,6 +79,10 @@ public:
     Expected<void, Error> updateBuffer(BufferHandle buffer,
                                        std::span<const std::byte> data,
                                        uint64_t offset = 0);
+
+    // Creates a typed buffer view for uniform/storage texel buffer bindings.
+    Expected<BufferViewOwner, Error> createBufferView(
+        const BufferViewDesc& desc);
 
     // Creates an occlusion or pipeline-statistics query pool.
     Expected<QueryPoolOwner, Error> createQueryPool(

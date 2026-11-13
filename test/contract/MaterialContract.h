@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <loom/BufferView.h>
 #include <loom/Material.h>
 #include <loom/internal/Buffer.h>
 #include <loom/internal/ResourceFactory.h>
@@ -174,4 +175,37 @@ TEST(Material, PipelineDefaultsEmpty) {
     auto material = loom::detail::ResourceFactory::makeMaterial(makeValidDesc());
     ASSERT_TRUE(material);
     EXPECT_FALSE((*material)->pipeline());
+}
+
+TEST(Material, SetBufferViewRejectsUndeclaredBinding) {
+    auto material = loom::detail::ResourceFactory::makeMaterial(makeValidDesc());
+    ASSERT_TRUE(material);
+
+    loom::BufferView view("view");
+    loom::BorrowedResource<loom::BufferView> borrowed(&view);
+    loom::BufferViewHandle handle(borrowed);
+
+    auto result = (*material)->setBufferView(0, handle);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMaterialBinding);
+}
+
+TEST(Material, SetBufferViewRecordsTexelBinding) {
+    loom::MaterialDesc desc = makeValidDesc();
+    desc.uniform_texel_buffers.push_back(
+        {4, loom::TextureFormat::RGBA32_FLOAT});
+    auto material = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_TRUE(material);
+
+    loom::BufferView view("view");
+    loom::BorrowedResource<loom::BufferView> borrowed(&view);
+    loom::BufferViewHandle handle(borrowed);
+
+    auto result = (*material)->setBufferView(4, handle);
+    ASSERT_TRUE(result);
+
+    auto bindings = (*material)->bindings();
+    ASSERT_EQ(bindings.size(), 1u);
+    EXPECT_EQ(bindings[0].binding, 4u);
+    EXPECT_EQ(bindings[0].buffer_view.get(), &view);
 }

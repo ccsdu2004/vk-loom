@@ -92,6 +92,20 @@ VkSamplerAddressMode toVulkanAddressMode(AddressMode mode) noexcept {
     return VK_SAMPLER_ADDRESS_MODE_REPEAT;
 }
 
+VkFormat toVulkanFormat(TextureFormat format) noexcept {
+    switch (format) {
+        case TextureFormat::RGBA8_UNORM:
+            return VK_FORMAT_R8G8B8A8_UNORM;
+        case TextureFormat::RGBA8_SRGB:
+            return VK_FORMAT_R8G8B8A8_SRGB;
+        case TextureFormat::RGBA16_FLOAT:
+            return VK_FORMAT_R16G16B16A16_SFLOAT;
+        case TextureFormat::RGBA32_FLOAT:
+            return VK_FORMAT_R32G32B32A32_SFLOAT;
+    }
+    return VK_FORMAT_R8G8B8A8_UNORM;
+}
+
 VkSampler createSampler(VkDevice device, const SamplerDesc& desc,
                         bool anisotropy_supported,
                         float max_anisotropy) noexcept {
@@ -338,6 +352,22 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             descriptor_stages;
         bindings.push_back(binding);
     }
+    for (const UniformTexelBufferDesc& texel : desc.uniform_texel_buffers) {
+        VkDescriptorSetLayoutBinding binding{};
+        binding.binding = texel.binding;
+        binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
+        binding.descriptorCount = 1;
+        binding.stageFlags = descriptor_stages;
+        bindings.push_back(binding);
+    }
+    for (const StorageTexelBufferDesc& texel : desc.storage_texel_buffers) {
+        VkDescriptorSetLayoutBinding binding{};
+        binding.binding = texel.binding;
+        binding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER;
+        binding.descriptorCount = 1;
+        binding.stageFlags = descriptor_stages;
+        bindings.push_back(binding);
+    }
     for (const ImageViewDesc& image : desc.image_views) {
         VkDescriptorSetLayoutBinding binding{};
         binding.binding = image.binding;
@@ -430,13 +460,21 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         uint32_t uniform_count = 0;
         uint32_t storage_count = 0;
         uint32_t image_count = 0;
+        uint32_t uniform_texel_count = 0;
+        uint32_t storage_texel_count = 0;
         for (const VkDescriptorSetLayoutBinding& binding : bindings) {
             if (binding.descriptorType ==
-                    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC) {
+                VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC) {
                 uniform_count += binding.descriptorCount;
             } else if (binding.descriptorType ==
                        VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
                 storage_count += binding.descriptorCount;
+            } else if (binding.descriptorType ==
+                       VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER) {
+                uniform_texel_count += binding.descriptorCount;
+            } else if (binding.descriptorType ==
+                       VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER) {
+                storage_texel_count += binding.descriptorCount;
             } else {
                 image_count += binding.descriptorCount;
             }
@@ -452,6 +490,16 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             pool_sizes.push_back(
                 VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                                      storage_count});
+        }
+        if (uniform_texel_count > 0) {
+            pool_sizes.push_back(
+                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER,
+                                     uniform_texel_count});
+        }
+        if (storage_texel_count > 0) {
+            pool_sizes.push_back(
+                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER,
+                                     storage_texel_count});
         }
         if (image_count > 0) {
             pool_sizes.push_back(

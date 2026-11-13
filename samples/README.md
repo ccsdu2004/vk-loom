@@ -25,6 +25,7 @@
 | `custom_sampler` | 自定义 filter / wrap / anisotropy 与 mip | `SamplerDesc`、`ImageViewDesc::sampler`、`TextureDesc::mip_levels` | 采样状态属于绑定契约，而不是全局硬编码 |
 | `texture_ops` | 纹理 copy / clear / readback / save | `Renderer::copyTexture` / `clearTexture` / `readTexture` / `saveTexture` | 图像操作是资源 API；示例只负责调用并展示结果 |
 | `texture_array` | KTX1 纹理数组 + `sampler2DArray` | `importKTX`、`TextureDesc::array_layers`、`ImageViewDesc` | 导入与上传分层；数组层数由纹理契约表达 |
+| `texel_buffer` | uniform texel buffer 与 `samplerBuffer` | `Renderer::createBufferView`、`Material::setBufferView`、`TexelBufferType` | buffer view 是类型化资源；材质显式声明 texel buffer binding |
 
 ## 运行
 
@@ -47,6 +48,7 @@ build\samples\Debug\blend.exe --frames 3
 build\samples\Debug\custom_sampler.exe --frames 3
 build\samples\Debug\texture_ops.exe --frames 3
 build\samples\Debug\texture_array.exe --frames 3
+build\samples\Debug\texel_buffer.exe --frames 3
 ```
 
 `scene_benchmark` 默认计时 60 帧，建议用 Release 配置对比；Debug + validation

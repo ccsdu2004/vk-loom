@@ -118,7 +118,7 @@
 - [ ] Input attachment / 多 subpass：`MaterialDesc` 声明 input attachment，`BackendPolicy::supports_subpass_input()` 落地
 - [ ] Secondary command buffers：录制复用 / 多线程录制路径
 - [ ] Push descriptors（`VK_KHR_push_descriptor`）或 descriptor buffer 路径
-- [ ] Uniform / storage texel buffer：`BufferView` + descriptor 类型
+- [x] Uniform / storage texel buffer：`BufferView` + descriptor 类型（`Renderer::createBufferView`、`Material::setBufferView`）
 - [x] 动态状态扩展：line width、polygon mode、multi-viewport 接口与 fillModeNonSolid 用例（`MaterialDesc::polygon_mode` / `line_width` / `viewport_count`；`CommandBuffer::setViewports`；`wireframe` 示例）
 - [x] 实例化绘制：`MaterialDesc::instance_layout` + `RenderItem::instance_buffer` + `Renderer::drawInstanced`（与 storage transform 路径互补；`instancing` 示例）
 
@@ -132,7 +132,7 @@
 - [x] blend / alpha 示例（`samples/blend`）
 - [x] 自定义 sampler 示例（`samples/custom_sampler`）
 - [x] texture copy / blit / clear / save 示例（`samples/texture_ops`）
-- [ ] storage texel buffer / uniform texel buffer 示例
+- [x] storage texel buffer / uniform texel buffer 示例（`samples/texel_buffer`）
 - [x] texture array / KTX 示例（`samples/texture_array`）
 - [ ] input attachment / subpass 示例
 - [ ] secondary command buffer 示例

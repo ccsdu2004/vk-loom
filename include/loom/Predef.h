@@ -8,6 +8,7 @@ namespace loom {
 class AllocatorPolicy;
 class BackendPolicy;
 class Buffer;
+class BufferView;
 class Camera;
 class CommandBuffer;
 class CommandPoolPolicy;

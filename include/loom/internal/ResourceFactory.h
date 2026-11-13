@@ -60,6 +60,7 @@ struct MaterialGpuData {
     std::vector<MaterialUniformBuffer> uniform_buffers;
     std::vector<DescriptorCacheEntry>  bound_images;
     std::vector<DescriptorCacheEntry>  bound_storage;
+    std::vector<DescriptorCacheEntry>  bound_texel_buffers;
     bool  requires_depth = false;
     bool  depth_test = true;
     bool  depth_write = true;

@@ -1,3 +1,4 @@
+#include <loom/BufferView.h>
 #include <loom/Material.h>
 
 #include <loom/internal/Pipeline.h>
@@ -12,13 +13,14 @@
 namespace loom {
 
 struct Material::Impl {
-    enum class EntryKind { Uniform, Texture, Storage };
+    enum class EntryKind { Uniform, Texture, Storage, BufferView };
 
     struct Entry {
         EntryKind                     kind = EntryKind::Uniform;
         TextureHandle                 texture;
         std::vector<TextureHandle>    textures;
         BufferHandle                  storage;
+        BufferViewHandle              buffer_view;
         std::vector<std::byte>        data;
     };
 
@@ -31,6 +33,8 @@ struct Material::Impl {
     mutable std::mutex mutex;
     std::vector<UniformBufferDesc>     uniform_buffers;
     std::vector<StorageBufferDesc>     storage_buffers;
+    std::vector<UniformTexelBufferDesc> uniform_texel_buffers;
+    std::vector<StorageTexelBufferDesc> storage_texel_buffers;
     std::vector<ImageViewDesc>         image_views;
     std::vector<PushConstantRangeDesc> push_constants;
     int32_t                            item_transform_binding = -1;
@@ -67,6 +71,20 @@ struct Material::Impl {
         return nullptr;
     }
 
+    bool declaresTexelBuffer(uint32_t binding) const noexcept {
+        for (const UniformTexelBufferDesc& desc : uniform_texel_buffers) {
+            if (desc.binding == binding) {
+                return true;
+            }
+        }
+        for (const StorageTexelBufferDesc& desc : storage_texel_buffers) {
+            if (desc.binding == binding) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void rebuildBindings() {
         bindings.clear();
         bindings.reserve(entries.size());
@@ -83,6 +101,9 @@ struct Material::Impl {
                     break;
                 case EntryKind::Storage:
                     view.resource = entry.storage;
+                    break;
+                case EntryKind::BufferView:
+                    view.buffer_view = entry.buffer_view;
                     break;
                 case EntryKind::Uniform:
                     view.uniform_data = std::span<const std::byte>(
@@ -127,6 +148,7 @@ Expected<void, Error> Material::setTexture(uint32_t binding,
     entry.texture = texture;
     entry.textures.clear();
     entry.storage = BufferHandle{};
+    entry.buffer_view = BufferViewHandle{};
     entry.data.clear();
     impl_->rebuildBindings();
     return {};
@@ -163,6 +185,7 @@ Expected<void, Error> Material::setTextures(
     entry.texture = textures.front();
     entry.textures.assign(textures.begin(), textures.end());
     entry.storage = BufferHandle{};
+    entry.buffer_view = BufferViewHandle{};
     entry.data.clear();
     impl_->rebuildBindings();
     return {};
@@ -193,6 +216,7 @@ Expected<void, Error> Material::setUniform(uint32_t binding,
     entry.texture = TextureHandle{};
     entry.textures.clear();
     entry.storage = BufferHandle{};
+    entry.buffer_view = BufferViewHandle{};
     entry.data.assign(data.begin(), data.end());
     impl_->rebuildBindings();
     return {};
@@ -221,6 +245,36 @@ Expected<void, Error> Material::setStorage(uint32_t binding,
     entry.texture = TextureHandle{};
     entry.textures.clear();
     entry.storage = buffer;
+    entry.buffer_view = BufferViewHandle{};
+    entry.data.clear();
+    impl_->rebuildBindings();
+    return {};
+}
+
+Expected<void, Error> Material::setBufferView(uint32_t binding,
+                                              BufferViewHandle view) {
+    if (impl_ == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setBufferView: material is empty"};
+    }
+    if (!view) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setBufferView: buffer view is empty"};
+    }
+
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    if (!impl_->declaresTexelBuffer(binding)) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setBufferView: binding is not declared in "
+                     "MaterialDesc uniform/storage_texel_buffers"};
+    }
+
+    Impl::Entry& entry = impl_->entries[binding];
+    entry.kind = Impl::EntryKind::BufferView;
+    entry.texture = TextureHandle{};
+    entry.textures.clear();
+    entry.storage = BufferHandle{};
+    entry.buffer_view = view;
     entry.data.clear();
     impl_->rebuildBindings();
     return {};
@@ -340,6 +394,20 @@ Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
                          "create_material: duplicate storage buffer binding"};
         }
     }
+    for (const UniformTexelBufferDesc& texel : desc.uniform_texel_buffers) {
+        if (!declared.insert(texel.binding).second) {
+            return Error{Error::Code::InvalidMaterialDuplicateBinding,
+                         "create_material: duplicate uniform texel buffer "
+                         "binding"};
+        }
+    }
+    for (const StorageTexelBufferDesc& texel : desc.storage_texel_buffers) {
+        if (!declared.insert(texel.binding).second) {
+            return Error{Error::Code::InvalidMaterialDuplicateBinding,
+                         "create_material: duplicate storage texel buffer "
+                         "binding"};
+        }
+    }
     for (const ImageViewDesc& image : desc.image_views) {
         if (!declared.insert(image.binding).second) {
             return Error{Error::Code::InvalidMaterialDuplicateBinding,
@@ -373,6 +441,8 @@ Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
     auto impl = std::make_unique<Material::Impl>();
     impl->uniform_buffers = desc.uniform_buffers;
     impl->storage_buffers = desc.storage_buffers;
+    impl->uniform_texel_buffers = desc.uniform_texel_buffers;
+    impl->storage_texel_buffers = desc.storage_texel_buffers;
     impl->image_views = desc.image_views;
     impl->push_constants = desc.push_constants;
     impl->item_transform_binding = desc.item_transform_buffer_binding;

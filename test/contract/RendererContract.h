@@ -671,6 +671,51 @@ TEST(Renderer, InstancedDrawUsesInstanceBuffer) {
     renderer.endFrame();
 }
 
+TEST(Renderer, TexelBufferViewBindsToMaterial) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer texel buffer",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto texel_buffer = renderer.createBuffer(
+        loom::BufferDesc{
+            .size_bytes = 4 * 16,
+            .usage_flags = VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT,
+        });
+    ASSERT_TRUE(texel_buffer);
+
+    auto view = renderer.createBufferView(loom::BufferViewDesc{
+        .buffer = texel_buffer->view(),
+        .format = loom::TextureFormat::RGBA32_FLOAT,
+        .type = loom::TexelBufferType::Uniform,
+    });
+    ASSERT_TRUE(view);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_texel_buffers = {
+            {4, loom::TextureFormat::RGBA32_FLOAT}},
+    });
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(material->get()->setBufferView(4, view->view()));
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+
+    renderer.beginFrame();
+    renderer.draw(mesh->view(), material->view());
+    renderer.endFrame();
+}
+
 TEST(Renderer, MeshUploadsVertexBuffer) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer mesh upload",

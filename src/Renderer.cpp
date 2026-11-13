@@ -961,6 +961,49 @@ Expected<void, Error> Renderer::updateBuffer(BufferHandle buffer,
     return {};
 }
 
+Expected<BufferViewOwner, Error> Renderer::createBufferView(
+    const BufferViewDesc& desc) {
+    if (impl_ == nullptr || impl_->context == nullptr) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::createBufferView: renderer is empty"};
+    }
+    if (!desc.buffer || desc.buffer.get()->nativeHandle() == nullptr) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::createBufferView: buffer is empty"};
+    }
+
+    VkBufferViewCreateInfo create_info{};
+    create_info.sType = VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO;
+    create_info.buffer =
+        reinterpret_cast<VkBuffer>(desc.buffer.get()->nativeHandle());
+    create_info.format = toVulkanFormat(desc.format);
+    create_info.offset = 0;
+    create_info.range = VK_WHOLE_SIZE;
+
+    VkBufferView view = VK_NULL_HANDLE;
+    const VkResult result = vkCreateBufferView(
+        impl_->context->device(), &create_info, nullptr, &view);
+    if (result != VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::createBufferView: vkCreateBufferView failed"};
+    }
+
+    auto buffer_view = std::make_unique<BufferView>("buffer_view");
+    buffer_view->setType(desc.type);
+    buffer_view->setFormat(desc.format);
+    buffer_view->setNativeHandle(reinterpret_cast<void*>(view));
+
+    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
+    buffer_view->setDestroy([weak_context, view]() {
+        if (auto context = weak_context.lock()) {
+            (void)context->waitIdle();
+            vkDestroyBufferView(context->device(), view, nullptr);
+        }
+    });
+
+    return impl_->resource_manager->adopt(buffer_view.release());
+}
+
 Expected<QueryPoolOwner, Error> Renderer::createQueryPool(
     const QueryPoolDesc& desc) {
     if (impl_ == nullptr || impl_->context == nullptr) {

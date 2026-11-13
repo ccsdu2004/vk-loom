@@ -3,6 +3,7 @@
 #include "VulkanMaterial.h"
 #include "VulkanPipelineCache.h"
 
+#include <loom/BufferView.h>
 #include <loom/Material.h>
 #include <loom/QueryPool.h>
 #include <loom/internal/Buffer.h>
@@ -303,6 +304,45 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
                                    storage_writes.data(), 0, nullptr);
         }
 
+        std::vector<VkBufferView> texel_views;
+        std::vector<VkWriteDescriptorSet> texel_writes;
+        texel_views.reserve(bindings.size());
+        texel_writes.reserve(bindings.size());
+        for (const Material::Binding& binding : bindings) {
+            if (!binding.buffer_view) {
+                continue;
+            }
+            auto* view = binding.buffer_view.get();
+            if (view->nativeHandle() == nullptr) {
+                continue;
+            }
+            if (!descriptorChanged(mutable_gpu.bound_texel_buffers,
+                                   binding.binding,
+                                   view->nativeHandle())) {
+                continue;
+            }
+            texel_views.push_back(
+                reinterpret_cast<VkBufferView>(view->nativeHandle()));
+            VkWriteDescriptorSet write{};
+            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            write.dstSet = descriptor_set;
+            write.dstBinding = binding.binding;
+            write.descriptorCount = 1;
+            write.descriptorType =
+                view->type() == TexelBufferType::Storage
+                    ? VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER
+                    : VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
+            texel_writes.push_back(write);
+        }
+        for (size_t index = 0; index < texel_writes.size(); ++index) {
+            texel_writes[index].pTexelBufferView = &texel_views[index];
+        }
+        if (!texel_writes.empty()) {
+            vkUpdateDescriptorSets(
+                device_, static_cast<uint32_t>(texel_writes.size()),
+                texel_writes.data(), 0, nullptr);
+        }
+
         const auto pipeline_layout =
             reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
         vkCmdBindDescriptorSets(
@@ -409,6 +449,45 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
             vkUpdateDescriptorSets(device_,
                                    static_cast<uint32_t>(storage_writes.size()),
                                    storage_writes.data(), 0, nullptr);
+        }
+
+        std::vector<VkBufferView> texel_views;
+        std::vector<VkWriteDescriptorSet> texel_writes;
+        texel_views.reserve(bindings.size());
+        texel_writes.reserve(bindings.size());
+        for (const Material::Binding& binding : bindings) {
+            if (!binding.buffer_view) {
+                continue;
+            }
+            auto* view = binding.buffer_view.get();
+            if (view->nativeHandle() == nullptr) {
+                continue;
+            }
+            if (!descriptorChanged(mutable_gpu.bound_texel_buffers,
+                                   binding.binding,
+                                   view->nativeHandle())) {
+                continue;
+            }
+            texel_views.push_back(
+                reinterpret_cast<VkBufferView>(view->nativeHandle()));
+            VkWriteDescriptorSet write{};
+            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            write.dstSet = descriptor_set;
+            write.dstBinding = binding.binding;
+            write.descriptorCount = 1;
+            write.descriptorType =
+                view->type() == TexelBufferType::Storage
+                    ? VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER
+                    : VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
+            texel_writes.push_back(write);
+        }
+        for (size_t index = 0; index < texel_writes.size(); ++index) {
+            texel_writes[index].pTexelBufferView = &texel_views[index];
+        }
+        if (!texel_writes.empty()) {
+            vkUpdateDescriptorSets(
+                device_, static_cast<uint32_t>(texel_writes.size()),
+                texel_writes.data(), 0, nullptr);
         }
 
         const auto pipeline_layout =

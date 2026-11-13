@@ -2,6 +2,7 @@
 
 #include <loom/Error.h>
 #include <loom/MeshData.h>
+#include <loom/PassBuilder.h>
 #include <loom/ResourceHandle.h>
 
 #include <cstddef>
@@ -43,6 +44,16 @@ struct UniformBufferDesc {
 
 struct StorageBufferDesc {
     uint32_t binding;
+};
+
+struct UniformTexelBufferDesc {
+    uint32_t      binding;
+    TextureFormat format = TextureFormat::RGBA8_UNORM;
+};
+
+struct StorageTexelBufferDesc {
+    uint32_t      binding;
+    TextureFormat format = TextureFormat::RGBA8_UNORM;
 };
 
 enum class FilterMode : uint8_t {
@@ -103,6 +114,8 @@ struct MaterialDesc {
 
     std::vector<UniformBufferDesc>     uniform_buffers;
     std::vector<StorageBufferDesc>     storage_buffers;
+    std::vector<UniformTexelBufferDesc> uniform_texel_buffers;
+    std::vector<StorageTexelBufferDesc> storage_texel_buffers;
     std::vector<ImageViewDesc>         image_views;
     std::vector<PushConstantRangeDesc> push_constants;
 
@@ -144,6 +157,8 @@ public:
     Expected<void, Error> setUniform(uint32_t binding,
                                      std::span<const std::byte> data);
     Expected<void, Error> setStorage(uint32_t binding, BufferHandle buffer);
+    Expected<void, Error> setBufferView(uint32_t binding,
+                                        BufferViewHandle view);
     Expected<void, Error> setPushConstants(std::span<const std::byte> data);
 
     PipelineHandle pipeline() const noexcept;
@@ -160,6 +175,7 @@ public:
         ResourceHandle                 resource;
         std::span<const std::byte>     uniform_data;
         std::span<const TextureHandle> textures;
+        BufferViewHandle               buffer_view;
     };
 
     std::span<const Binding> bindings() const noexcept;
