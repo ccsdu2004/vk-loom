@@ -193,6 +193,8 @@ FrameParams makeFrameParams(const Camera* camera, const Camera& default_camera,
 }  // namespace
 
 struct Renderer::Impl {
+    static constexpr uint32_t kMaxTimedPasses = 32;
+
     Impl(Window& window_ref, Profile&& profile_ref)
         : window(&window_ref),
           profile(std::move(profile_ref)),
@@ -222,6 +224,13 @@ struct Renderer::Impl {
             (void)context->waitIdle();
             context->destroyBuffer(item_transform_allocation);
             item_transform_token.reset();
+        }
+
+        if (context != nullptr && pass_timestamp_pool != VK_NULL_HANDLE) {
+            (void)context->waitIdle();
+            vkDestroyQueryPool(context->device(), pass_timestamp_pool,
+                               nullptr);
+            pass_timestamp_pool = VK_NULL_HANDLE;
         }
 
         if (profile.sync) {
@@ -279,6 +288,43 @@ struct Renderer::Impl {
         return true;
     }
 
+    void readPassTimings(uint32_t frame_slot) {
+        if (context == nullptr || pass_timestamp_pool == VK_NULL_HANDLE) {
+            return;
+        }
+        const std::vector<std::string>& names = pass_timing_names[frame_slot];
+        if (names.empty()) {
+            return;
+        }
+
+        const uint32_t base = frame_slot * kMaxTimedPasses * 2;
+        const uint32_t query_count =
+            static_cast<uint32_t>(names.size()) * 2;
+        std::vector<uint64_t> values(query_count, 0);
+        const VkResult result = vkGetQueryPoolResults(
+            context->device(), pass_timestamp_pool, base, query_count,
+            values.size() * sizeof(uint64_t), values.data(),
+            sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+        if (result != VK_SUCCESS) {
+            return;
+        }
+
+        pass_timings.clear();
+        pass_timings.reserve(names.size());
+        for (size_t index = 0; index < names.size(); ++index) {
+            const uint64_t begin = values[index * 2];
+            const uint64_t end = values[index * 2 + 1];
+            GpuPassTiming timing;
+            timing.name = names[index];
+            if (end >= begin) {
+                timing.seconds =
+                    static_cast<float>(end - begin) * timestamp_period_ns *
+                    1.0e-9f;
+            }
+            pass_timings.push_back(std::move(timing));
+        }
+    }
+
     Window*                          window = nullptr;
     Profile                          profile;
     std::shared_ptr<ResourceManager> resource_manager;
@@ -292,6 +338,15 @@ struct Renderer::Impl {
     uint32_t                         item_transform_capacity = 0;
     RenderGraph                      graph;
     std::unique_ptr<detail::VulkanCommandBuffer> active_command_buffer;
+
+    VkQueryPool                                          pass_timestamp_pool =
+        VK_NULL_HANDLE;
+    float                                                timestamp_period_ns = 0.0f;
+    std::array<bool, detail::VulkanContext::kMaxFramesInFlight>
+        pass_timing_valid{};
+    std::array<std::vector<std::string>,
+               detail::VulkanContext::kMaxFramesInFlight> pass_timing_names;
+    std::vector<GpuPassTiming>                           pass_timings;
 
     Camera*                  camera = nullptr;
     Camera                   default_camera;
@@ -349,6 +404,19 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     impl->context = std::shared_ptr<detail::VulkanContext>(
         std::move(*context));
     impl->capabilities = makeCapabilities(*impl->context);
+    if (impl->context->supportsGpuTimestamps()) {
+        impl->timestamp_period_ns = impl->context->timestampPeriod();
+        VkQueryPoolCreateInfo query_info{};
+        query_info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+        query_info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        query_info.queryCount =
+            detail::VulkanContext::kMaxFramesInFlight *
+            Impl::kMaxTimedPasses * 2;
+        if (vkCreateQueryPool(impl->context->device(), &query_info, nullptr,
+                              &impl->pass_timestamp_pool) != VK_SUCCESS) {
+            impl->pass_timestamp_pool = VK_NULL_HANDLE;
+        }
+    }
 #if defined(LOOM_VMA_FOUND)
     if (auto* allocator_binding =
             detail::asVulkanAllocatorBinding(*impl->profile.allocator)) {
@@ -985,6 +1053,100 @@ Expected<void, Error> Renderer::updateBuffer(BufferHandle buffer,
     return {};
 }
 
+Expected<RecordedCommandsOwner, Error> Renderer::createRecordedCommands() {
+    if (impl_ == nullptr || impl_->context == nullptr) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::createRecordedCommands: renderer is empty"};
+    }
+
+    VkCommandPoolCreateInfo pool_info{};
+    pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    pool_info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    pool_info.queueFamilyIndex = impl_->context->graphicsQueueFamily();
+
+    VkCommandPool pool = VK_NULL_HANDLE;
+    VkResult result = vkCreateCommandPool(
+        impl_->context->device(), &pool_info, nullptr, &pool);
+    if (result != VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::createRecordedCommands: vkCreateCommandPool "
+                     "failed"};
+    }
+
+    VkCommandBufferAllocateInfo allocate_info{};
+    allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    allocate_info.commandPool = pool;
+    allocate_info.level = VK_COMMAND_BUFFER_LEVEL_SECONDARY;
+    allocate_info.commandBufferCount = 1;
+
+    VkCommandBuffer buffer = VK_NULL_HANDLE;
+    result = vkAllocateCommandBuffers(impl_->context->device(), &allocate_info,
+                                      &buffer);
+    if (result != VK_SUCCESS) {
+        vkDestroyCommandPool(impl_->context->device(), pool, nullptr);
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::createRecordedCommands: "
+                     "vkAllocateCommandBuffers failed"};
+    }
+
+    auto commands = std::make_unique<RecordedCommands>("recorded_commands");
+    commands->setNativeHandle(reinterpret_cast<void*>(buffer));
+
+    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
+    commands->setDestroy([weak_context, pool]() {
+        if (auto context = weak_context.lock()) {
+            (void)context->waitIdle();
+            vkDestroyCommandPool(context->device(), pool, nullptr);
+        }
+    });
+
+    return impl_->resource_manager->adopt(commands.release());
+}
+
+Expected<void, Error> Renderer::recordCommands(
+    RecordedCommandsHandle commands,
+    const std::function<void(CommandBuffer&, const FrameParams&)>& record,
+    const FrameParams& params) {
+    if (impl_ == nullptr || impl_->context == nullptr || !commands ||
+        commands.get()->nativeHandle() == nullptr) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::recordCommands: command buffer is empty"};
+    }
+
+    VkCommandBuffer buffer =
+        reinterpret_cast<VkCommandBuffer>(commands.get()->nativeHandle());
+    const VkResult reset = vkResetCommandBuffer(buffer, 0);
+    if (reset != VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::recordCommands: vkResetCommandBuffer failed"};
+    }
+
+    VkCommandBufferInheritanceInfo inheritance{};
+    inheritance.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO;
+
+    VkCommandBufferBeginInfo begin_info{};
+    begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin_info.flags = VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT;
+    begin_info.pInheritanceInfo = &inheritance;
+    const VkResult begin = vkBeginCommandBuffer(buffer, &begin_info);
+    if (begin != VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::recordCommands: vkBeginCommandBuffer failed"};
+    }
+
+    detail::VulkanCommandBuffer command_buffer(
+        buffer, impl_->context->device(), impl_->pipeline_cache.get(),
+        impl_->context->cmdPushDescriptorSet());
+    record(command_buffer, params);
+
+    const VkResult end = vkEndCommandBuffer(buffer);
+    if (end != VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::recordCommands: vkEndCommandBuffer failed"};
+    }
+    return {};
+}
+
 Expected<BufferViewOwner, Error> Renderer::createBufferView(
     const BufferViewDesc& desc) {
     if (impl_ == nullptr || impl_->context == nullptr) {
@@ -1132,6 +1294,13 @@ float Renderer::gpuFrameTimeSeconds() const noexcept {
 const DeviceCapabilities& Renderer::capabilities() const noexcept {
     static const DeviceCapabilities empty{};
     return impl_ == nullptr ? empty : impl_->capabilities;
+}
+
+std::span<const GpuPassTiming> Renderer::gpuPassTimings() const noexcept {
+    if (impl_ == nullptr) {
+        return {};
+    }
+    return impl_->pass_timings;
 }
 
 void Renderer::draw(MeshHandle mesh, MaterialHandle material) {
@@ -1512,6 +1681,12 @@ FrameContext Renderer::beginFrame() {
         return FrameContext(nullptr);
     }
 
+    if (self.pass_timestamp_pool != VK_NULL_HANDLE &&
+        self.pass_timing_valid[self.slot]) {
+        self.readPassTimings(self.slot);
+        self.pass_timing_valid[self.slot] = false;
+    }
+
     uint64_t timeline_value = static_cast<uint64_t>(self.frame_index) + 1;
     auto frame_sync =
         self.profile.sync->createFrameSync(static_cast<uint32_t>(self.slot));
@@ -1559,6 +1734,7 @@ FrameContext Renderer::beginFrame() {
     self.frame_state.elapsed_time = elapsed;
     self.frame_state.frame_params = &self.frame_params;
     self.frame_state.command_buffer = self.active_command_buffer.get();
+    self.frame_state.gpu_pass_timings = &self.pass_timings;
     self.frame_state.deletion_queue =
         &self.resource_manager->deletionQueue();
     self.resource_manager->setCurrentRetireValue(self.retire_value);
@@ -1657,9 +1833,53 @@ void Renderer::endFrame() {
             self.graph.setItemTransforms({});
         }
 
+        VkCommandBuffer timing_buffer = VK_NULL_HANDLE;
+        uint32_t timing_base = 0;
+        if (self.pass_timestamp_pool != VK_NULL_HANDLE) {
+            EscapeHatch escape = self.active_command_buffer->escapeHatch();
+            timing_buffer = reinterpret_cast<VkCommandBuffer>(
+                escape.command_buffer());
+        }
+        if (timing_buffer != VK_NULL_HANDLE) {
+            timing_base = self.slot * Impl::kMaxTimedPasses * 2;
+            vkCmdResetQueryPool(timing_buffer, self.pass_timestamp_pool,
+                                timing_base, Impl::kMaxTimedPasses * 2);
+            self.pass_timing_names[self.slot].clear();
+            self.graph.setPassTimingCallback(
+                [&self, timing_buffer, timing_base](
+                    uint32_t pass_index, const std::string& name,
+                    bool begin) {
+                    if (pass_index >= Impl::kMaxTimedPasses) {
+                        return;
+                    }
+                    if (begin) {
+                        std::vector<std::string>& names =
+                            self.pass_timing_names[self.slot];
+                        if (names.size() <= pass_index) {
+                            names.resize(pass_index + 1);
+                        }
+                        names[pass_index] = name;
+                        vkCmdWriteTimestamp(
+                            timing_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            self.pass_timestamp_pool,
+                            timing_base + pass_index * 2);
+                    } else {
+                        vkCmdWriteTimestamp(
+                            timing_buffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                            self.pass_timestamp_pool,
+                            timing_base + pass_index * 2 + 1);
+                    }
+                });
+        }
+
         if (self.graph.compile()) {
             self.graph.execute(*self.active_command_buffer, self.frame_params,
                                visible_items);
+        }
+        self.graph.setPassTimingCallback({});
+        if (timing_buffer != VK_NULL_HANDLE &&
+            !self.pass_timing_names[self.slot].empty()) {
+            self.pass_timing_valid[self.slot] = true;
         }
 
         self.backend->preparePresent(*self.active_command_buffer,

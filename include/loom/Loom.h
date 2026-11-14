@@ -18,6 +18,7 @@
 #include <loom/MeshData.h>
 #include <loom/Profile.h>
 #include <loom/QueryPool.h>
+#include <loom/RecordedCommands.h>
 #include <loom/RenderGraph.h>
 #include <loom/RenderItem.h>
 #include <loom/Renderer.h>

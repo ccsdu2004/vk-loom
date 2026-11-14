@@ -34,6 +34,13 @@ const FrameParams& FrameContext::frameParams() const noexcept {
                : fallback;
 }
 
+std::span<const GpuPassTiming> FrameContext::gpuPassTimings() const noexcept {
+    if (state_ == nullptr || state_->gpu_pass_timings == nullptr) {
+        return {};
+    }
+    return *state_->gpu_pass_timings;
+}
+
 CommandBuffer& FrameContext::commandBuffer() const noexcept {
     assert(state_ != nullptr && state_->command_buffer != nullptr);
     return *state_->command_buffer;

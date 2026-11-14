@@ -175,6 +175,7 @@ struct RenderGraph::Impl {
     uint32_t              indirect_stride = 0;
     bool                  indirect_enabled = false;
     BufferHandle          item_transforms;
+    RenderGraph::PassTimingCallback pass_timing;
     bool                  supports_multi_draw_indirect = true;
     bool                  supports_draw_indirect_first_instance = true;
     bool                  compiled = false;
@@ -624,6 +625,10 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
             }
         }
 
+        if (impl_->pass_timing) {
+            impl_->pass_timing(pass_index, pass.name, true);
+        }
+
         bool rendering = false;
         if (impl_->backend != nullptr) {
             rendering = impl_->backend->beginPass(
@@ -662,6 +667,10 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
         if (rendering) {
             impl_->backend->endPass(command_buffer);
         }
+
+        if (impl_->pass_timing) {
+            impl_->pass_timing(pass_index, pass.name, false);
+        }
     }
 }
 
@@ -690,6 +699,12 @@ void RenderGraph::setSubmitCapabilities(bool multi_draw_indirect,
     impl_->supports_multi_draw_indirect = multi_draw_indirect;
     impl_->supports_draw_indirect_first_instance =
         draw_indirect_first_instance;
+}
+
+void RenderGraph::setPassTimingCallback(PassTimingCallback callback) {
+    if (impl_ != nullptr) {
+        impl_->pass_timing = std::move(callback);
+    }
 }
 
 std::string RenderGraph::exportDot() const {

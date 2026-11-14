@@ -23,6 +23,8 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <thread>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -699,6 +701,215 @@ TEST(Renderer, InstancedDrawUsesInstanceBuffer) {
                            instances->view(),
                            static_cast<uint32_t>(transforms.size()));
     renderer.endFrame();
+}
+
+TEST(Renderer, ReportsPerPassGpuTimings) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer pass timings",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    if (!renderer.capabilities().timestamp_query) {
+        GTEST_SKIP() << "GPU timestamps are not available";
+    }
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+    });
+    ASSERT_TRUE(material);
+
+    for (uint32_t frame = 0; frame < 3; ++frame) {
+        const loom::FrameContext context = renderer.beginFrame();
+        renderer.draw(mesh->view(), material->view());
+        renderer.endFrame();
+        if (frame > 0) {
+            const auto timings = context.gpuPassTimings();
+            if (!timings.empty()) {
+                EXPECT_FALSE(timings.front().name.empty());
+                EXPECT_GE(timings.front().seconds, 0.0f);
+            }
+        }
+    }
+
+    const auto timings = renderer.gpuPassTimings();
+    ASSERT_FALSE(timings.empty());
+    EXPECT_FALSE(timings.front().name.empty());
+    EXPECT_GE(timings.front().seconds, 0.0f);
+}
+
+TEST(Renderer, RecordedCommandsExecuteComputeWork) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer recorded commands",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto output = renderer.createBuffer(loom::BufferDesc{
+        .size_bytes = sizeof(uint32_t),
+        .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+    });
+    ASSERT_TRUE(output);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .compute_shader = testShader("write_value.comp.spv"),
+        .storage_buffers = {{0}},
+        .push_constants = {{0, static_cast<uint32_t>(sizeof(uint32_t))}},
+    });
+    ASSERT_TRUE(material);
+
+    const uint32_t value = 0xC0FFEEu;
+    ASSERT_TRUE(material->get()->setStorage(0, output->view()));
+    ASSERT_TRUE(material->get()->setPushConstants(
+        std::span<const std::byte>(
+            reinterpret_cast<const std::byte*>(&value), sizeof(value))));
+
+    auto commands = renderer.createRecordedCommands();
+    ASSERT_TRUE(commands);
+    auto recorded = renderer.recordCommands(
+        commands->view(),
+        [&material](loom::CommandBuffer& command_buffer,
+                    const loom::FrameParams&) {
+            command_buffer.bindComputeMaterial(material->view());
+            command_buffer.dispatch(1, 1, 1);
+        });
+    ASSERT_TRUE(recorded);
+
+    renderer.graph().clear();
+    renderer.graph().addPass("secondary", [&](loom::PassBuilder& builder) {
+        builder.setCallback(
+            [&](loom::CommandBuffer& command_buffer,
+                const loom::FrameParams&) {
+                command_buffer.executeCommands(commands->view());
+            });
+    });
+    renderer.graph().addPass("present", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+    });
+
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+
+    ASSERT_TRUE((*output)->mappedData() != nullptr);
+    EXPECT_EQ(*static_cast<const uint32_t*>((*output)->mappedData()), value);
+}
+
+TEST(Renderer, RecordsCommandBuffersOnWorkerThreads) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer threaded recording",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto make_work = [&](uint32_t value) {
+        auto output = renderer.createBuffer(loom::BufferDesc{
+            .size_bytes = sizeof(uint32_t),
+            .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+        });
+        auto material = renderer.createMaterial(loom::MaterialDesc{
+            .compute_shader = testShader("write_value.comp.spv"),
+            .storage_buffers = {{0}},
+            .push_constants = {{0, static_cast<uint32_t>(sizeof(uint32_t))}},
+        });
+        auto commands = renderer.createRecordedCommands();
+        return std::tuple{std::move(output), std::move(material),
+                          std::move(commands), value};
+    };
+
+    auto first = make_work(0xAAAAu);
+    auto second = make_work(0xBBBBu);
+    ASSERT_TRUE(std::get<0>(first));
+    ASSERT_TRUE(std::get<1>(first));
+    ASSERT_TRUE(std::get<2>(first));
+    ASSERT_TRUE(std::get<0>(second));
+    ASSERT_TRUE(std::get<1>(second));
+    ASSERT_TRUE(std::get<2>(second));
+
+    {
+        auto set = [](auto& work) {
+            auto& [output, material, commands, value] = work;
+            (void)material->get()->setStorage(0, output->view());
+            (void)material->get()->setPushConstants(
+                std::span<const std::byte>(
+                    reinterpret_cast<const std::byte*>(&value),
+                    sizeof(value)));
+        };
+        set(first);
+        set(second);
+    }
+
+    auto record = [&renderer](auto& work) {
+        auto& [output, material, commands, value] = work;
+        (void)output;
+        (void)value;
+        return renderer.recordCommands(
+            commands->view(),
+            [&material](loom::CommandBuffer& command_buffer,
+                        const loom::FrameParams&) {
+                command_buffer.bindComputeMaterial(material->view());
+                command_buffer.dispatch(1, 1, 1);
+            });
+    };
+
+    loom::Expected<void, loom::Error> first_result;
+    loom::Expected<void, loom::Error> second_result;
+    std::thread first_thread([&]() { first_result = record(first); });
+    std::thread second_thread([&]() { second_result = record(second); });
+    first_thread.join();
+    second_thread.join();
+    ASSERT_TRUE(first_result);
+    ASSERT_TRUE(second_result);
+
+    renderer.graph().clear();
+    renderer.graph().addPass("secondary", [&](loom::PassBuilder& builder) {
+        builder.setCallback(
+            [&](loom::CommandBuffer& command_buffer,
+                const loom::FrameParams&) {
+                command_buffer.executeCommands(
+                    std::get<2>(first)->view());
+                command_buffer.executeCommands(
+                    std::get<2>(second)->view());
+            });
+    });
+    renderer.graph().addPass("present", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+    });
+
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+
+    EXPECT_EQ(*static_cast<const uint32_t*>(
+                  (*std::get<0>(first))->mappedData()),
+              0xAAAAu);
+    EXPECT_EQ(*static_cast<const uint32_t*>(
+                  (*std::get<0>(second))->mappedData()),
+              0xBBBBu);
 }
 
 TEST(Renderer, PushDescriptorMaterialRunsFrames) {

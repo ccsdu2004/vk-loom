@@ -1,8 +1,10 @@
 #pragma once
 
+#include <loom/FrameContext.h>
 #include <loom/Predef.h>
 
 #include <cstdint>
+#include <vector>
 
 namespace loom::detail {
 
@@ -14,6 +16,7 @@ struct FrameContextState {
     const FrameParams* frame_params = nullptr;
     CommandBuffer* command_buffer = nullptr;
     DeletionQueue* deletion_queue = nullptr;
+    const std::vector<GpuPassTiming>* gpu_pass_timings = nullptr;
 };
 
 }  // namespace loom::detail

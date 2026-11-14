@@ -3,9 +3,16 @@
 #include <loom/Predef.h>
 
 #include <cstdint>
+#include <span>
+#include <string>
 #include <glm/glm.hpp>
 
 namespace loom {
+
+struct GpuPassTiming {
+    std::string name;
+    float       seconds = 0.0f;
+};
 
 struct FrameParams {
     glm::mat4 view_matrix{1.0f};
@@ -28,6 +35,10 @@ public:
 
     // Frame parameters (view/projection/camera/time) for this frame.
     const FrameParams& frameParams() const noexcept;
+
+    // Per-pass GPU timings from the most recently completed frame using this
+    // frame's slot. Empty when timestamps are unsupported.
+    std::span<const GpuPassTiming> gpuPassTimings() const noexcept;
 
     CommandBuffer& commandBuffer() const noexcept;
     DeletionQueue& deletionQueue() const noexcept;

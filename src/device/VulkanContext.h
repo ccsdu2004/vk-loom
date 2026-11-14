@@ -123,6 +123,7 @@ public:
     float lastGpuFrameTimeSeconds() const noexcept {
         return last_gpu_frame_time_seconds_;
     }
+    float timestampPeriod() const noexcept { return timestamp_period_; }
     bool supportsGeometryShader() const noexcept { return geometry_shader_; }
     bool supportsTessellationShader() const noexcept {
         return tessellation_shader_;

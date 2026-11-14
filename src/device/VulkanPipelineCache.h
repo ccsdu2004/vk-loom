@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <map>
+#include <mutex>
 #include <tuple>
 #include <utility>
 
@@ -53,6 +54,7 @@ private:
     std::map<ComputePipelineKey, VkPipeline> compute_pipelines_;
     std::map<RenderPassKey, VkRenderPass> render_passes_;
     VkPipelineCache cache_ = VK_NULL_HANDLE;
+    std::mutex mutex_;
 };
 
 }  // namespace loom::detail

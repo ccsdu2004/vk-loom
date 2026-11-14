@@ -47,6 +47,12 @@ public:
     void setSubmitCapabilities(bool multi_draw_indirect,
                                bool draw_indirect_first_instance);
 
+    // Invoked immediately before and after each pass executes.
+    using PassTimingCallback =
+        std::function<void(uint32_t pass_index, const std::string& name,
+                           bool begin)>;
+    void setPassTimingCallback(PassTimingCallback callback);
+
     std::string exportDot() const;
     std::string exportJson() const;
 

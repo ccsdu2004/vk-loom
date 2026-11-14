@@ -160,6 +160,7 @@ using TextureOwner   = OwnedResource<Texture>;
 using BufferOwner     = OwnedResource<Buffer>;
 using BufferViewOwner = OwnedResource<BufferView>;
 using QueryPoolOwner  = OwnedResource<QueryPool>;
+using RecordedCommandsOwner = OwnedResource<RecordedCommands>;
 
 using MeshHandle      = ResourceView<Mesh>;
 using MaterialHandle  = ResourceView<Material>;
@@ -168,6 +169,7 @@ using TextureHandle   = ResourceView<Texture>;
 using BufferHandle    = ResourceView<Buffer>;
 using BufferViewHandle = ResourceView<BufferView>;
 using QueryPoolHandle = ResourceView<QueryPool>;
+using RecordedCommandsHandle = ResourceView<RecordedCommands>;
 
 using ResourceHandle = std::variant<TextureHandle, BufferHandle>;
 

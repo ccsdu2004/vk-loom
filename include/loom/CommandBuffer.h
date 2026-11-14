@@ -93,6 +93,12 @@ public:
         (void)stride;
     }
 
+    // Executes a previously recorded secondary command buffer. Only valid
+    // outside a render pass instance.
+    virtual void executeCommands(RecordedCommandsHandle commands) {
+        (void)commands;
+    }
+
     // Query recording. resetQueryPool must be recorded outside a render pass;
     // occlusion queries may then be recorded inside a pass.
     virtual void resetQueryPool(QueryPoolHandle pool, uint32_t first = 0,

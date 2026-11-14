@@ -46,6 +46,7 @@ public:
     void drawIndirect(BufferHandle buffer, uint64_t offset = 0,
                       uint32_t draw_count = 1,
                       uint32_t stride = 16) override;
+    void executeCommands(RecordedCommandsHandle commands) override;
 
     void resetQueryPool(QueryPoolHandle pool, uint32_t first = 0,
                         uint32_t count = 0) override;

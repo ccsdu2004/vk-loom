@@ -397,6 +397,7 @@ VkPipeline VulkanPipelineCache::getOrCreateCompute(void* shader_module,
         return VK_NULL_HANDLE;
     }
 
+    std::lock_guard<std::mutex> lock(mutex_);
     const ComputePipelineKey key{shader_module, pipeline_layout};
     auto found = compute_pipelines_.find(key);
     if (found != compute_pipelines_.end()) {
@@ -439,6 +440,7 @@ VkPipeline VulkanPipelineCache::getOrCreate(const MaterialGpuData& material,
         return VK_NULL_HANDLE;
     }
 
+    std::lock_guard<std::mutex> lock(mutex_);
     const PipelineKey key{&material, hashLayout(layout), has_depth,
                           depth_format, color_format};
     auto found = pipelines_.find(key);
@@ -455,6 +457,7 @@ VkPipeline VulkanPipelineCache::getOrCreate(const MaterialGpuData& material,
 }
 
 void VulkanPipelineCache::removeMaterial(const void* material_key) {
+    std::lock_guard<std::mutex> lock(mutex_);
     if (context_.device() != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(context_.device());
     }

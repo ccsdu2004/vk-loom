@@ -1,0 +1,13 @@
+#version 450
+
+layout(set = 0, binding = 0) buffer Output {
+    uint value;
+} output_buffer;
+
+layout(push_constant) uniform Push {
+    uint value;
+} push;
+
+void main() {
+    output_buffer.value = push.value;
+}

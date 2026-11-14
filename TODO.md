@@ -116,7 +116,7 @@
 #### 5.3 管线与命令录制
 
 - [ ] Input attachment / 多 subpass：`MaterialDesc` 声明 input attachment，`BackendPolicy::supports_subpass_input()` 落地
-- [ ] Secondary command buffers：录制复用 / 多线程录制路径
+- [x] Secondary command buffers：`Renderer::createRecordedCommands` / `recordCommands` + `CommandBuffer::executeCommands`；支持多线程录制（compute/transfer pass）
 - [x] Push descriptors（`VK_KHR_push_descriptor`；`MaterialDesc::push_descriptors`，不支持时创建失败，可用 `LOOM_DISABLE_PUSH_DESCRIPTOR` 验证回退）
 - [x] Uniform / storage texel buffer：`BufferView` + descriptor 类型（`Renderer::createBufferView`、`Material::setBufferView`）
 - [x] 动态状态扩展：line width、polygon mode、multi-viewport 接口与 fillModeNonSolid 用例（`MaterialDesc::polygon_mode` / `line_width` / `viewport_count`；`CommandBuffer::setViewports`；`wireframe` 示例）
@@ -125,7 +125,7 @@
 #### 5.4 Query 与诊断
 
 - [x] Query pool 扩展：occlusion query、pipeline statistics（`Renderer::createQueryPool` / `readQueryPool`、`CommandBuffer::beginQuery` / `endQuery`）
-- [ ] GPU 计时结果扩展到 `FrameContext` / benchmark 的分阶段统计
+- [x] GPU 计时结果扩展到 `FrameContext` / benchmark 的分阶段统计（`gpuPassTimings()`，`scene_benchmark` 输出每个 pass 的 GPU 时间）
 
 #### 5.5 示例补齐
 
@@ -135,7 +135,7 @@
 - [x] storage texel buffer / uniform texel buffer 示例（`samples/texel_buffer`）
 - [x] texture array / KTX 示例（`samples/texture_array`）
 - [ ] input attachment / subpass 示例
-- [ ] secondary command buffer 示例
+- [x] secondary command buffer 示例（`samples/secondary_commands`）
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 

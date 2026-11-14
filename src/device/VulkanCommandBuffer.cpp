@@ -6,6 +6,7 @@
 #include <loom/BufferView.h>
 #include <loom/Material.h>
 #include <loom/QueryPool.h>
+#include <loom/RecordedCommands.h>
 #include <loom/internal/Buffer.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/internal/Texture.h>
@@ -815,6 +816,16 @@ void VulkanCommandBuffer::endQuery(QueryPoolHandle pool) {
     vkCmdEndQuery(command_buffer_, query_pool, active_query_index_);
     active_query_pool_ = VK_NULL_HANDLE;
     active_query_index_ = 0;
+}
+
+void VulkanCommandBuffer::executeCommands(RecordedCommandsHandle commands) {
+    if (command_buffer_ == VK_NULL_HANDLE || !commands ||
+        commands.get()->nativeHandle() == nullptr) {
+        return;
+    }
+    const VkCommandBuffer secondary = reinterpret_cast<VkCommandBuffer>(
+        commands.get()->nativeHandle());
+    vkCmdExecuteCommands(command_buffer_, 1, &secondary);
 }
 
 void VulkanCommandBuffer::setViewport(const Viewport& viewport) {

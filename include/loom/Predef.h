@@ -23,6 +23,7 @@ class PassBuilder;
 class Pipeline;
 class PresentPolicy;
 class QueryPool;
+class RecordedCommands;
 class Renderer;
 class RenderGraph;
 class ResourceManager;

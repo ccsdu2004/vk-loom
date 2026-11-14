@@ -140,6 +140,10 @@ bool runBenchmark(loom::Window& window, loom::Profile profile,
         "gpu_last=%7.3f ms\n",
         label, item_count, timed_frames, average_ms, micros_per_item,
         gpu_ms);
+    for (const loom::GpuPassTiming& timing : renderer.gpuPassTimings()) {
+        std::printf("  pass %-20s gpu=%7.3f ms\n", timing.name.c_str(),
+                    static_cast<double>(timing.seconds) * 1000.0);
+    }
     return true;
 }
 

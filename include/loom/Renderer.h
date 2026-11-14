@@ -9,12 +9,14 @@
 #include <loom/Predef.h>
 #include <loom/Profile.h>
 #include <loom/QueryPool.h>
+#include <loom/RecordedCommands.h>
 #include <loom/RenderGraph.h>
 #include <loom/RenderItem.h>
 #include <loom/ResourceHandle.h>
 
 #include <glm/glm.hpp>
 
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -80,6 +82,17 @@ public:
                                        std::span<const std::byte> data,
                                        uint64_t offset = 0);
 
+    // Creates a reusable secondary command buffer. Recording is thread-safe
+    // as long as recording does not mutate shared Material state.
+    Expected<RecordedCommandsOwner, Error> createRecordedCommands();
+    // Resets and records the secondary buffer. The callback receives a
+    // CommandBuffer for compute/transfer commands.
+    Expected<void, Error> recordCommands(
+        RecordedCommandsHandle commands,
+        const std::function<void(CommandBuffer&, const FrameParams&)>&
+            record,
+        const FrameParams& params = {});
+
     // Creates a typed buffer view for uniform/storage texel buffer bindings.
     Expected<BufferViewOwner, Error> createBufferView(
         const BufferViewDesc& desc);
@@ -129,6 +142,9 @@ public:
 
     // Device features and limits resolved when the renderer was created.
     const DeviceCapabilities& capabilities() const noexcept;
+
+    // Per-pass GPU timings from the most recently completed frame.
+    std::span<const GpuPassTiming> gpuPassTimings() const noexcept;
 
 private:
     struct Impl;
