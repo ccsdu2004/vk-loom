@@ -30,7 +30,7 @@ bool DynamicRenderingBackend::supportsComputePasses() const noexcept {
 }
 
 bool DynamicRenderingBackend::supportsSubpassInput() const noexcept {
-    return true;
+    return false;
 }
 
 bool DynamicRenderingBackend::supportsDynamicRendering() const noexcept {

@@ -213,6 +213,12 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     auto load_extra = load_shader;
 
     const bool is_compute = !desc.compute_shader.empty();
+    if (!is_compute && !desc.input_attachments.empty() &&
+        context.supportsDynamicRendering()) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "create_material: input attachments require the legacy "
+                     "render pass path (set LOOM_FORCE_LEGACY_RENDER_PASS=1)"};
+    }
     const bool use_push_descriptors = desc.push_descriptors;
     if (use_push_descriptors && !context.supportsPushDescriptors()) {
         return Error{Error::Code::VulkanCreationFailed,
@@ -398,6 +404,14 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             descriptor_stages;
         bindings.push_back(binding);
     }
+    for (const InputAttachmentDesc& input : desc.input_attachments) {
+        VkDescriptorSetLayoutBinding binding{};
+        binding.binding = input.binding;
+        binding.descriptorType = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+        binding.descriptorCount = 1;
+        binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindings.push_back(binding);
+    }
 
     VkDescriptorSetLayoutCreateInfo layout_info{};
     layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -486,6 +500,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         uint32_t image_count = 0;
         uint32_t uniform_texel_count = 0;
         uint32_t storage_texel_count = 0;
+        uint32_t input_attachment_count = 0;
         for (const VkDescriptorSetLayoutBinding& binding : bindings) {
             if (binding.descriptorType ==
                 VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC) {
@@ -499,6 +514,9 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             } else if (binding.descriptorType ==
                        VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER) {
                 storage_texel_count += binding.descriptorCount;
+            } else if (binding.descriptorType ==
+                       VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT) {
+                input_attachment_count += binding.descriptorCount;
             } else {
                 image_count += binding.descriptorCount;
             }
@@ -524,6 +542,11 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             pool_sizes.push_back(
                 VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER,
                                      storage_texel_count});
+        }
+        if (input_attachment_count > 0) {
+            pool_sizes.push_back(
+                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT,
+                                     input_attachment_count});
         }
         if (image_count > 0) {
             pool_sizes.push_back(
@@ -676,6 +699,10 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     gpu.line_width = line_width;
     gpu.viewport_count = desc.viewport_count == 0 ? 1 : desc.viewport_count;
     gpu.push_descriptors = use_push_descriptors;
+    gpu.input_attachment_formats.reserve(desc.input_attachments.size());
+    for (const InputAttachmentDesc& input : desc.input_attachments) {
+        gpu.input_attachment_formats.push_back(input.format);
+    }
     if (desc.instance_layout.has_value()) {
         gpu.instance_layout = *desc.instance_layout;
         gpu.instance_layout.input_rate = VertexInputRate::PerInstance;

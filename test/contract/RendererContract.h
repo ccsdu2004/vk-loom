@@ -50,6 +50,44 @@ std::string testShader(const char* name) {
     return std::string(LOOM_TEST_SHADER_DIR) + "/" + name;
 }
 
+class ScopedEnvVar {
+public:
+    ScopedEnvVar(const char* name, const char* value) : name_(name) {
+#ifdef _WIN32
+        size_t length = 0;
+        _dupenv_s(&old_value_, &length, name);
+        _putenv_s(name, value);
+#else
+        const char* existing = std::getenv(name);
+        if (existing != nullptr) {
+            old_value_ = ::strdup(existing);
+        }
+        setenv(name, value, 1);
+#endif
+    }
+
+    ~ScopedEnvVar() {
+#ifdef _WIN32
+        _putenv_s(name_.c_str(), old_value_ == nullptr ? "" : old_value_);
+        free(old_value_);
+#else
+        if (old_value_ != nullptr) {
+            setenv(name_.c_str(), old_value_, 1);
+            free(old_value_);
+        } else {
+            unsetenv(name_.c_str());
+        }
+#endif
+    }
+
+    ScopedEnvVar(const ScopedEnvVar&) = delete;
+    ScopedEnvVar& operator=(const ScopedEnvVar&) = delete;
+
+private:
+    std::string name_;
+    char*       old_value_ = nullptr;
+};
+
 class CountingRendererSubmitPolicy final : public loom::SubmitPolicy {
 public:
     const char* name() const noexcept override {
@@ -621,6 +659,86 @@ TEST(Renderer, TextureCopyClearAndReadback) {
     for (size_t index = 0; index < cleared->size(); ++index) {
         EXPECT_EQ(cleared->at(index), std::byte{0xFF});
     }
+}
+
+TEST(Renderer, InputAttachmentReadsPreviousPassTexture) {
+    ScopedEnvVar force_legacy("LOOM_FORCE_LEGACY_RENDER_PASS", "1");
+
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer input attachment",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    ASSERT_TRUE(renderer.capabilities().subpass_input);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("input.frag.spv"),
+        .input_attachments = {
+            {0, loom::TextureFormat::RGBA8_UNORM}},
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+
+    loom::TextureHandle scene;
+    loom::TextureHandle output;
+    renderer.graph().clear();
+    renderer.graph().addPass("scene", [&](loom::PassBuilder& builder) {
+        scene = builder.createTexture(
+            "scene", loom::TextureDesc{
+                         .format = loom::TextureFormat::RGBA8_UNORM,
+                         .width = 64,
+                         .height = 64,
+                     });
+        builder.write(loom::ResourceHandle{scene});
+    });
+    renderer.graph().addPass("composite", [&](loom::PassBuilder& builder) {
+        output = builder.createTexture(
+            "output", loom::TextureDesc{
+                          .format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 64,
+                          .height = 64,
+                      });
+        builder.inputAttachment(loom::ResourceHandle{scene});
+        builder.write(loom::ResourceHandle{output});
+        builder.setCallback(
+            [&](loom::CommandBuffer& command_buffer,
+                const loom::FrameParams&) {
+                command_buffer.bindVertexBuffer(
+                    0, mesh->get()->vertexBuffer());
+                command_buffer.bindMaterial(material->view(),
+                                            mesh->get()->vertexLayout());
+                command_buffer.draw(3);
+            });
+    });
+    renderer.graph().addPass("present", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{output});
+        builder.writeSwapchain();
+    });
+
+    ASSERT_TRUE(scene);
+    ASSERT_TRUE(output);
+    ASSERT_TRUE(material->get()->setInputAttachment(0, scene));
+
+    renderer.beginFrame();
+    renderer.endFrame();
+
+    auto pixels = renderer.readTexture(output);
+    ASSERT_TRUE(pixels);
+    ASSERT_EQ(pixels->size(), 64u * 64u * 4u);
+    const size_t center = (32u * 64u + 32u) * 4u;
+    EXPECT_GT(static_cast<int>((*pixels)[center + 2]),
+              static_cast<int>((*pixels)[center + 0]));
+    EXPECT_GT(static_cast<int>((*pixels)[center + 0]), 5);
 }
 
 TEST(Renderer, UploadsSingleChannelTexture) {

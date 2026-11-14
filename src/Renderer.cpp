@@ -164,6 +164,7 @@ DeviceCapabilities makeCapabilities(const detail::VulkanContext& context) {
     capabilities.timestamp_query = context.supportsGpuTimestamps();
     capabilities.sampler_anisotropy = context.supportsSamplerAnisotropy();
     capabilities.push_descriptor = context.supportsPushDescriptors();
+    capabilities.subpass_input = !context.supportsDynamicRendering();
     capabilities.max_viewports = context.maxViewports();
     capabilities.max_color_attachments = context.maxColorAttachments();
     capabilities.max_sampler_anisotropy = context.maxSamplerAnisotropy();

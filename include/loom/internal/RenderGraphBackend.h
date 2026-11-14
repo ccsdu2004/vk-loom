@@ -4,6 +4,7 @@
 #include <loom/PassBuilder.h>
 
 #include <cstdint>
+#include <span>
 
 namespace loom::detail {
 
@@ -13,6 +14,7 @@ enum class GraphResourceUsage : uint8_t {
     ColorAttachment,
     DepthAttachment,
     ShaderRead,
+    InputAttachment,
     ShaderWrite,
     TransferSrc,
     TransferDst,
@@ -34,11 +36,13 @@ public:
                             GraphResourceUsage to) = 0;
 
     virtual bool beginPass(CommandBuffer& command_buffer, bool swapchain,
-                           const void* color, const void* depth) {
+                           const void* color, const void* depth,
+                           std::span<const void*> input_attachments = {}) {
         (void)command_buffer;
         (void)swapchain;
         (void)color;
         (void)depth;
+        (void)input_attachments;
         return false;
     }
 

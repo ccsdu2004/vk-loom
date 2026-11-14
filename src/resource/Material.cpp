@@ -13,7 +13,13 @@
 namespace loom {
 
 struct Material::Impl {
-    enum class EntryKind { Uniform, Texture, Storage, BufferView };
+    enum class EntryKind {
+        Uniform,
+        Texture,
+        InputAttachment,
+        Storage,
+        BufferView
+    };
 
     struct Entry {
         EntryKind                     kind = EntryKind::Uniform;
@@ -36,6 +42,7 @@ struct Material::Impl {
     std::vector<UniformTexelBufferDesc> uniform_texel_buffers;
     std::vector<StorageTexelBufferDesc> storage_texel_buffers;
     std::vector<ImageViewDesc>         image_views;
+    std::vector<InputAttachmentDesc>   input_attachments;
     std::vector<PushConstantRangeDesc> push_constants;
     int32_t                            item_transform_binding = -1;
     std::map<uint32_t, Entry>          entries;
@@ -71,6 +78,16 @@ struct Material::Impl {
         return nullptr;
     }
 
+    const InputAttachmentDesc* findInputAttachment(
+        uint32_t binding) const noexcept {
+        for (const InputAttachmentDesc& desc : input_attachments) {
+            if (desc.binding == binding) {
+                return &desc;
+            }
+        }
+        return nullptr;
+    }
+
     bool declaresTexelBuffer(uint32_t binding) const noexcept {
         for (const UniformTexelBufferDesc& desc : uniform_texel_buffers) {
             if (desc.binding == binding) {
@@ -98,6 +115,10 @@ struct Material::Impl {
                                         : entry.textures.front();
                     view.textures = std::span<const TextureHandle>(
                         entry.textures.data(), entry.textures.size());
+                    break;
+                case EntryKind::InputAttachment:
+                    view.resource = entry.texture;
+                    view.input_attachment = true;
                     break;
                 case EntryKind::Storage:
                     view.resource = entry.storage;
@@ -184,6 +205,31 @@ Expected<void, Error> Material::setTextures(
     entry.kind = Impl::EntryKind::Texture;
     entry.texture = textures.front();
     entry.textures.assign(textures.begin(), textures.end());
+    entry.storage = BufferHandle{};
+    entry.buffer_view = BufferViewHandle{};
+    entry.data.clear();
+    impl_->rebuildBindings();
+    return {};
+}
+
+Expected<void, Error> Material::setInputAttachment(uint32_t binding,
+                                                   TextureHandle texture) {
+    if (impl_ == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setInputAttachment: material is empty"};
+    }
+
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    if (impl_->findInputAttachment(binding) == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setInputAttachment: binding is not declared "
+                     "in MaterialDesc::input_attachments"};
+    }
+
+    Impl::Entry& entry = impl_->entries[binding];
+    entry.kind = Impl::EntryKind::InputAttachment;
+    entry.texture = texture;
+    entry.textures.clear();
     entry.storage = BufferHandle{};
     entry.buffer_view = BufferViewHandle{};
     entry.data.clear();
@@ -350,6 +396,11 @@ Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
     const MaterialDesc& desc) {
     const bool has_compute = !desc.compute_shader.empty();
     if (has_compute) {
+        if (!desc.input_attachments.empty()) {
+            return Error{Error::Code::InvalidMaterialBinding,
+                         "create_material: compute materials cannot declare "
+                         "input attachments"};
+        }
         if (!desc.vertex_shader.empty() || !desc.fragment_shader.empty() ||
             !desc.geometry_shader.empty() ||
             !desc.tessellation_control_shader.empty() ||
@@ -414,6 +465,12 @@ Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
                          "create_material: duplicate image view binding"};
         }
     }
+    for (const InputAttachmentDesc& input : desc.input_attachments) {
+        if (!declared.insert(input.binding).second) {
+            return Error{Error::Code::InvalidMaterialDuplicateBinding,
+                         "create_material: duplicate input attachment binding"};
+        }
+    }
 
     for (const PushConstantRangeDesc& range : desc.push_constants) {
         if (range.size == 0) {
@@ -444,6 +501,7 @@ Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
     impl->uniform_texel_buffers = desc.uniform_texel_buffers;
     impl->storage_texel_buffers = desc.storage_texel_buffers;
     impl->image_views = desc.image_views;
+    impl->input_attachments = desc.input_attachments;
     impl->push_constants = desc.push_constants;
     impl->item_transform_binding = desc.item_transform_buffer_binding;
     return std::unique_ptr<Material>(new Material(std::move(impl)));

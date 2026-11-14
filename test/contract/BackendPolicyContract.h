@@ -10,7 +10,7 @@ TEST(BackendPolicy, DynamicRenderingSupportsComputeAndDynamic) {
     auto policy = loom::createDynamicRenderingBackend();
     ASSERT_TRUE(policy);
     EXPECT_TRUE(policy->supportsComputePasses());
-    EXPECT_TRUE(policy->supportsSubpassInput());
+    EXPECT_FALSE(policy->supportsSubpassInput());
     EXPECT_TRUE(policy->supportsDynamicRendering());
     EXPECT_EQ(std::string_view(policy->name()), "DynamicRenderingBackend");
 }

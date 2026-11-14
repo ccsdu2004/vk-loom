@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <map>
+#include <span>
 #include <tuple>
 #include <unordered_map>
 #include <vector>
@@ -34,8 +35,10 @@ public:
                     bool is_buffer, GraphResourceUsage from,
                     GraphResourceUsage to) override;
 
-    bool beginPass(CommandBuffer& command_buffer, bool swapchain,
-                   const void* color, const void* depth) override;
+    bool beginPass(
+        CommandBuffer& command_buffer, bool swapchain, const void* color,
+        const void* depth,
+        std::span<const void*> input_attachments = {}) override;
     void endPass(CommandBuffer& command_buffer) override;
     void preparePresent(CommandBuffer& command_buffer,
                         uint32_t image_index) override;
@@ -71,20 +74,24 @@ private:
     void destroyFramebuffers() noexcept;
     VkRenderPass getOrCreateRenderPass(VkFormat color_format,
                                        VkFormat depth_format, bool has_color,
-                                       bool has_depth);
-    VkFramebuffer getOrCreateFramebuffer(VkRenderPass render_pass,
-                                         VkImageView color_view,
-                                         VkImageView depth_view,
-                                         uint32_t width, uint32_t height);
+                                       bool has_depth,
+                                       const std::vector<VkFormat>&
+                                           input_formats);
+    VkFramebuffer getOrCreateFramebuffer(
+        VkRenderPass render_pass, VkImageView color_view,
+        VkImageView depth_view, const std::vector<VkImageView>& input_views,
+        uint32_t width, uint32_t height);
     void transitionSwapchain(CommandBuffer& command_buffer,
                              VkImageLayout new_layout, VkAccessFlags src_access,
                              VkPipelineStageFlags src_stage,
                              VkPipelineStageFlags dst_stage,
                              VkAccessFlags dst_access);
 
-    using RenderPassKey = std::tuple<VkFormat, VkFormat, bool, bool>;
+    using RenderPassKey =
+        std::tuple<VkFormat, VkFormat, bool, bool, std::vector<VkFormat>>;
     using FramebufferKey =
-        std::tuple<VkImageView, VkImageView, VkRenderPass>;
+        std::tuple<VkImageView, VkImageView, VkRenderPass,
+                   std::vector<VkImageView>>;
 
     VulkanContext& context_;
     std::unordered_map<const void*, TextureData> textures_;

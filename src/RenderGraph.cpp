@@ -67,6 +67,8 @@ const char* usageName(detail::GraphResourceUsage usage) noexcept {
             return "depth_attachment";
         case detail::GraphResourceUsage::ShaderRead:
             return "shader_read";
+        case detail::GraphResourceUsage::InputAttachment:
+            return "input_attachment";
         case detail::GraphResourceUsage::ShaderWrite:
             return "shader_write";
         case detail::GraphResourceUsage::TransferSrc:
@@ -149,6 +151,7 @@ struct RenderGraph::Impl {
         std::vector<uint32_t> reads;
         std::vector<uint32_t> writes;
         std::vector<uint32_t> read_writes;
+        std::vector<uint32_t> input_attachments;
         std::vector<uint32_t> dependencies;
         std::vector<uint32_t> dependents;
 
@@ -373,6 +376,12 @@ struct RenderGraph::Impl {
             for (uint32_t resource : pass.reads) {
                 if (usage[resource] == detail::GraphResourceUsage::Undefined) {
                     usage[resource] = readUsage(resources[resource]);
+                }
+            }
+            for (uint32_t resource : pass.input_attachments) {
+                if (usage[resource] == detail::GraphResourceUsage::Undefined) {
+                    usage[resource] =
+                        detail::GraphResourceUsage::InputAttachment;
                 }
             }
 
@@ -625,6 +634,12 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
             }
         }
 
+        std::vector<const void*> input_attachments;
+        input_attachments.reserve(pass.input_attachments.size());
+        for (uint32_t resource : pass.input_attachments) {
+            input_attachments.push_back(impl_->resources[resource].pointer);
+        }
+
         if (impl_->pass_timing) {
             impl_->pass_timing(pass_index, pass.name, true);
         }
@@ -633,7 +648,7 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
         if (impl_->backend != nullptr) {
             rendering = impl_->backend->beginPass(
                 command_buffer, pass.write_swapchain, color_attachment,
-                depth_attachment);
+                depth_attachment, input_attachments);
         }
 
         FrameParams pass_params = params;
@@ -883,6 +898,17 @@ void PassBuilder::write(ResourceHandle resource) {
 void PassBuilder::readWrite(ResourceHandle resource) {
     state_->graph->recordAccess(state_->pass_index, resource,
                                 &RenderGraph::Impl::Pass::read_writes, nullptr);
+}
+
+void PassBuilder::inputAttachment(ResourceHandle resource) {
+    RenderGraph::Impl::Pass& pass =
+        state_->graph->passes[state_->pass_index];
+    state_->graph->recordAccess(state_->pass_index, resource, nullptr,
+                                &RenderGraph::Impl::Pass::reads);
+    const uint32_t id = state_->graph->resolve(resource);
+    if (id != RenderGraph::Impl::kInvalidResource) {
+        pass.input_attachments.push_back(id);
+    }
 }
 
 void PassBuilder::writeSwapchain() {

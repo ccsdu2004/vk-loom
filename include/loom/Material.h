@@ -134,6 +134,11 @@ struct ImageViewDesc {
     SamplerDesc sampler{};
 };
 
+struct InputAttachmentDesc {
+    uint32_t      binding = 0;
+    TextureFormat format = TextureFormat::RGBA8_UNORM;
+};
+
 struct PushConstantRangeDesc {
     uint32_t offset;
     uint32_t size;
@@ -155,6 +160,9 @@ struct MaterialDesc {
     std::vector<UniformTexelBufferDesc> uniform_texel_buffers;
     std::vector<StorageTexelBufferDesc> storage_texel_buffers;
     std::vector<ImageViewDesc>         image_views;
+    // Legacy render pass only. Order defines the subpass input attachment
+    // order and must match the graph pass inputAttachment() declaration.
+    std::vector<InputAttachmentDesc>   input_attachments;
     std::vector<PushConstantRangeDesc> push_constants;
 
     // Optional storage buffer binding that receives one world transform per
@@ -204,6 +212,8 @@ public:
     Expected<void, Error> setStorage(uint32_t binding, BufferHandle buffer);
     Expected<void, Error> setBufferView(uint32_t binding,
                                         BufferViewHandle view);
+    Expected<void, Error> setInputAttachment(uint32_t binding,
+                                             TextureHandle texture);
     Expected<void, Error> setPushConstants(std::span<const std::byte> data);
 
     PipelineHandle pipeline() const noexcept;
@@ -221,6 +231,7 @@ public:
         std::span<const std::byte>     uniform_data;
         std::span<const TextureHandle> textures;
         BufferViewHandle               buffer_view;
+        bool                           input_attachment = false;
     };
 
     std::span<const Binding> bindings() const noexcept;

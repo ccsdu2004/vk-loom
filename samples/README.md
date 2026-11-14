@@ -27,6 +27,7 @@
 | `texture_array` | KTX1 纹理数组 + `sampler2DArray` | `importKTX`、`TextureDesc::array_layers`、`ImageViewDesc` | 导入与上传分层；数组层数由纹理契约表达 |
 | `texel_buffer` | uniform texel buffer 与 `samplerBuffer` | `Renderer::createBufferView`、`Material::setBufferView`、`TexelBufferType` | buffer view 是类型化资源；材质显式声明 texel buffer binding |
 | `secondary_commands` | 复用 secondary command buffer 录制 compute | `Renderer::createRecordedCommands` / `recordCommands`、`CommandBuffer::executeCommands` | 录制与执行分离；每个 list 独立 pool，可在工作线程录制 |
+| `input_attachment` | legacy render pass 的 subpass input attachment | `PassBuilder::inputAttachment`、`MaterialDesc::input_attachments`、`setInputAttachment` | 输入附件是 pass 契约；仅 legacy render pass 路径可用 |
 
 ## 运行
 
@@ -51,6 +52,7 @@ build\samples\Debug\texture_ops.exe --frames 3
 build\samples\Debug\texture_array.exe --frames 3
 build\samples\Debug\texel_buffer.exe --frames 3
 build\samples\Debug\secondary_commands.exe --frames 3
+build\samples\Debug\input_attachment.exe --frames 3
 ```
 
 `scene_benchmark` 默认计时 60 帧，建议用 Release 配置对比；Debug + validation

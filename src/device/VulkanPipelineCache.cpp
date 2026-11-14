@@ -192,6 +192,32 @@ VkFormat VulkanPipelineCache::toVulkanFormat(VertexFormat format) noexcept {
     return VK_FORMAT_R32G32B32_SFLOAT;
 }
 
+VkFormat toVulkanTextureFormat(TextureFormat format) noexcept {
+    switch (format) {
+        case TextureFormat::RGBA8_UNORM:
+            return VK_FORMAT_R8G8B8A8_UNORM;
+        case TextureFormat::RGBA8_SRGB:
+            return VK_FORMAT_R8G8B8A8_SRGB;
+        case TextureFormat::RGBA16_FLOAT:
+            return VK_FORMAT_R16G16B16A16_SFLOAT;
+        case TextureFormat::RGBA32_FLOAT:
+            return VK_FORMAT_R32G32B32A32_SFLOAT;
+        case TextureFormat::R8_UNORM:
+            return VK_FORMAT_R8_UNORM;
+        case TextureFormat::RG8_UNORM:
+            return VK_FORMAT_R8G8_UNORM;
+        case TextureFormat::BGRA8_UNORM:
+            return VK_FORMAT_B8G8R8A8_UNORM;
+        case TextureFormat::BGRA8_SRGB:
+            return VK_FORMAT_B8G8R8A8_SRGB;
+        case TextureFormat::R16_FLOAT:
+            return VK_FORMAT_R16_SFLOAT;
+        case TextureFormat::RG16_FLOAT:
+            return VK_FORMAT_R16G16_SFLOAT;
+    }
+    return VK_FORMAT_R8G8B8A8_UNORM;
+}
+
 VkPolygonMode toVulkanPolygon(PolygonMode mode) noexcept {
     switch (mode) {
         case PolygonMode::Fill:
@@ -402,6 +428,12 @@ VkPipeline VulkanPipelineCache::createPipeline(
     dynamic.dynamicStateCount = 3;
     dynamic.pDynamicStates = dynamic_states;
 
+    std::vector<VkFormat> input_formats;
+    input_formats.reserve(material.input_attachment_formats.size());
+    for (TextureFormat format : material.input_attachment_formats) {
+        input_formats.push_back(toVulkanTextureFormat(format));
+    }
+
     const bool has_color = color_format != VK_FORMAT_UNDEFINED;
     VkPipelineRenderingCreateInfo rendering{};
     rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
@@ -426,10 +458,13 @@ VkPipeline VulkanPipelineCache::createPipeline(
     create_info.layout = toLayout(material.pipeline_layout);
 
     if (context_.supportsDynamicRendering()) {
+        if (!input_formats.empty()) {
+            return VK_NULL_HANDLE;
+        }
         create_info.pNext = &rendering;
     } else {
         create_info.renderPass = getOrCreateRenderPass(
-            color_format, depth_format, has_color, has_depth);
+            color_format, depth_format, has_color, has_depth, input_formats);
         if (create_info.renderPass == VK_NULL_HANDLE) {
             return VK_NULL_HANDLE;
         }
@@ -493,15 +528,17 @@ VkPipeline VulkanPipelineCache::getOrCreateCompute(void* shader_module,
 
 VkRenderPass VulkanPipelineCache::getOrCreateRenderPass(
     VkFormat color_format, VkFormat depth_format, bool has_color,
-    bool has_depth) {
-    const RenderPassKey key{color_format, depth_format, has_color, has_depth};
+    bool has_depth, const std::vector<VkFormat>& input_formats) {
+    const RenderPassKey key{color_format, depth_format, has_color, has_depth,
+                            input_formats};
     auto found = render_passes_.find(key);
     if (found != render_passes_.end()) {
         return found->second;
     }
 
     VkRenderPass render_pass = createLegacyRenderPass(
-        context_.device(), color_format, depth_format, has_color, has_depth);
+        context_.device(), color_format, depth_format, has_color, has_depth,
+        input_formats);
     if (render_pass != VK_NULL_HANDLE) {
         render_passes_.emplace(key, render_pass);
     }

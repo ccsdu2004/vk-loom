@@ -10,6 +10,7 @@
 #include <mutex>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace loom::detail {
 
@@ -41,13 +42,15 @@ private:
                                      void* pipeline_layout);
     VkRenderPass getOrCreateRenderPass(VkFormat color_format,
                                        VkFormat depth_format, bool has_color,
-                                       bool has_depth);
+                                       bool has_depth,
+                                       const std::vector<VkFormat>&
+                                           input_formats);
 
     using PipelineKey =
         std::tuple<const void*, uint64_t, bool, VkFormat, VkFormat>;
     using ComputePipelineKey = std::tuple<const void*, const void*>;
     using RenderPassKey =
-        std::tuple<VkFormat, VkFormat, bool, bool>;
+        std::tuple<VkFormat, VkFormat, bool, bool, std::vector<VkFormat>>;
 
     VulkanContext& context_;
     std::map<PipelineKey, VkPipeline> pipelines_;

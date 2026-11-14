@@ -20,6 +20,7 @@ VkImageLayout layoutFor(GraphResourceUsage usage,
             return VK_IMAGE_LAYOUT_UNDEFINED;
         case GraphResourceUsage::Sampled:
         case GraphResourceUsage::ShaderRead:
+        case GraphResourceUsage::InputAttachment:
             return VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         case GraphResourceUsage::ColorAttachment:
             return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -48,6 +49,8 @@ VkPipelineStageFlags stagesFor(GraphResourceUsage usage) noexcept {
         case GraphResourceUsage::ShaderRead:
             return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        case GraphResourceUsage::InputAttachment:
+            return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
         case GraphResourceUsage::ColorAttachment:
             return VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         case GraphResourceUsage::DepthAttachment:
@@ -72,6 +75,8 @@ VkAccessFlags accessFor(GraphResourceUsage usage, bool depth) noexcept {
         case GraphResourceUsage::Sampled:
         case GraphResourceUsage::ShaderRead:
             return VK_ACCESS_SHADER_READ_BIT;
+        case GraphResourceUsage::InputAttachment:
+            return VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
         case GraphResourceUsage::ColorAttachment:
             return VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
                    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
@@ -133,14 +138,16 @@ void VulkanGraphBackend::destroyFramebuffers() noexcept {
 
 VkRenderPass VulkanGraphBackend::getOrCreateRenderPass(
     VkFormat color_format, VkFormat depth_format, bool has_color,
-    bool has_depth) {
-    const RenderPassKey key{color_format, depth_format, has_color, has_depth};
+    bool has_depth, const std::vector<VkFormat>& input_formats) {
+    const RenderPassKey key{color_format, depth_format, has_color, has_depth,
+                            input_formats};
     auto found = render_passes_.find(key);
     if (found != render_passes_.end()) {
         return found->second;
     }
     const VkRenderPass render_pass = createLegacyRenderPass(
-        context_.device(), color_format, depth_format, has_color, has_depth);
+        context_.device(), color_format, depth_format, has_color, has_depth,
+        input_formats);
     if (render_pass != VK_NULL_HANDLE) {
         render_passes_.emplace(key, render_pass);
     }
@@ -149,27 +156,33 @@ VkRenderPass VulkanGraphBackend::getOrCreateRenderPass(
 
 VkFramebuffer VulkanGraphBackend::getOrCreateFramebuffer(
     VkRenderPass render_pass, VkImageView color_view, VkImageView depth_view,
-    uint32_t width, uint32_t height) {
-    const FramebufferKey key{color_view, depth_view, render_pass};
+    const std::vector<VkImageView>& input_views, uint32_t width,
+    uint32_t height) {
+    const FramebufferKey key{color_view, depth_view, render_pass,
+                             input_views};
     auto found = framebuffers_.find(key);
     if (found != framebuffers_.end()) {
         return found->second;
     }
 
-    VkImageView attachments[2]{};
-    uint32_t attachment_count = 0;
+    std::vector<VkImageView> attachments;
+    attachments.reserve(2 + input_views.size());
     if (color_view != VK_NULL_HANDLE) {
-        attachments[attachment_count++] = color_view;
+        attachments.push_back(color_view);
     }
     if (depth_view != VK_NULL_HANDLE) {
-        attachments[attachment_count++] = depth_view;
+        attachments.push_back(depth_view);
     }
+    attachments.insert(attachments.end(), input_views.begin(),
+                       input_views.end());
 
     VkFramebufferCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
     create_info.renderPass = render_pass;
-    create_info.attachmentCount = attachment_count;
-    create_info.pAttachments = attachments;
+    create_info.attachmentCount =
+        static_cast<uint32_t>(attachments.size());
+    create_info.pAttachments =
+        attachments.empty() ? nullptr : attachments.data();
     create_info.width = width;
     create_info.height = height;
     create_info.layers = 1;
@@ -246,7 +259,9 @@ bool VulkanGraphBackend::createTexture(const void* token,
 
     auto image = context_.createImage(
         width, height, 1, mip_levels, array_layers, format,
-        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+            VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT |
+            VK_IMAGE_USAGE_SAMPLED_BIT |
             VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
             VK_IMAGE_USAGE_TRANSFER_DST_BIT);
     if (!image) {
@@ -270,8 +285,11 @@ bool VulkanGraphBackend::createTexture(const void* token,
     }
 
     if (token != nullptr) {
-        static_cast<Texture*>(const_cast<void*>(token))
-            ->setNativeView(reinterpret_cast<void*>(data.view));
+        auto* texture = static_cast<Texture*>(const_cast<void*>(token));
+        texture->setNativeView(reinterpret_cast<void*>(data.view));
+        texture->setNativeImage(
+            reinterpret_cast<void*>(data.allocation.image));
+        texture->setDesc(desc);
     }
     textures_[token] = data;
     return true;
@@ -414,8 +432,9 @@ void VulkanGraphBackend::destroyTexture(const void* token) noexcept {
     }
     destroyFramebuffers();
     if (token != nullptr) {
-        static_cast<Texture*>(const_cast<void*>(token))
-            ->setNativeView(nullptr);
+        auto* texture = static_cast<Texture*>(const_cast<void*>(token));
+        texture->setNativeView(nullptr);
+        texture->setNativeImage(nullptr);
     }
     destroyTextureData(found->second);
     textures_.erase(found);
@@ -542,9 +561,9 @@ void VulkanGraphBackend::transitionSwapchain(
     swapchain_layouts_[current_image_] = new_layout;
 }
 
-bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
-                                   bool swapchain, const void* color,
-                                   const void* depth) {
+bool VulkanGraphBackend::beginPass(
+    CommandBuffer& command_buffer, bool swapchain, const void* color,
+    const void* depth, std::span<const void*> input_attachments) {
     if (rendering_active_) {
         return false;
     }
@@ -598,6 +617,24 @@ bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
         }
     }
 
+    std::vector<VkImageView> input_views;
+    std::vector<VkFormat> input_formats;
+    input_views.reserve(input_attachments.size());
+    input_formats.reserve(input_attachments.size());
+    for (const void* token : input_attachments) {
+        auto found = textures_.find(token);
+        if (found == textures_.end() ||
+            found->second.view == VK_NULL_HANDLE) {
+            return false;
+        }
+        input_views.push_back(found->second.view);
+        input_formats.push_back(found->second.format);
+        if (color_view == VK_NULL_HANDLE && depth_view == VK_NULL_HANDLE) {
+            width = found->second.width;
+            height = found->second.height;
+        }
+    }
+
     if (color_view == VK_NULL_HANDLE && depth_view == VK_NULL_HANDLE) {
         return false;
     }
@@ -612,12 +649,13 @@ bool VulkanGraphBackend::beginPass(CommandBuffer& command_buffer,
         const bool has_color = color_view != VK_NULL_HANDLE;
         const bool has_depth = depth_view != VK_NULL_HANDLE;
         const VkRenderPass render_pass = getOrCreateRenderPass(
-            color_format, depth_format, has_color, has_depth);
+            color_format, depth_format, has_color, has_depth,
+            input_formats);
         if (render_pass == VK_NULL_HANDLE) {
             return false;
         }
         const VkFramebuffer framebuffer = getOrCreateFramebuffer(
-            render_pass, color_view, depth_view, width, height);
+            render_pass, color_view, depth_view, input_views, width, height);
         if (framebuffer == VK_NULL_HANDLE) {
             return false;
         }

@@ -67,6 +67,7 @@
 - [x] 逐 item transform SSBO：`MaterialDesc::item_transform_buffer_binding` + `SubmitContext::item_transforms`；CPU 路径用 `firstInstance`、GPU 路径由 compute 写入 item index，shader 用 `gl_InstanceIndex` 索引，storage 材质也可合批
 - [x] 增加 GPU-driven 回读测试：校验 indirect 命令的 `indexCount`、剔除项 0 count、`visible_count` 与 `visible_indices`
 - [x] 补充 GPU-driven 设计说明 / ADR（`ADR-022`：compute binding、帧槽复用、无 compute 时的 CPU fallback）
+- [ ] 多实例 indirect draw：indirect 命令携带 `instanceCount` / `firstInstance`，将共享 mesh / material 的多个实例合并为一次 `drawIndexedIndirect`；需处理能力门控与 per-instance transform 索引
 
 ### 3. 着色器与描述符能力
 
@@ -115,7 +116,8 @@
 
 #### 5.3 管线与命令录制
 
-- [ ] Input attachment / 多 subpass：`MaterialDesc` 声明 input attachment，`BackendPolicy::supports_subpass_input()` 落地
+- [x] Input attachment（legacy render pass 单 subpass）：`MaterialDesc::input_attachments`、`PassBuilder::inputAttachment`、`BackendPolicy::supportsSubpassInput()` 门控、`samples/input_attachment`
+- [ ] 多 subpass：同一 render pass 内多个 subpass 及 subpass 依赖 / 布局转换
 - [x] Secondary command buffers：`Renderer::createRecordedCommands` / `recordCommands` + `CommandBuffer::executeCommands`；支持多线程录制（compute/transfer pass）
 - [x] Push descriptors（`VK_KHR_push_descriptor`；`MaterialDesc::push_descriptors`，不支持时创建失败，可用 `LOOM_DISABLE_PUSH_DESCRIPTOR` 验证回退）
 - [x] Uniform / storage texel buffer：`BufferView` + descriptor 类型（`Renderer::createBufferView`、`Material::setBufferView`）
@@ -134,7 +136,7 @@
 - [x] texture copy / blit / clear / save 示例（`samples/texture_ops`）
 - [x] storage texel buffer / uniform texel buffer 示例（`samples/texel_buffer`）
 - [x] texture array / KTX 示例（`samples/texture_array`）
-- [ ] input attachment / subpass 示例
+- [x] input attachment / subpass 示例（`samples/input_attachment`，legacy render pass）
 - [x] secondary command buffer 示例（`samples/secondary_commands`）
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）

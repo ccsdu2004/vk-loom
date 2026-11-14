@@ -185,13 +185,15 @@ bool VulkanCommandBuffer::pushDescriptors(const Material& material,
         }
         if (!textures.empty()) {
             VkSampler sampler = VK_NULL_HANDLE;
-            for (const MaterialSampler& entry : gpu.samplers) {
-                if (entry.binding == binding.binding) {
-                    sampler = reinterpret_cast<VkSampler>(entry.sampler);
-                    break;
+            if (!binding.input_attachment) {
+                for (const MaterialSampler& entry : gpu.samplers) {
+                    if (entry.binding == binding.binding) {
+                        sampler = reinterpret_cast<VkSampler>(entry.sampler);
+                        break;
+                    }
                 }
             }
-            if (sampler != VK_NULL_HANDLE) {
+            if (binding.input_attachment || sampler != VK_NULL_HANDLE) {
                 const uint32_t first =
                     static_cast<uint32_t>(image_infos.size());
                 uint32_t count = 0;
@@ -210,7 +212,9 @@ bool VulkanCommandBuffer::pushDescriptors(const Material& material,
                 }
                 if (count == textures.size()) {
                     pending.push_back(
-                        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                        {binding.input_attachment
+                             ? VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT
+                             : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                          binding.binding, count, first});
                 }
             }
@@ -264,6 +268,7 @@ bool VulkanCommandBuffer::pushDescriptors(const Material& material,
                 write.pBufferInfo = &buffer_infos[entry.first];
                 break;
             case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
+            case VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT:
                 write.pImageInfo = &image_infos[entry.first];
                 break;
             case VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER:
@@ -348,6 +353,8 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
         struct ImageWrite {
             uint32_t                     binding = 0;
             uint32_t                     count = 0;
+            VkDescriptorType             type =
+                VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
             std::vector<VkDescriptorImageInfo> infos;
         };
         std::vector<ImageWrite> image_writes;
@@ -372,20 +379,25 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
             }
 
             VkSampler sampler = VK_NULL_HANDLE;
-            for (const MaterialSampler& entry : gpu.samplers) {
-                if (entry.binding == binding.binding) {
-                    sampler = reinterpret_cast<VkSampler>(entry.sampler);
-                    break;
+            if (!binding.input_attachment) {
+                for (const MaterialSampler& entry : gpu.samplers) {
+                    if (entry.binding == binding.binding) {
+                        sampler = reinterpret_cast<VkSampler>(entry.sampler);
+                        break;
+                    }
                 }
-            }
-            if (sampler == VK_NULL_HANDLE) {
-                continue;
+                if (sampler == VK_NULL_HANDLE) {
+                    continue;
+                }
             }
 
             const bool array = textures.size() > 1;
+            std::vector<DescriptorCacheEntry>& cache =
+                binding.input_attachment
+                    ? mutable_gpu.bound_input_attachments
+                    : mutable_gpu.bound_images;
             if (!array &&
-                !descriptorChanged(mutable_gpu.bound_images,
-                                   binding.binding,
+                !descriptorChanged(cache, binding.binding,
                                    textures.front().get()->nativeView())) {
                 continue;
             }
@@ -393,6 +405,9 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
             ImageWrite write;
             write.binding = binding.binding;
             write.count = static_cast<uint32_t>(textures.size());
+            write.type = binding.input_attachment
+                             ? VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT
+                             : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
             write.infos.reserve(textures.size());
             bool valid = true;
             for (const TextureHandle& texture : textures) {
@@ -420,8 +435,7 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
                 writes[index].dstSet = descriptor_set;
                 writes[index].dstBinding = image_writes[index].binding;
                 writes[index].descriptorCount = image_writes[index].count;
-                writes[index].descriptorType =
-                    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                writes[index].descriptorType = image_writes[index].type;
                 writes[index].pImageInfo =
                     image_writes[index].infos.data();
             }

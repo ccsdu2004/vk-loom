@@ -24,6 +24,7 @@ struct DeviceCapabilities {
     bool timestamp_query = false;
     bool sampler_anisotropy = false;
     bool push_descriptor = false;
+    bool subpass_input = false;
 
     uint32_t max_viewports = 1;
     uint32_t max_color_attachments = 1;
