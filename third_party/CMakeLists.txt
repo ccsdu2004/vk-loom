@@ -47,6 +47,17 @@ target_compile_definitions(
 )
 target_link_libraries(loom_third_party INTERFACE loom_tinygltf)
 
+# --- FreeType (vendored) ----------------------------------------------------
+# Only the core TTF/OTF path is needed for the text samples.
+set(FT_DISABLE_ZLIB ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_HVF ON CACHE BOOL "" FORCE)
+add_subdirectory(freetype EXCLUDE_FROM_ALL)
+target_link_libraries(loom_third_party INTERFACE freetype)
+
 # --- tinyobjloader (vendored) ----------------------------------------------
 add_library(loom_tinyobjloader STATIC tinyobjloader/tiny_obj_loader.cc)
 add_library(loom::tinyobjloader ALIAS loom_tinyobjloader)

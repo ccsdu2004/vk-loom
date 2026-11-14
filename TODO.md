@@ -147,7 +147,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 26，新增 38）
+### 6. 示例扩充到 64 个（当前 27 / 目标 64）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -164,7 +164,7 @@
 
 #### 6.2 文字与 UI（6）
 
-- [ ] `text_bitmap`：stb_truetype 生成字体图集，CPU / GPU glyph 上传
+- [x] `freetype_text`：FreeType 字形图集、UTF-8 解码、多种字号 / 颜色 / 粗体 / 斜体 / 下划线 / 删除线（`data/fonts` 子模块）
 - [ ] `text_sdf`：SDF 字体图集与描边 / 阴影
 - [ ] `text_layout`：UTF-8 解码、换行、对齐与多行布局
 - [ ] `text_3d`：世界空间文字 / billboard 文字

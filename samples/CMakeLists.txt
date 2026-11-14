@@ -243,4 +243,12 @@ if(LOOM_VULKAN_FOUND)
         skybox/shaders/skybox.vert
         skybox/shaders/skybox.frag
     )
+
+    add_executable(freetype_text freetype_text/Main.cpp)
+    target_link_libraries(freetype_text PRIVATE loom::loom)
+    loom_compile_shaders(
+        freetype_text LOOM_FREETYPE_SHADER_DIR
+        freetype_text/shaders/text.vert
+        freetype_text/shaders/text.frag
+    )
 endif()

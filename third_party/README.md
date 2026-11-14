@@ -13,6 +13,7 @@ Loom 的第三方依赖层。目标是让 `add_subdirectory(loom)` 的使用者�
 | stb_image | vendored | 2.12 | `loom::stb_image` | public domain / MIT，`stb/stb_image.cpp` 头部 |
 | tinyobjloader | vendored | 2.0.0 | `loom::tinyobjloader` | MIT，`tinyobjloader/tiny_obj_loader.h` 头部 |
 | tinygltf | vendored | 2.9.7 + nlohmann/json 3.11.3 | `loom::tinygltf` | MIT，`tinygltf/LICENSE` / `tinygltf/LICENSE.json` |
+| FreeType | vendored | 2.14.3 | `freetype` | FTL / GPLv2，`freetype/LICENSE.TXT` |
 | GoogleTest | vendored（仅 `LOOM_BUILD_TESTS=ON`） | 1.18.0 | `loom::gtest` | BSD-3-Clause，`googletest/LICENSE` |
 | GLFW | vendored 二进制（WIN64 静态库）；缺失时 `find_package` / FetchContent | 3.5.1（vendored） | `loom::glfw` | zlib/libpng，`glfw/LICENSE.md` |
 | VulkanMemoryAllocator | `find_path(vk_mem_alloc.h)`（优先 Vulkan SDK 的 `Include/vma`），找不到时 FetchContent | v3.4.0（SDK / fetch） | `loom::vma` | MIT |
@@ -39,6 +40,7 @@ vendored 文件来自 `E:\project\vulkan-cpp-demo`（参考实现，HEAD `6c27fe
   `glfw/README.loom.md`。
 - CLI11 来自 CLIUtils/CLI11 v2.5.0 官方发布，只使用 header-only 的 `include/` 目录。
 - tinygltf 来自 syoyo/tinygltf v2.9.7，JSON 解析使用 nlohmann/json v3.11.3；只编译 GLB/glTF 解析，不启用图像编解码。
+- FreeType 来自 gitee `mirrors/freetype2`（2.14.3），关闭 zlib / bzip2 / png / harfbuzz / brotli / hvf，只保留 TTF/OTF 核心字形路径。
 
 ## 构建
 
