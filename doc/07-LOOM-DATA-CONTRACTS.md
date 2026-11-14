@@ -320,7 +320,33 @@ Expected<MeshData, Error> importObj(
 - 顶点按 `(vertex_index, normal_index[, texcoord_index])` 去重；`local_bounds` 由顶点位置计算。
 - 不修改 OBJ 源文件；不解析材质（`.mtl` 不影响输出）。
 
-### 1.8 `importTexture`
+### 1.8 `importGLTF`
+
+```
+namespace loom {
+
+struct GltfImportOptions {
+    bool import_texcoords = false;
+    bool apply_node_transforms = true;
+};
+
+Expected<MeshData, Error> importGLTF(
+    const std::string& path, const GltfImportOptions& options = {});
+
+} // namespace loom
+```
+
+**契约**：
+
+- 支持 `.glb` 与 `.gltf`；文件不存在返回 `MeshFileNotFound`，解析失败返回 `MeshImportFailed`。
+- 导入默认场景中所有节点的 mesh primitive，并合并为一个索引网格；只支持 `TRIANGLES`，其他 mode 返回 `NotImplemented`。
+- `apply_node_transforms = true` 时按节点 TRS / matrix 合成世界变换并应用到位置与法线；法线使用逆转置矩阵。
+- 输出位置 `location 0`（`FLOAT3`）、法线 `location 1`（`FLOAT3`）；缺失法线使用 `(0, 0, 1)`。
+- `import_texcoords = true` 时额外输出 `location 2`（`FLOAT2`）UV；缺失 `TEXCOORD_0` 回退 `(0, 0)`。
+- 不支持稀疏 accessor、非三角 primitive、蒙皮、动画、材质与图像；这些数据被忽略或返回错误。
+
+### 1.9 `importTexture`
+
 
 ```
 namespace loom {
@@ -1668,7 +1694,11 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `importObj` 关闭三角化时拒绝多边形                        | §1.7 | 同上                                       | `RejectsPolygonsWhenTriangulationDisabled` |
 | `importObj` 默认不导入 UV                                | §1.7 | 同上                                       | `DefaultImportOmitsTexcoords`         |
 | `importObj` 按选项导入 UV                                | §1.7 | 同上                                       | `ImportsTexcoordsWhenRequested`       |
-| `importTexture` 缺文件返回 `TextureFileNotFound`          | §1.8 | `test/contract/ImageImporterContract.h`   | `MissingFileReturnsNotFound`          |
+| `importGLTF` 缺文件返回 `MeshFileNotFound`               | §1.8 | `test/contract/GltfImporterContract.h`     | `MissingFileReturnsNotFound`          |
+| `importGLTF` 导入三角网格                                | §1.8 | 同上                                       | `ImportsTriangle`                     |
+| `importGLTF` 按选项导入 UV                               | §1.8 | 同上                                       | `ImportsTexcoordsWhenRequested`       |
+| `importGLTF` 可选跳过节点变换                            | §1.8 | 同上                                       | `CanSkipNodeTransforms`               |
+| `importTexture` 缺文件返回 `TextureFileNotFound`          | §1.9 | `test/contract/ImageImporterContract.h`   | `MissingFileReturnsNotFound`          |
 | `importTexture` 输出 RGBA8 与正确尺寸                     | §1.8 | 同上                                       | `ImportsPpmAsRgba8`                   |
 | `builtin::meshes::cube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
 | `Camera::setPerspective` 设置投影矩阵                     | §4.2 | `test/contract/CameraContract.h`           | `CameraPerspectiveSetsProjection`     |

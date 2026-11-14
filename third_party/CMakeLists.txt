@@ -32,6 +32,21 @@ target_include_directories(
 )
 target_link_libraries(loom_third_party INTERFACE loom_cli11)
 
+# --- tinygltf (vendored) ----------------------------------------------------
+add_library(loom_tinygltf STATIC tinygltf/tiny_gltf_impl.cpp)
+add_library(loom::tinygltf ALIAS loom_tinygltf)
+target_include_directories(
+    loom_tinygltf SYSTEM PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/tinygltf"
+)
+target_compile_definitions(
+    loom_tinygltf PUBLIC
+    TINYGLTF_NO_STB_IMAGE
+    TINYGLTF_NO_STB_IMAGE_WRITE
+    TINYGLTF_NO_EXTERNAL_IMAGE
+)
+target_link_libraries(loom_third_party INTERFACE loom_tinygltf)
+
 # --- tinyobjloader (vendored) ----------------------------------------------
 add_library(loom_tinyobjloader STATIC tinyobjloader/tiny_obj_loader.cc)
 add_library(loom::tinyobjloader ALIAS loom_tinyobjloader)

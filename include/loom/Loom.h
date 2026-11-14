@@ -10,6 +10,7 @@
 #include <loom/Error.h>
 #include <loom/EscapeHatch.h>
 #include <loom/FrameContext.h>
+#include <loom/import/Gltf.h>
 #include <loom/import/Image.h>
 #include <loom/import/Ktx.h>
 #include <loom/import/Obj.h>

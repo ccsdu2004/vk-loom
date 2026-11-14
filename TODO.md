@@ -98,6 +98,9 @@
 - [x] `toon_model` 示例：分层卡通光照；`ReportsGpuFrameTimeWhenSupported` 覆盖 GPU 计时 API
 
 - [x] 示例默认使用 `data/` 高分辨率纹理、KTX 纹理数组与 skansen 天空盒；新增 `skybox` 示例
+- [x] `multi_pipeline` 示例：同一帧绘制光照、flat、线框与 alpha blending 四种 pipeline
+- [x] glTF / GLB 导入：`importGLTF()` 合并默认场景的 triangle primitive，应用节点变换，支持可选 TEXCOORD_0；新增 `gltf_model` 示例与契约测试
+- [x] `samples/common/FrameLoop.h`：统一示例的 poll / beginFrame / endFrame 帧循环，`multi_pipeline` 已改用
 
 ### 5. vulkan-cpp-demo 能力差距
 
@@ -143,6 +146,74 @@
 - [x] secondary command buffer 示例（`samples/secondary_commands`）
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
+
+### 6. 示例扩充到 64 个（当前 26，新增 38）
+
+> 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
+
+#### 6.1 光照与材质（8）
+
+- [ ] `shadow_map`：方向光单级 shadow map（depth-only pass + 光空间矩阵 + PCF）
+- [ ] `cascaded_shadow`：CSM 级联阴影与级联选择
+- [ ] `point_lights`：多点光源前向光照（逐光源衰减与范围）
+- [ ] `pbr_material`：metallic-roughness PBR + HDR 输出 + tonemap
+- [ ] `normal_mapping`：法线 / 粗糙度贴图与切线空间
+- [ ] `ibl_pbr`：skansen 环境贴图 irradiance / prefilter / BRDF LUT
+- [ ] `deferred_lighting`：G-buffer + 延迟光照 pass
+- [ ] `tiled_light_culling`：compute tile light list + 前向 / 延迟光照
+
+#### 6.2 文字与 UI（6）
+
+- [ ] `text_bitmap`：stb_truetype 生成字体图集，CPU / GPU glyph 上传
+- [ ] `text_sdf`：SDF 字体图集与描边 / 阴影
+- [ ] `text_layout`：UTF-8 解码、换行、对齐与多行布局
+- [ ] `text_3d`：世界空间文字 / billboard 文字
+- [ ] `ui_overlay`：2D UI 面板、图片与文字叠加
+- [ ] `debug_hud`：FPS、GPU pass 时间、draw / instance 统计 HUD
+
+#### 6.3 动画与 glTF（6）
+
+- [ ] `gltf_materials`：导入 glTF material / 纹理 / sampler
+- [ ] `gltf_scene`：多节点场景层级与节点变换
+- [ ] `skinned_animation`：skin / joint 矩阵与关键帧采样
+- [ ] `morph_target`：morph target 权重混合
+- [ ] `animation_blending`：动画交叉淡入淡出
+- [ ] `instanced_skinning`：GPU skinning + 多实例
+
+#### 6.4 后处理与效果（8）
+
+- [ ] `bloom`：HDR 亮度提取 + 多级模糊 + 合成
+- [ ] `ssao`：屏幕空间环境光遮蔽
+- [ ] `fxaa`：FXAA 后处理抗锯齿
+- [ ] `msaa`：MSAA + resolve（含 capability 门控）
+- [ ] `depth_of_field`：CoC + 景深模糊
+- [ ] `volumetric_fog`：高度雾 / 体积雾
+- [ ] `gpu_particles`：compute 更新 + indirect draw 粒子
+- [ ] `god_rays`：屏幕空间光轴 / radial blur
+
+#### 6.5 场景与几何（6）
+
+- [ ] `terrain`：heightmap 地形 + LOD / 分块
+- [ ] `water`：水面反射 / 折射与法线扰动
+- [ ] `planar_reflection`：平面反射（镜面）
+- [ ] `dynamic_cubemap`：动态 cubemap 反射探针
+- [ ] `billboard`：相机朝向四边形 / 精灵
+- [ ] `mesh_lod`：距离 LOD 选择与切换
+
+#### 6.6 渲染架构与工具（4）
+
+- [ ] `multiview`：multi-viewport 分屏渲染
+- [ ] `headless_offscreen`：无窗口离屏渲染到纹理
+- [ ] `shader_hot_reload`：运行时 SPIR-V 重编译与 pipeline 重建
+- [ ] `gpu_profiler`：分 pass GPU 时间叠加与导出
+
+**能力前置**：
+
+- 文字：字体解析（stb_truetype / FreeType）、字形图集与字体度量。
+- 光照：light 数据契约、shadow pass、HDR 资源与 tonemap。
+- 动画：glTF animation / skin / morph 导入，joint buffer 与蒙皮材质契约。
+- 后处理：全屏 pass 辅助、MSAA / HDR 资源格式与 resolve。
+- 工具：headless / offscreen 后端与运行时 shader 重载接口。
 
 ## 阻塞项
 

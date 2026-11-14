@@ -12,6 +12,7 @@ Loom 的第三方依赖层。目标是让 `add_subdirectory(loom)` 的使用者�
 | libktx | vendored | 3.0（reader 子集） | `loom::ktx` | Apache-2.0，`ktx/LICENSE.md` |
 | stb_image | vendored | 2.12 | `loom::stb_image` | public domain / MIT，`stb/stb_image.cpp` 头部 |
 | tinyobjloader | vendored | 2.0.0 | `loom::tinyobjloader` | MIT，`tinyobjloader/tiny_obj_loader.h` 头部 |
+| tinygltf | vendored | 2.9.7 + nlohmann/json 3.11.3 | `loom::tinygltf` | MIT，`tinygltf/LICENSE` / `tinygltf/LICENSE.json` |
 | GoogleTest | vendored（仅 `LOOM_BUILD_TESTS=ON`） | 1.18.0 | `loom::gtest` | BSD-3-Clause，`googletest/LICENSE` |
 | GLFW | vendored 二进制（WIN64 静态库）；缺失时 `find_package` / FetchContent | 3.5.1（vendored） | `loom::glfw` | zlib/libpng，`glfw/LICENSE.md` |
 | VulkanMemoryAllocator | `find_path(vk_mem_alloc.h)`（优先 Vulkan SDK 的 `Include/vma`），找不到时 FetchContent | v3.4.0（SDK / fetch） | `loom::vma` | MIT |
@@ -32,12 +33,12 @@ vendored 文件来自 `E:\project\vulkan-cpp-demo`（参考实现，HEAD `6c27fe
   Loom 改为独立静态库，依赖边界更清楚。
 - 参考项目的 `ktx/CMakeLists.txt` 只编译 6 个 C 文件且不链 `m`；Loom 保留
   reader 所需源码并补上 Unix 下的 `m`。
-- 参考项目的 `tiff/` 只有头文件，实际依赖系统 libtiff，且只用于截图保存；
-  `tiny_gltf.h` 与 `json.hpp` 在参考源码中未被使用，因此本轮不导入。
+- 参考项目的 `tiff/` 只有头文件，实际依赖系统 libtiff，且只用于截图保存，因此不导入。
 - GLFW 来自 GLFW 3.5.1 官方 Windows 64-bit 二进制包，只保留头文件与静态库
   （`glfw3.lib` / `glfw3_mt.lib` / MinGW `libglfw3.a`）；目录细节见
   `glfw/README.loom.md`。
 - CLI11 来自 CLIUtils/CLI11 v2.5.0 官方发布，只使用 header-only 的 `include/` 目录。
+- tinygltf 来自 syoyo/tinygltf v2.9.7，JSON 解析使用 nlohmann/json v3.11.3；只编译 GLB/glTF 解析，不启用图像编解码。
 
 ## 构建
 

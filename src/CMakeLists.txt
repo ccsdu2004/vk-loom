@@ -7,6 +7,7 @@ add_library(loom STATIC
     resource/DeletionQueue.cpp
     resource/ExternalSemaphore.cpp
     resource/FrameContext.cpp
+    resource/GltfImporter.cpp
     resource/ImageImporter.cpp
     resource/KtxImporter.cpp
     resource/Material.cpp

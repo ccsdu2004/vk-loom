@@ -56,6 +56,14 @@ if(LOOM_VULKAN_FOUND)
         obj_model/shaders/model.frag
     )
 
+    add_executable(gltf_model gltf_model/Main.cpp)
+    target_link_libraries(gltf_model PRIVATE loom::loom)
+    loom_compile_shaders(
+        gltf_model LOOM_GLTF_SHADER_DIR
+        gltf_model/shaders/model.vert
+        gltf_model/shaders/model.frag
+    )
+
     add_executable(textured_quad textured_quad/Main.cpp)
     target_link_libraries(textured_quad PRIVATE loom::loom)
     target_compile_definitions(
@@ -146,6 +154,15 @@ if(LOOM_VULKAN_FOUND)
         blend LOOM_BLEND_SHADER_DIR
         blend/shaders/blend.vert
         blend/shaders/blend.frag
+    )
+
+    add_executable(multi_pipeline multi_pipeline/Main.cpp)
+    target_link_libraries(multi_pipeline PRIVATE loom::loom)
+    loom_compile_shaders(
+        multi_pipeline LOOM_MULTI_PIPELINE_SHADER_DIR
+        multi_pipeline/shaders/multi.vert
+        multi_pipeline/shaders/multi.frag
+        multi_pipeline/shaders/flat.frag
     )
 
     add_executable(custom_sampler custom_sampler/Main.cpp)

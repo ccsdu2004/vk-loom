@@ -2,6 +2,7 @@
 #include "BuiltinMeshesContract.h"
 #include "CameraContract.h"
 #include "FrameContextContract.h"
+#include "GltfImporterContract.h"
 #include "ImageImporterContract.h"
 #include "KtxImporterContract.h"
 #include "MeshDataContract.h"

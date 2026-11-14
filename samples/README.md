@@ -5,6 +5,7 @@
 的 sample 都支持 `--frames N`（CLI11 解析，支持 `--help`） 以方便冒烟运行。
 
 纹理与天空盒示例默认读取仓库 `data/` 目录，可用 `--texture` / `--faces` 覆盖。
+`samples/common/FrameLoop.h` 提供统一的 `pollEvents` / `beginFrame` / `endFrame` 帧循环；`multi_pipeline` 已使用，后续示例可直接复用。
 
 ## 示例列表
 
@@ -15,6 +16,7 @@
 | `tessellation` | 细分着色器管线（TCS / TES） | `tessellation_control_shader` / `tessellation_evaluation_shader`、`patch_control_points` | 显式描述管线阶段；缺少设备能力时 `create_material` 返回错误 |
 | `geometry` | 几何着色器阶段 | `geometry_shader` | 阶段装配完全由 `MaterialDesc` 声明，框架不做 SPIR-V reflection |
 | `obj_model` | OBJ 模型加载、索引网格、相机、Blinn-Phong 光照与 push constants | `importObj()`、`Camera`、binding 1/2 uniform、`push_constants` | 数据契约优先；导入逻辑已收敛为公共 `importObj`，示例只负责渲染 |
+| `gltf_model` | glTF / GLB 导入、多 primitive 合并、节点变换与法线光照 | `importGLTF()`、`GltfImportOptions`、`MeshData` | 导入器只负责几何契约；材质 / 蒙皮 / 动画留给后续能力 |
 | `scene_benchmark` | 对比 CPU 排序与 GPU-driven 的 CPU 提交耗时 | `Profile::Simple` / `Profile::LargeScene`、`Renderer::submit`、逐 item transform SSBO | 用可重复的基准数据验证策略组合收益；GPU-driven 路径可利用 storage transform 合并 indirect draw |
 | `textured_quad` | 图片文件导入、CPU 像素上传纹理与采样 | `importTexture`、`Renderer::createTexture`、`Material::setTexture`、`MaterialDesc::image_views` | 把“导入图片”和“上传像素”拆成显式 API；示例只负责数据与 shader |
 | `textured_model` | 带 UV 的 OBJ + 图片纹理 + 光照 | `importObj(import_texcoords=true)`、`importTexture`、binding 0/1/2 | 资产管线按导入 → 上传 → 材质绑定分层；UV 是可选契约而非强加字段 |
@@ -24,6 +26,7 @@
 | `instancing` | per-instance 顶点流与 `drawIndexedInstanced` | `MaterialDesc::instance_layout`、`Renderer::createBuffer`、`Renderer::drawInstanced` | 实例布局是材质契约；实例数据来自 buffer 而非逐 draw uniform |
 | `wireframe` | `fillModeNonSolid` + 动态 line width | `MaterialDesc::polygon_mode` / `line_width`、`Renderer::capabilities()` | 非实体模式显式声明并受设备能力门控 |
 | `blend` | alpha blending 与透明深度写入策略 | `BlendMode::AlphaBlend` / `BlendState`、`depth_write = false`、`ImmediateSubmitPolicy` | 混合顺序由提交顺序表达，不新增专用透明 pass |
+| `multi_pipeline` | 同一帧切换多个 graphics pipeline：光照、平面着色、线框与半透明 | `MaterialDesc` 的 shader / `polygon_mode` / `blend_mode` / `depth_write`、`ImmediateSubmitPolicy` | pipeline 由材质状态声明，提交策略只负责顺序 |
 | `custom_sampler` | 自定义 filter / wrap / anisotropy 与 mip | `SamplerDesc`、`ImageViewDesc::sampler`、`TextureDesc::mip_levels` | 采样状态属于绑定契约，而不是全局硬编码 |
 | `texture_ops` | 纹理 copy / clear / readback / save | `Renderer::copyTexture` / `clearTexture` / `readTexture` / `saveTexture` | 图像操作是资源 API；示例只负责调用并展示结果 |
 | `texture_array` | KTX1 纹理数组 + `sampler2DArray` | `importKTX`、`TextureDesc::array_layers`、`ImageViewDesc` | 导入与上传分层；数组层数由纹理契约表达 |
@@ -42,6 +45,8 @@ build\samples\Debug\tessellation_sample.exe --frames 3
 build\samples\Debug\geometry_sample.exe --frames 3
 build\samples\Debug\obj_model.exe --frames 3
 build\samples\Debug\obj_model.exe --frames 3 --model samples\obj_model\assets\cube.obj
+build\samples\Debug\gltf_model.exe --frames 3
+build\samples\Debug\gltf_model.exe --frames 3 --model data\model\Bee.glb
 build\samples\Debug\scene_benchmark.exe --items 2048 --frames 60
 build\samples\Debug\textured_quad.exe --frames 3
 build\samples\Debug\textured_model.exe --frames 3
@@ -51,6 +56,7 @@ build\samples\Debug\toon_model.exe --frames 3
 build\samples\Debug\instancing.exe --frames 3
 build\samples\Debug\wireframe.exe --frames 3
 build\samples\Debug\blend.exe --frames 3
+build\samples\Debug\multi_pipeline.exe --frames 3
 build\samples\Debug\custom_sampler.exe --frames 3
 build\samples\Debug\texture_ops.exe --frames 3
 build\samples\Debug\texture_array.exe --frames 3
