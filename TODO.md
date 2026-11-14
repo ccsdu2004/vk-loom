@@ -148,7 +148,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 31 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 32 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -213,6 +213,7 @@
 - [ ] `async_compute`：compute 与图形重叠，timeline semaphore / 多队列提交
 - [ ] `async_transfer`：独立 transfer queue、staging 上传与 fence / timeline 同步
 - [ ] `descriptor_indexing`：bindless / descriptor indexing，能力门控与回退
+- [x] `mouse_control`：鼠标拖拽旋转 cube、右键复位、滚轮缩放；`Window::mouseState()` 契约
 - [ ] `fullscreen_dpi`：全屏、DPI 缩放、resize / minimize 压力
 - [ ] `multi_window`：多窗口 / 多 swapchain 生命周期
 - [ ] `pipeline_cache`：pipeline cache 持久化、统计与失效

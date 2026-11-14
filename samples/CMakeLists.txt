@@ -295,4 +295,12 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.vert
         common/shaders/text.frag
     )
+
+    add_executable(mouse_control mouse_control/Main.cpp)
+    target_link_libraries(mouse_control PRIVATE loom::loom)
+    loom_compile_shaders(
+        mouse_control LOOM_MOUSE_SHADER_DIR
+        mouse_control/shaders/cube.vert
+        mouse_control/shaders/cube.frag
+    )
 endif()

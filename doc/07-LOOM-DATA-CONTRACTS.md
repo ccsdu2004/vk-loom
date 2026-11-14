@@ -617,6 +617,24 @@ struct WindowDesc {
     bool        resizable = true;
 };
 
+struct MouseButtonState {
+    bool down = false;
+    bool pressed = false;
+    bool released = false;
+};
+
+struct MouseState {
+    double x = 0.0;
+    double y = 0.0;
+    double delta_x = 0.0;
+    double delta_y = 0.0;
+    double scroll_x = 0.0;
+    double scroll_y = 0.0;
+    MouseButtonState left;
+    MouseButtonState right;
+    MouseButtonState middle;
+};
+
 class Window {
 public:
     static Expected<Window, Error> create(WindowDesc);
@@ -626,6 +644,7 @@ public:
 
     uint32_t width() const noexcept;
     uint32_t height() const noexcept;
+    const MouseState& mouseState() const noexcept;
 
     NativeWindowHandle nativeHandle() const noexcept;   // opaque
 };
@@ -644,6 +663,8 @@ public:
 - `isOpen()` 返回 `false` 后，不得再调用 `pollEvents()`。
 - `pollEvents()` 触发的 resize 回调会更新 `width()` / `height()`，**不直接通知 `Renderer`**。`Renderer` 在 `begin_frame` 中主动检查尺寸变化。
 - `width()` / `height()` 返回 **framebuffer 像素尺寸**，供 swapchain 使用；`WindowDesc::width` / `height` 是窗口逻辑尺寸。
+- `pollEvents()` 在调用平台事件循环前清零 `delta_x` / `delta_y` / `scroll_*` 与 `pressed` / `released`；`down` 与光标位置持续保留。
+- `MouseState` 的坐标使用窗口逻辑坐标；鼠标按钮只暴露左 / 右 / 中键。
 
 ### 4.2 `Camera`
 

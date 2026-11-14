@@ -90,6 +90,24 @@ TEST(Window, WindowResizeUpdatesFramebufferSize) {
     ASSERT_TRUE(window.height() == static_cast<uint32_t>(framebuffer_height));
 }
 
+TEST(Window, WindowReportsMouseState) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "mouse state",
+        .width = 320,
+        .height = 240,
+        .resizable = true,
+    });
+
+    window.pollEvents();
+    const loom::MouseState& mouse = window.mouseState();
+    EXPECT_FALSE(mouse.left.pressed);
+    EXPECT_FALSE(mouse.left.released);
+    EXPECT_FALSE(mouse.right.pressed);
+    EXPECT_FALSE(mouse.middle.pressed);
+    EXPECT_DOUBLE_EQ(mouse.scroll_x, 0.0);
+    EXPECT_DOUBLE_EQ(mouse.scroll_y, 0.0);
+}
+
 TEST(Window, WindowCloseSetsNotOpen) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "close",
