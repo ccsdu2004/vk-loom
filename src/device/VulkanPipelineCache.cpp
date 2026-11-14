@@ -357,7 +357,10 @@ VkPipeline VulkanPipelineCache::createPipeline(
         static_cast<PolygonMode>(material.polygon_mode));
     rasterization.cullMode = toVulkanCull(
         static_cast<CullMode>(material.cull_mode));
-    rasterization.frontFace = VK_FRONT_FACE_CLOCKWISE;
+    // Loom's built-in meshes and importers use counter-clockwise front faces
+    // in a right-handed Y-up coordinate system. The camera's Vulkan Y flip
+    // keeps that winding in framebuffer space.
+    rasterization.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     rasterization.lineWidth = material.line_width <= 0.0f
                                   ? 1.0f
                                   : material.line_width;

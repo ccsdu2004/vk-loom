@@ -459,6 +459,7 @@ struct MaterialDesc {
 **为什么用 `std::string` 而非 `std::string_view`**：`MaterialDesc` 可能被拷贝、被存储，`string_view` 的生命周期无法保证。
 
 ------
+- `CullMode` 使用逆时针（CCW）为正面，与 OBJ / glTF 的三角形绕序一致；`CullMode::Front` 用于描边等需要渲染反面的场景。
 
 ## 3. 数据契约：渲染项与句柄
 

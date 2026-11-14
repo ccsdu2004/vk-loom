@@ -512,6 +512,7 @@ TEST(Renderer, OcclusionQueryReadback) {
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
         .fragment_shader = testShader("triangle.frag.spv"),
+        .cull_mode = loom::CullMode::None,
     });
     ASSERT_TRUE(material);
 
