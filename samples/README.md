@@ -31,6 +31,9 @@
 | `multi_pipeline` | 同一帧切换多个 graphics pipeline：光照、平面着色、线框与半透明 | `MaterialDesc` 的 shader / `polygon_mode` / `blend_mode` / `depth_write`、`ImmediateSubmitPolicy` | pipeline 由材质状态声明，提交策略只负责顺序 |
 | `freetype_text` | FreeType 多种字号 / 颜色 / 粗体 / 斜体 / 下划线 / 删除线文字 | FreeType、`Renderer::createBuffer` / `updateBuffer`、逐顶点颜色与动态顶点缓冲 | 字体只提供 glyph；布局、样式与顶点生成留在示例 |
 | `debug_hud` | 半透明背景面板 + FPS / GPU / pass 时间 / draw / instance / pipeline 统计 | `FrameContext::gpuPassTimings()`、`gpuFrameTimeSeconds()`、共享 `FreeTypeText` | HUD 是独立 overlay；背景与文字共用同一 text batch |
+| `text_layout` | UTF-8 自动换行、左 / 中 / 右对齐、多文本块共享图集 | `FreeTypeText::TextBlock`、`TextLayoutOptions`、按块 draw range | 布局在示例侧；渲染器只提交多个连续 draw range |
+| `text_sdf` | FreeType SDF 字形：清晰缩放、填充与轮廓 | `GlyphRenderMode::Sdf`、`FT_RENDER_MODE_SDF`、SDF 阈值 shader | 距离场只提供覆盖率/距离；轮廓与平滑在 shader 内完成 |
+| `ui_overlay` | 2D 面板、背景图、图标与文字叠加 | `importTexture`、solid / textured UI shader、`FreeTypeText::updateBlocks` | UI 元素按绘制顺序叠加；共享同一 swapchain pass |
 | `custom_sampler` | 自定义 filter / wrap / anisotropy 与 mip | `SamplerDesc`、`ImageViewDesc::sampler`、`TextureDesc::mip_levels` | 采样状态属于绑定契约，而不是全局硬编码 |
 | `texture_ops` | 纹理 copy / clear / readback / save | `Renderer::copyTexture` / `clearTexture` / `readTexture` / `saveTexture` | 图像操作是资源 API；示例只负责调用并展示结果 |
 | `texture_array` | KTX1 纹理数组 + `sampler2DArray` | `importKTX`、`TextureDesc::array_layers`、`ImageViewDesc` | 导入与上传分层；数组层数由纹理契约表达 |
@@ -71,6 +74,9 @@ build\samples\Debug\multi_subpass.exe --frames 3
 build\samples\Debug\skybox.exe --frames 3
 build\samples\Debug\freetype_text.exe --frames 3
 build\samples\Debug\debug_hud.exe --frames 3
+build\samples\Debug\text_layout.exe --frames 3
+build\samples\Debug\text_sdf.exe --frames 3
+build\samples\Debug\ui_overlay.exe --frames 3
 build\samples\Debug\textured_quad.exe --frames 3 --texture data\images\cat.png
 build\samples\Debug\texture_array.exe --frames 3 --texture data\images\texturearray_plants_rgba.ktx
 ```

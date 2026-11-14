@@ -264,4 +264,35 @@ if(LOOM_VULKAN_FOUND)
         debug_hud/shaders/scene.vert
         debug_hud/shaders/scene.frag
     )
+
+    add_executable(text_layout text_layout/Main.cpp)
+    target_link_libraries(text_layout PRIVATE loom::loom)
+    loom_compile_shaders(
+        text_layout LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(text_sdf text_sdf/Main.cpp)
+    target_link_libraries(text_sdf PRIVATE loom::loom)
+    loom_compile_shaders(
+        text_sdf LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text_sdf.frag
+    )
+
+    add_executable(ui_overlay ui_overlay/Main.cpp)
+    target_link_libraries(ui_overlay PRIVATE loom::loom)
+    loom_compile_shaders(
+        ui_overlay LOOM_UI_SHADER_DIR
+        ui_overlay/shaders/ui_solid.vert
+        ui_overlay/shaders/ui_solid.frag
+        ui_overlay/shaders/ui_texture.vert
+        ui_overlay/shaders/ui_texture.frag
+    )
+    loom_compile_shaders(
+        ui_overlay LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
 endif()

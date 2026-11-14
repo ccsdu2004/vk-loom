@@ -25,6 +25,11 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/lib)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/lib)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/output)
 
+if(MSVC)
+    # Sources are UTF-8; keep Chinese string literals and comments intact.
+    add_compile_options(/utf-8)
+endif()
+
 add_subdirectory(third_party)
 add_subdirectory(src)
 

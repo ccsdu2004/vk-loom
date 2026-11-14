@@ -542,6 +542,87 @@ TEST(Renderer, OcclusionQueryReadback) {
     EXPECT_GT((*values)[0], 0u);
 }
 
+TEST(Renderer, CullModeUsesCounterClockwiseWinding) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer cull winding",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    // Counter-clockwise in Vulkan NDC (y points down).
+    const glm::vec3 positions[3] = {
+        {-0.6f, -0.6f, 0.0f},
+        {0.0f, 0.6f, 0.0f},
+        {0.6f, -0.6f, 0.0f},
+    };
+    auto mesh = renderer.createMesh(loom::mesh_data::fromPositions(
+        std::span<const glm::vec3>(positions, 3)));
+    ASSERT_TRUE(mesh);
+
+    const auto make_material = [&](loom::CullMode cull_mode) {
+        return renderer.createMaterial(loom::MaterialDesc{
+            .vertex_shader = testShader("triangle.vert.spv"),
+            .fragment_shader = testShader("triangle.frag.spv"),
+            .cull_mode = cull_mode,
+        });
+    };
+    auto back_material = make_material(loom::CullMode::Back);
+    auto front_material = make_material(loom::CullMode::Front);
+    ASSERT_TRUE(back_material);
+    ASSERT_TRUE(front_material);
+
+    const auto render = [&](loom::MaterialHandle material) {
+        loom::TextureHandle output;
+        renderer.graph().clear();
+        renderer.graph().addPass("cull", [&](loom::PassBuilder& builder) {
+            output = builder.createTexture(
+                "output", loom::TextureDesc{
+                              .format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 64,
+                              .height = 64,
+                          });
+            builder.write(loom::ResourceHandle{output});
+            builder.setCallback(
+                [&](loom::CommandBuffer& command_buffer,
+                    const loom::FrameParams&) {
+                    command_buffer.bindVertexBuffer(
+                        0, mesh->get()->vertexBuffer());
+                    command_buffer.bindMaterial(
+                        material, mesh->get()->vertexLayout());
+                    command_buffer.draw(3);
+                });
+        });
+        renderer.graph().addPass("present", [&](loom::PassBuilder& builder) {
+            builder.read(loom::ResourceHandle{output});
+            builder.writeSwapchain();
+        });
+
+        renderer.beginFrame();
+        renderer.endFrame();
+        auto pixels = renderer.readTexture(output);
+        if (!pixels) {
+            return std::vector<std::byte>{};
+        }
+        return *pixels;
+    };
+
+    const auto back_pixels = render(back_material->view());
+    const auto front_pixels = render(front_material->view());
+    ASSERT_EQ(back_pixels.size(), 64u * 64u * 4u);
+    ASSERT_EQ(front_pixels.size(), 64u * 64u * 4u);
+
+    const size_t center = (32u * 64u + 32u) * 4u;
+    EXPECT_GT(static_cast<int>(back_pixels[center + 0]), 100);
+    EXPECT_LT(static_cast<int>(front_pixels[center + 0]), 60);
+}
+
 TEST(Renderer, PipelineStatisticsQueryPoolIsCreatedWhenSupported) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer pipeline stats",

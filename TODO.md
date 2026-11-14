@@ -148,7 +148,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 28 / 目标 64）
+### 6. 示例扩充到 64 个（当前 31 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -166,10 +166,10 @@
 #### 6.2 文字与 UI（6）
 
 - [x] `freetype_text`：FreeType 字形图集、UTF-8 解码、多种字号 / 颜色 / 粗体 / 斜体 / 下划线 / 删除线（`data/fonts` 子模块）
-- [ ] `text_sdf`：SDF 字体图集与描边 / 阴影
-- [ ] `text_layout`：UTF-8 解码、换行、对齐与多行布局
+- [x] `text_sdf`：FreeType SDF 字形、清晰缩放、填充与轮廓（`GlyphRenderMode::Sdf`）
+- [x] `text_layout`：UTF-8 自动换行、左 / 中 / 右对齐，多文本块共享字形图集与 draw range
 - [ ] `text_3d`：世界空间文字 / billboard 文字
-- [ ] `ui_overlay`：2D UI 面板、图片与文字叠加
+- [x] `ui_overlay`：2D 半透明面板、背景图、图标按钮与 FreeType 文字叠加
 - [x] `debug_hud`：FPS / GPU 时间 / pass 时间 / draw / instance / pipeline 统计 HUD（复用 `FreeTypeText` + `runFrameLoop`）
 
 #### 6.3 动画与 glTF（6）
@@ -207,6 +207,20 @@
 - [ ] `headless_offscreen`：无窗口离屏渲染到纹理
 - [ ] `shader_hot_reload`：运行时 SPIR-V 重编译与 pipeline 重建
 - [ ] `gpu_profiler`：分 pass GPU 时间叠加与导出
+
+#### 6.7 补充缺口（替换候选，不机械增加 64 目标）
+
+- [ ] `async_compute`：compute 与图形重叠，timeline semaphore / 多队列提交
+- [ ] `async_transfer`：独立 transfer queue、staging 上传与 fence / timeline 同步
+- [ ] `descriptor_indexing`：bindless / descriptor indexing，能力门控与回退
+- [ ] `fullscreen_dpi`：全屏、DPI 缩放、resize / minimize 压力
+- [ ] `multi_window`：多窗口 / 多 swapchain 生命周期
+- [ ] `pipeline_cache`：pipeline cache 持久化、统计与失效
+- [ ] `render_diagnostics`：debug marker、pipeline statistics、GPU 错误诊断
+- [ ] `sample_smoke`：所有示例 `--frames 1` 自动 smoke test（CTest label）
+- [ ] `golden_image`：关键示例确定性渲染 + golden image 对比
+
+> 实施时优先用这些条目替换 6.1–6.6 中重复度高或价值较低的场景，最终保持在 64 个左右；`sample_smoke` / `golden_image` 属于测试基础设施，不计入示例数。
 
 **能力前置**：
 

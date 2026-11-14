@@ -58,6 +58,7 @@ struct TextLayoutOptions {
     enum class Align {
         Center,
         Left,
+        Right,
     };
 
     Align align = Align::Center;
@@ -68,6 +69,11 @@ struct TextLayoutOptions {
     bool      background = false;
     glm::vec4 background_color{0.04f, 0.05f, 0.07f, 0.75f};
     float     padding = 12.0f;
+};
+
+struct TextBlock {
+    std::vector<TextLine> lines;
+    TextLayoutOptions     layout;
 };
 
 inline std::vector<uint32_t> decodeUtf8(std::string_view text) {
@@ -115,6 +121,11 @@ inline uint64_t glyphKey(int size, uint32_t codepoint) {
            codepoint;
 }
 
+enum class GlyphRenderMode {
+    Bitmap,
+    Sdf,
+};
+
 class FontAtlas {
 public:
     ~FontAtlas() {
@@ -127,7 +138,10 @@ public:
     }
 
     bool load(const std::string& path, std::span<const int> sizes,
-              std::string_view sample_text, std::string& error) {
+              std::string_view sample_text, std::string& error,
+              GlyphRenderMode render_mode = GlyphRenderMode::Bitmap,
+              bool preload_ascii = true) {
+        render_mode_ = render_mode;
         if (FT_Init_FreeType(&library_) != 0) {
             error = "FreeType: failed to initialize";
             return false;
@@ -166,9 +180,11 @@ public:
                     return false;
                 }
             }
-            for (uint32_t codepoint = 32; codepoint < 127; ++codepoint) {
-                if (!addGlyph(size, codepoint, error)) {
-                    return false;
+            if (preload_ascii) {
+                for (uint32_t codepoint = 32; codepoint < 127; ++codepoint) {
+                    if (!addGlyph(size, codepoint, error)) {
+                        return false;
+                    }
                 }
             }
         }
@@ -196,7 +212,11 @@ private:
         if (glyphs_.find(key) != glyphs_.end()) {
             return true;
         }
-        if (FT_Load_Char(face_, codepoint, FT_LOAD_RENDER) != 0) {
+        FT_Int32 load_flags = FT_LOAD_RENDER;
+        if (render_mode_ == GlyphRenderMode::Sdf) {
+            load_flags |= FT_LOAD_TARGET_(FT_RENDER_MODE_SDF);
+        }
+        if (FT_Load_Char(face_, codepoint, load_flags) != 0) {
             error = "FreeType: failed to load glyph";
             return false;
         }
@@ -210,12 +230,14 @@ private:
 
         const uint32_t glyph_width = bitmap.width;
         const uint32_t glyph_height = bitmap.rows;
-        if (pen_x_ + glyph_width + 1 > atlas_width_) {
+        const uint32_t gap =
+            render_mode_ == GlyphRenderMode::Sdf ? 6u : 1u;
+        if (pen_x_ + glyph_width + gap > atlas_width_) {
             pen_x_ = 2;
-            pen_y_ += row_height_ + 1;
+            pen_y_ += row_height_ + gap;
             row_height_ = 0;
         }
-        if (pen_y_ + glyph_height + 1 > atlas_height_) {
+        if (pen_y_ + glyph_height + gap > atlas_height_) {
             error = "FreeType: glyph atlas is full";
             return false;
         }
@@ -254,7 +276,7 @@ private:
         glyph.advance = static_cast<int>(slot->advance.x >> 6);
         glyphs_.emplace(key, glyph);
 
-        pen_x_ += glyph_width + 1;
+        pen_x_ += glyph_width + gap;
         row_height_ = std::max(row_height_, glyph_height);
         return true;
     }
@@ -266,6 +288,7 @@ private:
     uint32_t   pen_x_ = 2;
     uint32_t   pen_y_ = 2;
     uint32_t   row_height_ = 0;
+    GlyphRenderMode render_mode_ = GlyphRenderMode::Bitmap;
     glm::vec2  solid_uv_{0.0f};
     std::vector<std::byte> pixels_;
     std::unordered_map<int, FontMetrics> metrics_;
@@ -344,10 +367,19 @@ inline void buildTextVertices(const FontAtlas& atlas,
     }
     total_height += kLineGap * static_cast<float>(infos.size() - 1);
 
-    const float block_left =
-        layout.align == TextLayoutOptions::Align::Center
-            ? (static_cast<float>(width) - max_width) * 0.5f
-            : layout.x;
+    float block_left = layout.x;
+    switch (layout.align) {
+        case TextLayoutOptions::Align::Center:
+            block_left = (static_cast<float>(width) - max_width) * 0.5f;
+            break;
+        case TextLayoutOptions::Align::Left:
+            block_left = layout.x;
+            break;
+        case TextLayoutOptions::Align::Right:
+            block_left =
+                static_cast<float>(width) - max_width - layout.x;
+            break;
+    }
     const float block_top = layout.center_vertically
                                 ? (static_cast<float>(height) - total_height) *
                                       0.5f
@@ -367,10 +399,20 @@ inline void buildTextVertices(const FontAtlas& atlas,
         const FontMetrics& metrics = *info.metrics;
         const float baseline =
             line_top + static_cast<float>(metrics.ascender);
-        const float line_start_x =
-            layout.align == TextLayoutOptions::Align::Center
-                ? (static_cast<float>(width) - info.text_width) * 0.5f
-                : layout.x;
+        float line_start_x = layout.x;
+        switch (layout.align) {
+            case TextLayoutOptions::Align::Center:
+                line_start_x =
+                    (static_cast<float>(width) - info.text_width) * 0.5f;
+                break;
+            case TextLayoutOptions::Align::Left:
+                line_start_x = layout.x;
+                break;
+            case TextLayoutOptions::Align::Right:
+                line_start_x =
+                    static_cast<float>(width) - info.text_width - layout.x;
+                break;
+        }
         float pen_x = line_start_x;
 
         const float bold_offset =
@@ -427,8 +469,14 @@ inline void buildTextVertices(const FontAtlas& atlas,
 
 class TextRenderer {
 public:
+    struct DrawRange {
+        uint32_t first = 0;
+        uint32_t count = 0;
+    };
+
     bool initialize(loom::Renderer& renderer, const FontAtlas& atlas,
-                    const std::string& shader_dir, std::string& error) {
+                    const std::string& shader_dir, std::string& error,
+                    const std::string& fragment_shader = "text.frag.spv") {
         atlas_ = &atlas;
         loom::TextureDesc atlas_desc;
         atlas_desc.format = loom::TextureFormat::R8_UNORM;
@@ -444,7 +492,7 @@ public:
 
         auto material = renderer.createMaterial(loom::MaterialDesc{
             .vertex_shader = shader_dir + "/text.vert.spv",
-            .fragment_shader = shader_dir + "/text.frag.spv",
+            .fragment_shader = shader_dir + "/" + fragment_shader,
             .image_views = {{0}},
             .depth_test = false,
             .depth_write = false,
@@ -483,31 +531,72 @@ public:
         }
         std::vector<TextVertex> vertices;
         buildTextVertices(*atlas_, lines, width, height, vertices, layout);
-        if (vertices.size() > max_vertices_) {
-            error = "text is too long for the vertex buffer";
+        std::vector<DrawRange> ranges;
+        if (!vertices.empty()) {
+            ranges.push_back(
+                {0, static_cast<uint32_t>(vertices.size())});
+        }
+        return upload(renderer, vertices, std::move(ranges), error);
+    }
+
+    bool updateBlocks(loom::Renderer& renderer,
+                      std::span<const TextBlock> blocks, uint32_t width,
+                      uint32_t height, std::string& error) {
+        if (atlas_ == nullptr) {
+            error = "text renderer has no font atlas";
             return false;
         }
-        const std::span<const TextVertex> span(vertices);
-        if (auto updated = renderer.updateBuffer(vertex_buffer_.view(),
-                                                 std::as_bytes(span));
-            !updated) {
-            error = updated.error().message;
-            return false;
+        std::vector<TextVertex> vertices;
+        std::vector<DrawRange> ranges;
+        for (const TextBlock& block : blocks) {
+            std::vector<TextVertex> block_vertices;
+            buildTextVertices(*atlas_, block.lines, width, height,
+                              block_vertices, block.layout);
+            if (block_vertices.empty()) {
+                continue;
+            }
+            const uint32_t first =
+                static_cast<uint32_t>(vertices.size());
+            vertices.insert(vertices.end(), block_vertices.begin(),
+                            block_vertices.end());
+            ranges.push_back(
+                {first, static_cast<uint32_t>(block_vertices.size())});
         }
-        vertex_count_ = static_cast<uint32_t>(vertices.size());
-        return true;
+        return upload(renderer, vertices, std::move(ranges), error);
     }
 
     void draw(loom::CommandBuffer& command_buffer) const {
-        if (vertex_count_ == 0) {
+        if (ranges_.empty()) {
             return;
         }
         command_buffer.bindVertexBuffer(0, vertex_buffer_.view());
         command_buffer.bindMaterial(material_.view(), layout_);
-        command_buffer.draw(vertex_count_);
+        for (const DrawRange& range : ranges_) {
+            command_buffer.draw(range.count, 1, range.first);
+        }
     }
 
 private:
+    bool upload(loom::Renderer& renderer,
+                const std::vector<TextVertex>& vertices,
+                std::vector<DrawRange> ranges, std::string& error) {
+        if (vertices.size() > max_vertices_) {
+            error = "text is too long for the vertex buffer";
+            return false;
+        }
+        if (!vertices.empty()) {
+            const std::span<const TextVertex> span(vertices);
+            if (auto updated = renderer.updateBuffer(
+                    vertex_buffer_.view(), std::as_bytes(span));
+                !updated) {
+                error = updated.error().message;
+                return false;
+            }
+        }
+        ranges_ = std::move(ranges);
+        return true;
+    }
+
     const FontAtlas* atlas_ = nullptr;
     loom::TextureOwner texture_;
     loom::MaterialOwner material_;
@@ -524,7 +613,7 @@ private:
         },
     };
     uint32_t max_vertices_ = 65536;
-    uint32_t vertex_count_ = 0;
+    std::vector<DrawRange> ranges_;
 };
 
 }  // namespace loom::samples
