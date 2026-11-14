@@ -7,6 +7,7 @@
 纹理与天空盒示例默认读取仓库 `data/` 目录，可用 `--texture` / `--faces` 覆盖。
 `data/fonts` 是 `uwe-fonts` 子模块，`freetype_text` 默认使用 `SourceHanSans-Regular.otf`。
 `samples/common/FrameLoop.h` 提供统一的 `pollEvents` / `beginFrame` / `endFrame` 帧循环；`multi_pipeline` 已使用，后续示例可直接复用。
+`samples/common/FreeTypeText.h` 提供共享的字形图集、UTF-8 文本布局与 GPU text renderer；`freetype_text` 与 `debug_hud` 共用。
 
 ## 示例列表
 
@@ -29,6 +30,7 @@
 | `blend` | alpha blending 与透明深度写入策略 | `BlendMode::AlphaBlend` / `BlendState`、`depth_write = false`、`ImmediateSubmitPolicy` | 混合顺序由提交顺序表达，不新增专用透明 pass |
 | `multi_pipeline` | 同一帧切换多个 graphics pipeline：光照、平面着色、线框与半透明 | `MaterialDesc` 的 shader / `polygon_mode` / `blend_mode` / `depth_write`、`ImmediateSubmitPolicy` | pipeline 由材质状态声明，提交策略只负责顺序 |
 | `freetype_text` | FreeType 多种字号 / 颜色 / 粗体 / 斜体 / 下划线 / 删除线文字 | FreeType、`Renderer::createBuffer` / `updateBuffer`、逐顶点颜色与动态顶点缓冲 | 字体只提供 glyph；布局、样式与顶点生成留在示例 |
+| `debug_hud` | 半透明背景面板 + FPS / GPU / pass 时间 / draw / instance / pipeline 统计 | `FrameContext::gpuPassTimings()`、`gpuFrameTimeSeconds()`、共享 `FreeTypeText` | HUD 是独立 overlay；背景与文字共用同一 text batch |
 | `custom_sampler` | 自定义 filter / wrap / anisotropy 与 mip | `SamplerDesc`、`ImageViewDesc::sampler`、`TextureDesc::mip_levels` | 采样状态属于绑定契约，而不是全局硬编码 |
 | `texture_ops` | 纹理 copy / clear / readback / save | `Renderer::copyTexture` / `clearTexture` / `readTexture` / `saveTexture` | 图像操作是资源 API；示例只负责调用并展示结果 |
 | `texture_array` | KTX1 纹理数组 + `sampler2DArray` | `importKTX`、`TextureDesc::array_layers`、`ImageViewDesc` | 导入与上传分层；数组层数由纹理契约表达 |
@@ -68,6 +70,7 @@ build\samples\Debug\input_attachment.exe --frames 3
 build\samples\Debug\multi_subpass.exe --frames 3
 build\samples\Debug\skybox.exe --frames 3
 build\samples\Debug\freetype_text.exe --frames 3
+build\samples\Debug\debug_hud.exe --frames 3
 build\samples\Debug\textured_quad.exe --frames 3 --texture data\images\cat.png
 build\samples\Debug\texture_array.exe --frames 3 --texture data\images\texturearray_plants_rgba.ktx
 ```

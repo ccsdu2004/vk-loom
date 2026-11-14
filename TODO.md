@@ -101,6 +101,7 @@
 - [x] `multi_pipeline` 示例：同一帧绘制光照、flat、线框与 alpha blending 四种 pipeline
 - [x] glTF / GLB 导入：`importGLTF()` 合并默认场景的 triangle primitive，应用节点变换，支持可选 TEXCOORD_0；新增 `gltf_model` 示例与契约测试
 - [x] `samples/common/FrameLoop.h`：统一示例的 poll / beginFrame / endFrame 帧循环，`multi_pipeline` 已改用
+- [x] `samples/common/FreeTypeText.h`：共享字形图集、UTF-8 布局、样式与 GPU text renderer
 
 ### 5. vulkan-cpp-demo 能力差距
 
@@ -147,7 +148,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 27 / 目标 64）
+### 6. 示例扩充到 64 个（当前 28 / 目标 64）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -169,7 +170,7 @@
 - [ ] `text_layout`：UTF-8 解码、换行、对齐与多行布局
 - [ ] `text_3d`：世界空间文字 / billboard 文字
 - [ ] `ui_overlay`：2D UI 面板、图片与文字叠加
-- [ ] `debug_hud`：FPS、GPU pass 时间、draw / instance 统计 HUD
+- [x] `debug_hud`：FPS / GPU 时间 / pass 时间 / draw / instance / pipeline 统计 HUD（复用 `FreeTypeText` + `runFrameLoop`）
 
 #### 6.3 动画与 glTF（6）
 

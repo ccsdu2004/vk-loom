@@ -247,8 +247,21 @@ if(LOOM_VULKAN_FOUND)
     add_executable(freetype_text freetype_text/Main.cpp)
     target_link_libraries(freetype_text PRIVATE loom::loom)
     loom_compile_shaders(
-        freetype_text LOOM_FREETYPE_SHADER_DIR
-        freetype_text/shaders/text.vert
-        freetype_text/shaders/text.frag
+        freetype_text LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(debug_hud debug_hud/Main.cpp)
+    target_link_libraries(debug_hud PRIVATE loom::loom)
+    loom_compile_shaders(
+        debug_hud LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+    loom_compile_shaders(
+        debug_hud LOOM_DEBUG_HUD_SCENE_SHADER_DIR
+        debug_hud/shaders/scene.vert
+        debug_hud/shaders/scene.frag
     )
 endif()
