@@ -65,6 +65,14 @@ struct MaterialGpuData {
     bool  depth_test = true;
     bool  depth_write = true;
     uint32_t blend_mode = 0;
+    bool     custom_blend = false;
+    bool     blend_enable = false;
+    uint32_t blend_src_color = 0;
+    uint32_t blend_dst_color = 0;
+    uint32_t blend_color_op = 0;
+    uint32_t blend_src_alpha = 0;
+    uint32_t blend_dst_alpha = 0;
+    uint32_t blend_alpha_op = 0;
     uint32_t cull_mode = 0;
     uint32_t polygon_mode = 0;
     float    line_width = 1.0f;

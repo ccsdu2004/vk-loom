@@ -23,6 +23,44 @@ enum class BlendMode : uint8_t {
     Opaque,
     AlphaBlend,
     Additive,
+    PremultipliedAlpha,
+    Multiply,
+};
+
+enum class BlendFactor : uint8_t {
+    Zero,
+    One,
+    SrcColor,
+    OneMinusSrcColor,
+    DstColor,
+    OneMinusDstColor,
+    SrcAlpha,
+    OneMinusSrcAlpha,
+    DstAlpha,
+    OneMinusDstAlpha,
+    ConstantColor,
+    OneMinusConstantColor,
+    ConstantAlpha,
+    OneMinusConstantAlpha,
+    SrcAlphaSaturate,
+};
+
+enum class BlendOp : uint8_t {
+    Add,
+    Subtract,
+    ReverseSubtract,
+    Min,
+    Max,
+};
+
+struct BlendState {
+    bool        enable = true;
+    BlendFactor src_color = BlendFactor::SrcAlpha;
+    BlendFactor dst_color = BlendFactor::OneMinusSrcAlpha;
+    BlendOp     color_op = BlendOp::Add;
+    BlendFactor src_alpha = BlendFactor::One;
+    BlendFactor dst_alpha = BlendFactor::OneMinusSrcAlpha;
+    BlendOp     alpha_op = BlendOp::Add;
 };
 
 enum class CullMode : uint8_t {
@@ -131,6 +169,9 @@ struct MaterialDesc {
     bool      depth_test     = true;
     bool      depth_write    = true;
     BlendMode   blend_mode     = BlendMode::Opaque;
+    // When set, overrides blend_mode with explicit color/alpha factors and
+    // operations.
+    std::optional<BlendState> blend_state;
     CullMode    cull_mode      = CullMode::Back;
     PolygonMode polygon_mode   = PolygonMode::Fill;
     float       line_width     = 1.0f;

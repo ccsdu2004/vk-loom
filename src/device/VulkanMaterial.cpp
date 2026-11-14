@@ -655,6 +655,22 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     gpu.depth_test = desc.depth_test;
     gpu.depth_write = desc.depth_write;
     gpu.blend_mode = static_cast<uint32_t>(desc.blend_mode);
+    if (desc.blend_state.has_value()) {
+        gpu.custom_blend = true;
+        gpu.blend_enable = desc.blend_state->enable;
+        gpu.blend_src_color =
+            static_cast<uint32_t>(desc.blend_state->src_color);
+        gpu.blend_dst_color =
+            static_cast<uint32_t>(desc.blend_state->dst_color);
+        gpu.blend_color_op =
+            static_cast<uint32_t>(desc.blend_state->color_op);
+        gpu.blend_src_alpha =
+            static_cast<uint32_t>(desc.blend_state->src_alpha);
+        gpu.blend_dst_alpha =
+            static_cast<uint32_t>(desc.blend_state->dst_alpha);
+        gpu.blend_alpha_op =
+            static_cast<uint32_t>(desc.blend_state->alpha_op);
+    }
     gpu.cull_mode = static_cast<uint32_t>(desc.cull_mode);
     gpu.polygon_mode = static_cast<uint32_t>(desc.polygon_mode);
     gpu.line_width = line_width;

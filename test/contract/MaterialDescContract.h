@@ -110,3 +110,21 @@ TEST(MaterialDesc, DefaultsAreStable) {
     EXPECT_TRUE(desc.image_views.empty());
     EXPECT_TRUE(desc.push_constants.empty());
 }
+
+TEST(MaterialDesc, CustomBlendStateIsOptional) {
+    loom::MaterialDesc desc;
+    desc.vertex_shader = "basic.vert.spv";
+    desc.fragment_shader = "basic.frag.spv";
+    EXPECT_FALSE(desc.blend_state.has_value());
+
+    loom::BlendState state;
+    state.src_color = loom::BlendFactor::One;
+    state.dst_color = loom::BlendFactor::OneMinusSrcAlpha;
+    state.color_op = loom::BlendOp::Add;
+    state.src_alpha = loom::BlendFactor::One;
+    state.dst_alpha = loom::BlendFactor::OneMinusSrcAlpha;
+    desc.blend_state = state;
+
+    auto material = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_TRUE(material);
+}

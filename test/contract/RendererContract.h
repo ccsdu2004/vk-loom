@@ -912,6 +912,42 @@ TEST(Renderer, RecordsCommandBuffersOnWorkerThreads) {
               0xBBBBu);
 }
 
+TEST(Renderer, CustomBlendStateRunsFrames) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer custom blend",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    loom::BlendState blend;
+    blend.enable = true;
+    blend.src_color = loom::BlendFactor::SrcAlpha;
+    blend.dst_color = loom::BlendFactor::OneMinusSrcAlpha;
+    blend.src_alpha = loom::BlendFactor::One;
+    blend.dst_alpha = loom::BlendFactor::OneMinusSrcAlpha;
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .blend_state = blend,
+    });
+    ASSERT_TRUE(material);
+
+    renderer.beginFrame();
+    renderer.draw(mesh->view(), material->view());
+    renderer.endFrame();
+}
+
 TEST(Renderer, PushDescriptorMaterialRunsFrames) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer push descriptors",

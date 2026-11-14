@@ -17,8 +17,66 @@ VkBlendFactor blendFactor(BlendMode mode, bool destination) noexcept {
                                : VK_BLEND_FACTOR_SRC_ALPHA;
         case BlendMode::Additive:
             return VK_BLEND_FACTOR_ONE;
+        case BlendMode::PremultipliedAlpha:
+            return destination ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+                               : VK_BLEND_FACTOR_ONE;
+        case BlendMode::Multiply:
+            return destination ? VK_BLEND_FACTOR_ZERO
+                               : VK_BLEND_FACTOR_DST_COLOR;
     }
     return VK_BLEND_FACTOR_ONE;
+}
+
+VkBlendFactor toVulkanBlendFactor(BlendFactor factor) noexcept {
+    switch (factor) {
+        case BlendFactor::Zero:
+            return VK_BLEND_FACTOR_ZERO;
+        case BlendFactor::One:
+            return VK_BLEND_FACTOR_ONE;
+        case BlendFactor::SrcColor:
+            return VK_BLEND_FACTOR_SRC_COLOR;
+        case BlendFactor::OneMinusSrcColor:
+            return VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+        case BlendFactor::DstColor:
+            return VK_BLEND_FACTOR_DST_COLOR;
+        case BlendFactor::OneMinusDstColor:
+            return VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
+        case BlendFactor::SrcAlpha:
+            return VK_BLEND_FACTOR_SRC_ALPHA;
+        case BlendFactor::OneMinusSrcAlpha:
+            return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        case BlendFactor::DstAlpha:
+            return VK_BLEND_FACTOR_DST_ALPHA;
+        case BlendFactor::OneMinusDstAlpha:
+            return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
+        case BlendFactor::ConstantColor:
+            return VK_BLEND_FACTOR_CONSTANT_COLOR;
+        case BlendFactor::OneMinusConstantColor:
+            return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR;
+        case BlendFactor::ConstantAlpha:
+            return VK_BLEND_FACTOR_CONSTANT_ALPHA;
+        case BlendFactor::OneMinusConstantAlpha:
+            return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA;
+        case BlendFactor::SrcAlphaSaturate:
+            return VK_BLEND_FACTOR_SRC_ALPHA_SATURATE;
+    }
+    return VK_BLEND_FACTOR_ONE;
+}
+
+VkBlendOp toVulkanBlendOp(BlendOp op) noexcept {
+    switch (op) {
+        case BlendOp::Add:
+            return VK_BLEND_OP_ADD;
+        case BlendOp::Subtract:
+            return VK_BLEND_OP_SUBTRACT;
+        case BlendOp::ReverseSubtract:
+            return VK_BLEND_OP_REVERSE_SUBTRACT;
+        case BlendOp::Min:
+            return VK_BLEND_OP_MIN;
+        case BlendOp::Max:
+            return VK_BLEND_OP_MAX;
+    }
+    return VK_BLEND_OP_ADD;
 }
 
 VkShaderModule toModule(void* handle) noexcept {
@@ -293,17 +351,39 @@ VkPipeline VulkanPipelineCache::createPipeline(
         depth_stencil.depthCompareOp = VK_COMPARE_OP_LESS;
     }
 
-    const BlendMode blend_mode =
-        static_cast<BlendMode>(material.blend_mode);
     VkPipelineColorBlendAttachmentState color_attachment{};
-    color_attachment.blendEnable =
-        blend_mode == BlendMode::Opaque ? VK_FALSE : VK_TRUE;
-    color_attachment.srcColorBlendFactor = blendFactor(blend_mode, false);
-    color_attachment.dstColorBlendFactor = blendFactor(blend_mode, true);
-    color_attachment.colorBlendOp = VK_BLEND_OP_ADD;
-    color_attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    color_attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    color_attachment.alphaBlendOp = VK_BLEND_OP_ADD;
+    if (material.custom_blend) {
+        color_attachment.blendEnable =
+            material.blend_enable ? VK_TRUE : VK_FALSE;
+        color_attachment.srcColorBlendFactor = toVulkanBlendFactor(
+            static_cast<BlendFactor>(material.blend_src_color));
+        color_attachment.dstColorBlendFactor = toVulkanBlendFactor(
+            static_cast<BlendFactor>(material.blend_dst_color));
+        color_attachment.colorBlendOp = toVulkanBlendOp(
+            static_cast<BlendOp>(material.blend_color_op));
+        color_attachment.srcAlphaBlendFactor = toVulkanBlendFactor(
+            static_cast<BlendFactor>(material.blend_src_alpha));
+        color_attachment.dstAlphaBlendFactor = toVulkanBlendFactor(
+            static_cast<BlendFactor>(material.blend_dst_alpha));
+        color_attachment.alphaBlendOp = toVulkanBlendOp(
+            static_cast<BlendOp>(material.blend_alpha_op));
+    } else {
+        const BlendMode blend_mode =
+            static_cast<BlendMode>(material.blend_mode);
+        color_attachment.blendEnable =
+            blend_mode == BlendMode::Opaque ? VK_FALSE : VK_TRUE;
+        color_attachment.srcColorBlendFactor =
+            blendFactor(blend_mode, false);
+        color_attachment.dstColorBlendFactor =
+            blendFactor(blend_mode, true);
+        color_attachment.colorBlendOp = VK_BLEND_OP_ADD;
+        color_attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        color_attachment.dstAlphaBlendFactor =
+            blend_mode == BlendMode::Additive
+                ? VK_BLEND_FACTOR_ONE
+                : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        color_attachment.alphaBlendOp = VK_BLEND_OP_ADD;
+    }
     color_attachment.colorWriteMask =
         VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
         VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
