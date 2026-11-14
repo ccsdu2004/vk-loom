@@ -49,7 +49,11 @@ private:
         uint32_t first_index = 0;
         int32_t  vertex_offset = 0;
         uint32_t always_visible = 0;
-        uint32_t padding[3] = {0, 0, 0};
+        // Non-zero only on the first item of a consecutive run that can be
+        // merged into one multi-instance indirect command.
+        uint32_t run_length = 1;
+        uint32_t run_leader = 1;
+        uint32_t padding[1] = {0};
     };
 
     struct FrameResources {

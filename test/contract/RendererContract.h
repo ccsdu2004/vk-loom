@@ -1590,6 +1590,150 @@ TEST(Renderer, GpuDrivenReadbackReflectsCulling) {
     EXPECT_EQ(readback.visible_indices[1], 1u);
 }
 
+TEST(Renderer, GpuDrivenMergesVisibleRunIntoMultiInstanceCommand) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer multi instance indirect",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::LargeScene());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto backend = loom::detail::rendererGpuDrivenBackend(renderer);
+    if (!backend || !backend->ready()) {
+        GTEST_SKIP() << "GPU-driven backend is not available";
+    }
+    const bool first_instance =
+        loom::detail::rendererSupportsDrawIndirectFirstInstance(renderer);
+    if (!first_instance) {
+        GTEST_SKIP() << "drawIndirectFirstInstance is not available";
+    }
+
+    loom::Camera camera;
+    camera.setPerspective(45.0f, 1.0f, 0.1f, 100.0f);
+    camera.lookAt(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f),
+                  glm::vec3(0.0f, 1.0f, 0.0f));
+    renderer.setCamera(&camera);
+
+    loom::MeshData indexed = loom::builtin::meshes::triangle();
+    indexed.indices = {0, 1, 2};
+    ASSERT_TRUE(indexed.validate());
+    auto mesh = renderer.createMesh(std::move(indexed));
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("transform_storage.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .storage_buffers = {{3}},
+        .item_transform_buffer_binding = 3,
+        .requires_depth = true,
+    });
+    ASSERT_TRUE(material);
+
+    loom::RenderItem item;
+    item.mesh = mesh->view();
+    item.material = material->view();
+    item.bounds.min = glm::vec3(-0.5f, -0.5f, -2.5f);
+    item.bounds.max = glm::vec3(0.5f, 0.5f, -1.5f);
+
+    const std::vector<loom::RenderItem> items(3, item);
+    renderer.submit(items);
+
+    renderer.beginFrame();
+    renderer.endFrame();
+
+    loom::detail::GpuDrivenReadback readback;
+    ASSERT_TRUE(backend->readbackCull(readback));
+    ASSERT_GE(readback.commands.size(), 15u);
+
+    EXPECT_EQ(readback.commands[0], 3u);
+    EXPECT_EQ(readback.commands[1], 3u);
+    EXPECT_EQ(readback.commands[4], 0u);
+    EXPECT_EQ(readback.commands[5], 0u);
+    EXPECT_EQ(readback.commands[6], 0u);
+    EXPECT_EQ(readback.commands[10], 0u);
+    EXPECT_EQ(readback.visible_count, 3u);
+    ASSERT_GE(readback.visible_indices.size(), 3u);
+    EXPECT_EQ(readback.visible_indices[0], 0u);
+    EXPECT_EQ(readback.visible_indices[1], 1u);
+    EXPECT_EQ(readback.visible_indices[2], 2u);
+}
+
+TEST(Renderer, GpuDrivenFallsBackWhenRunIsPartiallyCulled) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer multi instance partial cull",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::LargeScene());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto backend = loom::detail::rendererGpuDrivenBackend(renderer);
+    if (!backend || !backend->ready()) {
+        GTEST_SKIP() << "GPU-driven backend is not available";
+    }
+    if (!loom::detail::rendererSupportsDrawIndirectFirstInstance(renderer)) {
+        GTEST_SKIP() << "drawIndirectFirstInstance is not available";
+    }
+
+    loom::Camera camera;
+    camera.setPerspective(45.0f, 1.0f, 0.1f, 100.0f);
+    camera.lookAt(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f),
+                  glm::vec3(0.0f, 1.0f, 0.0f));
+    renderer.setCamera(&camera);
+
+    loom::MeshData indexed = loom::builtin::meshes::triangle();
+    indexed.indices = {0, 1, 2};
+    ASSERT_TRUE(indexed.validate());
+    auto mesh = renderer.createMesh(std::move(indexed));
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("transform_storage.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .storage_buffers = {{3}},
+        .item_transform_buffer_binding = 3,
+        .requires_depth = true,
+    });
+    ASSERT_TRUE(material);
+
+    loom::RenderItem item;
+    item.mesh = mesh->view();
+    item.material = material->view();
+    item.bounds.min = glm::vec3(-0.5f, -0.5f, -2.5f);
+    item.bounds.max = glm::vec3(0.5f, 0.5f, -1.5f);
+
+    loom::RenderItem culled = item;
+    culled.bounds.min = glm::vec3(99.0f);
+    culled.bounds.max = glm::vec3(100.0f);
+
+    const std::vector<loom::RenderItem> items = {item, culled, item};
+    renderer.submit(items);
+
+    renderer.beginFrame();
+    renderer.endFrame();
+
+    loom::detail::GpuDrivenReadback readback;
+    ASSERT_TRUE(backend->readbackCull(readback));
+    ASSERT_GE(readback.commands.size(), 15u);
+    EXPECT_EQ(readback.commands[1], 1u);
+    EXPECT_EQ(readback.commands[5], 0u);
+    EXPECT_EQ(readback.commands[6], 0u);
+    EXPECT_EQ(readback.commands[11], 1u);
+    EXPECT_EQ(readback.visible_count, 2u);
+    ASSERT_GE(readback.visible_indices.size(), 2u);
+    EXPECT_EQ(readback.visible_indices[0], 0u);
+    EXPECT_EQ(readback.visible_indices[1], 2u);
+}
+
 TEST(Renderer, MaterialSupportsStorageBufferAndPushConstants) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer material storage",

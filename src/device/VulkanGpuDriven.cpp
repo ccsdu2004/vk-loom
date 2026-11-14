@@ -257,6 +257,44 @@ const GpuDrivenFrame& VulkanGpuDrivenBackend::recordCull(
 
     FrameResources& resources = frames_[slot];
 
+    if (resources.commands.mapped != nullptr) {
+        std::memset(resources.commands.mapped, 0,
+                    static_cast<size_t>(resources.capacity) *
+                        kIndirectStride);
+    }
+
+    std::vector<uint32_t> run_lengths(items.size(), 0);
+    const auto can_merge = [this](const RenderItem& first,
+                                  const RenderItem& next) {
+        if (!use_first_instance_ || !first.mesh || !next.mesh ||
+            !first.material || !next.material) {
+            return false;
+        }
+        if (first.instance_buffer || next.instance_buffer) {
+            return false;
+        }
+        if (first.material.get()->itemTransformBinding() < 0) {
+            return false;
+        }
+        if (first.mesh.get() != next.mesh.get() ||
+            first.material.get() != next.material.get()) {
+            return false;
+        }
+        return (first.mesh.get()->indexCount() > 0) ==
+               (next.mesh.get()->indexCount() > 0);
+    };
+    for (size_t start = 0; start < items.size();) {
+        size_t end = start + 1;
+        if (use_first_instance_) {
+            while (end < items.size() &&
+                   can_merge(items[start], items[end])) {
+                ++end;
+            }
+        }
+        run_lengths[start] = static_cast<uint32_t>(end - start);
+        start = end;
+    }
+
     auto* item_data = static_cast<CullItem*>(resources.items.mapped);
     if (item_data != nullptr) {
         for (uint32_t index = 0; index < items.size(); ++index) {
@@ -278,6 +316,13 @@ const GpuDrivenFrame& VulkanGpuDrivenBackend::recordCull(
                     item.mesh.get()->indexCount());
                 output.vertex_count = static_cast<uint32_t>(
                     item.mesh.get()->vertexCount());
+            }
+            if (run_lengths[index] != 0) {
+                output.run_length = run_lengths[index];
+                output.run_leader = 1;
+            } else {
+                output.run_length = 0;
+                output.run_leader = 0;
             }
         }
     }

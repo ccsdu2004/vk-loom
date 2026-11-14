@@ -76,7 +76,10 @@ struct SubmitContext {
   - 索引 item：`{indexCount, instanceCount, firstIndex, vertexOffset, firstInstance}`。
   - 非索引 item：前四个 uint 复用为 `{vertexCount, instanceCount, firstVertex, firstInstance}`；stride 20 对 `vkCmdDrawIndirect` 合法。
   - 被剔除 item 写入 0 count，命令仍保留在原位，索引与 `RenderItem` 顺序一致。
-  - `firstInstance` 写入 item 在输入列表中的下标；配合 `SubmitContext::item_transforms`（mat4 SSBO），shader 用 `gl_InstanceIndex` 取逐 item transform，从而允许 storage-transform 材质合批。
+  - `firstInstance` 写入 item 在输入列表中的下标；配合 `SubmitContext::item_transforms`（mat4 SSBO），shader 用 `gl_InstanceIndex` 取逐 item transform，从而允许 storage-transform 材质合批
+  - 连续、共享 mesh / material 且使用 per-instance transform 的 run 若全部可见，leader 槽位写入
+    `instanceCount = run_length`、`firstInstance = leader_index`；非 leader 槽位保持 0。
+    部分剔除时 leader 改为写逐 item 命令，保证可见性不变。
 - compute 后端使用 host-visible + host-coherent 的 storage/indirect buffer；每帧槽位按
   `(frameIndex - 1) % kMaxFrames` 选择，与 command pool 槽位一致。
 - 记录顺序：host 写入 items/planes/counter → `HOST → COMPUTE` 屏障 → dispatch →
@@ -91,6 +94,8 @@ struct SubmitContext {
 - 间接命令数量与输入 item 数量一致，顺序一致。
 - 被剔除项 `indexCount` / `vertexCount` 为 0；可见项非 0（mesh 本身为空时除外）。
 - 索引与提交路径必须匹配：索引 mesh 使用 `drawIndexedIndirect`，非索引 mesh 使用 `drawIndirect`。
+- 多实例合批只允许用于 per-instance transform 材质，且要求 `drawIndirectFirstInstance`；
+  非 leader 槽位必须为 0，run 内出现剔除时不得合并。
 - 公开 `CullPolicy` / `SubmitPolicy` 不包含 Vulkan 类型；命令缓冲以 `BufferHandle` 传递。
 - 无 compute 设备或 GPU 资源创建失败时，行为等同于 `FrustumCullPolicy` + CPU sorted 提交。
 - 后端不得在 GPU 仍可能读取某帧槽位时重写该槽位。

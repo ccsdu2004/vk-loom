@@ -67,7 +67,7 @@
 - [x] 逐 item transform SSBO：`MaterialDesc::item_transform_buffer_binding` + `SubmitContext::item_transforms`；CPU 路径用 `firstInstance`、GPU 路径由 compute 写入 item index，shader 用 `gl_InstanceIndex` 索引，storage 材质也可合批
 - [x] 增加 GPU-driven 回读测试：校验 indirect 命令的 `indexCount`、剔除项 0 count、`visible_count` 与 `visible_indices`
 - [x] 补充 GPU-driven 设计说明 / ADR（`ADR-022`：compute binding、帧槽复用、无 compute 时的 CPU fallback）
-- [ ] 多实例 indirect draw：indirect 命令携带 `instanceCount` / `firstInstance`，将共享 mesh / material 的多个实例合并为一次 `drawIndexedIndirect`；需处理能力门控与 per-instance transform 索引
+- [x] 多实例 indirect draw：共享 mesh / material 且使用 per-instance transform 的连续可见 run 写成一条 `instanceCount` / `firstInstance` 命令；部分剔除时回退逐 item 命令；`drawIndirectFirstInstance` 能力门控
 
 ### 3. 着色器与描述符能力
 

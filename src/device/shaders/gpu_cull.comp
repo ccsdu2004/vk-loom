@@ -10,9 +10,9 @@ struct CullItem {
     uint first_index;
     int  vertex_offset;
     uint always_visible;
+    uint run_length;
+    uint run_leader;
     uint padding0;
-    uint padding1;
-    uint padding2;
 };
 
 layout(std430, binding = 0) readonly buffer Items {
@@ -47,55 +47,87 @@ bool isOutside(vec4 plane, vec3 center, vec3 extents) {
     return distance + radius < 0.0;
 }
 
+bool itemVisible(CullItem item) {
+    if (item.always_visible != 0) {
+        return true;
+    }
+    vec3 center = (item.bounds_min.xyz + item.bounds_max.xyz) * 0.5;
+    vec3 extents = (item.bounds_max.xyz - item.bounds_min.xyz) * 0.5;
+    for (int plane = 0; plane < 6; ++plane) {
+        if (isOutside(planes[plane], center, extents)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void writeCommand(uint base, CullItem item, uint instance_count,
+                  uint first_instance) {
+    if (item.index_count > 0) {
+        commands[base + 0] = item.index_count;
+        commands[base + 1] = instance_count;
+        commands[base + 2] = item.first_index;
+        commands[base + 3] = uint(item.vertex_offset);
+        commands[base + 4] = first_instance;
+    } else {
+        commands[base + 0] = item.vertex_count;
+        commands[base + 1] = instance_count;
+        commands[base + 2] = 0;
+        commands[base + 3] = first_instance;
+        commands[base + 4] = 0;
+    }
+}
+
+void writeZero(uint base) {
+    commands[base + 0] = 0;
+    commands[base + 1] = 0;
+    commands[base + 2] = 0;
+    commands[base + 3] = 0;
+    commands[base + 4] = 0;
+}
+
 void main() {
     uint id = gl_GlobalInvocationID.x;
     if (id >= push.item_count) {
         return;
     }
 
-    CullItem item = items[id];
-    bool visible = item.always_visible != 0;
-    if (!visible) {
-        vec3 center = (item.bounds_min.xyz + item.bounds_max.xyz) * 0.5;
-        vec3 extents = (item.bounds_max.xyz - item.bounds_min.xyz) * 0.5;
-        visible = true;
-        for (int plane = 0; plane < 6; ++plane) {
-            if (isOutside(planes[plane], center, extents)) {
-                visible = false;
-                break;
-            }
+    CullItem leader = items[id];
+    if (leader.run_leader == 0) {
+        // The leader owns the whole run and pre-zeroed slots are no-ops.
+        return;
+    }
+
+    uint run_length = max(leader.run_length, 1u);
+    bool all_visible = true;
+    for (uint index = 0; index < run_length; ++index) {
+        if (!itemVisible(items[id + index])) {
+            all_visible = false;
+            break;
         }
     }
 
-    // One slot per item, sized for VkDrawIndexedIndirectCommand (5 uints).
-    // Indexed items use all five fields; non-indexed items use the first four
-    // as VkDrawIndirectCommand { vertexCount, instanceCount, firstVertex,
-    // firstInstance } and a stride of 20 is valid for both draw calls.
-    uint base = id * 5;
-    uint first_instance = push.use_first_instance != 0 ? id : 0;
-    bool indexed = item.index_count > 0;
-    if (visible) {
-        if (indexed) {
-            commands[base + 0] = item.index_count;
-            commands[base + 1] = 1;
-            commands[base + 2] = item.first_index;
-            commands[base + 3] = uint(item.vertex_offset);
-            commands[base + 4] = first_instance;
-        } else {
-            commands[base + 0] = item.vertex_count;
-            commands[base + 1] = 1;
-            commands[base + 2] = 0;
-            commands[base + 3] = first_instance;
-            commands[base + 4] = 0;
+    if (run_length > 1 && all_visible && push.use_first_instance != 0) {
+        const uint first_instance = id;
+        writeCommand(id * 5, leader, run_length, first_instance);
+        for (uint index = 0; index < run_length; ++index) {
+            uint slot = atomicAdd(visible_count, 1);
+            visible_indices[slot] = id + index;
         }
+        return;
+    }
 
-        uint slot = atomicAdd(visible_count, 1);
-        visible_indices[slot] = id;
-    } else {
-        commands[base + 0] = 0;
-        commands[base + 1] = 0;
-        commands[base + 2] = 0;
-        commands[base + 3] = 0;
-        commands[base + 4] = 0;
+    for (uint index = 0; index < run_length; ++index) {
+        const uint item_index = id + index;
+        CullItem item = items[item_index];
+        if (itemVisible(item)) {
+            const uint first_instance =
+                push.use_first_instance != 0 ? item_index : 0;
+            writeCommand(item_index * 5, item, 1, first_instance);
+            uint slot = atomicAdd(visible_count, 1);
+            visible_indices[slot] = item_index;
+        } else {
+            writeZero(item_index * 5);
+        }
     }
 }
