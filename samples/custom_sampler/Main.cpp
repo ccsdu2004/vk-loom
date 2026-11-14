@@ -1,10 +1,12 @@
 #include <loom/Loom.h>
 
+#include <CLI/CLI.hpp>
+
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
+#include <bit>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <span>
 #include <string>
 #include <utility>
@@ -19,11 +21,14 @@
 
 int main(int argc, char** argv) {
     int frames = 0;
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            frames = std::atoi(argv[++i]);
-        }
-    }
+    std::string texture_path =
+        std::string(LOOM_DATA_DIR) + "/images/kitten.png";
+    CLI::App app{"Loom custom_sampler sample"};
+    app.add_option("--frames", frames,
+                   "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path,
+                   "Image file to sample (PNG/JPG/BMP/PPM)");
+    CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
         .title = "Loom: Custom Sampler",
@@ -47,8 +52,7 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto imported = loom::importTexture(
-        std::string(LOOM_SAMPLER_ASSET_DIR) + "/checker.ppm");
+    auto imported = loom::importTexture(texture_path);
     if (!imported) {
         std::fprintf(stderr, "importTexture failed: %s\n",
                      imported.error().message.c_str());
@@ -56,7 +60,9 @@ int main(int argc, char** argv) {
     }
 
     loom::TextureDesc texture_desc = imported->desc;
-    texture_desc.mip_levels = 4;
+    texture_desc.mip_levels = std::max(
+        1u, static_cast<uint32_t>(std::bit_width(
+                std::max(imported->desc.width, imported->desc.height))));
     auto texture_result = renderer.createTexture(
         texture_desc, std::span<const std::byte>(imported->pixels));
     if (!texture_result) {
@@ -101,7 +107,8 @@ int main(int argc, char** argv) {
     sampler.mipmap_mode = loom::MipmapMode::Nearest;
     sampler.address_u = loom::AddressMode::ClampToEdge;
     sampler.address_v = loom::AddressMode::ClampToEdge;
-    sampler.max_lod = static_cast<float>(texture_desc.mip_levels);
+    sampler.max_lod =
+        static_cast<float>(std::max(1u, texture_desc.mip_levels) - 1);
     if (renderer.capabilities().sampler_anisotropy) {
         sampler.anisotropy_enable = true;
         sampler.max_anisotropy = 8;

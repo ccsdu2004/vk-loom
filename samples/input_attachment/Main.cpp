@@ -1,26 +1,90 @@
 #include <loom/Loom.h>
 #include <loom/builtin/Meshes.h>
 
+#include <CLI/CLI.hpp>
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 #ifndef LOOM_INPUT_SHADER_DIR
 #define LOOM_INPUT_SHADER_DIR "shaders"
 #endif
 
+namespace {
+
+loom::MeshData makeTexturedCube() {
+    const glm::vec3 positions[24] = {
+        {-0.5f, -0.5f, 0.5f},  {0.5f, -0.5f, 0.5f},
+        {0.5f, 0.5f, 0.5f},    {-0.5f, 0.5f, 0.5f},
+        {0.5f, -0.5f, -0.5f},  {-0.5f, -0.5f, -0.5f},
+        {-0.5f, 0.5f, -0.5f},  {0.5f, 0.5f, -0.5f},
+        {0.5f, -0.5f, 0.5f},   {0.5f, -0.5f, -0.5f},
+        {0.5f, 0.5f, -0.5f},   {0.5f, 0.5f, 0.5f},
+        {-0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f, 0.5f},
+        {-0.5f, 0.5f, 0.5f},   {-0.5f, 0.5f, -0.5f},
+        {-0.5f, 0.5f, 0.5f},   {0.5f, 0.5f, 0.5f},
+        {0.5f, 0.5f, -0.5f},   {-0.5f, 0.5f, -0.5f},
+        {-0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, -0.5f},
+        {0.5f, -0.5f, 0.5f},   {-0.5f, -0.5f, 0.5f},
+    };
+    const glm::vec3 normals[24] = {
+        {0.0f, 0.0f, 1.0f},  {0.0f, 0.0f, 1.0f},
+        {0.0f, 0.0f, 1.0f},  {0.0f, 0.0f, 1.0f},
+        {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f},
+        {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f},
+        {1.0f, 0.0f, 0.0f},  {1.0f, 0.0f, 0.0f},
+        {1.0f, 0.0f, 0.0f},  {1.0f, 0.0f, 0.0f},
+        {-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f},
+        {-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f},  {0.0f, 1.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f},  {0.0f, 1.0f, 0.0f},
+        {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f},
+        {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f},
+    };
+    const glm::vec2 texcoords[24] = {
+        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
+        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
+        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
+        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
+        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
+        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
+    };
+
+    std::vector<uint32_t> indices;
+    indices.reserve(36);
+    for (uint32_t face = 0; face < 6; ++face) {
+        const uint32_t base = face * 4;
+        const uint32_t face_indices[6] = {
+            base, base + 1, base + 2, base, base + 2, base + 3};
+        indices.insert(indices.end(), face_indices, face_indices + 6);
+    }
+
+    loom::MeshData result = loom::mesh_data::fromPositionsNormalsTexcoords(
+        std::span<const glm::vec3>(positions, 24),
+        std::span<const glm::vec3>(normals, 24),
+        std::span<const glm::vec2>(texcoords, 24));
+    result.indices = std::move(indices);
+    return result;
+}
+
+}  // namespace
+
 int main(int argc, char** argv) {
     int frames = 0;
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            frames = std::atoi(argv[++i]);
-        }
-    }
+    std::string texture_path =
+        std::string(LOOM_DATA_DIR) + "/images/smile.png";
+    CLI::App app{"Loom input_attachment sample"};
+    app.add_option("--frames", frames,
+                   "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path,
+                   "Image file applied to the scene cube");
+    CLI11_PARSE(app, argc, argv);
 
 #ifdef _WIN32
     _putenv_s("LOOM_FORCE_LEGACY_RENDER_PASS", "1");
@@ -54,6 +118,22 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    auto imported_texture = loom::importTexture(texture_path);
+    if (!imported_texture) {
+        std::fprintf(stderr, "importTexture failed: %s\n",
+                     imported_texture.error().message.c_str());
+        return 1;
+    }
+    auto texture_result = renderer.createTexture(
+        imported_texture->desc,
+        std::span<const std::byte>(imported_texture->pixels));
+    if (!texture_result) {
+        std::fprintf(stderr, "createTexture failed: %s\n",
+                     texture_result.error().message.c_str());
+        return 1;
+    }
+    auto scene_texture = std::move(*texture_result);
+
     loom::Camera camera;
     camera.setPerspective(
         50.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
@@ -62,8 +142,7 @@ int main(int argc, char** argv) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    auto scene_mesh_result =
-        renderer.createMesh(loom::builtin::meshes::cube());
+    auto scene_mesh_result = renderer.createMesh(makeTexturedCube());
     if (!scene_mesh_result) {
         std::fprintf(stderr, "createMesh (scene) failed: %s\n",
                      scene_mesh_result.error().message.c_str());
@@ -100,6 +179,7 @@ int main(int argc, char** argv) {
             std::string(LOOM_INPUT_SHADER_DIR) + "/scene.frag.spv",
         .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))},
                             {2, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .image_views = {{3}},
         .requires_depth = true,
         .cull_mode = loom::CullMode::Back,
     });
@@ -109,6 +189,13 @@ int main(int argc, char** argv) {
         return 1;
     }
     auto scene_material = std::move(*scene_material_result);
+
+    if (auto bound = scene_material.get()->setTexture(3, scene_texture.view());
+        !bound) {
+        std::fprintf(stderr, "setTexture (scene) failed: %s\n",
+                     bound.error().message.c_str());
+        return 1;
+    }
 
     auto composite_material_result = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader =

@@ -1,11 +1,11 @@
 #include <loom/Loom.h>
 #include <loom/builtin/Meshes.h>
 
+#include <CLI/CLI.hpp>
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <span>
 #include <string>
 #include <utility>
@@ -16,11 +16,10 @@
 
 int main(int argc, char** argv) {
     int frames = 0;
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            frames = std::atoi(argv[++i]);
-        }
-    }
+    CLI::App app{"Loom postprocess sample"};
+    app.add_option("--frames", frames,
+                   "Exit after N frames (0 = run until the window closes)");
+    CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
         .title = "Loom: Offscreen Postprocess",

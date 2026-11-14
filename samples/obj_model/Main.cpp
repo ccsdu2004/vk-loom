@@ -1,11 +1,11 @@
 #include <loom/Loom.h>
 
+#include <CLI/CLI.hpp>
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <span>
 #include <string>
 #include <utility>
@@ -32,13 +32,12 @@ struct ModelPushConstants {
 int main(int argc, char** argv) {
     int frames = 0;
     std::string model_path = std::string(LOOM_OBJ_ASSET_DIR) + "/dragon.obj";
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            frames = std::atoi(argv[++i]);
-        } else if (std::strcmp(argv[i], "--model") == 0 && i + 1 < argc) {
-            model_path = argv[++i];
-        }
-    }
+    CLI::App app{"Loom obj_model sample"};
+    app.add_option("--frames", frames,
+                   "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--model", model_path,
+                   "Path to an OBJ model (defaults to the bundled dragon)");
+    CLI11_PARSE(app, argc, argv);
 
     auto imported = loom::importObj(model_path);
     if (!imported) {

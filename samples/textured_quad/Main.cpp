@@ -1,10 +1,12 @@
 #include <loom/Loom.h>
 
+#include <CLI/CLI.hpp>
+
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
+#include <bit>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <span>
 #include <string>
 #include <utility>
@@ -19,11 +21,14 @@
 
 int main(int argc, char** argv) {
     int frames = 0;
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            frames = std::atoi(argv[++i]);
-        }
-    }
+    std::string texture_path =
+        std::string(LOOM_DATA_DIR) + "/images/cat.png";
+    CLI::App app{"Loom textured_quad sample"};
+    app.add_option("--frames", frames,
+                   "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path,
+                   "Image file to display (PNG/JPG/BMP/PPM)");
+    CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
         .title = "Loom: Textured Quad",
@@ -47,16 +52,19 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto imported = loom::importTexture(
-        std::string(LOOM_TEXTURED_ASSET_DIR) + "/checker.ppm");
+    auto imported = loom::importTexture(texture_path);
     if (!imported) {
         std::fprintf(stderr, "importTexture failed: %s\n",
                      imported.error().message.c_str());
         return 1;
     }
 
+    loom::TextureDesc texture_desc = imported->desc;
+    texture_desc.mip_levels = std::max(
+        1u, static_cast<uint32_t>(std::bit_width(
+                std::max(imported->desc.width, imported->desc.height))));
     auto texture_result = renderer.createTexture(
-        imported->desc, std::span<const std::byte>(imported->pixels));
+        texture_desc, std::span<const std::byte>(imported->pixels));
     if (!texture_result) {
         std::fprintf(stderr, "createTexture failed: %s\n",
                      texture_result.error().message.c_str());

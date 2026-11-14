@@ -2,6 +2,7 @@
 
 layout(location = 0) in vec3 in_position;
 layout(location = 1) in vec3 in_normal;
+layout(location = 2) in vec2 in_uv;
 
 layout(set = 0, binding = 1) uniform Transform {
     mat4 world;
@@ -13,10 +14,12 @@ layout(set = 0, binding = 2) uniform Camera {
 
 layout(location = 0) out vec3 v_normal;
 layout(location = 1) out vec3 v_world_position;
+layout(location = 2) out vec2 v_uv;
 
 void main() {
     const vec4 world_position = transform.world * vec4(in_position, 1.0);
     gl_Position = camera.view_projection * world_position;
     v_normal = mat3(transform.world) * in_normal;
     v_world_position = world_position.xyz;
+    v_uv = in_uv;
 }

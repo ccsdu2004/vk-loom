@@ -2,7 +2,9 @@
 
 每个 sample 只演示一个明确能力，保持数据与渲染分离；shader 在构建时由
 `glslangValidator` 编译为 SPIR-V（见 `cmake/LoomShaders.cmake`），所有带 Vulkan
-的 sample 都支持 `--frames N` 以方便冒烟运行。
+的 sample 都支持 `--frames N`（CLI11 解析，支持 `--help`） 以方便冒烟运行。
+
+纹理与天空盒示例默认读取仓库 `data/` 目录，可用 `--texture` / `--faces` 覆盖。
 
 ## 示例列表
 
@@ -29,6 +31,7 @@
 | `secondary_commands` | 复用 secondary command buffer 录制 compute | `Renderer::createRecordedCommands` / `recordCommands`、`CommandBuffer::executeCommands` | 录制与执行分离；每个 list 独立 pool，可在工作线程录制 |
 | `input_attachment` | legacy render pass 的 subpass input attachment | `PassBuilder::inputAttachment`、`MaterialDesc::input_attachments`、`setInputAttachment` | 输入附件是 pass 契约；仅 legacy render pass 路径可用 |
 | `multi_subpass` | 单个 render pass 内的多个 subpass | `PassBuilder::setSubpasses`、`SubpassDesc`、上一 subpass 输出作为 input attachment | 多 subpass 共享 render pass/framebuffer；subpass 依赖由后端生成 |
+| `skybox` | 6 面天空盒：6 层 2D 数组 + 方向到面映射 | `importTexture`、`sampler2DArray`、pass callback、`FrameParams` | 没有 cubemap 核心 API 时，用 6 层数组和 shader 映射表达天空盒 |
 
 ## 运行
 
@@ -55,6 +58,9 @@ build\samples\Debug\texel_buffer.exe --frames 3
 build\samples\Debug\secondary_commands.exe --frames 3
 build\samples\Debug\input_attachment.exe --frames 3
 build\samples\Debug\multi_subpass.exe --frames 3
+build\samples\Debug\skybox.exe --frames 3
+build\samples\Debug\textured_quad.exe --frames 3 --texture data\images\cat.png
+build\samples\Debug\texture_array.exe --frames 3 --texture data\images\texturearray_plants_rgba.ktx
 ```
 
 `scene_benchmark` 默认计时 60 帧，建议用 Release 配置对比；Debug + validation
@@ -62,6 +68,10 @@ build\samples\Debug\multi_subpass.exe --frames 3
 `Renderer::gpuFrameTimeSeconds()`，表示最近一次完成的帧的 GPU 耗时。
 
 ## 第三方资源与 shader 来源
+
+`data/images` 下的 PNG 纹理、KTX 纹理数组与 `data/model` 资源来自 `vulkan-cpp-demo`；
+`data/images/skansen` 的天空盒照片作者为 Emil Persson（Humus），CC BY 3.0，
+完整说明见 `data/images/skansen/readme.txt`。
 
 以下资源/着色器改编自 `vulkan-cpp-demo`（zlib license，作者 ccsdu2004）：
 

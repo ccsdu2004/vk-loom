@@ -1,10 +1,10 @@
 #include <loom/Loom.h>
 
+#include <CLI/CLI.hpp>
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <span>
 #include <string>
 #include <utility>
@@ -19,11 +19,14 @@
 
 int main(int argc, char** argv) {
     int frames = 0;
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            frames = std::atoi(argv[++i]);
-        }
-    }
+    std::string texture_path =
+        std::string(LOOM_DATA_DIR) + "/images/kitten.png";
+    CLI::App app{"Loom texture_ops sample"};
+    app.add_option("--frames", frames,
+                   "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path,
+                   "Source image file for copy/save operations");
+    CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
         .title = "Loom: Texture Operations",
@@ -47,11 +50,17 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto imported = loom::importTexture(
-        std::string(LOOM_TEXOPS_ASSET_DIR) + "/checker.ppm");
+    auto imported = loom::importTexture(texture_path);
     if (!imported) {
         std::fprintf(stderr, "importTexture failed: %s\n",
                      imported.error().message.c_str());
+        return 1;
+    }
+    auto imported_wall = loom::importTexture(
+        std::string(LOOM_DATA_DIR) + "/images/wall.png");
+    if (!imported_wall) {
+        std::fprintf(stderr, "importTexture (wall) failed: %s\n",
+                     imported_wall.error().message.c_str());
         return 1;
     }
 
@@ -64,7 +73,17 @@ int main(int argc, char** argv) {
     }
     auto source = std::move(*source_result);
 
-    auto cleared_result = renderer.copyTexture(source.view());
+    auto wall_result = renderer.createTexture(
+        imported_wall->desc,
+        std::span<const std::byte>(imported_wall->pixels));
+    if (!wall_result) {
+        std::fprintf(stderr, "createTexture (wall) failed: %s\n",
+                     wall_result.error().message.c_str());
+        return 1;
+    }
+    auto wall = std::move(*wall_result);
+
+    auto cleared_result = renderer.copyTexture(wall.view());
     if (!cleared_result) {
         std::fprintf(stderr, "copyTexture failed: %s\n",
                      cleared_result.error().message.c_str());

@@ -87,6 +87,7 @@
 - [x] shader 资产路径 / 预编译规则统一：`cmake/LoomShaders.cmake` 在构建时调用 `glslangValidator`，示例只保留 `.vert/.frag/.geom/.tesc/.tese/.comp` 源码
 - [x] time-driven 参数统一注入：`FrameContext::frameParams()` 暴露 `FrameParams`，示例改用 `frameParams().time_seconds`
 - [x] `samples/README.md` 记录示例与后续接口方向
+- [x] 示例命令行统一使用 CLI11：`--frames` / `--model` / `--items` 与自动生成的 `--help`
 - [x] `scene_benchmark`：对比 `Simple + CpuSorted` 与 `LargeScene + GpuDriven + GpuCull` 的 CPU 提交耗时
 - [x] `Renderer::createTexture` + `textured_quad` 示例：CPU 像素上传、采样与 `Material::setTexture` 路径
 - [x] `importTexture()`：从图片文件导入 RGBA8 像素，`textured_quad` 已改用该接口
@@ -95,6 +96,8 @@
 - [x] `postprocess` 示例：离屏 color texture + 全屏采样 pass，验证 RenderGraph 多 pass 资源依赖
 - [x] GPU timestamp 查询：`Renderer::gpuFrameTimeSeconds()`，帧槽复用时读取上一帧 GPU 时间；benchmark 输出 `gpu_last`
 - [x] `toon_model` 示例：分层卡通光照；`ReportsGpuFrameTimeWhenSupported` 覆盖 GPU 计时 API
+
+- [x] 示例默认使用 `data/` 高分辨率纹理、KTX 纹理数组与 skansen 天空盒；新增 `skybox` 示例
 
 ### 5. vulkan-cpp-demo 能力差距
 

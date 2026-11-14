@@ -1,10 +1,12 @@
 #include <loom/Loom.h>
 
+#include <CLI/CLI.hpp>
+
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
+#include <bit>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <span>
 #include <string>
 #include <utility>
@@ -19,11 +21,14 @@
 
 int main(int argc, char** argv) {
     int frames = 0;
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            frames = std::atoi(argv[++i]);
-        }
-    }
+    std::string texture_path =
+        std::string(LOOM_DATA_DIR) + "/images/wall.png";
+    CLI::App app{"Loom textured_model sample"};
+    app.add_option("--frames", frames,
+                   "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path,
+                   "Image file used as the model albedo");
+    CLI11_PARSE(app, argc, argv);
 
     loom::ObjImportOptions obj_options;
     obj_options.import_texcoords = true;
@@ -36,8 +41,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    auto imported_texture = loom::importTexture(
-        std::string(LOOM_TEXTURED_MODEL_ASSET_DIR) + "/checker.ppm");
+    auto imported_texture = loom::importTexture(texture_path);
     if (!imported_texture) {
         std::fprintf(stderr, "importTexture failed: %s\n",
                      imported_texture.error().message.c_str());
@@ -74,9 +78,12 @@ int main(int argc, char** argv) {
     }
     auto mesh = std::move(*mesh_result);
 
+    loom::TextureDesc texture_desc = imported_texture->desc;
+    texture_desc.mip_levels = std::max(
+        1u, static_cast<uint32_t>(std::bit_width(std::max(
+                imported_texture->desc.width, imported_texture->desc.height))));
     auto texture_result = renderer.createTexture(
-        imported_texture->desc,
-        std::span<const std::byte>(imported_texture->pixels));
+        texture_desc, std::span<const std::byte>(imported_texture->pixels));
     if (!texture_result) {
         std::fprintf(stderr, "createTexture failed: %s\n",
                      texture_result.error().message.c_str());

@@ -1,5 +1,8 @@
+# Shared asset root for samples that use the repository-level data/ folder.
+add_compile_definitions(LOOM_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+
 add_executable(loom_glfw_window glfw_window/Main.cpp)
-target_link_libraries(loom_glfw_window PRIVATE loom::glfw)
+target_link_libraries(loom_glfw_window PRIVATE loom::glfw loom::cli11)
 
 add_executable(loom_window loom_window/Main.cpp)
 target_link_libraries(loom_window PRIVATE loom::loom)
@@ -214,5 +217,13 @@ if(LOOM_VULKAN_FOUND)
         texture_ops LOOM_TEXOPS_SHADER_DIR
         texture_ops/shaders/ops.vert
         texture_ops/shaders/ops.frag
+    )
+
+    add_executable(skybox skybox/Main.cpp)
+    target_link_libraries(skybox PRIVATE loom::loom)
+    loom_compile_shaders(
+        skybox LOOM_SKYBOX_SHADER_DIR
+        skybox/shaders/skybox.vert
+        skybox/shaders/skybox.frag
     )
 endif()

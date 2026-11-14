@@ -1,10 +1,12 @@
 #include <loom/Loom.h>
 
+#include <CLI/CLI.hpp>
+
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <span>
 #include <string>
 #include <utility>
@@ -19,11 +21,14 @@
 
 int main(int argc, char** argv) {
     int frames = 0;
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            frames = std::atoi(argv[++i]);
-        }
-    }
+    std::string texture_path = std::string(LOOM_DATA_DIR) +
+                               "/images/texturearray_rocks_rgba.ktx";
+    CLI::App app{"Loom texture_array sample"};
+    app.add_option("--frames", frames,
+                   "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path,
+                   "Uncompressed KTX1 texture array to display");
+    CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
         .title = "Loom: Texture Array (KTX)",
@@ -47,8 +52,7 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto imported = loom::importKTX(
-        std::string(LOOM_ARRAY_ASSET_DIR) + "/arrays.ktx");
+    auto imported = loom::importKTX(texture_path);
     if (!imported) {
         std::fprintf(stderr, "importKTX failed: %s\n",
                      imported.error().message.c_str());
@@ -99,7 +103,8 @@ int main(int argc, char** argv) {
         .fragment_shader =
             std::string(LOOM_ARRAY_SHADER_DIR) + "/array.frag.spv",
         .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))},
-                            {2, static_cast<uint32_t>(sizeof(glm::mat4))}},
+                            {2, static_cast<uint32_t>(sizeof(glm::mat4))},
+                            {3, static_cast<uint32_t>(sizeof(glm::vec4))}},
         .image_views = {{0}},
         .cull_mode = loom::CullMode::None,
     });
@@ -113,6 +118,20 @@ int main(int argc, char** argv) {
     if (auto bound = material.get()->setTexture(0, texture.view()); !bound) {
         std::fprintf(stderr, "setTexture failed: %s\n",
                      bound.error().message.c_str());
+        return 1;
+    }
+
+    const float layer_count =
+        static_cast<float>(std::max(1u, imported->desc.array_layers));
+    const float columns = std::ceil(std::sqrt(layer_count));
+    const float rows = std::ceil(layer_count / columns);
+    const glm::vec4 layer_params(layer_count, columns, rows, 0.0f);
+    const std::span<const glm::vec4> layer_span(&layer_params, 1);
+    if (auto written =
+            material.get()->setUniform(3, std::as_bytes(layer_span));
+        !written) {
+        std::fprintf(stderr, "setUniform (layers) failed: %s\n",
+                     written.error().message.c_str());
         return 1;
     }
 

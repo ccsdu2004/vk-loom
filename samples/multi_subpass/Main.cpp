@@ -1,11 +1,12 @@
 #include <loom/Loom.h>
 #include <loom/builtin/Meshes.h>
 
+#include <CLI/CLI.hpp>
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <span>
 #include <string>
 #include <utility>
@@ -17,11 +18,10 @@
 
 int main(int argc, char** argv) {
     int frames = 0;
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            frames = std::atoi(argv[++i]);
-        }
-    }
+    CLI::App app{"Loom multi_subpass sample"};
+    app.add_option("--frames", frames,
+                   "Exit after N frames (0 = run until the window closes)");
+    CLI11_PARSE(app, argc, argv);
 
 #ifdef _WIN32
     _putenv_s("LOOM_FORCE_LEGACY_RENDER_PASS", "1");

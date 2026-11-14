@@ -23,6 +23,15 @@ target_include_directories(
 )
 target_link_libraries(loom_third_party INTERFACE loom_stb_image)
 
+# --- CLI11 (vendored, header-only) -----------------------------------------
+add_library(loom_cli11 INTERFACE)
+add_library(loom::cli11 ALIAS loom_cli11)
+target_include_directories(
+    loom_cli11 SYSTEM INTERFACE
+    "${CMAKE_CURRENT_SOURCE_DIR}/CLI11/include"
+)
+target_link_libraries(loom_third_party INTERFACE loom_cli11)
+
 # --- tinyobjloader (vendored) ----------------------------------------------
 add_library(loom_tinyobjloader STATIC tinyobjloader/tiny_obj_loader.cc)
 add_library(loom::tinyobjloader ALIAS loom_tinyobjloader)

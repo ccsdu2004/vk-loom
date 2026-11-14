@@ -8,6 +8,7 @@ Loom 的第三方依赖层。目标是让 `add_subdirectory(loom)` 的使用者�
 | 依赖 | 方式 | 版本 | 目标 | 许可证 |
 | --- | --- | --- | --- | --- |
 | glm | vendored | 0.9.9.9 | `loom::glm` | MIT，`glm/LICENSE.md` |
+| CLI11 | vendored（header-only） | 2.5.0 | `loom::cli11` | BSD-3-Clause，`CLI11/LICENSE` |
 | libktx | vendored | 3.0（reader 子集） | `loom::ktx` | Apache-2.0，`ktx/LICENSE.md` |
 | stb_image | vendored | 2.12 | `loom::stb_image` | public domain / MIT，`stb/stb_image.cpp` 头部 |
 | tinyobjloader | vendored | 2.0.0 | `loom::tinyobjloader` | MIT，`tinyobjloader/tiny_obj_loader.h` 头部 |
@@ -18,6 +19,7 @@ Loom 的第三方依赖层。目标是让 `add_subdirectory(loom)` 的使用者�
 
 `loom::third_party` 聚合以上依赖；`loom::loom` 后续会公开链接它。`loom::gtest` 只供
 `test/` 使用，链接 `GTest::gtest` 与 `GTest::gtest_main`，不进入 `loom::third_party`。
+`loom::cli11` 目前只被 `samples/` 使用，通过聚合目标提供头文件路径，核心库不依赖它。
 
 ## 来源
 
@@ -35,6 +37,7 @@ vendored 文件来自 `E:\project\vulkan-cpp-demo`（参考实现，HEAD `6c27fe
 - GLFW 来自 GLFW 3.5.1 官方 Windows 64-bit 二进制包，只保留头文件与静态库
   （`glfw3.lib` / `glfw3_mt.lib` / MinGW `libglfw3.a`）；目录细节见
   `glfw/README.loom.md`。
+- CLI11 来自 CLIUtils/CLI11 v2.5.0 官方发布，只使用 header-only 的 `include/` 目录。
 
 ## 构建
 

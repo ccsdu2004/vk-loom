@@ -2,14 +2,14 @@
 #include <loom/builtin/Meshes.h>
 #include <loom/policy/PresentPolicy.h>
 
+#include <CLI/CLI.hpp>
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <span>
 #include <string>
 #include <utility>
@@ -152,13 +152,12 @@ bool runBenchmark(loom::Window& window, loom::Profile profile,
 int main(int argc, char** argv) {
     uint32_t items = 2048;
     uint32_t frames = 60;
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--items") == 0 && i + 1 < argc) {
-            items = static_cast<uint32_t>(std::atoi(argv[++i]));
-        } else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            frames = static_cast<uint32_t>(std::atoi(argv[++i]));
-        }
-    }
+    CLI::App app{"Loom scene_benchmark sample"};
+    app.add_option("--items", items, "Number of render items")
+        ->check(CLI::PositiveNumber);
+    app.add_option("--frames", frames, "Number of timed frames")
+        ->check(CLI::PositiveNumber);
+    CLI11_PARSE(app, argc, argv);
     if (items == 0 || frames == 0) {
         std::fprintf(stderr, "items and frames must be non-zero\n");
         return 1;
