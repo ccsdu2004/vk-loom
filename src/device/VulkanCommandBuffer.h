@@ -70,6 +70,11 @@ public:
     void setColorAttachmentFormat(VkFormat format) noexcept {
         color_attachment_format_ = format;
     }
+    void setActiveRenderPass(VkRenderPass render_pass,
+                             uint32_t subpass_index) noexcept {
+        active_render_pass_ = render_pass;
+        active_subpass_ = subpass_index;
+    }
 
 private:
     void uploadUniforms(const Material& material, const MaterialGpuData& gpu,
@@ -92,6 +97,8 @@ private:
     bool                 depth_attachment_ = false;
     VkFormat             depth_format_ = VK_FORMAT_UNDEFINED;
     VkFormat             color_attachment_format_ = VK_FORMAT_UNDEFINED;
+    VkRenderPass         active_render_pass_ = VK_NULL_HANDLE;
+    uint32_t             active_subpass_ = 0;
 };
 
 }  // namespace loom::detail

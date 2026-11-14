@@ -741,6 +741,94 @@ TEST(Renderer, InputAttachmentReadsPreviousPassTexture) {
     EXPECT_GT(static_cast<int>((*pixels)[center + 0]), 5);
 }
 
+TEST(Renderer, MultiSubpassReadsPreviousSubpassOutput) {
+    ScopedEnvVar force_legacy("LOOM_FORCE_LEGACY_RENDER_PASS", "1");
+
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer multi subpass",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    ASSERT_TRUE(renderer.capabilities().subpass_input);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("input.frag.spv"),
+        .input_attachments = {
+            {0, loom::TextureFormat::RGBA8_UNORM}},
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+
+    loom::TextureHandle first_color;
+    loom::TextureHandle second_color;
+    loom::TextureHandle depth;
+    renderer.graph().clear();
+    renderer.graph().addPass("multi", [&](loom::PassBuilder& builder) {
+        first_color = builder.createTexture(
+            "first", loom::TextureDesc{
+                         .format = loom::TextureFormat::RGBA8_UNORM,
+                         .width = 64,
+                         .height = 64,
+                     });
+        second_color = builder.createTexture(
+            "second", loom::TextureDesc{
+                          .format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 64,
+                          .height = 64,
+                      });
+        depth = builder.createDepth("depth", loom::DepthDesc{
+                                                  .width = 64,
+                                                  .height = 64,
+                                              });
+        builder.write(loom::ResourceHandle{depth});
+
+        std::vector<loom::SubpassDesc> subpasses(2);
+        subpasses[0].color = first_color;
+        subpasses[1].color = second_color;
+        subpasses[1].inputs = {first_color};
+        subpasses[1].callback =
+            [&](loom::CommandBuffer& command_buffer,
+                const loom::FrameParams&) {
+                command_buffer.bindVertexBuffer(
+                    0, mesh->get()->vertexBuffer());
+                command_buffer.bindMaterial(material->view(),
+                                            mesh->get()->vertexLayout());
+                command_buffer.draw(3);
+            };
+        builder.setSubpasses(std::move(subpasses));
+    });
+    renderer.graph().addPass("present", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{second_color});
+        builder.writeSwapchain();
+    });
+
+    ASSERT_TRUE(first_color);
+    ASSERT_TRUE(second_color);
+    ASSERT_TRUE(depth);
+    ASSERT_TRUE(material->get()->setInputAttachment(0, first_color));
+
+    renderer.beginFrame();
+    renderer.endFrame();
+
+    auto pixels = renderer.readTexture(second_color);
+    ASSERT_TRUE(pixels);
+    ASSERT_EQ(pixels->size(), 64u * 64u * 4u);
+    const size_t center = (32u * 64u + 32u) * 4u;
+    EXPECT_GT(static_cast<int>((*pixels)[center + 2]),
+              static_cast<int>((*pixels)[center + 0]));
+    EXPECT_GT(static_cast<int>((*pixels)[center + 0]), 5);
+}
+
 TEST(Renderer, UploadsSingleChannelTexture) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer single channel texture",

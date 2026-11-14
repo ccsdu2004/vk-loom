@@ -28,6 +28,7 @@
 | `texel_buffer` | uniform texel buffer 与 `samplerBuffer` | `Renderer::createBufferView`、`Material::setBufferView`、`TexelBufferType` | buffer view 是类型化资源；材质显式声明 texel buffer binding |
 | `secondary_commands` | 复用 secondary command buffer 录制 compute | `Renderer::createRecordedCommands` / `recordCommands`、`CommandBuffer::executeCommands` | 录制与执行分离；每个 list 独立 pool，可在工作线程录制 |
 | `input_attachment` | legacy render pass 的 subpass input attachment | `PassBuilder::inputAttachment`、`MaterialDesc::input_attachments`、`setInputAttachment` | 输入附件是 pass 契约；仅 legacy render pass 路径可用 |
+| `multi_subpass` | 单个 render pass 内的多个 subpass | `PassBuilder::setSubpasses`、`SubpassDesc`、上一 subpass 输出作为 input attachment | 多 subpass 共享 render pass/framebuffer；subpass 依赖由后端生成 |
 
 ## 运行
 
@@ -53,6 +54,7 @@ build\samples\Debug\texture_array.exe --frames 3
 build\samples\Debug\texel_buffer.exe --frames 3
 build\samples\Debug\secondary_commands.exe --frames 3
 build\samples\Debug\input_attachment.exe --frames 3
+build\samples\Debug\multi_subpass.exe --frames 3
 ```
 
 `scene_benchmark` 默认计时 60 帧，建议用 Release 配置对比；Debug + validation

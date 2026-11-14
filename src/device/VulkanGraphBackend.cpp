@@ -105,6 +105,28 @@ VulkanGraphBackend::~VulkanGraphBackend() {
         vkDeviceWaitIdle(context_.device());
     }
     destroyFramebuffers();
+    if (cached_multi_framebuffer_ != VK_NULL_HANDLE) {
+        vkDestroyFramebuffer(context_.device(), cached_multi_framebuffer_,
+                             nullptr);
+        cached_multi_framebuffer_ = VK_NULL_HANDLE;
+    }
+    if (cached_multi_render_pass_ != VK_NULL_HANDLE) {
+        vkDestroyRenderPass(context_.device(), cached_multi_render_pass_,
+                            nullptr);
+        cached_multi_render_pass_ = VK_NULL_HANDLE;
+    }
+    cached_multi_signature_.clear();
+    for (const RetiredMultiPass& retired : retired_multi_passes_) {
+        if (retired.framebuffer != VK_NULL_HANDLE) {
+            vkDestroyFramebuffer(context_.device(), retired.framebuffer,
+                                 nullptr);
+        }
+        if (retired.render_pass != VK_NULL_HANDLE) {
+            vkDestroyRenderPass(context_.device(), retired.render_pass,
+                                nullptr);
+        }
+    }
+    retired_multi_passes_.clear();
     for (auto& [token, texture] : textures_) {
         if (token != nullptr) {
             static_cast<Texture*>(const_cast<void*>(token))
@@ -687,6 +709,7 @@ bool VulkanGraphBackend::beginPass(
             vk_command_buffer->setRenderingActive(true);
             vk_command_buffer->setDepthAttachment(has_depth, depth_format);
             vk_command_buffer->setColorAttachmentFormat(color_format);
+            vk_command_buffer->setActiveRenderPass(render_pass, 0);
         }
 
         Viewport viewport{};
@@ -745,6 +768,7 @@ bool VulkanGraphBackend::beginPass(
         vk_command_buffer->setDepthAttachment(depth_view != VK_NULL_HANDLE,
                                               depth_format);
         vk_command_buffer->setColorAttachmentFormat(color_format);
+        vk_command_buffer->setActiveRenderPass(VK_NULL_HANDLE, 0);
     }
 
     Viewport viewport{};
@@ -762,6 +786,461 @@ bool VulkanGraphBackend::beginPass(
     rendering_active_ = true;
     active_is_swapchain_ = swapchain;
     return true;
+}
+
+bool VulkanGraphBackend::beginMultiPass(
+    CommandBuffer& command_buffer, std::span<const SubpassBeginInfo> subpasses,
+    const void* depth_token) {
+    if (rendering_active_ || subpasses.empty()) {
+        return false;
+    }
+    if (swapchain_layouts_.size() != context_.imageCount()) {
+        swapchain_layouts_.resize(context_.imageCount(),
+                                  VK_IMAGE_LAYOUT_UNDEFINED);
+    }
+    if (current_image_ >= context_.imageCount()) {
+        return false;
+    }
+
+    EscapeHatch escape = command_buffer.escapeHatch();
+    auto native = reinterpret_cast<VkCommandBuffer>(escape.command_buffer());
+    if (native == VK_NULL_HANDLE) {
+        return false;
+    }
+
+    struct ColorAttachment {
+        const void*   token = nullptr;
+        bool          swapchain = false;
+        VkImageView   view = VK_NULL_HANDLE;
+        VkFormat      format = VK_FORMAT_UNDEFINED;
+    };
+    std::vector<ColorAttachment> color_attachments;
+    std::unordered_map<const void*, uint32_t> color_indices;
+    uint32_t swapchain_index = ~0u;
+    bool swapchain_transitioned = false;
+
+    auto resolve_color = [&](const SubpassBeginInfo& info) -> uint32_t {
+        if (info.swapchain) {
+            if (swapchain_index == ~0u) {
+                if (!swapchain_transitioned) {
+                    transitionSwapchain(
+                        command_buffer,
+                        VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
+                        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                        VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
+                    swapchain_transitioned = true;
+                }
+                ColorAttachment attachment;
+                attachment.swapchain = true;
+                attachment.view = context_.imageViews()[current_image_];
+                attachment.format = context_.swapchainFormat();
+                swapchain_index =
+                    static_cast<uint32_t>(color_attachments.size());
+                color_attachments.push_back(attachment);
+            }
+            return swapchain_index;
+        }
+        if (info.color == nullptr) {
+            return ~0u;
+        }
+        auto existing = color_indices.find(info.color);
+        if (existing != color_indices.end()) {
+            return existing->second;
+        }
+        auto found = textures_.find(info.color);
+        if (found == textures_.end()) {
+            return ~0u;
+        }
+        ColorAttachment attachment;
+        attachment.token = info.color;
+        attachment.view = found->second.view;
+        attachment.format = found->second.format;
+        const uint32_t index =
+            static_cast<uint32_t>(color_attachments.size());
+        color_attachments.push_back(attachment);
+        color_indices[info.color] = index;
+        return index;
+    };
+
+    std::vector<std::vector<uint32_t>> subpass_colors;
+    subpass_colors.reserve(subpasses.size());
+    for (const SubpassBeginInfo& info : subpasses) {
+        const uint32_t index = resolve_color(info);
+        if (index == ~0u && !info.swapchain && info.color == nullptr) {
+            return false;
+        }
+        subpass_colors.push_back({index});
+    }
+    if (color_attachments.empty() && depth_token == nullptr) {
+        return false;
+    }
+
+    uint32_t width = context_.extent().width;
+    uint32_t height = context_.extent().height;
+    VkFormat depth_format = VK_FORMAT_UNDEFINED;
+    VkImageView depth_view = VK_NULL_HANDLE;
+    if (depth_token != nullptr) {
+        auto found = textures_.find(depth_token);
+        if (found == textures_.end()) {
+            return false;
+        }
+        depth_view = found->second.view;
+        depth_format = found->second.format;
+        width = found->second.width;
+        height = found->second.height;
+    }
+    for (const ColorAttachment& attachment : color_attachments) {
+        if (attachment.token != nullptr) {
+            auto found = textures_.find(attachment.token);
+            if (found != textures_.end()) {
+                width = found->second.width;
+                height = found->second.height;
+                break;
+            }
+        }
+    }
+
+    struct ExternalInput {
+        const void* token = nullptr;
+        VkImageView view = VK_NULL_HANDLE;
+        VkFormat    format = VK_FORMAT_UNDEFINED;
+    };
+    std::vector<ExternalInput> external_inputs;
+    std::unordered_map<const void*, uint32_t> external_indices;
+    const uint32_t first_external_index =
+        static_cast<uint32_t>(color_attachments.size()) +
+        (depth_view != VK_NULL_HANDLE ? 1u : 0u);
+
+    std::vector<std::vector<uint32_t>> subpass_inputs;
+    subpass_inputs.reserve(subpasses.size());
+    for (const SubpassBeginInfo& info : subpasses) {
+        std::vector<uint32_t> inputs;
+        inputs.reserve(info.inputs.size());
+        for (const void* token : info.inputs) {
+            auto color = color_indices.find(token);
+            if (color != color_indices.end()) {
+                inputs.push_back(color->second);
+                continue;
+            }
+            auto existing = external_indices.find(token);
+            if (existing != external_indices.end()) {
+                inputs.push_back(existing->second);
+                continue;
+            }
+            auto found = textures_.find(token);
+            if (found == textures_.end()) {
+                return false;
+            }
+            const uint32_t index =
+                first_external_index +
+                static_cast<uint32_t>(external_inputs.size());
+            ExternalInput input;
+            input.token = token;
+            input.view = found->second.view;
+            input.format = found->second.format;
+            external_inputs.push_back(input);
+            external_indices[token] = index;
+            inputs.push_back(index);
+        }
+        subpass_inputs.push_back(std::move(inputs));
+    }
+
+    std::vector<VkAttachmentDescription> attachments;
+    attachments.reserve(color_attachments.size() +
+                        (depth_view != VK_NULL_HANDLE ? 1u : 0u) +
+                        external_inputs.size());
+    for (const ColorAttachment& color : color_attachments) {
+        VkAttachmentDescription attachment{};
+        attachment.format = color.format;
+        attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        attachment.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        attachments.push_back(attachment);
+    }
+    if (depth_view != VK_NULL_HANDLE) {
+        const bool stencil = hasStencilComponent(depth_format);
+        VkAttachmentDescription attachment{};
+        attachment.format = depth_format;
+        attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        attachment.stencilLoadOp =
+            stencil ? VK_ATTACHMENT_LOAD_OP_CLEAR
+                    : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachment.stencilStoreOp =
+            stencil ? VK_ATTACHMENT_STORE_OP_STORE
+                    : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachment.initialLayout =
+            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        attachment.finalLayout = attachment.initialLayout;
+        attachments.push_back(attachment);
+    }
+    for (const ExternalInput& input : external_inputs) {
+        VkAttachmentDescription attachment{};
+        attachment.format = input.format;
+        attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachment.initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        attachment.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        attachments.push_back(attachment);
+    }
+
+    const uint32_t depth_index = static_cast<uint32_t>(
+        color_attachments.size() + external_inputs.size());
+    std::vector<std::vector<VkAttachmentReference>> color_refs;
+    std::vector<std::vector<VkAttachmentReference>> input_refs;
+    color_refs.reserve(subpasses.size());
+    input_refs.reserve(subpasses.size());
+    std::vector<VkSubpassDescription> descriptions;
+    descriptions.reserve(subpasses.size());
+    for (size_t index = 0; index < subpasses.size(); ++index) {
+        std::vector<VkAttachmentReference> colors;
+        colors.reserve(subpass_colors[index].size());
+        for (uint32_t attachment : subpass_colors[index]) {
+            if (attachment == ~0u) {
+                continue;
+            }
+            VkAttachmentReference reference{};
+            reference.attachment = attachment;
+            reference.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            colors.push_back(reference);
+        }
+        std::vector<VkAttachmentReference> inputs;
+        inputs.reserve(subpass_inputs[index].size());
+        for (uint32_t attachment : subpass_inputs[index]) {
+            VkAttachmentReference reference{};
+            reference.attachment = attachment;
+            reference.layout =
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            inputs.push_back(reference);
+        }
+        color_refs.push_back(std::move(colors));
+        input_refs.push_back(std::move(inputs));
+
+        VkSubpassDescription description{};
+        description.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+        description.colorAttachmentCount =
+            static_cast<uint32_t>(color_refs.back().size());
+        description.pColorAttachments =
+            color_refs.back().empty() ? nullptr : color_refs.back().data();
+        description.inputAttachmentCount =
+            static_cast<uint32_t>(input_refs.back().size());
+        description.pInputAttachments =
+            input_refs.back().empty() ? nullptr : input_refs.back().data();
+        if (depth_view != VK_NULL_HANDLE) {
+            static thread_local VkAttachmentReference depth_reference{};
+            depth_reference.attachment = depth_index;
+            depth_reference.layout =
+                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+            description.pDepthStencilAttachment = &depth_reference;
+        }
+        descriptions.push_back(description);
+    }
+
+    std::vector<VkSubpassDependency> dependencies;
+    VkSubpassDependency external{};
+    external.srcSubpass = VK_SUBPASS_EXTERNAL;
+    external.dstSubpass = 0;
+    external.srcStageMask = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+    external.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                            VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    external.srcAccessMask = 0;
+    external.dstAccessMask =
+        VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+        VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+        VK_ACCESS_INPUT_ATTACHMENT_READ_BIT |
+        VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    dependencies.push_back(external);
+    for (uint32_t index = 0; index + 1 < subpasses.size(); ++index) {
+        VkSubpassDependency dependency{};
+        dependency.srcSubpass = index;
+        dependency.dstSubpass = index + 1;
+        dependency.srcStageMask =
+            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+            VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        dependency.dstStageMask =
+            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+            VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        dependency.srcAccessMask =
+            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        dependency.dstAccessMask =
+            VK_ACCESS_INPUT_ATTACHMENT_READ_BIT |
+            VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        dependencies.push_back(dependency);
+    }
+
+    std::vector<const void*> signature;
+    signature.reserve(subpasses.size() * 4 + 1);
+    for (const SubpassBeginInfo& info : subpasses) {
+        signature.push_back(
+            info.swapchain ? reinterpret_cast<const void*>(uintptr_t{1})
+                           : nullptr);
+        signature.push_back(info.color);
+        for (const void* input : info.inputs) {
+            signature.push_back(input);
+        }
+    }
+    signature.push_back(depth_token);
+
+    VkRenderPass render_pass = cached_multi_render_pass_;
+    const bool reuse = render_pass != VK_NULL_HANDLE &&
+                       cached_multi_signature_ == signature;
+    if (!reuse) {
+        if (cached_multi_render_pass_ != VK_NULL_HANDLE) {
+            vkDeviceWaitIdle(context_.device());
+            for (const RetiredMultiPass& retired :
+                 retired_multi_passes_) {
+                if (retired.framebuffer != VK_NULL_HANDLE) {
+                    vkDestroyFramebuffer(context_.device(),
+                                         retired.framebuffer, nullptr);
+                }
+            }
+            retired_multi_passes_.clear();
+            vkDestroyRenderPass(context_.device(),
+                                cached_multi_render_pass_, nullptr);
+            cached_multi_render_pass_ = VK_NULL_HANDLE;
+            cached_multi_signature_.clear();
+        }
+
+        VkRenderPassCreateInfo pass_info{};
+        pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+        pass_info.attachmentCount =
+            static_cast<uint32_t>(attachments.size());
+        pass_info.pAttachments =
+            attachments.empty() ? nullptr : attachments.data();
+        pass_info.subpassCount =
+            static_cast<uint32_t>(descriptions.size());
+        pass_info.pSubpasses = descriptions.data();
+        pass_info.dependencyCount =
+            static_cast<uint32_t>(dependencies.size());
+        pass_info.pDependencies = dependencies.data();
+
+        render_pass = VK_NULL_HANDLE;
+        if (vkCreateRenderPass(context_.device(), &pass_info, nullptr,
+                               &render_pass) != VK_SUCCESS) {
+            return false;
+        }
+        cached_multi_render_pass_ = render_pass;
+        cached_multi_signature_ = signature;
+    }
+
+    std::vector<VkImageView> framebuffer_attachments;
+    framebuffer_attachments.reserve(attachments.size());
+    for (const ColorAttachment& color : color_attachments) {
+        framebuffer_attachments.push_back(color.view);
+    }
+    if (depth_view != VK_NULL_HANDLE) {
+        framebuffer_attachments.push_back(depth_view);
+    }
+    for (const ExternalInput& input : external_inputs) {
+        framebuffer_attachments.push_back(input.view);
+    }
+
+    VkFramebufferCreateInfo framebuffer_info{};
+    framebuffer_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+    framebuffer_info.renderPass = render_pass;
+    framebuffer_info.attachmentCount =
+        static_cast<uint32_t>(framebuffer_attachments.size());
+    framebuffer_info.pAttachments = framebuffer_attachments.data();
+    framebuffer_info.width = width;
+    framebuffer_info.height = height;
+    framebuffer_info.layers = 1;
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    if (vkCreateFramebuffer(context_.device(), &framebuffer_info, nullptr,
+                            &framebuffer) != VK_SUCCESS) {
+        return false;
+    }
+
+    std::vector<VkClearValue> clear_values(attachments.size());
+    for (size_t index = 0; index < color_attachments.size(); ++index) {
+        clear_values[index].color = {{0.08f, 0.09f, 0.12f, 1.0f}};
+    }
+    if (depth_view != VK_NULL_HANDLE) {
+        clear_values[depth_index].depthStencil.depth = 1.0f;
+        clear_values[depth_index].depthStencil.stencil = 0;
+    }
+
+    VkRenderPassBeginInfo begin_info{};
+    begin_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    begin_info.renderPass = render_pass;
+    begin_info.framebuffer = framebuffer;
+    begin_info.renderArea.extent = {width, height};
+    begin_info.clearValueCount =
+        static_cast<uint32_t>(clear_values.size());
+    begin_info.pClearValues = clear_values.data();
+    vkCmdBeginRenderPass(native, &begin_info, VK_SUBPASS_CONTENTS_INLINE);
+
+    bool has_swapchain = false;
+    VkFormat first_format = VK_FORMAT_UNDEFINED;
+    for (const ColorAttachment& color : color_attachments) {
+        has_swapchain = has_swapchain || color.swapchain;
+        if (first_format == VK_FORMAT_UNDEFINED) {
+            first_format = color.format;
+        }
+    }
+
+    if (auto* vk_command_buffer =
+            dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
+        vk_command_buffer->setRenderingActive(true);
+        vk_command_buffer->setDepthAttachment(depth_view != VK_NULL_HANDLE,
+                                              depth_format);
+        vk_command_buffer->setColorAttachmentFormat(first_format);
+        vk_command_buffer->setActiveRenderPass(render_pass, 0);
+    }
+
+    Viewport viewport{};
+    viewport.width = static_cast<float>(width);
+    viewport.height = static_cast<float>(height);
+    viewport.min_depth = 0.0f;
+    viewport.max_depth = 1.0f;
+    command_buffer.setViewport(viewport);
+
+    Rect2D scissor{};
+    scissor.width = width;
+    scissor.height = height;
+    command_buffer.setScissor(scissor);
+
+    rendering_active_ = true;
+    active_is_swapchain_ = has_swapchain;
+    active_render_pass_ = render_pass;
+    multi_subpass_render_pass_ = render_pass;
+    multi_subpass_framebuffer_ = framebuffer;
+    multi_subpass_index_ = 0;
+    return true;
+}
+
+void VulkanGraphBackend::nextSubpass(CommandBuffer& command_buffer) {
+    if (!rendering_active_ || multi_subpass_render_pass_ == VK_NULL_HANDLE) {
+        return;
+    }
+    EscapeHatch escape = command_buffer.escapeHatch();
+    auto native = reinterpret_cast<VkCommandBuffer>(escape.command_buffer());
+    if (native == VK_NULL_HANDLE) {
+        return;
+    }
+    vkCmdNextSubpass(native, VK_SUBPASS_CONTENTS_INLINE);
+    ++multi_subpass_index_;
+    if (auto* vk_command_buffer =
+            dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
+        vk_command_buffer->setActiveRenderPass(multi_subpass_render_pass_,
+                                               multi_subpass_index_);
+    }
 }
 
 void VulkanGraphBackend::endPass(CommandBuffer& command_buffer) {
@@ -783,7 +1262,16 @@ void VulkanGraphBackend::endPass(CommandBuffer& command_buffer) {
         vk_command_buffer->setRenderingActive(false);
         vk_command_buffer->setDepthAttachment(false, VK_FORMAT_UNDEFINED);
         vk_command_buffer->setColorAttachmentFormat(VK_FORMAT_UNDEFINED);
+        vk_command_buffer->setActiveRenderPass(VK_NULL_HANDLE, 0);
     }
+
+    if (multi_subpass_framebuffer_ != VK_NULL_HANDLE) {
+        retired_multi_passes_.push_back(
+            {VK_NULL_HANDLE, multi_subpass_framebuffer_, frame_counter_});
+    }
+    multi_subpass_render_pass_ = VK_NULL_HANDLE;
+    multi_subpass_framebuffer_ = VK_NULL_HANDLE;
+    multi_subpass_index_ = 0;
 
     active_render_pass_ = VK_NULL_HANDLE;
     rendering_active_ = false;
@@ -849,6 +1337,28 @@ void VulkanGraphBackend::preparePresent(CommandBuffer& command_buffer,
 
 void VulkanGraphBackend::onSwapchainRecreated() {
     destroyFramebuffers();
+    if (cached_multi_framebuffer_ != VK_NULL_HANDLE) {
+        vkDestroyFramebuffer(context_.device(), cached_multi_framebuffer_,
+                             nullptr);
+        cached_multi_framebuffer_ = VK_NULL_HANDLE;
+    }
+    if (cached_multi_render_pass_ != VK_NULL_HANDLE) {
+        vkDestroyRenderPass(context_.device(), cached_multi_render_pass_,
+                            nullptr);
+        cached_multi_render_pass_ = VK_NULL_HANDLE;
+    }
+    cached_multi_signature_.clear();
+    for (const RetiredMultiPass& retired : retired_multi_passes_) {
+        if (retired.framebuffer != VK_NULL_HANDLE) {
+            vkDestroyFramebuffer(context_.device(), retired.framebuffer,
+                                 nullptr);
+        }
+        if (retired.render_pass != VK_NULL_HANDLE) {
+            vkDestroyRenderPass(context_.device(), retired.render_pass,
+                                nullptr);
+        }
+    }
+    retired_multi_passes_.clear();
     swapchain_layouts_.assign(context_.imageCount(),
                               VK_IMAGE_LAYOUT_UNDEFINED);
     current_image_ = 0;
@@ -897,6 +1407,23 @@ void VulkanGraphBackend::onSwapchainRecreated() {
 }
 
 void VulkanGraphBackend::setFrameImage(uint32_t image_index) {
+    ++frame_counter_;
+    for (auto it = retired_multi_passes_.begin();
+         it != retired_multi_passes_.end();) {
+        if (it->frame + 2 <= frame_counter_) {
+            if (it->framebuffer != VK_NULL_HANDLE) {
+                vkDestroyFramebuffer(context_.device(), it->framebuffer,
+                                     nullptr);
+            }
+            if (it->render_pass != VK_NULL_HANDLE) {
+                vkDestroyRenderPass(context_.device(), it->render_pass,
+                                    nullptr);
+            }
+            it = retired_multi_passes_.erase(it);
+        } else {
+            ++it;
+        }
+    }
     if (image_index != current_image_) {
         current_image_ = image_index;
         present_prepared_ = false;

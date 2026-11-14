@@ -157,6 +157,16 @@ if(LOOM_VULKAN_FOUND)
         custom_sampler/shaders/sampler.frag
     )
 
+    add_executable(multi_subpass multi_subpass/Main.cpp)
+    target_link_libraries(multi_subpass PRIVATE loom::loom)
+    loom_compile_shaders(
+        multi_subpass LOOM_MULTI_SUBPASS_SHADER_DIR
+        multi_subpass/shaders/scene.vert
+        multi_subpass/shaders/scene.frag
+        multi_subpass/shaders/composite.vert
+        multi_subpass/shaders/composite.frag
+    )
+
     add_executable(input_attachment input_attachment/Main.cpp)
     target_link_libraries(input_attachment PRIVATE loom::loom)
     loom_compile_shaders(

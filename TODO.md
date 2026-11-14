@@ -117,7 +117,7 @@
 #### 5.3 管线与命令录制
 
 - [x] Input attachment（legacy render pass 单 subpass）：`MaterialDesc::input_attachments`、`PassBuilder::inputAttachment`、`BackendPolicy::supportsSubpassInput()` 门控、`samples/input_attachment`
-- [ ] 多 subpass：同一 render pass 内多个 subpass 及 subpass 依赖 / 布局转换
+- [x] 多 subpass：`PassBuilder::setSubpasses`、同一 render pass 内多个 subpass、subpass 依赖 / layout 转换与上一 subpass 输出作为 input attachment（`samples/multi_subpass`）
 - [x] Secondary command buffers：`Renderer::createRecordedCommands` / `recordCommands` + `CommandBuffer::executeCommands`；支持多线程录制（compute/transfer pass）
 - [x] Push descriptors（`VK_KHR_push_descriptor`；`MaterialDesc::push_descriptors`，不支持时创建失败，可用 `LOOM_DISABLE_PUSH_DESCRIPTOR` 验证回退）
 - [x] Uniform / storage texel buffer：`BufferView` + descriptor 类型（`Renderer::createBufferView`、`Material::setBufferView`）

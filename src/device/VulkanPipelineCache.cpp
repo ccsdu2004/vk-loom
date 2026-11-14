@@ -244,7 +244,8 @@ VkCullModeFlags VulkanPipelineCache::toVulkanCull(CullMode mode) noexcept {
 
 VkPipeline VulkanPipelineCache::createPipeline(
     const MaterialGpuData& material, const VertexLayout& layout,
-    bool has_depth, VkFormat depth_format, VkFormat color_format) {
+    bool has_depth, VkFormat depth_format, VkFormat color_format,
+    VkRenderPass render_pass, uint32_t subpass_index) {
     const VkDevice device = context_.device();
 
     std::vector<VkPipelineShaderStageCreateInfo> stages;
@@ -457,7 +458,10 @@ VkPipeline VulkanPipelineCache::createPipeline(
     create_info.pDynamicState = &dynamic;
     create_info.layout = toLayout(material.pipeline_layout);
 
-    if (context_.supportsDynamicRendering()) {
+    if (render_pass != VK_NULL_HANDLE) {
+        create_info.renderPass = render_pass;
+        create_info.subpass = subpass_index;
+    } else if (context_.supportsDynamicRendering()) {
         if (!input_formats.empty()) {
             return VK_NULL_HANDLE;
         }
@@ -545,11 +549,10 @@ VkRenderPass VulkanPipelineCache::getOrCreateRenderPass(
     return render_pass;
 }
 
-VkPipeline VulkanPipelineCache::getOrCreate(const MaterialGpuData& material,
-                                            const VertexLayout& layout,
-                                            bool has_depth,
-                                            VkFormat depth_format,
-                                            VkFormat color_format) {
+VkPipeline VulkanPipelineCache::getOrCreate(
+    const MaterialGpuData& material, const VertexLayout& layout,
+    bool has_depth, VkFormat depth_format, VkFormat color_format,
+    VkRenderPass render_pass, uint32_t subpass_index) {
     if (context_.device() == VK_NULL_HANDLE ||
         material.vertex_shader == nullptr ||
         material.fragment_shader == nullptr ||
@@ -559,14 +562,16 @@ VkPipeline VulkanPipelineCache::getOrCreate(const MaterialGpuData& material,
 
     std::lock_guard<std::mutex> lock(mutex_);
     const PipelineKey key{&material, hashLayout(layout), has_depth,
-                          depth_format, color_format};
+                          depth_format, color_format, render_pass,
+                          subpass_index};
     auto found = pipelines_.find(key);
     if (found != pipelines_.end()) {
         return found->second;
     }
 
-    VkPipeline pipeline = createPipeline(material, layout, has_depth,
-                                         depth_format, color_format);
+    VkPipeline pipeline =
+        createPipeline(material, layout, has_depth, depth_format,
+                       color_format, render_pass, subpass_index);
     if (pipeline != VK_NULL_HANDLE) {
         pipelines_.emplace(key, pipeline);
     }

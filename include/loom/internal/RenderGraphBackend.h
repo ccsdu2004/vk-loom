@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <span>
+#include <vector>
 
 namespace loom::detail {
 
@@ -19,6 +20,12 @@ enum class GraphResourceUsage : uint8_t {
     TransferSrc,
     TransferDst,
     Present,
+};
+
+struct SubpassBeginInfo {
+    bool                     swapchain = false;
+    const void*              color = nullptr;
+    std::vector<const void*> inputs;
 };
 
 class RenderGraphBackend {
@@ -44,6 +51,19 @@ public:
         (void)depth;
         (void)input_attachments;
         return false;
+    }
+
+    virtual bool beginMultiPass(
+        CommandBuffer& command_buffer,
+        std::span<const SubpassBeginInfo> subpasses, const void* depth) {
+        (void)command_buffer;
+        (void)subpasses;
+        (void)depth;
+        return false;
+    }
+
+    virtual void nextSubpass(CommandBuffer& command_buffer) {
+        (void)command_buffer;
     }
 
     virtual void endPass(CommandBuffer& command_buffer) {

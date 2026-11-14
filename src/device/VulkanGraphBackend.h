@@ -39,6 +39,10 @@ public:
         CommandBuffer& command_buffer, bool swapchain, const void* color,
         const void* depth,
         std::span<const void*> input_attachments = {}) override;
+    bool beginMultiPass(CommandBuffer& command_buffer,
+                        std::span<const SubpassBeginInfo> subpasses,
+                        const void* depth) override;
+    void nextSubpass(CommandBuffer& command_buffer) override;
     void endPass(CommandBuffer& command_buffer) override;
     void preparePresent(CommandBuffer& command_buffer,
                         uint32_t image_index) override;
@@ -99,6 +103,19 @@ private:
     std::map<RenderPassKey, VkRenderPass> render_passes_;
     std::map<FramebufferKey, VkFramebuffer> framebuffers_;
     VkRenderPass active_render_pass_ = VK_NULL_HANDLE;
+    VkRenderPass multi_subpass_render_pass_ = VK_NULL_HANDLE;
+    VkFramebuffer multi_subpass_framebuffer_ = VK_NULL_HANDLE;
+    uint32_t     multi_subpass_index_ = 0;
+    VkRenderPass cached_multi_render_pass_ = VK_NULL_HANDLE;
+    VkFramebuffer cached_multi_framebuffer_ = VK_NULL_HANDLE;
+    std::vector<const void*> cached_multi_signature_;
+    struct RetiredMultiPass {
+        VkRenderPass  render_pass = VK_NULL_HANDLE;
+        VkFramebuffer framebuffer = VK_NULL_HANDLE;
+        uint64_t      frame = 0;
+    };
+    std::vector<RetiredMultiPass> retired_multi_passes_;
+    uint64_t frame_counter_ = 0;
     std::vector<VkImageLayout> swapchain_layouts_;
     uint32_t current_image_ = 0;
     bool     rendering_active_ = false;

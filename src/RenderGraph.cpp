@@ -155,9 +155,17 @@ struct RenderGraph::Impl {
         std::vector<uint32_t> dependencies;
         std::vector<uint32_t> dependents;
 
+        struct Subpass {
+            bool         write_swapchain = false;
+            uint32_t     color = kInvalidResource;
+            std::vector<uint32_t> inputs;
+            std::function<void(CommandBuffer&, const FrameParams&)> callback;
+        };
+
         std::optional<Camera> camera;
         std::vector<MaterialHandle> submit_batches;
         std::function<void(CommandBuffer&, const FrameParams&)> callback;
+        std::vector<Subpass> subpasses;
 
         bool write_swapchain = false;
         bool has_undeclared_resource = false;
@@ -640,8 +648,53 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
             input_attachments.push_back(impl_->resources[resource].pointer);
         }
 
+        FrameParams pass_params = params;
+        if (pass.camera.has_value()) {
+            pass_params.view_matrix = pass.camera->view();
+            pass_params.projection_matrix = pass.camera->projection();
+            pass_params.camera_position = pass.camera->position();
+        }
+
         if (impl_->pass_timing) {
             impl_->pass_timing(pass_index, pass.name, true);
+        }
+
+        if (!pass.subpasses.empty() && impl_->backend != nullptr) {
+            std::vector<detail::SubpassBeginInfo> subpass_infos;
+            subpass_infos.reserve(pass.subpasses.size());
+            for (const Impl::Pass::Subpass& subpass : pass.subpasses) {
+                detail::SubpassBeginInfo info;
+                info.swapchain = subpass.write_swapchain;
+                if (subpass.color != Impl::kInvalidResource) {
+                    info.color =
+                        impl_->resources[subpass.color].pointer;
+                }
+                info.inputs.reserve(subpass.inputs.size());
+                for (uint32_t resource : subpass.inputs) {
+                    info.inputs.push_back(
+                        impl_->resources[resource].pointer);
+                }
+                subpass_infos.push_back(std::move(info));
+            }
+
+            const bool rendering = impl_->backend->beginMultiPass(
+                command_buffer, subpass_infos, depth_attachment);
+            for (size_t index = 0; index < pass.subpasses.size(); ++index) {
+                if (index > 0 && rendering) {
+                    impl_->backend->nextSubpass(command_buffer);
+                }
+                if (pass.subpasses[index].callback) {
+                    pass.subpasses[index].callback(command_buffer,
+                                                   pass_params);
+                }
+            }
+            if (rendering) {
+                impl_->backend->endPass(command_buffer);
+            }
+            if (impl_->pass_timing) {
+                impl_->pass_timing(pass_index, pass.name, false);
+            }
+            continue;
         }
 
         bool rendering = false;
@@ -649,13 +702,6 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
             rendering = impl_->backend->beginPass(
                 command_buffer, pass.write_swapchain, color_attachment,
                 depth_attachment, input_attachments);
-        }
-
-        FrameParams pass_params = params;
-        if (pass.camera.has_value()) {
-            pass_params.view_matrix = pass.camera->view();
-            pass_params.projection_matrix = pass.camera->projection();
-            pass_params.camera_position = pass.camera->position();
         }
 
         if (pass.callback) {
@@ -913,6 +959,42 @@ void PassBuilder::inputAttachment(ResourceHandle resource) {
 
 void PassBuilder::writeSwapchain() {
     state_->graph->passes[state_->pass_index].write_swapchain = true;
+}
+
+void PassBuilder::setSubpasses(std::vector<SubpassDesc> subpasses) {
+    RenderGraph::Impl::Pass& pass =
+        state_->graph->passes[state_->pass_index];
+    pass.subpasses.clear();
+    pass.subpasses.reserve(subpasses.size());
+    for (SubpassDesc& desc : subpasses) {
+        RenderGraph::Impl::Pass::Subpass subpass;
+        subpass.write_swapchain = desc.write_swapchain;
+        subpass.callback = std::move(desc.callback);
+        if (desc.write_swapchain) {
+            pass.write_swapchain = true;
+        }
+        if (desc.color) {
+            state_->graph->recordAccess(
+                state_->pass_index, ResourceHandle{desc.color},
+                &RenderGraph::Impl::Pass::writes, nullptr);
+            subpass.color = state_->graph->resolve(ResourceHandle{desc.color});
+        }
+        for (const TextureHandle& input : desc.inputs) {
+            if (!input) {
+                continue;
+            }
+            state_->graph->recordAccess(
+                state_->pass_index, ResourceHandle{input}, nullptr,
+                &RenderGraph::Impl::Pass::reads);
+            const uint32_t id =
+                state_->graph->resolve(ResourceHandle{input});
+            if (id != RenderGraph::Impl::kInvalidResource) {
+                pass.input_attachments.push_back(id);
+                subpass.inputs.push_back(id);
+            }
+        }
+        pass.subpasses.push_back(std::move(subpass));
+    }
 }
 
 void PassBuilder::submitItems(MaterialHandle override_material) {
