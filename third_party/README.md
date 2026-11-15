@@ -19,9 +19,11 @@ Loom 的第三方依赖层。目标是让 `add_subdirectory(loom)` 的使用者�
 | VulkanMemoryAllocator | `find_path(vk_mem_alloc.h)`（优先 Vulkan SDK 的 `Include/vma`），找不到时 FetchContent | v3.4.0（SDK / fetch） | `loom::vma` | MIT |
 | Vulkan | `find_package(Vulkan)` | 使用者安装的 SDK | `Vulkan::Vulkan` | Apache-2.0 / Khronos |
 
-`loom::third_party` 聚合以上依赖；`loom::loom` 后续会公开链接它。`loom::gtest` 只供
-`test/` 使用，链接 `GTest::gtest` 与 `GTest::gtest_main`，不进入 `loom::third_party`。
-`loom::cli11` 目前只被 `samples/` 使用，通过聚合目标提供头文件路径，核心库不依赖它。
+`loom::third_party` 聚合以上依赖，供 `samples/` 与 `test/` 使用。核心 `loom` 只公开
+`loom::glm` 与 `Threads`，GLFW / Vulkan / VMA 以 PRIVATE 方式链接；
+`loom::import` 独立承载 importer，并 PRIVATE 链接 tinygltf / stb_image / ktx /
+tinyobjloader。`loom::gtest` 只供 `test/` 使用，链接 `GTest::gtest` 与
+`GTest::gtest_main`，不进入 `loom::third_party`。`loom::cli11` 只被 `samples/` 使用。
 
 ## 来源
 

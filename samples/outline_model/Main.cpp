@@ -1,4 +1,5 @@
 #include <loom/Loom.h>
+#include <loom/LoomImport.h>
 #include <loom/policy/SubmitPolicy.h>
 
 #include <CLI/CLI.hpp>

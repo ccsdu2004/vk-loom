@@ -1,12 +1,12 @@
 include(GoogleTest)
 
 add_executable(window_contract contract/WindowContract.cpp)
-target_link_libraries(window_contract PRIVATE loom::loom loom::gtest)
+target_link_libraries(window_contract PRIVATE loom::loom loom::glfw loom::gtest)
 # Requires a windowing session; skip with `ctest -LE requires_display`.
 gtest_discover_tests(window_contract PROPERTIES LABELS "requires_display")
 
 add_executable(data_contract contract/DataContract.cpp)
-target_link_libraries(data_contract PRIVATE loom::loom loom::gtest)
+target_link_libraries(data_contract PRIVATE loom::loom loom::import loom::gtest)
 target_compile_definitions(
     data_contract PRIVATE
     LOOM_TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
@@ -63,7 +63,7 @@ gtest_discover_tests(render_graph_contract)
 
 if(LOOM_VULKAN_FOUND)
     add_executable(renderer_contract contract/RendererContract.cpp)
-    target_link_libraries(renderer_contract PRIVATE loom::loom loom::gtest)
+    target_link_libraries(renderer_contract PRIVATE loom::loom Vulkan::Vulkan loom::gtest)
     target_compile_definitions(
         renderer_contract PRIVATE
         LOOM_TEST_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"

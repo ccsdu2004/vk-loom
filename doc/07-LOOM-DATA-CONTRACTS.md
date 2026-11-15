@@ -295,6 +295,8 @@ MeshData cube();
 - `cube()` 的顶点法线按"每个面独立法线"生成（24 顶点），不是"共享顶点平滑法线"（8 顶点）。
 - `builtin::` 命名空间下的一切都是**示例/调试用途**，不承诺生产环境适用（见 `02-LOOM-NON-GOALS.md`）。
 
+> Import API 由 `include/loom/LoomImport.h` 聚合；使用 importer 的 target 必须链接 `loom::import`。`Loom.h` 不再包含 importer 头。
+
 ### 1.7 `importObj`
 
 ```

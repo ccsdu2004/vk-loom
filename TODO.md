@@ -102,6 +102,7 @@
 - [x] glTF / GLB 导入：`importGLTF()` 合并默认场景的 triangle primitive，应用节点变换，支持可选 TEXCOORD_0；新增 `gltf_model` 示例与契约测试
 - [x] `samples/common/FrameLoop.h`：统一示例的 poll / beginFrame / endFrame 帧循环，`multi_pipeline` 已改用
 - [x] `samples/common/FreeTypeText.h`：共享字形图集、UTF-8 布局、样式与 GPU text renderer
+- [x] importer 分库：新增 `loom::import`，核心 `loom` 不再链接 importer 依赖；`LoomImport.h` 聚合 import 头
 
 ### 5. vulkan-cpp-demo 能力差距
 
@@ -148,7 +149,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 34 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 36 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -159,7 +160,7 @@
 - [ ] `point_lights`：多点光源前向光照（逐光源衰减与范围）
 - [x] `pbr_material`：metallic-roughness PBR + 多材质球体 + ACES tonemap
 - [ ] `normal_mapping`：法线 / 粗糙度贴图与切线空间
-- [ ] `ibl_pbr`：skansen 环境贴图 irradiance / prefilter / BRDF LUT
+- [x] `ibl_pbr`：skansen 环境图、mip 近似 irradiance、粗糙度预过滤高光与天空盒背景
 - [ ] `deferred_lighting`：G-buffer + 延迟光照 pass
 - [ ] `tiled_light_culling`：compute tile light list + 前向 / 延迟光照
 
@@ -168,7 +169,7 @@
 - [x] `freetype_text`：FreeType 字形图集、UTF-8 解码、多种字号 / 颜色 / 粗体 / 斜体 / 下划线 / 删除线（`data/fonts` 子模块）
 - [x] `text_sdf`：FreeType SDF 字形、清晰缩放、填充与轮廓（`GlyphRenderMode::Sdf`）
 - [x] `text_layout`：UTF-8 自动换行、左 / 中 / 右对齐，多文本块共享字形图集与 draw range
-- [ ] `text_3d`：世界空间文字 / billboard 文字
+- [x] `text_3d`：世界空间文字与 billboard 文字，手工生成 3D 顶点网格
 - [x] `ui_overlay`：2D 半透明面板、背景图、图标按钮与 FreeType 文字叠加
 - [x] `debug_hud`：FPS / GPU 时间 / pass 时间 / draw / instance / pipeline 统计 HUD（复用 `FreeTypeText` + `runFrameLoop`）
 
@@ -218,7 +219,7 @@
 - [ ] `multi_window`：多窗口 / 多 swapchain 生命周期
 - [ ] `pipeline_cache`：pipeline cache 持久化、统计与失效
 - [ ] `render_diagnostics`：debug marker、pipeline statistics、GPU 错误诊断
-- [ ] `sample_smoke`：所有示例 `--frames 1` 自动 smoke test（CTest label）
+- [x] `sample_smoke`：所有示例 `--frames 1` 注册为 CTest（label `requires_display;samples`）
 - [ ] `golden_image`：关键示例确定性渲染 + golden image 对比
 
 > 实施时优先用这些条目替换 6.1–6.6 中重复度高或价值较低的场景，最终保持在 64 个左右；`sample_smoke` / `golden_image` 属于测试基础设施，不计入示例数。

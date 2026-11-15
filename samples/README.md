@@ -33,10 +33,12 @@
 | `debug_hud` | 半透明背景面板 + FPS / GPU / pass 时间 / draw / instance / pipeline 统计 | `FrameContext::gpuPassTimings()`、`gpuFrameTimeSeconds()`、共享 `FreeTypeText` | HUD 是独立 overlay；背景与文字共用同一 text batch |
 | `text_layout` | UTF-8 自动换行、左 / 中 / 右对齐、多文本块共享图集 | `FreeTypeText::TextBlock`、`TextLayoutOptions`、按块 draw range | 布局在示例侧；渲染器只提交多个连续 draw range |
 | `text_sdf` | FreeType SDF 字形：清晰缩放、填充与轮廓 | `GlyphRenderMode::Sdf`、`FT_RENDER_MODE_SDF`、SDF 阈值 shader | 距离场只提供覆盖率/距离；轮廓与平滑在 shader 内完成 |
+| `text_3d` | 世界空间文字与 billboard 文字 | `FreeTypeText::FontAtlas`、手工生成 3D 顶点网格、`ImmediateSubmitPolicy` | 3D 文字是普通 mesh + 材质；billboard 由相机视图矩阵构造 |
 | `ui_overlay` | 2D 面板、背景图、图标与文字叠加 | `importTexture`、solid / textured UI shader、`FreeTypeText::updateBlocks` | UI 元素按绘制顺序叠加；共享同一 swapchain pass |
 | `mouse_control` | 鼠标拖拽旋转、右键复位、滚轮缩放 | `Window::mouseState()`、`MouseState::delta_*` / `pressed` / `scroll_y` | 输入是窗口契约；示例只把状态映射到旋转与相机距离 |
 | `shadow_map` | 方向光 shadow map + 3x3 PCF | 多 pass `RenderGraph`、depth-only pass、`submitItems(override_material)`、depth texture 采样 | 阴影是独立 pass；光照 pass 只消费 shadow texture |
 | `pbr_material` | metallic-roughness PBR：不同金属度 / 粗糙度球体 | Cook-Torrance GGX、逐材质 base/metallic/roughness、ACES tonemap | 材质参数是数据；光照与 BRDF 在 shader 内 |
+| `ibl_pbr` | 环境贴图 IBL：漫反射 irradiance + 粗糙度预过滤高光 + 天空盒背景 | `sampler2DArray` 环境图、mip 采样、GGX + ACES、`inverse_view_projection` | 环境光是材质输入；采样与 BRDF 在 shader 内 |
 | `custom_sampler` | 自定义 filter / wrap / anisotropy 与 mip | `SamplerDesc`、`ImageViewDesc::sampler`、`TextureDesc::mip_levels` | 采样状态属于绑定契约，而不是全局硬编码 |
 | `texture_ops` | 纹理 copy / clear / readback / save | `Renderer::copyTexture` / `clearTexture` / `readTexture` / `saveTexture` | 图像操作是资源 API；示例只负责调用并展示结果 |
 | `texture_array` | KTX1 纹理数组 + `sampler2DArray` | `importKTX`、`TextureDesc::array_layers`、`ImageViewDesc` | 导入与上传分层；数组层数由纹理契约表达 |
@@ -45,6 +47,9 @@
 | `input_attachment` | legacy render pass 的 subpass input attachment | `PassBuilder::inputAttachment`、`MaterialDesc::input_attachments`、`setInputAttachment` | 输入附件是 pass 契约；仅 legacy render pass 路径可用 |
 | `multi_subpass` | 单个 render pass 内的多个 subpass | `PassBuilder::setSubpasses`、`SubpassDesc`、上一 subpass 输出作为 input attachment | 多 subpass 共享 render pass/framebuffer；subpass 依赖由后端生成 |
 | `skybox` | 6 面天空盒：6 层 2D 数组 + 方向到面映射 | `importTexture`、`sampler2DArray`、pass callback、`FrameParams` | 没有 cubemap 核心 API 时，用 6 层数组和 shader 映射表达天空盒 |
+
+使用 `importObj` / `importGLTF` / `importTexture` / `importKTX` 的示例需要
+`#include <loom/LoomImport.h>` 并链接 `loom::import`；`Loom.h` 不再聚合 importer。
 
 ## 运行
 
@@ -79,10 +84,12 @@ build\samples\Debug\freetype_text.exe --frames 3
 build\samples\Debug\debug_hud.exe --frames 3
 build\samples\Debug\text_layout.exe --frames 3
 build\samples\Debug\text_sdf.exe --frames 3
+build\samples\Debug\text_3d.exe --frames 3
 build\samples\Debug\ui_overlay.exe --frames 3
 build\samples\Debug\mouse_control.exe --frames 3
 build\samples\Debug\shadow_map.exe --frames 3
 build\samples\Debug\pbr_material.exe --frames 3
+build\samples\Debug\ibl_pbr.exe --frames 3
 build\samples\Debug\textured_quad.exe --frames 3 --texture data\images\cat.png
 build\samples\Debug\texture_array.exe --frames 3 --texture data\images\texturearray_plants_rgba.ktx
 ```

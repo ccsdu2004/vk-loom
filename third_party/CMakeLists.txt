@@ -56,6 +56,7 @@ set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
 set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
 set(FT_DISABLE_HVF ON CACHE BOOL "" FORCE)
 add_subdirectory(freetype EXCLUDE_FROM_ALL)
+add_library(loom::freetype ALIAS freetype)
 target_link_libraries(loom_third_party INTERFACE freetype)
 
 # --- tinyobjloader (vendored) ----------------------------------------------

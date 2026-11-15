@@ -30,14 +30,19 @@ if(MSVC)
     add_compile_options(/utf-8)
 endif()
 
+find_package(Vulkan QUIET)
+
 add_subdirectory(third_party)
 add_subdirectory(src)
+
+if(LOOM_BUILD_SAMPLES OR LOOM_BUILD_TESTS)
+    enable_testing()
+endif()
 
 if(LOOM_BUILD_SAMPLES)
     add_subdirectory(samples)
 endif()
 
 if(LOOM_BUILD_TESTS)
-    enable_testing()
     add_subdirectory(test)
 endif()

@@ -1,6 +1,9 @@
 # Shared asset root for samples that use the repository-level data/ folder.
 add_compile_definitions(LOOM_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 
+# CLI11 is a samples-only dependency.
+link_libraries(loom::cli11)
+
 add_executable(loom_glfw_window glfw_window/Main.cpp)
 target_link_libraries(loom_glfw_window PRIVATE loom::glfw loom::cli11)
 
@@ -45,7 +48,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(obj_model obj_model/Main.cpp)
-    target_link_libraries(obj_model PRIVATE loom::loom)
+    target_link_libraries(obj_model PRIVATE loom::loom loom::import)
     target_compile_definitions(
         obj_model PRIVATE
         LOOM_OBJ_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/obj_model/assets"
@@ -57,7 +60,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(gltf_model gltf_model/Main.cpp)
-    target_link_libraries(gltf_model PRIVATE loom::loom)
+    target_link_libraries(gltf_model PRIVATE loom::loom loom::import)
     loom_compile_shaders(
         gltf_model LOOM_GLTF_SHADER_DIR
         gltf_model/shaders/model.vert
@@ -65,7 +68,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(textured_quad textured_quad/Main.cpp)
-    target_link_libraries(textured_quad PRIVATE loom::loom)
+    target_link_libraries(textured_quad PRIVATE loom::loom loom::import)
     target_compile_definitions(
         textured_quad PRIVATE
         LOOM_TEXTURED_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/textured_quad/assets"
@@ -77,7 +80,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(toon_model toon_model/Main.cpp)
-    target_link_libraries(toon_model PRIVATE loom::loom)
+    target_link_libraries(toon_model PRIVATE loom::loom loom::import)
     target_compile_definitions(
         toon_model PRIVATE
         LOOM_TOON_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/obj_model/assets"
@@ -99,7 +102,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(outline_model outline_model/Main.cpp)
-    target_link_libraries(outline_model PRIVATE loom::loom)
+    target_link_libraries(outline_model PRIVATE loom::loom loom::import)
     target_compile_definitions(
         outline_model PRIVATE
         LOOM_OUTLINE_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/obj_model/assets"
@@ -113,7 +116,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(textured_model textured_model/Main.cpp)
-    target_link_libraries(textured_model PRIVATE loom::loom)
+    target_link_libraries(textured_model PRIVATE loom::loom loom::import)
     target_compile_definitions(
         textured_model PRIVATE
         LOOM_TEXTURED_MODEL_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/textured_model/assets"
@@ -166,7 +169,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(custom_sampler custom_sampler/Main.cpp)
-    target_link_libraries(custom_sampler PRIVATE loom::loom)
+    target_link_libraries(custom_sampler PRIVATE loom::loom loom::import)
     target_compile_definitions(
         custom_sampler PRIVATE
         LOOM_SAMPLER_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/custom_sampler"
@@ -188,7 +191,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(input_attachment input_attachment/Main.cpp)
-    target_link_libraries(input_attachment PRIVATE loom::loom)
+    target_link_libraries(input_attachment PRIVATE loom::loom loom::import)
     loom_compile_shaders(
         input_attachment LOOM_INPUT_SHADER_DIR
         input_attachment/shaders/scene.vert
@@ -198,14 +201,14 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(secondary_commands secondary_commands/Main.cpp)
-    target_link_libraries(secondary_commands PRIVATE loom::loom)
+    target_link_libraries(secondary_commands PRIVATE loom::loom Vulkan::Vulkan)
     loom_compile_shaders(
         secondary_commands LOOM_SECONDARY_SHADER_DIR
         secondary_commands/shaders/write.comp
     )
 
     add_executable(texel_buffer texel_buffer/Main.cpp)
-    target_link_libraries(texel_buffer PRIVATE loom::loom)
+    target_link_libraries(texel_buffer PRIVATE loom::loom Vulkan::Vulkan)
     loom_compile_shaders(
         texel_buffer LOOM_TEXEL_SHADER_DIR
         texel_buffer/shaders/texel.vert
@@ -213,7 +216,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(texture_array texture_array/Main.cpp)
-    target_link_libraries(texture_array PRIVATE loom::loom)
+    target_link_libraries(texture_array PRIVATE loom::loom loom::import)
     target_compile_definitions(
         texture_array PRIVATE
         LOOM_ARRAY_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/texture_array"
@@ -225,7 +228,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(texture_ops texture_ops/Main.cpp)
-    target_link_libraries(texture_ops PRIVATE loom::loom)
+    target_link_libraries(texture_ops PRIVATE loom::loom loom::import)
     target_compile_definitions(
         texture_ops PRIVATE
         LOOM_TEXOPS_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/texture_ops"
@@ -237,7 +240,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(skybox skybox/Main.cpp)
-    target_link_libraries(skybox PRIVATE loom::loom)
+    target_link_libraries(skybox PRIVATE loom::loom loom::import)
     loom_compile_shaders(
         skybox LOOM_SKYBOX_SHADER_DIR
         skybox/shaders/skybox.vert
@@ -245,7 +248,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(freetype_text freetype_text/Main.cpp)
-    target_link_libraries(freetype_text PRIVATE loom::loom)
+    target_link_libraries(freetype_text PRIVATE loom::loom loom::freetype)
     loom_compile_shaders(
         freetype_text LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -253,7 +256,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(debug_hud debug_hud/Main.cpp)
-    target_link_libraries(debug_hud PRIVATE loom::loom)
+    target_link_libraries(debug_hud PRIVATE loom::loom loom::freetype)
     loom_compile_shaders(
         debug_hud LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -266,7 +269,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(text_layout text_layout/Main.cpp)
-    target_link_libraries(text_layout PRIVATE loom::loom)
+    target_link_libraries(text_layout PRIVATE loom::loom loom::freetype)
     loom_compile_shaders(
         text_layout LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -274,7 +277,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(text_sdf text_sdf/Main.cpp)
-    target_link_libraries(text_sdf PRIVATE loom::loom)
+    target_link_libraries(text_sdf PRIVATE loom::loom loom::freetype)
     loom_compile_shaders(
         text_sdf LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -282,7 +285,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(ui_overlay ui_overlay/Main.cpp)
-    target_link_libraries(ui_overlay PRIVATE loom::loom)
+    target_link_libraries(ui_overlay PRIVATE loom::loom loom::import loom::freetype)
     loom_compile_shaders(
         ui_overlay LOOM_UI_SHADER_DIR
         ui_overlay/shaders/ui_solid.vert
@@ -321,4 +324,83 @@ if(LOOM_VULKAN_FOUND)
         pbr_material/shaders/pbr.vert
         pbr_material/shaders/pbr.frag
     )
+
+    add_executable(ibl_pbr ibl_pbr/Main.cpp)
+    target_link_libraries(ibl_pbr PRIVATE loom::loom loom::import)
+    loom_compile_shaders(
+        ibl_pbr LOOM_IBL_SHADER_DIR
+        ibl_pbr/shaders/pbr.vert
+        ibl_pbr/shaders/pbr.frag
+        ibl_pbr/shaders/environment.vert
+        ibl_pbr/shaders/environment.frag
+    )
+
+    add_executable(text_3d text_3d/Main.cpp)
+    target_link_libraries(text_3d PRIVATE loom::loom loom::freetype)
+    loom_compile_shaders(
+        text_3d LOOM_TEXT3D_SHADER_DIR
+        text_3d/shaders/text3d.vert
+        text_3d/shaders/text3d.frag
+        text_3d/shaders/cube.vert
+        text_3d/shaders/cube.frag
+    )
 endif()
+
+# Smoke tests: every sample must survive one frame. Window creation makes
+# these tests require a display; use `ctest -LE requires_display` to skip.
+set(loom_sample_targets
+    loom_glfw_window
+    loom_window
+)
+if(LOOM_VULKAN_FOUND)
+    list(APPEND loom_sample_targets
+        hello_loom
+        rotating_triangle
+        tessellation_sample
+        geometry_sample
+        obj_model
+        gltf_model
+        textured_quad
+        toon_model
+        postprocess
+        outline_model
+        textured_model
+        scene_benchmark
+        instancing
+        wireframe
+        blend
+        multi_pipeline
+        custom_sampler
+        multi_subpass
+        input_attachment
+        secondary_commands
+        texel_buffer
+        texture_array
+        texture_ops
+        skybox
+        freetype_text
+        debug_hud
+        text_layout
+        text_sdf
+        ui_overlay
+        mouse_control
+        shadow_map
+        pbr_material
+        ibl_pbr
+        text_3d
+    )
+endif()
+
+foreach(sample_target IN LISTS loom_sample_targets)
+    if(TARGET ${sample_target})
+        add_test(
+            NAME sample_${sample_target}
+            COMMAND $<TARGET_FILE:${sample_target}> --frames 1
+        )
+        set_tests_properties(
+            sample_${sample_target}
+            PROPERTIES LABELS "requires_display;samples"
+        )
+    endif()
+endforeach()
+

@@ -113,6 +113,7 @@ loom/
 │   └── glfw/                     # vendored GLFW 3.5.1 WIN64 静态库
 ├── include/loom/                 # 公开头文件
 │   ├── Loom.h                    # 聚合头：App / Renderer / RenderGraph / RenderItem / Profile
+│  ├── LoomImport.h             # import 聚合头：Obj / Gltf / Image / Ktx
 │   ├── Predef.h                  # 统一前置声明（所有跨模块 class/struct/模板）
 │   ├── Error.h                   # Error / Expected
 │   ├── DeletionQueue.h           # 延迟删除队列

@@ -7,12 +7,8 @@ add_library(loom STATIC
     resource/DeletionQueue.cpp
     resource/ExternalSemaphore.cpp
     resource/FrameContext.cpp
-    resource/GltfImporter.cpp
-    resource/ImageImporter.cpp
-    resource/KtxImporter.cpp
     resource/Material.cpp
     resource/Mesh.cpp
-    resource/ObjImporter.cpp
     resource/ResourceHandle.cpp
     resource/ResourceManager.cpp
     policy/SyncPolicies.cpp
@@ -59,4 +55,24 @@ target_include_directories(
     $<INSTALL_INTERFACE:include>
 )
 find_package(Threads REQUIRED)
-target_link_libraries(loom PUBLIC loom::third_party Threads::Threads)
+target_link_libraries(loom PUBLIC loom::glm Threads::Threads)
+target_link_libraries(loom PRIVATE loom::glfw)
+if(LOOM_VULKAN_FOUND)
+    target_link_libraries(loom PRIVATE Vulkan::Vulkan)
+endif()
+
+add_library(loom_import STATIC
+    resource/GltfImporter.cpp
+    resource/ImageImporter.cpp
+    resource/KtxImporter.cpp
+    resource/ObjImporter.cpp
+)
+add_library(loom::import ALIAS loom_import)
+target_link_libraries(loom_import PUBLIC loom::loom)
+target_link_libraries(
+    loom_import PRIVATE
+    loom::tinygltf
+    loom::stb_image
+    loom::ktx
+    loom::tinyobjloader
+)
