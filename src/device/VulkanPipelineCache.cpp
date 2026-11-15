@@ -1,5 +1,7 @@
 #include "VulkanPipelineCache.h"
 
+#include "VulkanConversions.h"
+
 #include "VulkanContext.h"
 #include "VulkanRenderPass.h"
 
@@ -25,58 +27,6 @@ VkBlendFactor blendFactor(BlendMode mode, bool destination) noexcept {
                                : VK_BLEND_FACTOR_DST_COLOR;
     }
     return VK_BLEND_FACTOR_ONE;
-}
-
-VkBlendFactor toVulkanBlendFactor(BlendFactor factor) noexcept {
-    switch (factor) {
-        case BlendFactor::Zero:
-            return VK_BLEND_FACTOR_ZERO;
-        case BlendFactor::One:
-            return VK_BLEND_FACTOR_ONE;
-        case BlendFactor::SrcColor:
-            return VK_BLEND_FACTOR_SRC_COLOR;
-        case BlendFactor::OneMinusSrcColor:
-            return VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
-        case BlendFactor::DstColor:
-            return VK_BLEND_FACTOR_DST_COLOR;
-        case BlendFactor::OneMinusDstColor:
-            return VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
-        case BlendFactor::SrcAlpha:
-            return VK_BLEND_FACTOR_SRC_ALPHA;
-        case BlendFactor::OneMinusSrcAlpha:
-            return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-        case BlendFactor::DstAlpha:
-            return VK_BLEND_FACTOR_DST_ALPHA;
-        case BlendFactor::OneMinusDstAlpha:
-            return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
-        case BlendFactor::ConstantColor:
-            return VK_BLEND_FACTOR_CONSTANT_COLOR;
-        case BlendFactor::OneMinusConstantColor:
-            return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR;
-        case BlendFactor::ConstantAlpha:
-            return VK_BLEND_FACTOR_CONSTANT_ALPHA;
-        case BlendFactor::OneMinusConstantAlpha:
-            return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA;
-        case BlendFactor::SrcAlphaSaturate:
-            return VK_BLEND_FACTOR_SRC_ALPHA_SATURATE;
-    }
-    return VK_BLEND_FACTOR_ONE;
-}
-
-VkBlendOp toVulkanBlendOp(BlendOp op) noexcept {
-    switch (op) {
-        case BlendOp::Add:
-            return VK_BLEND_OP_ADD;
-        case BlendOp::Subtract:
-            return VK_BLEND_OP_SUBTRACT;
-        case BlendOp::ReverseSubtract:
-            return VK_BLEND_OP_REVERSE_SUBTRACT;
-        case BlendOp::Min:
-            return VK_BLEND_OP_MIN;
-        case BlendOp::Max:
-            return VK_BLEND_OP_MAX;
-    }
-    return VK_BLEND_OP_ADD;
 }
 
 VkShaderModule toModule(void* handle) noexcept {
@@ -136,110 +86,6 @@ uint64_t VulkanPipelineCache::hashLayout(const VertexLayout& layout) noexcept {
         mix(attribute.offset);
     }
     return hash;
-}
-
-VkFormat VulkanPipelineCache::toVulkanFormat(VertexFormat format) noexcept {
-    switch (format) {
-        case VertexFormat::FLOAT1:
-            return VK_FORMAT_R32_SFLOAT;
-        case VertexFormat::FLOAT2:
-            return VK_FORMAT_R32G32_SFLOAT;
-        case VertexFormat::FLOAT3:
-            return VK_FORMAT_R32G32B32_SFLOAT;
-        case VertexFormat::FLOAT4:
-            return VK_FORMAT_R32G32B32A32_SFLOAT;
-        case VertexFormat::UNORM8_1:
-            return VK_FORMAT_R8_UNORM;
-        case VertexFormat::UNORM8_2:
-            return VK_FORMAT_R8G8_UNORM;
-        case VertexFormat::UNORM8_4:
-            return VK_FORMAT_R8G8B8A8_UNORM;
-        case VertexFormat::UNORM16_1:
-            return VK_FORMAT_R16_UNORM;
-        case VertexFormat::UNORM16_2:
-            return VK_FORMAT_R16G16_UNORM;
-        case VertexFormat::UNORM16_4:
-            return VK_FORMAT_R16G16B16A16_UNORM;
-        case VertexFormat::SNORM8_1:
-            return VK_FORMAT_R8_SNORM;
-        case VertexFormat::SNORM8_2:
-            return VK_FORMAT_R8G8_SNORM;
-        case VertexFormat::SNORM8_4:
-            return VK_FORMAT_R8G8B8A8_SNORM;
-        case VertexFormat::UINT8_1:
-            return VK_FORMAT_R8_UINT;
-        case VertexFormat::UINT8_2:
-            return VK_FORMAT_R8G8_UINT;
-        case VertexFormat::UINT8_4:
-            return VK_FORMAT_R8G8B8A8_UINT;
-        case VertexFormat::UINT16_1:
-            return VK_FORMAT_R16_UINT;
-        case VertexFormat::UINT16_2:
-            return VK_FORMAT_R16G16_UINT;
-        case VertexFormat::UINT16_4:
-            return VK_FORMAT_R16G16B16A16_UINT;
-        case VertexFormat::UINT32_1:
-            return VK_FORMAT_R32_UINT;
-        case VertexFormat::UINT32_2:
-            return VK_FORMAT_R32G32_UINT;
-        case VertexFormat::UINT32_3:
-            return VK_FORMAT_R32G32B32_UINT;
-        case VertexFormat::UINT32_4:
-            return VK_FORMAT_R32G32B32A32_UINT;
-        case VertexFormat::UINT10_10_10_2:
-            return VK_FORMAT_A2B10G10R10_UINT_PACK32;
-    }
-    return VK_FORMAT_R32G32B32_SFLOAT;
-}
-
-VkFormat toVulkanTextureFormat(TextureFormat format) noexcept {
-    switch (format) {
-        case TextureFormat::RGBA8_UNORM:
-            return VK_FORMAT_R8G8B8A8_UNORM;
-        case TextureFormat::RGBA8_SRGB:
-            return VK_FORMAT_R8G8B8A8_SRGB;
-        case TextureFormat::RGBA16_FLOAT:
-            return VK_FORMAT_R16G16B16A16_SFLOAT;
-        case TextureFormat::RGBA32_FLOAT:
-            return VK_FORMAT_R32G32B32A32_SFLOAT;
-        case TextureFormat::R8_UNORM:
-            return VK_FORMAT_R8_UNORM;
-        case TextureFormat::RG8_UNORM:
-            return VK_FORMAT_R8G8_UNORM;
-        case TextureFormat::BGRA8_UNORM:
-            return VK_FORMAT_B8G8R8A8_UNORM;
-        case TextureFormat::BGRA8_SRGB:
-            return VK_FORMAT_B8G8R8A8_SRGB;
-        case TextureFormat::R16_FLOAT:
-            return VK_FORMAT_R16_SFLOAT;
-        case TextureFormat::RG16_FLOAT:
-            return VK_FORMAT_R16G16_SFLOAT;
-    }
-    return VK_FORMAT_R8G8B8A8_UNORM;
-}
-
-VkPolygonMode toVulkanPolygon(PolygonMode mode) noexcept {
-    switch (mode) {
-        case PolygonMode::Fill:
-            return VK_POLYGON_MODE_FILL;
-        case PolygonMode::Line:
-            return VK_POLYGON_MODE_LINE;
-        case PolygonMode::Point:
-            return VK_POLYGON_MODE_POINT;
-    }
-    return VK_POLYGON_MODE_FILL;
-}
-
-VkCullModeFlags VulkanPipelineCache::toVulkanCull(CullMode mode) noexcept {
-    switch (mode) {
-        case CullMode::None:
-            return VK_CULL_MODE_NONE;
-        case CullMode::Back:
-            return VK_CULL_MODE_BACK_BIT;
-        case CullMode::Front:
-            return VK_CULL_MODE_FRONT_BIT;
-    }
-    return VK_CULL_MODE_NONE;
 }
 
 VkPipeline VulkanPipelineCache::createPipeline(
@@ -435,7 +281,7 @@ VkPipeline VulkanPipelineCache::createPipeline(
     std::vector<VkFormat> input_formats;
     input_formats.reserve(material.input_attachment_formats.size());
     for (TextureFormat format : material.input_attachment_formats) {
-        input_formats.push_back(toVulkanTextureFormat(format));
+        input_formats.push_back(toVulkanFormat(format));
     }
 
     const bool has_color = color_format != VK_FORMAT_UNDEFINED;

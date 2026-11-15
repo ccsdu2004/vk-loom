@@ -1,5 +1,7 @@
 #include "VulkanMaterial.h"
 
+#include "VulkanConversions.h"
+
 #include "VulkanContext.h"
 
 #include <algorithm>
@@ -65,58 +67,6 @@ constexpr VkShaderStageFlags kGraphicsShaderStages =
     VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT |
     VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT |
     VK_SHADER_STAGE_GEOMETRY_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-
-VkFilter toVulkanFilter(FilterMode mode) noexcept {
-    return mode == FilterMode::Nearest ? VK_FILTER_NEAREST
-                                       : VK_FILTER_LINEAR;
-}
-
-VkSamplerMipmapMode toVulkanMipmapMode(MipmapMode mode) noexcept {
-    return mode == MipmapMode::Nearest ? VK_SAMPLER_MIPMAP_MODE_NEAREST
-                                       : VK_SAMPLER_MIPMAP_MODE_LINEAR;
-}
-
-VkSamplerAddressMode toVulkanAddressMode(AddressMode mode) noexcept {
-    switch (mode) {
-        case AddressMode::Repeat:
-            return VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        case AddressMode::MirroredRepeat:
-            return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
-        case AddressMode::ClampToEdge:
-            return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        case AddressMode::ClampToBorder:
-            return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
-        case AddressMode::MirrorClampToEdge:
-            return VK_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE;
-    }
-    return VK_SAMPLER_ADDRESS_MODE_REPEAT;
-}
-
-VkFormat toVulkanFormat(TextureFormat format) noexcept {
-    switch (format) {
-        case TextureFormat::RGBA8_UNORM:
-            return VK_FORMAT_R8G8B8A8_UNORM;
-        case TextureFormat::RGBA8_SRGB:
-            return VK_FORMAT_R8G8B8A8_SRGB;
-        case TextureFormat::RGBA16_FLOAT:
-            return VK_FORMAT_R16G16B16A16_SFLOAT;
-        case TextureFormat::RGBA32_FLOAT:
-            return VK_FORMAT_R32G32B32A32_SFLOAT;
-        case TextureFormat::R8_UNORM:
-            return VK_FORMAT_R8_UNORM;
-        case TextureFormat::RG8_UNORM:
-            return VK_FORMAT_R8G8_UNORM;
-        case TextureFormat::BGRA8_UNORM:
-            return VK_FORMAT_B8G8R8A8_UNORM;
-        case TextureFormat::BGRA8_SRGB:
-            return VK_FORMAT_B8G8R8A8_SRGB;
-        case TextureFormat::R16_FLOAT:
-            return VK_FORMAT_R16_SFLOAT;
-        case TextureFormat::RG16_FLOAT:
-            return VK_FORMAT_R16G16_SFLOAT;
-    }
-    return VK_FORMAT_R8G8B8A8_UNORM;
-}
 
 VkSampler createSampler(VkDevice device, const SamplerDesc& desc,
                         bool anisotropy_supported,

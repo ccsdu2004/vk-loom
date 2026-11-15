@@ -70,9 +70,6 @@ private:
         GraphResourceUsage last_usage = GraphResourceUsage::Undefined;
     };
 
-    static VkFormat toVulkanFormat(TextureFormat format) noexcept;
-    static VkFormat toVulkanFormat(DepthFormat format) noexcept;
-
     void destroyTextureData(TextureData& data) noexcept;
     void destroyBufferData(BufferData& data) noexcept;
     void destroyFramebuffers() noexcept;

@@ -35,8 +35,6 @@ public:
 
 private:
     static uint64_t hashLayout(const VertexLayout& layout) noexcept;
-    static VkFormat toVulkanFormat(VertexFormat format) noexcept;
-    static VkCullModeFlags toVulkanCull(CullMode mode) noexcept;
     VkPipeline createPipeline(const MaterialGpuData& material,
                               const VertexLayout& layout, bool has_depth,
                               VkFormat depth_format, VkFormat color_format,

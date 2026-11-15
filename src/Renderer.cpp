@@ -10,6 +10,7 @@
 #include <loom/internal/Texture.h>
 
 #include "device/VulkanCommandBuffer.h"
+#include "device/VulkanConversions.h"
 #include "device/VulkanContext.h"
 #include "device/VulkanGraphBackend.h"
 #include "device/VulkanGpuDriven.h"
@@ -90,56 +91,6 @@ struct GpuResourceLifetime {
 
     std::function<void()> destroy;
 };
-
-VkFormat toVulkanFormat(TextureFormat format) noexcept {
-    switch (format) {
-        case TextureFormat::RGBA8_UNORM:
-            return VK_FORMAT_R8G8B8A8_UNORM;
-        case TextureFormat::RGBA8_SRGB:
-            return VK_FORMAT_R8G8B8A8_SRGB;
-        case TextureFormat::RGBA16_FLOAT:
-            return VK_FORMAT_R16G16B16A16_SFLOAT;
-        case TextureFormat::RGBA32_FLOAT:
-            return VK_FORMAT_R32G32B32A32_SFLOAT;
-        case TextureFormat::R8_UNORM:
-            return VK_FORMAT_R8_UNORM;
-        case TextureFormat::RG8_UNORM:
-            return VK_FORMAT_R8G8_UNORM;
-        case TextureFormat::BGRA8_UNORM:
-            return VK_FORMAT_B8G8R8A8_UNORM;
-        case TextureFormat::BGRA8_SRGB:
-            return VK_FORMAT_B8G8R8A8_SRGB;
-        case TextureFormat::R16_FLOAT:
-            return VK_FORMAT_R16_SFLOAT;
-        case TextureFormat::RG16_FLOAT:
-            return VK_FORMAT_R16G16_SFLOAT;
-    }
-    return VK_FORMAT_R8G8B8A8_UNORM;
-}
-
-uint32_t textureFormatBytes(TextureFormat format) noexcept {
-    switch (format) {
-        case TextureFormat::RGBA8_UNORM:
-        case TextureFormat::RGBA8_SRGB:
-            return 4;
-        case TextureFormat::RGBA16_FLOAT:
-            return 8;
-        case TextureFormat::RGBA32_FLOAT:
-            return 16;
-        case TextureFormat::R8_UNORM:
-            return 1;
-        case TextureFormat::RG8_UNORM:
-            return 2;
-        case TextureFormat::BGRA8_UNORM:
-        case TextureFormat::BGRA8_SRGB:
-            return 4;
-        case TextureFormat::R16_FLOAT:
-            return 2;
-        case TextureFormat::RG16_FLOAT:
-            return 4;
-    }
-    return 4;
-}
 
 DeviceCapabilities makeCapabilities(const detail::VulkanContext& context) {
     DeviceCapabilities capabilities;
@@ -711,14 +662,14 @@ Expected<TextureOwner, Error> Renderer::createTexture(
 
     const uint64_t expected_bytes =
         static_cast<uint64_t>(resolved.width) * resolved.height *
-        textureFormatBytes(resolved.format) * resolved.array_layers;
+        detail::textureFormatBytes(resolved.format) * resolved.array_layers;
     if (pixels.size() != expected_bytes) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "Renderer::createTexture: pixel data size does not match "
                      "the texture descriptor"};
     }
 
-    const VkFormat format = toVulkanFormat(resolved.format);
+    const VkFormat format = detail::toVulkanFormat(resolved.format);
     // Transfer source is needed for mip generation, blits, copies and
     // readbacks; transfer destination covers uploads and clears.
     VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT |
@@ -783,7 +734,7 @@ Expected<TextureOwner, Error> Renderer::copyTexture(TextureHandle source) {
     }
 
     const TextureDesc desc = source.get()->desc();
-    const VkFormat format = toVulkanFormat(desc.format);
+    const VkFormat format = detail::toVulkanFormat(desc.format);
     auto image = impl_->context->createImage(
         desc.width, desc.height, 1, desc.mip_levels, desc.array_layers, format,
         VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
@@ -977,7 +928,7 @@ Expected<std::vector<std::byte>, Error> Renderer::readTexture(
     const TextureDesc& desc = texture.get()->desc();
     const uint64_t layer_bytes = static_cast<uint64_t>(desc.width) *
                                  desc.height *
-                                 textureFormatBytes(desc.format);
+                                 detail::textureFormatBytes(desc.format);
     const uint64_t total_bytes = layer_bytes * desc.array_layers;
     auto staging = impl_->context->createMappedBuffer(
         total_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -1268,7 +1219,7 @@ Expected<BufferViewOwner, Error> Renderer::createBufferView(
     create_info.sType = VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO;
     create_info.buffer =
         reinterpret_cast<VkBuffer>(desc.buffer.get()->nativeHandle());
-    create_info.format = toVulkanFormat(desc.format);
+    create_info.format = detail::toVulkanFormat(desc.format);
     create_info.offset = 0;
     create_info.range = VK_WHOLE_SIZE;
 

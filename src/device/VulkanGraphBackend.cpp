@@ -1,5 +1,7 @@
 #include "VulkanGraphBackend.h"
 
+#include "VulkanConversions.h"
+
 #include "VulkanCommandBuffer.h"
 #include "VulkanContext.h"
 #include "VulkanRenderPass.h"
@@ -216,44 +218,6 @@ VkFramebuffer VulkanGraphBackend::getOrCreateFramebuffer(
     }
     framebuffers_.emplace(key, framebuffer);
     return framebuffer;
-}
-
-VkFormat VulkanGraphBackend::toVulkanFormat(TextureFormat format) noexcept {
-    switch (format) {
-        case TextureFormat::RGBA8_UNORM:
-            return VK_FORMAT_R8G8B8A8_UNORM;
-        case TextureFormat::RGBA8_SRGB:
-            return VK_FORMAT_R8G8B8A8_SRGB;
-        case TextureFormat::RGBA16_FLOAT:
-            return VK_FORMAT_R16G16B16A16_SFLOAT;
-        case TextureFormat::RGBA32_FLOAT:
-            return VK_FORMAT_R32G32B32A32_SFLOAT;
-        case TextureFormat::R8_UNORM:
-            return VK_FORMAT_R8_UNORM;
-        case TextureFormat::RG8_UNORM:
-            return VK_FORMAT_R8G8_UNORM;
-        case TextureFormat::BGRA8_UNORM:
-            return VK_FORMAT_B8G8R8A8_UNORM;
-        case TextureFormat::BGRA8_SRGB:
-            return VK_FORMAT_B8G8R8A8_SRGB;
-        case TextureFormat::R16_FLOAT:
-            return VK_FORMAT_R16_SFLOAT;
-        case TextureFormat::RG16_FLOAT:
-            return VK_FORMAT_R16G16_SFLOAT;
-    }
-    return VK_FORMAT_R8G8B8A8_UNORM;
-}
-
-VkFormat VulkanGraphBackend::toVulkanFormat(DepthFormat format) noexcept {
-    switch (format) {
-        case DepthFormat::D32:
-            return VK_FORMAT_D32_SFLOAT;
-        case DepthFormat::D24S8:
-            return VK_FORMAT_D24_UNORM_S8_UINT;
-        case DepthFormat::D32S8:
-            return VK_FORMAT_D32_SFLOAT_S8_UINT;
-    }
-    return VK_FORMAT_D32_SFLOAT;
 }
 
 bool VulkanGraphBackend::createTexture(const void* token,
