@@ -260,7 +260,7 @@
 - [ ] multi-pass framebuffer 按 swapchain image / signature 缓存，避免每帧创建
 - [ ] `MeshData::fromInterleaved*` 失败原因不可见，考虑返回 `Expected`
 - [ ] `beginMultiPass` render pass signature 加入 color / depth format
-- [ ] `VulkanComputePipeline` push constant size 可配置
+- [x] `VulkanComputePipeline` push constant size 可配置
 - [ ] `beginPass` / `SubpassDesc` 支持 load op（保留 attachment 内容）
 - [ ] `beginMultiPass` 多 color attachment / MRT
 - [ ] `GpuDrivenSubmitPolicy` 按 item 回退 instance buffer，而不是整帧回退

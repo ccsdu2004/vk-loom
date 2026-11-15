@@ -6,6 +6,8 @@
 #include "../common/FrameLoop.h"
 #include "../common/SampleHud.h"
 
+#include "../common/PostProcess.h"
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <array>
@@ -61,25 +63,6 @@ loom::MeshData makeSphere(uint32_t stacks, uint32_t slices, float radius) {
     return mesh;
 }
 
-loom::MeshData makeFullscreenQuad() {
-    const glm::vec3 positions[4] = {
-        {-1.0f, -1.0f, 0.0f},
-        {1.0f, -1.0f, 0.0f},
-        {1.0f, 1.0f, 0.0f},
-        {-1.0f, 1.0f, 0.0f},
-    };
-    const glm::vec2 texcoords[4] = {
-        {0.0f, 1.0f},
-        {1.0f, 1.0f},
-        {1.0f, 0.0f},
-        {0.0f, 0.0f},
-    };
-    loom::MeshData mesh = loom::mesh_data::fromPositionsTexcoords(
-        std::span<const glm::vec3>(positions, 4),
-        std::span<const glm::vec2>(texcoords, 4));
-    mesh.indices = {0, 1, 2, 0, 2, 3};
-    return mesh;
-}
 
 struct GlowItem {
     glm::vec3          position;
@@ -144,7 +127,8 @@ int main(int argc, char** argv) {
     }
     auto cube = std::move(*cube_result);
 
-    auto fullscreen_result = renderer.createMesh(makeFullscreenQuad());
+    auto fullscreen_result =
+        loom::samples::createFullscreenMesh(renderer);
     if (!fullscreen_result) {
         std::fprintf(stderr, "createMesh (fullscreen) failed: %s\n",
                      fullscreen_result.error().message.c_str());

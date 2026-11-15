@@ -37,7 +37,8 @@ public:
     static Expected<std::unique_ptr<VulkanComputePipeline>, Error> create(
         VulkanContext& context, std::span<const std::byte> spirv,
         std::span<const ComputeBinding> bindings,
-        VulkanPipelineCache& pipeline_cache);
+        VulkanPipelineCache& pipeline_cache,
+        uint32_t push_constant_size = 16);
 
     bool writeBuffers(std::span<const ComputeBufferBinding> buffers);
     void bind(VkCommandBuffer command_buffer) const noexcept;

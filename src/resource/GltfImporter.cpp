@@ -196,6 +196,156 @@ glm::mat4 nodeTransform(const tinygltf::Node& node) {
            glm::mat4_cast(rotation) * glm::scale(glm::mat4(1.0f), scale);
 }
 
+
+struct MeshBuildData {
+    std::vector<glm::vec3> positions;
+    std::vector<glm::vec3> normals;
+    std::vector<glm::vec2> texcoords;
+    std::vector<glm::vec4> tangents;
+    std::vector<uint32_t> indices;
+    std::vector<GltfPrimitive> primitives;
+};
+
+Expected<MeshBuildData, Error> buildMeshData(
+    const tinygltf::Model& model, int mesh_index, const glm::mat4& world,
+    bool import_texcoords, bool import_tangents,
+    std::string_view context) {
+    const auto fail = [&](Error::Code code, std::string_view message) {
+        return Error{code, std::string(context) + ": " + std::string(message)};
+    };
+    if (mesh_index < 0 || static_cast<size_t>(mesh_index) >= model.meshes.size()) {
+        return fail(Error::Code::MeshImportFailed, "mesh index is out of range");
+    }
+    MeshBuildData result;
+    const tinygltf::Mesh& mesh = model.meshes[static_cast<size_t>(mesh_index)];
+    const glm::mat3 normal_matrix = glm::transpose(glm::inverse(glm::mat3(world)));
+    const glm::mat3 tangent_matrix = glm::mat3(world);
+    const bool mirrored = glm::determinant(tangent_matrix) < 0.0f;
+    for (const tinygltf::Primitive& primitive : mesh.primitives) {
+        const int mode = primitive.mode == -1 ? TINYGLTF_MODE_TRIANGLES : primitive.mode;
+        if (mode != TINYGLTF_MODE_TRIANGLES) {
+            return fail(Error::Code::NotImplemented, "only triangle primitives are supported");
+        }
+        const auto position_it = primitive.attributes.find("POSITION");
+        if (position_it == primitive.attributes.end()) {
+            return fail(Error::Code::MeshImportFailed, "primitive has no POSITION");
+        }
+        auto position_accessor = makeAccessorView(model, position_it->second);
+        if (!position_accessor) return position_accessor.error();
+        const AccessorView& position_view = *position_accessor;
+        if (position_view.component_type != TINYGLTF_COMPONENT_TYPE_FLOAT ||
+            position_view.component_count != 3) {
+            return fail(Error::Code::MeshImportFailed, "POSITION must be a float VEC3");
+        }
+        const auto normal_it = primitive.attributes.find("NORMAL");
+        AccessorView normal_view;
+        const bool has_normals = normal_it != primitive.attributes.end();
+        if (has_normals) {
+            auto accessor = makeAccessorView(model, normal_it->second);
+            if (!accessor) return accessor.error();
+            normal_view = *accessor;
+            if (normal_view.component_type != TINYGLTF_COMPONENT_TYPE_FLOAT ||
+                normal_view.component_count != 3 || normal_view.count != position_view.count) {
+                return fail(Error::Code::MeshImportFailed, "NORMAL must be a float VEC3");
+            }
+        }
+        const auto texcoord_it = primitive.attributes.find("TEXCOORD_0");
+        AccessorView texcoord_view;
+        const bool has_texcoords = import_texcoords && texcoord_it != primitive.attributes.end();
+        if (has_texcoords) {
+            auto accessor = makeAccessorView(model, texcoord_it->second);
+            if (!accessor) return accessor.error();
+            texcoord_view = *accessor;
+            if (texcoord_view.component_count != 2 || texcoord_view.count != position_view.count) {
+                return fail(Error::Code::MeshImportFailed, "TEXCOORD_0 must be VEC2");
+            }
+        }
+        const auto tangent_it = primitive.attributes.find("TANGENT");
+        AccessorView tangent_view;
+        const bool has_tangents = import_tangents && tangent_it != primitive.attributes.end();
+        if (has_tangents) {
+            auto accessor = makeAccessorView(model, tangent_it->second);
+            if (!accessor) return accessor.error();
+            tangent_view = *accessor;
+            if (tangent_view.component_type != TINYGLTF_COMPONENT_TYPE_FLOAT ||
+                tangent_view.component_count != 4 || tangent_view.count != position_view.count) {
+                return fail(Error::Code::MeshImportFailed, "TANGENT must be a float VEC4");
+            }
+        }
+        const uint32_t base = static_cast<uint32_t>(result.positions.size());
+        for (size_t i = 0; i < position_view.count; ++i) {
+            const std::byte* element = position_view.data + i * position_view.stride;
+            const glm::vec4 local(readComponent(position_view, element, 0),
+                                  readComponent(position_view, element, 1),
+                                  readComponent(position_view, element, 2), 1.0f);
+            result.positions.push_back(glm::vec3(world * local));
+            if (has_normals) {
+                const std::byte* normal_element = normal_view.data + i * normal_view.stride;
+                const glm::vec3 normal(readComponent(normal_view, normal_element, 0),
+                                       readComponent(normal_view, normal_element, 1),
+                                       readComponent(normal_view, normal_element, 2));
+                glm::vec3 transformed = normal_matrix * normal;
+                const float length = glm::length(transformed);
+                result.normals.push_back(length > 0.0f ? transformed / length : glm::vec3(0.0f, 0.0f, 1.0f));
+            } else {
+                result.normals.push_back(glm::vec3(0.0f, 0.0f, 1.0f));
+            }
+            if (import_texcoords) {
+                if (has_texcoords) {
+                    const std::byte* uv_element = texcoord_view.data + i * texcoord_view.stride;
+                    result.texcoords.emplace_back(readComponent(texcoord_view, uv_element, 0),
+                                                  readComponent(texcoord_view, uv_element, 1));
+                } else {
+                    result.texcoords.emplace_back(0.0f, 0.0f);
+                }
+            }
+            if (import_tangents) {
+                if (has_tangents) {
+                    const std::byte* tangent_element = tangent_view.data + i * tangent_view.stride;
+                    glm::vec3 tangent(readComponent(tangent_view, tangent_element, 0),
+                                      readComponent(tangent_view, tangent_element, 1),
+                                      readComponent(tangent_view, tangent_element, 2));
+                    tangent = tangent_matrix * tangent;
+                    const float length = glm::length(tangent);
+                    tangent = length > 0.0f ? tangent / length : glm::vec3(1.0f, 0.0f, 0.0f);
+                    const float sign = readComponent(tangent_view, tangent_element, 3);
+                    result.tangents.emplace_back(tangent, mirrored ? -sign : sign);
+                } else {
+                    result.tangents.emplace_back(1.0f, 0.0f, 0.0f, 1.0f);
+                }
+            }
+        }
+        GltfPrimitive built_primitive;
+        built_primitive.first_index = static_cast<uint32_t>(result.indices.size());
+        built_primitive.material = primitive.material;
+        if (primitive.indices >= 0) {
+            auto index_accessor = makeAccessorView(model, primitive.indices);
+            if (!index_accessor) return index_accessor.error();
+            const AccessorView& index_view = *index_accessor;
+            if (index_view.component_count != 1 ||
+                (index_view.component_type != TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE &&
+                 index_view.component_type != TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT &&
+                 index_view.component_type != TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT)) {
+                return fail(Error::Code::MeshImportFailed, "indices must be unsigned scalars");
+            }
+            for (size_t i = 0; i < index_view.count; ++i) {
+                const uint32_t index = readIndex(index_view, i);
+                if (index >= position_view.count) {
+                    return fail(Error::Code::MeshImportFailed, "index is outside the vertex range");
+                }
+                result.indices.push_back(base + index);
+            }
+        } else {
+            for (size_t i = 0; i < position_view.count; ++i) {
+                result.indices.push_back(base + static_cast<uint32_t>(i));
+            }
+        }
+        built_primitive.index_count = static_cast<uint32_t>(result.indices.size()) - built_primitive.first_index;
+        if (built_primitive.index_count > 0) result.primitives.push_back(built_primitive);
+    }
+    return result;
+}
+
 }  // namespace
 
 Expected<MeshData, Error> importGLTF(const std::string& path,
@@ -247,153 +397,24 @@ Expected<MeshData, Error> importGLTF(const std::string& path,
 
     auto appendMesh = [&](int mesh_index,
                           const glm::mat4& world) -> Expected<void, Error> {
-        if (mesh_index < 0 ||
-            static_cast<size_t>(mesh_index) >= model.meshes.size()) {
-            return Error{Error::Code::MeshImportFailed,
-                         "importGLTF: mesh index is out of range"};
+        auto built = buildMeshData(model, mesh_index, world,
+                                   options.import_texcoords, false,
+                                   "importGLTF");
+        if (!built) {
+            return built.error();
         }
-        const tinygltf::Mesh& mesh =
-            model.meshes[static_cast<size_t>(mesh_index)];
-        for (const tinygltf::Primitive& primitive : mesh.primitives) {
-            const int mode = primitive.mode == -1 ? TINYGLTF_MODE_TRIANGLES
-                                                  : primitive.mode;
-            if (mode != TINYGLTF_MODE_TRIANGLES) {
-                return Error{Error::Code::NotImplemented,
-                             "importGLTF: only triangle primitives are "
-                             "supported"};
-            }
-
-            const auto position_it = primitive.attributes.find("POSITION");
-            if (position_it == primitive.attributes.end()) {
-                return Error{Error::Code::MeshImportFailed,
-                             "importGLTF: primitive has no POSITION"};
-            }
-            auto position_accessor =
-                makeAccessorView(model, position_it->second);
-            if (!position_accessor) {
-                return position_accessor.error();
-            }
-            const AccessorView& position_view = *position_accessor;
-            if (position_view.component_type !=
-                    TINYGLTF_COMPONENT_TYPE_FLOAT ||
-                position_view.component_count != 3) {
-                return Error{Error::Code::MeshImportFailed,
-                             "importGLTF: POSITION must be a float VEC3"};
-            }
-
-            const auto normal_it = primitive.attributes.find("NORMAL");
-            AccessorView normal_view;
-            bool has_normals = normal_it != primitive.attributes.end();
-            if (has_normals) {
-                auto accessor = makeAccessorView(model, normal_it->second);
-                if (!accessor) {
-                    return accessor.error();
-                }
-                normal_view = *accessor;
-                if (normal_view.component_type !=
-                        TINYGLTF_COMPONENT_TYPE_FLOAT ||
-                    normal_view.component_count != 3 ||
-                    normal_view.count != position_view.count) {
-                    return Error{Error::Code::MeshImportFailed,
-                                 "importGLTF: NORMAL must be a float VEC3 "
-                                 "with the same count as POSITION"};
-                }
-            }
-
-            const auto texcoord_it = primitive.attributes.find("TEXCOORD_0");
-            AccessorView texcoord_view;
-            bool has_texcoords =
-                options.import_texcoords &&
-                texcoord_it != primitive.attributes.end();
-            if (has_texcoords) {
-                auto accessor = makeAccessorView(model, texcoord_it->second);
-                if (!accessor) {
-                    return accessor.error();
-                }
-                texcoord_view = *accessor;
-                if (texcoord_view.component_count != 2 ||
-                    texcoord_view.count != position_view.count) {
-                    return Error{Error::Code::MeshImportFailed,
-                                 "importGLTF: TEXCOORD_0 must be VEC2 with the "
-                                 "same count as POSITION"};
-                }
-            }
-
-            const uint32_t base =
-                static_cast<uint32_t>(positions.size());
-            const glm::mat3 normal_matrix =
-                glm::transpose(glm::inverse(glm::mat3(world)));
-
-            for (size_t i = 0; i < position_view.count; ++i) {
-                const std::byte* element =
-                    position_view.data + i * position_view.stride;
-                const glm::vec4 local(readComponent(position_view, element, 0),
-                                      readComponent(position_view, element, 1),
-                                      readComponent(position_view, element, 2),
-                                      1.0f);
-                positions.push_back(glm::vec3(world * local));
-
-                if (has_normals) {
-                    const std::byte* normal_element =
-                        normal_view.data + i * normal_view.stride;
-                    const glm::vec3 normal(
-                        readComponent(normal_view, normal_element, 0),
-                        readComponent(normal_view, normal_element, 1),
-                        readComponent(normal_view, normal_element, 2));
-                    glm::vec3 transformed = normal_matrix * normal;
-                    const float length = glm::length(transformed);
-                    normals.push_back(length > 0.0f
-                                          ? transformed / length
-                                          : glm::vec3(0.0f, 0.0f, 1.0f));
-                } else {
-                    normals.push_back(glm::vec3(0.0f, 0.0f, 1.0f));
-                }
-
-                if (options.import_texcoords) {
-                    if (has_texcoords) {
-                        const std::byte* uv_element =
-                            texcoord_view.data + i * texcoord_view.stride;
-                        texcoords.emplace_back(
-                            readComponent(texcoord_view, uv_element, 0),
-                            readComponent(texcoord_view, uv_element, 1));
-                    } else {
-                        texcoords.emplace_back(0.0f, 0.0f);
-                    }
-                }
-            }
-
-            if (primitive.indices >= 0) {
-                auto index_accessor =
-                    makeAccessorView(model, primitive.indices);
-                if (!index_accessor) {
-                    return index_accessor.error();
-                }
-                const AccessorView& index_view = *index_accessor;
-                if (index_view.component_count != 1 ||
-                    (index_view.component_type !=
-                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE &&
-                     index_view.component_type !=
-                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT &&
-                     index_view.component_type !=
-                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT)) {
-                    return Error{Error::Code::MeshImportFailed,
-                                 "importGLTF: indices must be unsigned "
-                                 "scalars"};
-                }
-                for (size_t i = 0; i < index_view.count; ++i) {
-                    const uint32_t index = readIndex(index_view, i);
-                    if (index >= position_view.count) {
-                        return Error{
-                            Error::Code::MeshImportFailed,
-                            "importGLTF: index is outside the vertex range"};
-                    }
-                    indices.push_back(base + index);
-                }
-            } else {
-                for (size_t i = 0; i < position_view.count; ++i) {
-                    indices.push_back(base + static_cast<uint32_t>(i));
-                }
-            }
+        const uint32_t base = static_cast<uint32_t>(positions.size());
+        positions.insert(positions.end(), built->positions.begin(),
+                         built->positions.end());
+        normals.insert(normals.end(), built->normals.begin(),
+                       built->normals.end());
+        if (options.import_texcoords) {
+            texcoords.insert(texcoords.end(), built->texcoords.begin(),
+                             built->texcoords.end());
+        }
+        indices.reserve(indices.size() + built->indices.size());
+        for (uint32_t index : built->indices) {
+            indices.push_back(base + index);
         }
         return {};
     };
@@ -1428,202 +1449,27 @@ Expected<GltfSceneData, Error> importGltfScene(const std::string& path) {
 
     auto appendMesh = [&](int mesh_index,
                           const glm::mat4& world) -> Expected<void, Error> {
-        if (mesh_index < 0 ||
-            static_cast<size_t>(mesh_index) >= model.meshes.size()) {
-            return Error{Error::Code::MeshImportFailed,
-                         "importGltfScene: mesh index is out of range"};
+        auto built = buildMeshData(model, mesh_index, world, true, true,
+                                   "importGltfScene");
+        if (!built) {
+            return built.error();
         }
-        const tinygltf::Mesh& mesh =
-            model.meshes[static_cast<size_t>(mesh_index)];
-        for (const tinygltf::Primitive& primitive : mesh.primitives) {
-            const int mode = primitive.mode == -1 ? TINYGLTF_MODE_TRIANGLES
-                                                  : primitive.mode;
-            if (mode != TINYGLTF_MODE_TRIANGLES) {
-                return Error{Error::Code::NotImplemented,
-                             "importGltfScene: only triangle primitives are "
-                             "supported"};
-            }
-
-            const auto position_it = primitive.attributes.find("POSITION");
-            if (position_it == primitive.attributes.end()) {
-                return Error{Error::Code::MeshImportFailed,
-                             "importGltfScene: primitive has no POSITION"};
-            }
-            auto position_accessor =
-                makeAccessorView(model, position_it->second);
-            if (!position_accessor) {
-                return position_accessor.error();
-            }
-            const AccessorView& position_view = *position_accessor;
-            if (position_view.component_type !=
-                    TINYGLTF_COMPONENT_TYPE_FLOAT ||
-                position_view.component_count != 3) {
-                return Error{Error::Code::MeshImportFailed,
-                             "importGltfScene: POSITION must be a float VEC3"};
-            }
-
-            const auto normal_it = primitive.attributes.find("NORMAL");
-            AccessorView normal_view;
-            bool has_normals = normal_it != primitive.attributes.end();
-            if (has_normals) {
-                auto accessor = makeAccessorView(model, normal_it->second);
-                if (!accessor) {
-                    return accessor.error();
-                }
-                normal_view = *accessor;
-                if (normal_view.component_type !=
-                        TINYGLTF_COMPONENT_TYPE_FLOAT ||
-                    normal_view.component_count != 3 ||
-                    normal_view.count != position_view.count) {
-                    return Error{Error::Code::MeshImportFailed,
-                                 "importGltfScene: NORMAL must be a float "
-                                 "VEC3 with the same count as POSITION"};
-                }
-            }
-
-            const auto texcoord_it = primitive.attributes.find("TEXCOORD_0");
-            AccessorView texcoord_view;
-            bool has_texcoords = texcoord_it != primitive.attributes.end();
-            if (has_texcoords) {
-                auto accessor = makeAccessorView(model, texcoord_it->second);
-                if (!accessor) {
-                    return accessor.error();
-                }
-                texcoord_view = *accessor;
-                if (texcoord_view.component_count != 2 ||
-                    texcoord_view.count != position_view.count) {
-                    return Error{Error::Code::MeshImportFailed,
-                                 "importGltfScene: TEXCOORD_0 must be VEC2 "
-                                 "with the same count as POSITION"};
-                }
-            }
-
-            const auto tangent_it = primitive.attributes.find("TANGENT");
-            AccessorView tangent_view;
-            bool has_tangents = tangent_it != primitive.attributes.end();
-            if (has_tangents) {
-                auto accessor = makeAccessorView(model, tangent_it->second);
-                if (!accessor) {
-                    return accessor.error();
-                }
-                tangent_view = *accessor;
-                if (tangent_view.component_type !=
-                        TINYGLTF_COMPONENT_TYPE_FLOAT ||
-                    tangent_view.component_count != 4 ||
-                    tangent_view.count != position_view.count) {
-                    return Error{Error::Code::MeshImportFailed,
-                                 "importGltfScene: TANGENT must be a float "
-                                 "VEC4 with the same count as POSITION"};
-                }
-            }
-
-            const uint32_t base =
-                static_cast<uint32_t>(positions.size());
-            const glm::mat3 normal_matrix =
-                glm::transpose(glm::inverse(glm::mat3(world)));
-            const glm::mat3 tangent_matrix = glm::mat3(world);
-            const bool mirrored = glm::determinant(tangent_matrix) < 0.0f;
-
-            for (size_t i = 0; i < position_view.count; ++i) {
-                const std::byte* element =
-                    position_view.data + i * position_view.stride;
-                const glm::vec4 local(readComponent(position_view, element, 0),
-                                      readComponent(position_view, element, 1),
-                                      readComponent(position_view, element, 2),
-                                      1.0f);
-                positions.push_back(glm::vec3(world * local));
-
-                if (has_normals) {
-                    const std::byte* normal_element =
-                        normal_view.data + i * normal_view.stride;
-                    const glm::vec3 normal(
-                        readComponent(normal_view, normal_element, 0),
-                        readComponent(normal_view, normal_element, 1),
-                        readComponent(normal_view, normal_element, 2));
-                    glm::vec3 transformed = normal_matrix * normal;
-                    const float length = glm::length(transformed);
-                    normals.push_back(length > 0.0f
-                                          ? transformed / length
-                                          : glm::vec3(0.0f, 0.0f, 1.0f));
-                } else {
-                    normals.push_back(glm::vec3(0.0f, 0.0f, 1.0f));
-                }
-
-                if (has_texcoords) {
-                    const std::byte* uv_element =
-                        texcoord_view.data + i * texcoord_view.stride;
-                    texcoords.emplace_back(
-                        readComponent(texcoord_view, uv_element, 0),
-                        readComponent(texcoord_view, uv_element, 1));
-                } else {
-                    texcoords.emplace_back(0.0f, 0.0f);
-                }
-
-                if (has_tangents) {
-                    const std::byte* tangent_element =
-                        tangent_view.data + i * tangent_view.stride;
-                    glm::vec3 tangent(
-                        readComponent(tangent_view, tangent_element, 0),
-                        readComponent(tangent_view, tangent_element, 1),
-                        readComponent(tangent_view, tangent_element, 2));
-                    tangent = tangent_matrix * tangent;
-                    const float length = glm::length(tangent);
-                    tangent = length > 0.0f ? tangent / length
-                                            : glm::vec3(1.0f, 0.0f, 0.0f);
-                    const float sign =
-                        readComponent(tangent_view, tangent_element, 3);
-                    tangents.emplace_back(tangent,
-                                          mirrored ? -sign : sign);
-                } else {
-                    tangents.emplace_back(1.0f, 0.0f, 0.0f, 1.0f);
-                }
-            }
-
-            GltfPrimitive gltf_primitive;
-            gltf_primitive.first_index =
-                static_cast<uint32_t>(indices.size());
-            gltf_primitive.material = primitive.material;
-
-            if (primitive.indices >= 0) {
-                auto index_accessor =
-                    makeAccessorView(model, primitive.indices);
-                if (!index_accessor) {
-                    return index_accessor.error();
-                }
-                const AccessorView& index_view = *index_accessor;
-                if (index_view.component_count != 1 ||
-                    (index_view.component_type !=
-                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE &&
-                     index_view.component_type !=
-                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT &&
-                     index_view.component_type !=
-                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT)) {
-                    return Error{Error::Code::MeshImportFailed,
-                                 "importGltfScene: indices must be unsigned "
-                                 "scalars"};
-                }
-                for (size_t i = 0; i < index_view.count; ++i) {
-                    const uint32_t index = readIndex(index_view, i);
-                    if (index >= position_view.count) {
-                        return Error{
-                            Error::Code::MeshImportFailed,
-                            "importGltfScene: index is outside the vertex "
-                            "range"};
-                    }
-                    indices.push_back(base + index);
-                }
-            } else {
-                for (size_t i = 0; i < position_view.count; ++i) {
-                    indices.push_back(base + static_cast<uint32_t>(i));
-                }
-            }
-
-            gltf_primitive.index_count =
-                static_cast<uint32_t>(indices.size()) -
-                gltf_primitive.first_index;
-            if (gltf_primitive.index_count > 0) {
-                result.primitives.push_back(gltf_primitive);
-            }
+        const uint32_t base = static_cast<uint32_t>(positions.size());
+        positions.insert(positions.end(), built->positions.begin(),
+                         built->positions.end());
+        normals.insert(normals.end(), built->normals.begin(),
+                       built->normals.end());
+        texcoords.insert(texcoords.end(), built->texcoords.begin(),
+                         built->texcoords.end());
+        tangents.insert(tangents.end(), built->tangents.begin(),
+                        built->tangents.end());
+        indices.reserve(indices.size() + built->indices.size());
+        for (uint32_t index : built->indices) {
+            indices.push_back(base + index);
+        }
+        for (GltfPrimitive primitive : built->primitives) {
+            primitive.first_index += base;
+            result.primitives.push_back(primitive);
         }
         return {};
     };
@@ -1764,169 +1610,22 @@ Expected<GltfSceneGraphData, Error> importGltfSceneGraph(
 
     const auto append_mesh = [&](int mesh_index)
         -> Expected<GltfNodeMesh, Error> {
-        if (mesh_index < 0 ||
-            static_cast<size_t>(mesh_index) >= model.meshes.size()) {
-            return Error{Error::Code::MeshImportFailed,
-                         "importGltfSceneGraph: mesh index is out of range"};
+        auto built = buildMeshData(model, mesh_index, glm::mat4(1.0f), true,
+                                   false, "importGltfSceneGraph");
+        if (!built) {
+            return built.error();
         }
-        const tinygltf::Mesh& source_mesh =
-            model.meshes[static_cast<size_t>(mesh_index)];
-        std::vector<glm::vec3> positions;
-        std::vector<glm::vec3> normals;
-        std::vector<glm::vec2> texcoords;
-        std::vector<uint32_t> indices;
-        GltfNodeMesh node_mesh;
-
-        for (const tinygltf::Primitive& primitive :
-             source_mesh.primitives) {
-            const int mode = primitive.mode == -1 ? TINYGLTF_MODE_TRIANGLES
-                                                  : primitive.mode;
-            if (mode != TINYGLTF_MODE_TRIANGLES) {
-                return Error{Error::Code::NotImplemented,
-                             "importGltfSceneGraph: only triangles are "
-                             "supported"};
-            }
-            const auto position_it = primitive.attributes.find("POSITION");
-            if (position_it == primitive.attributes.end()) {
-                return Error{Error::Code::MeshImportFailed,
-                             "importGltfSceneGraph: primitive has no "
-                             "POSITION"};
-            }
-            auto position_accessor =
-                makeAccessorView(model, position_it->second);
-            if (!position_accessor) {
-                return position_accessor.error();
-            }
-            const AccessorView& position_view = *position_accessor;
-            if (position_view.component_type !=
-                    TINYGLTF_COMPONENT_TYPE_FLOAT ||
-                position_view.component_count != 3) {
-                return Error{Error::Code::MeshImportFailed,
-                             "importGltfSceneGraph: POSITION must be a float "
-                             "VEC3"};
-            }
-
-            const auto normal_it = primitive.attributes.find("NORMAL");
-            AccessorView normal_view;
-            const bool has_normals =
-                normal_it != primitive.attributes.end();
-            if (has_normals) {
-                auto accessor = makeAccessorView(model, normal_it->second);
-                if (!accessor) {
-                    return accessor.error();
-                }
-                normal_view = *accessor;
-                if (normal_view.component_type !=
-                        TINYGLTF_COMPONENT_TYPE_FLOAT ||
-                    normal_view.component_count != 3 ||
-                    normal_view.count != position_view.count) {
-                    return Error{Error::Code::MeshImportFailed,
-                                 "importGltfSceneGraph: NORMAL must be a "
-                                 "float VEC3"};
-                }
-            }
-
-            const auto texcoord_it =
-                primitive.attributes.find("TEXCOORD_0");
-            AccessorView texcoord_view;
-            const bool has_texcoords =
-                texcoord_it != primitive.attributes.end();
-            if (has_texcoords) {
-                auto accessor = makeAccessorView(model, texcoord_it->second);
-                if (!accessor) {
-                    return accessor.error();
-                }
-                texcoord_view = *accessor;
-                if (texcoord_view.component_count != 2 ||
-                    texcoord_view.count != position_view.count) {
-                    return Error{Error::Code::MeshImportFailed,
-                                 "importGltfSceneGraph: TEXCOORD_0 must be "
-                                 "VEC2"};
-                }
-            }
-
-            const uint32_t base =
-                static_cast<uint32_t>(positions.size());
-            for (size_t i = 0; i < position_view.count; ++i) {
-                const std::byte* element =
-                    position_view.data + i * position_view.stride;
-                positions.emplace_back(
-                    readComponent(position_view, element, 0),
-                    readComponent(position_view, element, 1),
-                    readComponent(position_view, element, 2));
-                if (has_normals) {
-                    const std::byte* normal_element =
-                        normal_view.data + i * normal_view.stride;
-                    normals.emplace_back(
-                        readComponent(normal_view, normal_element, 0),
-                        readComponent(normal_view, normal_element, 1),
-                        readComponent(normal_view, normal_element, 2));
-                } else {
-                    normals.emplace_back(0.0f, 0.0f, 1.0f);
-                }
-                if (has_texcoords) {
-                    const std::byte* uv_element =
-                        texcoord_view.data + i * texcoord_view.stride;
-                    texcoords.emplace_back(
-                        readComponent(texcoord_view, uv_element, 0),
-                        readComponent(texcoord_view, uv_element, 1));
-                } else {
-                    texcoords.emplace_back(0.0f, 0.0f);
-                }
-            }
-
-            GltfPrimitive gltf_primitive;
-            gltf_primitive.first_index =
-                static_cast<uint32_t>(indices.size());
-            gltf_primitive.material = primitive.material;
-            if (primitive.indices >= 0) {
-                auto index_accessor =
-                    makeAccessorView(model, primitive.indices);
-                if (!index_accessor) {
-                    return index_accessor.error();
-                }
-                const AccessorView& index_view = *index_accessor;
-                if (index_view.component_count != 1 ||
-                    (index_view.component_type !=
-                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE &&
-                     index_view.component_type !=
-                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT &&
-                     index_view.component_type !=
-                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT)) {
-                    return Error{Error::Code::MeshImportFailed,
-                                 "importGltfSceneGraph: invalid indices"};
-                }
-                for (size_t i = 0; i < index_view.count; ++i) {
-                    const uint32_t index = readIndex(index_view, i);
-                    if (index >= position_view.count) {
-                        return Error{Error::Code::MeshImportFailed,
-                                     "importGltfSceneGraph: index out of "
-                                     "range"};
-                    }
-                    indices.push_back(base + index);
-                }
-            } else {
-                for (size_t i = 0; i < position_view.count; ++i) {
-                    indices.push_back(base + static_cast<uint32_t>(i));
-                }
-            }
-            gltf_primitive.index_count =
-                static_cast<uint32_t>(indices.size()) -
-                gltf_primitive.first_index;
-            if (gltf_primitive.index_count > 0) {
-                node_mesh.primitives.push_back(gltf_primitive);
-            }
-        }
-
-        if (positions.empty() || indices.empty()) {
+        if (built->positions.empty() || built->indices.empty()) {
             return Error{Error::Code::MeshImportFailed,
                          "importGltfSceneGraph: mesh has no geometry"};
         }
+        GltfNodeMesh node_mesh;
         node_mesh.mesh = mesh_data::fromPositionsNormalsTexcoords(
-            std::span<const glm::vec3>(positions),
-            std::span<const glm::vec3>(normals),
-            std::span<const glm::vec2>(texcoords));
-        node_mesh.mesh.indices = std::move(indices);
+            std::span<const glm::vec3>(built->positions),
+            std::span<const glm::vec3>(built->normals),
+            std::span<const glm::vec2>(built->texcoords));
+        node_mesh.mesh.indices = std::move(built->indices);
+        node_mesh.primitives = std::move(built->primitives);
         if (!node_mesh.mesh.validate()) {
             return Error{Error::Code::MeshImportFailed,
                          "importGltfSceneGraph: invalid mesh data"};

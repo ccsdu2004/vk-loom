@@ -7,6 +7,8 @@
 #include "../common/FrameLoop.h"
 #include "../common/SampleHud.h"
 
+#include "../common/PostProcess.h"
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <array>
@@ -61,25 +63,15 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto texture_result = loom::importTexture(texture_path);
-    if (!texture_result) {
-        std::fprintf(stderr, "importTexture failed: %s\n",
-                     texture_result.error().message.c_str());
-        return 1;
-    }
-    auto texture = renderer.createTexture(texture_result->desc,
-                                          texture_result->pixels);
+    auto texture = loom::samples::loadTexture(renderer, texture_path);
     if (!texture) {
-        std::fprintf(stderr, "createTexture failed: %s\n",
+        std::fprintf(stderr, "loadTexture failed: %s\n",
                      texture.error().message.c_str());
         return 1;
     }
 
-    loom::SamplerDesc sampler;
-    sampler.min_filter = loom::FilterMode::Linear;
-    sampler.mag_filter = loom::FilterMode::Linear;
-    sampler.address_u = loom::AddressMode::Repeat;
-    sampler.address_v = loom::AddressMode::Repeat;
+    loom::SamplerDesc sampler =
+        loom::samples::linearRepeatSampler();
 
     const auto create_scene_material = [&](glm::vec4 tint) {
         auto material = renderer.createMaterial(loom::MaterialDesc{
@@ -190,26 +182,11 @@ int main(int argc, char** argv) {
     }
     auto fxaa_material = std::move(*fxaa_material_result);
 
-    const glm::vec3 fullscreen_positions[4] = {
-        {-1.0f, -1.0f, 0.0f},
-        {1.0f, -1.0f, 0.0f},
-        {1.0f, 1.0f, 0.0f},
-        {-1.0f, 1.0f, 0.0f},
-    };
-    const glm::vec2 fullscreen_uvs[4] = {
-        {0.0f, 1.0f},
-        {1.0f, 1.0f},
-        {1.0f, 0.0f},
-        {0.0f, 0.0f},
-    };
-    loom::MeshData fullscreen_data = loom::mesh_data::fromPositionsTexcoords(
-        std::span<const glm::vec3>(fullscreen_positions, 4),
-        std::span<const glm::vec2>(fullscreen_uvs, 4));
-    fullscreen_data.indices = {0, 1, 2, 0, 2, 3};
-    auto fullscreen_result = renderer.createMesh(
-        std::move(fullscreen_data));
+    auto fullscreen_result =
+        loom::samples::createFullscreenMesh(renderer);
     if (!fullscreen_result) {
-        std::fprintf(stderr, "createMesh (fullscreen) failed\n");
+        std::fprintf(stderr, "createMesh (fullscreen) failed: %s\n",
+                     fullscreen_result.error().message.c_str());
         return 1;
     }
     auto fullscreen_mesh = std::move(*fullscreen_result);

@@ -51,7 +51,8 @@ Expected<std::unique_ptr<VulkanComputePipeline>, Error>
 VulkanComputePipeline::create(VulkanContext& context,
                               std::span<const std::byte> spirv,
                               std::span<const ComputeBinding> bindings,
-                              VulkanPipelineCache& pipeline_cache) {
+                              VulkanPipelineCache& pipeline_cache,
+                              uint32_t push_constant_size) {
     const VkDevice device = context.device();
     if (device == VK_NULL_HANDLE) {
         return Error{Error::Code::VulkanCreationFailed,
@@ -108,15 +109,17 @@ VulkanComputePipeline::create(VulkanContext& context,
     VkPushConstantRange push_constants{};
     push_constants.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     push_constants.offset = 0;
-    push_constants.size = 16;
+    push_constants.size = push_constant_size;
 
     VkPipelineLayoutCreateInfo pipeline_layout_info{};
     pipeline_layout_info.sType =
         VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     pipeline_layout_info.setLayoutCount = 1;
     pipeline_layout_info.pSetLayouts = &pipeline->descriptor_set_layout_;
-    pipeline_layout_info.pushConstantRangeCount = 1;
-    pipeline_layout_info.pPushConstantRanges = &push_constants;
+    pipeline_layout_info.pushConstantRangeCount =
+        push_constant_size == 0 ? 0u : 1u;
+    pipeline_layout_info.pPushConstantRanges =
+        push_constant_size == 0 ? nullptr : &push_constants;
     result = vkCreatePipelineLayout(device, &pipeline_layout_info, nullptr,
                                     &pipeline->pipeline_layout_);
     if (result != VK_SUCCESS) {
