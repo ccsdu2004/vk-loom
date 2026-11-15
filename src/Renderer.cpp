@@ -568,8 +568,8 @@ Expected<MaterialOwner, Error> Renderer::createMaterial(MaterialDesc desc) {
     detail::ResourceFactory::attachMaterialGpuData(**material,
                                                    std::move(*gpu));
 
-    auto& stored_gpu = const_cast<detail::MaterialGpuData&>(
-        detail::ResourceFactory::materialGpuData(**material));
+    auto& stored_gpu =
+        detail::ResourceFactory::materialGpuData(**material);
     std::function<void()> previous_destroy = stored_gpu.destroy;
     std::weak_ptr<detail::VulkanPipelineCache> weak_cache =
         impl_->pipeline_cache;
@@ -1614,6 +1614,7 @@ FrameContext Renderer::beginFrame() {
         if (!recreated) {
             std::fprintf(stderr, "loom: Renderer::beginFrame: %s\n",
                          recreated.error().message.c_str());
+            self.items.clear();
             return FrameContext(nullptr);
         }
         self.backend->onSwapchainRecreated();
@@ -1679,6 +1680,7 @@ FrameContext Renderer::beginFrame() {
     if (!image_index) {
         std::fprintf(stderr, "loom: Renderer::beginFrame: %s\n",
                      image_index.error().message.c_str());
+        self.items.clear();
         return FrameContext(nullptr);
     }
 
@@ -1821,8 +1823,9 @@ void Renderer::endFrame() {
                     barrier.size = VK_WHOLE_SIZE;
                     vkCmdPipelineBarrier(
                         native, VK_PIPELINE_STAGE_HOST_BIT,
-                        VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 0, nullptr,
-                        1, &barrier, 0, nullptr);
+                        VK_PIPELINE_STAGE_VERTEX_SHADER_BIT |
+                            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                        0, 0, nullptr, 1, &barrier, 0, nullptr);
                 }
 
                 BorrowedResource<Buffer> borrowed(
@@ -1875,7 +1878,8 @@ void Renderer::endFrame() {
 
         if (self.graph.compile()) {
             self.graph.execute(*self.active_command_buffer, self.frame_params,
-                               visible_items);
+                               visible_items,
+                               &self.resource_manager->deletionQueue());
         }
         self.graph.setPassTimingCallback({});
         if (timing_buffer != VK_NULL_HANDLE &&
@@ -1944,6 +1948,10 @@ void Renderer::endFrame() {
         self.resource_manager->deletionQueue(), retired_before);
 
     self.active_command_buffer.reset();
+    self.frame_state.command_buffer = nullptr;
+    self.frame_state.deletion_queue = nullptr;
+    self.frame_state.frame_params = nullptr;
+    self.frame_state.gpu_pass_timings = nullptr;
     self.items.clear();
     self.in_frame = false;
 }

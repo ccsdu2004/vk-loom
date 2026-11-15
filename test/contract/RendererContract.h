@@ -1532,6 +1532,45 @@ TEST(Renderer, GraphResourcesCreateAndTransition) {
     EXPECT_NE(json.find("sampled"), std::string::npos);
 }
 
+TEST(Renderer, GraphTextureArrayUsesArrayView) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer graph array texture",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    renderer.graph().clear();
+    loom::TextureHandle array;
+    renderer.graph().addPass("array", [&](loom::PassBuilder& builder) {
+        array = builder.createTexture(
+            "array", loom::TextureDesc{
+                         .format = loom::TextureFormat::RGBA8_UNORM,
+                         .width = 8,
+                         .height = 8,
+                         .array_layers = 2,
+                     });
+        builder.write(loom::ResourceHandle{array});
+    });
+    renderer.graph().addPass("present", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{array});
+        builder.writeSwapchain();
+    });
+
+    renderer.beginFrame();
+    renderer.endFrame();
+
+    auto pixels = renderer.readTexture(array);
+    ASSERT_TRUE(pixels);
+    EXPECT_EQ(pixels->size(), 8u * 8u * 4u * 2u);
+}
+
 TEST(Renderer, PolicyChangeMidFrameIsRejected) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer mid frame",

@@ -390,6 +390,36 @@ std::span<const Material::Binding> Material::bindings() const noexcept {
     return std::span<const Binding>(impl_->bindings.data(), impl_->bindings.size());
 }
 
+std::vector<Material::BindingSnapshot> Material::bindingSnapshot() const {
+    std::vector<BindingSnapshot> snapshot;
+    if (impl_ == nullptr) {
+        return snapshot;
+    }
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    snapshot.reserve(impl_->bindings.size());
+    for (const Binding& binding : impl_->bindings) {
+        BindingSnapshot copy;
+        copy.binding = binding.binding;
+        copy.resource = binding.resource;
+        copy.uniform_data.assign(binding.uniform_data.begin(),
+                                 binding.uniform_data.end());
+        copy.textures.assign(binding.textures.begin(),
+                             binding.textures.end());
+        copy.buffer_view = binding.buffer_view;
+        copy.input_attachment = binding.input_attachment;
+        snapshot.push_back(std::move(copy));
+    }
+    return snapshot;
+}
+
+std::vector<std::byte> Material::pushConstantsSnapshot() const {
+    if (impl_ == nullptr) {
+        return {};
+    }
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->push_constant_data;
+}
+
 namespace detail {
 
 Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
@@ -524,6 +554,11 @@ void ResourceFactory::attachMaterialGpuData(Material& material,
 const MaterialGpuData& ResourceFactory::materialGpuData(
     const Material& material) {
     static const MaterialGpuData empty;
+    return material.impl_ != nullptr ? material.impl_->gpu : empty;
+}
+
+MaterialGpuData& ResourceFactory::materialGpuData(Material& material) {
+    static MaterialGpuData empty;
     return material.impl_ != nullptr ? material.impl_->gpu : empty;
 }
 

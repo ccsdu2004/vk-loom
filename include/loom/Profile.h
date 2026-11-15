@@ -26,6 +26,8 @@ struct Profile {
     static Profile Simple();
     static Profile Compatible();
     static Profile LargeScene();
+    // Returns a completely empty Profile; the caller must fill every policy
+    // slot before passing it to Renderer::create().
     static Profile Expert();
 };
 

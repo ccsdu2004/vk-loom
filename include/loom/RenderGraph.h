@@ -32,7 +32,8 @@ public:
                  std::function<void(PassBuilder&)> declare);
     bool compile();
     void execute(CommandBuffer& command_buffer, const FrameParams& params,
-                 std::span<const RenderItem> items);
+                 std::span<const RenderItem> items,
+                 DeletionQueue* deletion_queue = nullptr);
 
     // Supplies GPU culling output to submit policies for the next execute().
     // Pass an empty handle to disable the indirect path.

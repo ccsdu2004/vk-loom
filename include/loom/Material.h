@@ -236,6 +236,19 @@ public:
 
     std::span<const Binding> bindings() const noexcept;
 
+    // Backend-facing deep snapshot. Safe to retain after the internal lock is
+    // released, unlike `bindings()` / `pushConstantData()`.
+    struct BindingSnapshot {
+        uint32_t                 binding = 0;
+        ResourceHandle           resource;
+        std::vector<std::byte>   uniform_data;
+        std::vector<TextureHandle> textures;
+        BufferViewHandle         buffer_view;
+        bool                     input_attachment = false;
+    };
+    std::vector<BindingSnapshot> bindingSnapshot() const;
+    std::vector<std::byte> pushConstantsSnapshot() const;
+
 private:
     struct Impl;
 

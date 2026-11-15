@@ -1,15 +1,12 @@
 #pragma once
 
 #include <loom/CommandBuffer.h>
+#include <loom/Material.h>
 
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
 #include <vector>
-
-namespace loom {
-class Material;
-}
 
 namespace loom::detail {
 
@@ -77,12 +74,15 @@ public:
     }
 
 private:
-    void uploadUniforms(const Material& material, const MaterialGpuData& gpu,
-                        uint32_t slice);
+    void uploadUniforms(
+        const MaterialGpuData& gpu,
+        std::span<const Material::BindingSnapshot> bindings, uint32_t slice);
     std::vector<uint32_t> dynamicUniformOffsets(const MaterialGpuData& gpu,
                                                 uint32_t slice) const;
-    bool pushDescriptors(const Material& material, const MaterialGpuData& gpu,
-                         uint32_t slice, VkPipelineBindPoint bind_point);
+    bool pushDescriptors(
+        const MaterialGpuData& gpu,
+        std::span<const Material::BindingSnapshot> bindings, uint32_t slice,
+        VkPipelineBindPoint bind_point);
 
     VkCommandBuffer      command_buffer_ = VK_NULL_HANDLE;
     VkDevice             device_ = VK_NULL_HANDLE;

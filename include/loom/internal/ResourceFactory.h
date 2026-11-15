@@ -95,6 +95,7 @@ public:
     static const MeshGpuData& meshGpuData(const Mesh& mesh);
     static void attachMaterialGpuData(Material& material, MaterialGpuData data);
     static const MaterialGpuData& materialGpuData(const Material& material);
+    static MaterialGpuData& materialGpuData(Material& material);
     static FrameContext makeFrameContext(FrameContextState& state);
     static RenderGraph makeRenderGraph(
         SubmitPolicy& submit_policy,

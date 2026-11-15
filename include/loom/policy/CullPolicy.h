@@ -24,7 +24,9 @@ public:
 
     virtual const char* name() const noexcept = 0;
 
-    // Appends visible input indices to `visible_indices` (cleared first).
+    // Appends submitted input indices to `visible_indices` (cleared first).
+    // CPU policies append only visible items. GPU cull policies append every
+    // input index because visibility is encoded in indirect commands instead.
     // Must not modify `items`.
     virtual void cull(std::span<const RenderItem> items,
                       const FrameContext& frame, const FrameParams& params,

@@ -26,6 +26,8 @@ struct FrameContextState;
 class ResourceFactory;
 }
 
+// Frame-local view. Valid only between Renderer::beginFrame() and
+// Renderer::endFrame(); do not retain it across frames.
 class FrameContext {
 public:
     uint64_t timelineValue() const noexcept;

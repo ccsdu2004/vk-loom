@@ -578,7 +578,8 @@ bool RenderGraph::compile() {
 
 void RenderGraph::execute(CommandBuffer& command_buffer,
                           const FrameParams& params,
-                          std::span<const RenderItem> items) {
+                          std::span<const RenderItem> items,
+                          DeletionQueue* deletion_queue) {
     if (impl_ == nullptr) {
         return;
     }
@@ -591,8 +592,9 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
 
     detail::FrameContextState frame_state;
     frame_state.command_buffer = &command_buffer;
-    DeletionQueue deletion_queue;
-    frame_state.deletion_queue = &deletion_queue;
+    DeletionQueue fallback_deletion_queue;
+    frame_state.deletion_queue =
+        deletion_queue != nullptr ? deletion_queue : &fallback_deletion_queue;
     const FrameContext frame = detail::ResourceFactory::makeFrameContext(
         frame_state);
 

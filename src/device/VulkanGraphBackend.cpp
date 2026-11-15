@@ -294,7 +294,8 @@ bool VulkanGraphBackend::createTexture(const void* token,
     VkImageViewCreateInfo view_info{};
     view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     view_info.image = data.allocation.image;
-    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view_info.viewType = array_layers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                                          : VK_IMAGE_VIEW_TYPE_2D;
     view_info.format = format;
     view_info.subresourceRange.aspectMask = data.aspect;
     view_info.subresourceRange.levelCount = mip_levels;
@@ -491,6 +492,8 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
         return;
     }
 
+    // `from` is the graph-plan value for this compile. The backend keeps its
+    // own cross-frame state because the plan restarts from Undefined each time.
     (void)from;
     const VkPipelineStageFlags destination_stage = stagesFor(to);
 
@@ -993,12 +996,19 @@ bool VulkanGraphBackend::beginMultiPass(
         attachments.push_back(attachment);
     }
 
-    const uint32_t depth_index = static_cast<uint32_t>(
-        color_attachments.size() + external_inputs.size());
+    // Attachment order is color -> depth -> external inputs.
+    const uint32_t depth_index =
+        static_cast<uint32_t>(color_attachments.size());
     std::vector<std::vector<VkAttachmentReference>> color_refs;
     std::vector<std::vector<VkAttachmentReference>> input_refs;
     color_refs.reserve(subpasses.size());
     input_refs.reserve(subpasses.size());
+    VkAttachmentReference depth_reference{};
+    if (depth_view != VK_NULL_HANDLE) {
+        depth_reference.attachment = depth_index;
+        depth_reference.layout =
+            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    }
     std::vector<VkSubpassDescription> descriptions;
     descriptions.reserve(subpasses.size());
     for (size_t index = 0; index < subpasses.size(); ++index) {
@@ -1036,10 +1046,6 @@ bool VulkanGraphBackend::beginMultiPass(
         description.pInputAttachments =
             input_refs.back().empty() ? nullptr : input_refs.back().data();
         if (depth_view != VK_NULL_HANDLE) {
-            static thread_local VkAttachmentReference depth_reference{};
-            depth_reference.attachment = depth_index;
-            depth_reference.layout =
-                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
             description.pDepthStencilAttachment = &depth_reference;
         }
         descriptions.push_back(description);

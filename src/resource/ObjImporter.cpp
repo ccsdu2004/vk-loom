@@ -38,10 +38,15 @@ struct VertexKey {
 
 struct VertexKeyHash {
     size_t operator()(const VertexKey& key) const noexcept {
-        uint64_t hash = static_cast<uint32_t>(key.vertex);
-        hash = (hash << 32) ^ static_cast<uint32_t>(key.normal);
-        hash = (hash * 1099511628211ull) ^
-               static_cast<uint32_t>(key.texcoord);
+        const uint32_t vertex = static_cast<uint32_t>(key.vertex);
+        const uint32_t normal =
+            key.normal < 0 ? 0u : static_cast<uint32_t>(key.normal) + 1u;
+        const uint32_t texcoord =
+            key.texcoord < 0 ? 0u
+                             : static_cast<uint32_t>(key.texcoord) + 1u;
+        uint64_t hash = vertex;
+        hash = (hash << 32) ^ normal;
+        hash = (hash * 1099511628211ull) ^ texcoord;
         return static_cast<size_t>(hash);
     }
 };

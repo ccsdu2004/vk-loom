@@ -835,7 +835,7 @@ public:
 
 - `CommandBuffer` 只在 `FrameContext` 或 `PassBuilder::setCallback` 的有效期内可用。
 - `CommandBuffer` 是抽象接口；所有 `bind*` / `draw*` / `set*` 方法只是转发到后端的 `VkCommandBuffer`，**不做状态追踪**（状态追踪由 `RenderGraph` 负责）。契约测试用 recording fake 实现该接口。
-- `bindMaterial(MaterialHandle)` 原子地绑定该材质的 pipeline 与全部 descriptor set [ADR-017]；下一次 draw 使用它，直到下一次 `bindMaterial`。公开 API 不提供单独的 pipeline 绑定；需要原生 pipeline 时使用 `escapeHatch()`。
+- `bindMaterial(MaterialHandle)` 的兼容重载无法在未知 mesh 布局下选择 pipeline；Vulkan 后端会打印一次警告并丢弃后续 draw。正常路径必须使用 `bindMaterial(MaterialHandle, const VertexLayout&)`。后者原子地绑定 pipeline 与 descriptor set [ADR-017]。
 - `bindMaterial(MaterialHandle, const VertexLayout&)` [ADR-021] 允许后端按 mesh 布局选择或校验 pipeline；默认实现必须等价于 `bindMaterial(MaterialHandle)`。layout 只在本次绑定内有效，后端不得跨帧保存引用。
 - `debugMarkerBegin` / `debugMarkerEnd` 自动打 `VkDebugUtilsLabel`，必须在同一次 `execute` 内成对调用。
 - `escapeHatch()` 是 R5 指定的唯一原生 Vulkan 入口。通过它录制的屏障、绑定、提交，**同步责任由使用者承担**，框架不为其补屏障。
@@ -1343,7 +1343,8 @@ public:
     bool compile();
 
     // 执行期：每帧调用；items 为本帧 Renderer 收集的列表
-    void execute(CommandBuffer&, const FrameParams&, std::span<const RenderItem> items);
+    void execute(CommandBuffer&, const FrameParams&, std::span<const RenderItem> items,
+                 DeletionQueue* deletion_queue = nullptr);
 
     // 可调试性：compile() 之后、execute() 之前可调用
     std::string exportDot() const;

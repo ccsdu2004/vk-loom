@@ -12,12 +12,16 @@
 #include <loom/internal/Texture.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <variant>
 #include <vector>
 
 namespace loom::detail {
 namespace {
+
+std::mutex g_material_bind_mutex;
 
 bool descriptorChanged(std::vector<DescriptorCacheEntry>& cache,
                        uint32_t binding, const void* value) {
@@ -45,9 +49,9 @@ VulkanCommandBuffer::VulkanCommandBuffer(
       pipeline_cache_(pipeline_cache),
       push_descriptor_set_(push_descriptor_set) {}
 
-void VulkanCommandBuffer::uploadUniforms(const Material& material,
-                                         const MaterialGpuData& gpu,
-                                         uint32_t slice) {
+void VulkanCommandBuffer::uploadUniforms(
+    const MaterialGpuData& gpu,
+    std::span<const Material::BindingSnapshot> bindings, uint32_t slice) {
     if (gpu.uniform_buffers.empty() || slice >= kUniformBufferSlices) {
         return;
     }
@@ -61,7 +65,7 @@ void VulkanCommandBuffer::uploadUniforms(const Material& material,
         std::memset(destination, 0, static_cast<size_t>(uniform.size));
     }
 
-    for (const Material::Binding& binding : material.bindings()) {
+    for (const Material::BindingSnapshot& binding : bindings) {
         if (binding.uniform_data.empty()) {
             continue;
         }
@@ -132,17 +136,16 @@ void VulkanCommandBuffer::bindIndexBuffer(BufferHandle buffer,
                          VK_INDEX_TYPE_UINT32);
 }
 
-bool VulkanCommandBuffer::pushDescriptors(const Material& material,
-                                          const MaterialGpuData& gpu,
-                                          uint32_t slice,
-                                          VkPipelineBindPoint bind_point) {
+bool VulkanCommandBuffer::pushDescriptors(
+    const MaterialGpuData& gpu,
+    std::span<const Material::BindingSnapshot> bindings, uint32_t slice,
+    VkPipelineBindPoint bind_point) {
     if (push_descriptor_set_ == nullptr || command_buffer_ == VK_NULL_HANDLE ||
         gpu.pipeline_layout == nullptr) {
         return false;
     }
     const auto pipeline_layout =
         reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
-    const std::span<const Material::Binding> bindings = material.bindings();
 
     std::vector<VkDescriptorBufferInfo> buffer_infos;
     std::vector<VkDescriptorImageInfo> image_infos;
@@ -173,7 +176,7 @@ bool VulkanCommandBuffer::pushDescriptors(const Material& material,
         buffer_infos.push_back(info);
     }
 
-    for (const Material::Binding& binding : bindings) {
+    for (const Material::BindingSnapshot& binding : bindings) {
         std::span<const TextureHandle> textures = binding.textures;
         TextureHandle single;
         if (textures.empty() &&
@@ -288,6 +291,13 @@ bool VulkanCommandBuffer::pushDescriptors(const Material& material,
 
 void VulkanCommandBuffer::bindMaterial(MaterialHandle material) {
     (void)material;
+    static bool warned = false;
+    if (!warned) {
+        std::fprintf(stderr,
+                     "loom: bindMaterial(material) requires a vertex layout; "
+                     "use bindMaterial(material, layout)\n");
+        warned = true;
+    }
     pipeline_bound_ = false;
 }
 
@@ -300,6 +310,9 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     }
 
     const Material& material_ref = *material.get();
+    const auto bindings = material_ref.bindingSnapshot();
+    const auto push_constants = material_ref.pushConstantsSnapshot();
+    std::lock_guard<std::mutex> bind_lock(g_material_bind_mutex);
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
     auto& mutable_gpu = const_cast<MaterialGpuData&>(gpu);
@@ -315,23 +328,19 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     vkCmdSetLineWidth(command_buffer_,
                       gpu.line_width <= 0.0f ? 1.0f : gpu.line_width);
 
-    const std::span<const Material::Binding> bindings =
-        material_ref.bindings();
     const uint32_t uniform_slice =
         gpu.uniform_buffers.empty()
             ? 0u
             : (uniform_slice_++ % kUniformBufferSlices);
-    uploadUniforms(material_ref, gpu, uniform_slice);
+    uploadUniforms(gpu, bindings, uniform_slice);
     const std::vector<uint32_t> dynamic_offsets =
         dynamicUniformOffsets(gpu, uniform_slice);
 
     if (gpu.push_descriptors) {
-        (void)pushDescriptors(material_ref, gpu, uniform_slice,
+        (void)pushDescriptors(gpu, bindings, uniform_slice,
                               VK_PIPELINE_BIND_POINT_GRAPHICS);
         const auto pipeline_layout =
             reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
-        const std::span<const std::byte> push_constants =
-            material_ref.pushConstantData();
         if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
             vkCmdPushConstants(
                 command_buffer_, pipeline_layout,
@@ -360,7 +369,7 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
         std::vector<ImageWrite> image_writes;
         image_writes.reserve(bindings.size());
 
-        for (const Material::Binding& binding : bindings) {
+        for (const Material::BindingSnapshot& binding : bindings) {
             if (!binding.uniform_data.empty()) {
                 continue;
             }
@@ -450,7 +459,7 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
         std::vector<VkWriteDescriptorSet> storage_writes;
         storage_infos.reserve(bindings.size());
         storage_writes.reserve(bindings.size());
-        for (const Material::Binding& binding : bindings) {
+        for (const Material::BindingSnapshot& binding : bindings) {
             if (!std::holds_alternative<BufferHandle>(binding.resource)) {
                 continue;
             }
@@ -496,7 +505,7 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
         std::vector<VkWriteDescriptorSet> texel_writes;
         texel_views.reserve(bindings.size());
         texel_writes.reserve(bindings.size());
-        for (const Material::Binding& binding : bindings) {
+        for (const Material::BindingSnapshot& binding : bindings) {
             if (!binding.buffer_view) {
                 continue;
             }
@@ -539,8 +548,6 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
             static_cast<uint32_t>(dynamic_offsets.size()),
             dynamic_offsets.empty() ? nullptr : dynamic_offsets.data());
 
-        const std::span<const std::byte> push_constants =
-            material_ref.pushConstantData();
         if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
             vkCmdPushConstants(
                 command_buffer_, pipeline_layout,
@@ -565,6 +572,9 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     }
 
     const Material& material_ref = *material.get();
+    const auto bindings = material_ref.bindingSnapshot();
+    const auto push_constants = material_ref.pushConstantsSnapshot();
+    std::lock_guard<std::mutex> bind_lock(g_material_bind_mutex);
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
     auto& mutable_gpu = const_cast<MaterialGpuData&>(gpu);
@@ -580,23 +590,19 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     vkCmdBindPipeline(command_buffer_, VK_PIPELINE_BIND_POINT_COMPUTE,
                       pipeline);
 
-    const std::span<const Material::Binding> bindings =
-        material_ref.bindings();
     const uint32_t uniform_slice =
         gpu.uniform_buffers.empty()
             ? 0u
             : (uniform_slice_++ % kUniformBufferSlices);
-    uploadUniforms(material_ref, gpu, uniform_slice);
+    uploadUniforms(gpu, bindings, uniform_slice);
     const std::vector<uint32_t> dynamic_offsets =
         dynamicUniformOffsets(gpu, uniform_slice);
 
     if (gpu.push_descriptors) {
-        (void)pushDescriptors(material_ref, gpu, uniform_slice,
+        (void)pushDescriptors(gpu, bindings, uniform_slice,
                               VK_PIPELINE_BIND_POINT_COMPUTE);
         const auto pipeline_layout =
             reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
-        const std::span<const std::byte> push_constants =
-            material_ref.pushConstantData();
         if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
             vkCmdPushConstants(command_buffer_, pipeline_layout,
                                VK_SHADER_STAGE_COMPUTE_BIT, 0,
@@ -614,7 +620,7 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
         std::vector<VkWriteDescriptorSet> storage_writes;
         storage_infos.reserve(bindings.size());
         storage_writes.reserve(bindings.size());
-        for (const Material::Binding& binding : bindings) {
+        for (const Material::BindingSnapshot& binding : bindings) {
             if (!std::holds_alternative<BufferHandle>(binding.resource)) {
                 continue;
             }
@@ -660,7 +666,7 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
         std::vector<VkWriteDescriptorSet> texel_writes;
         texel_views.reserve(bindings.size());
         texel_writes.reserve(bindings.size());
-        for (const Material::Binding& binding : bindings) {
+        for (const Material::BindingSnapshot& binding : bindings) {
             if (!binding.buffer_view) {
                 continue;
             }
@@ -703,8 +709,6 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
             static_cast<uint32_t>(dynamic_offsets.size()),
             dynamic_offsets.empty() ? nullptr : dynamic_offsets.data());
 
-        const std::span<const std::byte> push_constants =
-            material_ref.pushConstantData();
         if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
             vkCmdPushConstants(
                 command_buffer_, pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT,
