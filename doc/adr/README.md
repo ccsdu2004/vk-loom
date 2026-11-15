@@ -1,6 +1,6 @@
 # Loom ADR 索引
 
-> 本目录记录影响公开 API 或架构边界的决策。每条 ADR 的完整论证在 `ADR-NNN-*.md`；当前 001–013、016 以本索引的摘要为准，待拆分单文件；014 / 015 / 017 / 018 / 019 / 020 / 021 / 022 / 023 已有单条文件。
+> 本目录记录影响公开 API 或架构边界的决策。每条 ADR 的完整论证在 `ADR-NNN-*.md`；当前 001–013、016 以本索引的摘要为准，待拆分单文件；014 / 015 / 017 / 018 / 019 / 020 / 021 / 022 / 023 / 024 已有单条文件。
 >
 > 命名约定：文档文件名使用 `-` 分隔，序号保持三位；新增 ADR 必须追加到本表，并回写 `07-LOOM-DATA-CONTRACTS.md` §14。
 
@@ -29,6 +29,7 @@
 | ADR-021 | Mesh 暴露布局与 buffer 视图，SubmitPolicy 绑定网格 | Accepted | Mesh::vertexLayout / vertexBuffer / indexBuffer；layout-aware bindMaterial；见 ADR-021-mesh-buffer-layout-binding.md |
 | ADR-022 | GPU-driven 剔除与 indirect 提交 | Accepted | compute 写逐 item indirect 命令；索引/非索引共用 5-uint 槽位；无 compute 时回退 CPU；见 ADR-022-gpu-driven-culling.md |
 | ADR-023 | Texture / Buffer 保持单所有者 | Accepted | 图拥有资源；RefCount 策略保留但暂不接入图形资源；见 ADR-023-single-owner-texture-buffer.md |
+| ADR-024 | 文字渲染采用 FreeType 运行时图集 | Accepted | 普通位图 + SDF；MSDF 离线管线暂缓；见 ADR-024-text-rendering-freetype.md |
 
 ------
 
