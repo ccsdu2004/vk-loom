@@ -22,12 +22,16 @@
 | `obj_model` | OBJ 模型加载、索引网格、相机、Blinn-Phong 光照与 push constants | `importObj()`、`Camera`、binding 1/2 uniform、`push_constants` | 数据契约优先；导入逻辑已收敛为公共 `importObj`，示例只负责渲染 |
 | `gltf_model` | glTF / GLB 导入、多 primitive 合并、节点变换与法线光照 | `importGLTF()`、`GltfImportOptions`、`MeshData` | 导入器只负责几何契约；材质 / 蒙皮 / 动画留给后续能力 |
 | `skinned_animation` | glTF skin / 动画 + 内嵌贴图、三点光照、鼠标控制旋转 | `importSkinnedGLTF`、joint UBO、`Window::mouseState()`、`--model/--glb` | 导入器只给关节 / 动画 / base color；交互与光照留在示例 |
+| `animation_blending` | 两个动画片段交叉淡入淡出 | 双 clip 采样、归一化相位、joint 矩阵混合 | 混合是 CPU 关节数据混合；shader 只消费最终关节矩阵 |
+| `instanced_skinning` | per-instance joint storage + GPU 顶点蒙皮 + 多实例 | storage buffer 关节数组、`gl_InstanceIndex`、`drawIndexed(instance_count)` | 蒙皮在 vertex shader；实例偏移/旋转与关节数据分离 |
 | `scene_benchmark` | 对比 CPU 排序与 GPU-driven 的 CPU 提交耗时 | `Profile::Simple` / `Profile::LargeScene`、`Renderer::submit`、逐 item transform SSBO | 用可重复的基准数据验证策略组合收益；GPU-driven 路径可利用 storage transform 合并 indirect draw |
 | `textured_quad` | 图片文件导入、CPU 像素上传纹理与采样 | `importTexture`、`Renderer::createTexture`、`Material::setTexture`、`MaterialDesc::image_views` | 把“导入图片”和“上传像素”拆成显式 API；示例只负责数据与 shader |
 | `textured_model` | 带 UV 的 OBJ + 图片纹理 + 光照 | `importObj(import_texcoords=true)`、`importTexture`、binding 0/1/2 | 资产管线按导入 → 上传 → 材质绑定分层；UV 是可选契约而非强加字段 |
 | `outline_model` | 同一 mesh 两次提交：法线外扩 + front-face culling 描边 | `ImmediateSubmitPolicy`、`CullMode::Front`、多个材质同一 frame | 用提交顺序与 culling 表达效果，不引入专用“描边 pass”API |
 | `postprocess` | 离屏渲染 + 全屏采样后处理 | `RenderGraph` 多 pass、`createTexture`、pass callback、`Material::setTexture` | 图资源依赖由 read/write 声明表达；后处理只是另一个 pass |
 | `bloom` | HDR 离屏场景 + 亮度提取 + 高斯分离模糊 + 合成 | RGBA16_FLOAT 离屏纹理、多 pass 全屏材质、`SampleHud` | bloom 是独立后处理链；场景与合成不共享 shader 状态 |
+| `ssao` | 深度重建 view-space 位置/法线 + 半球采样 AO | `RGBA8_SRGB` 场景、`D32` 深度、`R8_UNORM` AO、逆投影 uniform | AO 是独立后处理 pass；合成只消费 AO 与颜色 |
+| `fxaa` | 亮度边缘检测 + 方向模糊 | 离屏颜色、全屏 FXAA shader | FXAA 只处理最终颜色；场景 pass 不变 |
 | `toon_model` | 卡通分层光照 | 单个 `MaterialDesc`、world-space normal、binding 1/2 | 风格化在 shader 内完成，不扩展材质 API |
 | `instancing` | per-instance 顶点流与 `drawIndexedInstanced` | `MaterialDesc::instance_layout`、`Renderer::createBuffer`、`Renderer::drawInstanced` | 实例布局是材质契约；实例数据来自 buffer 而非逐 draw uniform |
 | `billboard` | 实例化四边形始终朝向相机，圆形 alpha 精灵 | `instance_layout`、相机 right/up uniform、`drawIndexed(instance_count)` | 朝向在 shader 内由相机基向量构造；实例数据只描述位置/大小/颜色 |
@@ -36,6 +40,7 @@
 | `planar_reflection` | 镜像相机反射 pass + 地面屏幕空间反射采样 | 镜像 `Camera`、第二 VP、离屏纹理、`submitItems(override_material)` | 反射是独立 pass；地面只消费反射纹理 |
 | `dynamic_cubemap` | 6 面动态探针 + 反射球方向采样 | 6 个面 camera、6 张离屏纹理、方向到面 UV 映射 | 探针是 6 次场景 pass；反射材质按方向选择面 |
 | `mesh_lod` | 3 档球体 LOD 与距离切换 | `makeSphere`、不同 segments/rings、距离阈值 | LOD 选 mesh 是 CPU 数据决策；颜色标识当前档位 |
+| `geometry_gallery` | `makePrimitive` 统一接口创建 quad / cube / circle / sphere / cylinder / cone，带纹理 | `PrimitiveType` / `PrimitiveOptions`、`makePrimitive`、`importTexture`、`SampleHud` | 几何种类是数据；示例只负责布局、材质与纹理绑定 |
 | `wireframe` | `fillModeNonSolid` + 动态 line width | `MaterialDesc::polygon_mode` / `line_width`、`Renderer::capabilities()` | 非实体模式显式声明并受设备能力门控 |
 | `blend` | alpha blending 与透明深度写入策略 | `BlendMode::AlphaBlend` / `BlendState`、`depth_write = false`、`ImmediateSubmitPolicy` | 混合顺序由提交顺序表达，不新增专用透明 pass |
 | `multi_pipeline` | 同一帧切换多个 graphics pipeline：光照、平面着色、线框与半透明 | `MaterialDesc` 的 shader / `polygon_mode` / `blend_mode` / `depth_write`、`ImmediateSubmitPolicy` | pipeline 由材质状态声明，提交策略只负责顺序 |
@@ -52,6 +57,7 @@
 | `normal_mapping` | 切线空间法线贴图 + 移动点光源 + 屏幕文字说明 | `FLOAT4` tangent、`sampler2D` normal map、TBN、`FreeTypeText` HUD | 法线贴图是材质输入；HUD 在同一 pass 内覆盖场景 |
 | `point_lights` | 4 个移动点光源前向光照、衰减、可见光源标记 | 逐光源 uniform、Blinn-Phong、`SampleHud` | 多光源是材质输入；光源位置/颜色每帧上传，标记与灯共享数据 |
 | `gltf_materials` | glTF material / 纹理 / sampler 导入；diffuse、normal、occlusion、emissive 与 spec-gloss 回退 | `importGltfScene`、`GltfMaterial`、`GltfTextureInfo`、tangent 顶点布局、`SampleHud` | 导入器只给材质数据；纹理上传、sampler 映射与光照留在示例 |
+| `gltf_scene` | glTF 节点层级与局部变换，多 mesh 节点绘制与动画 | `importGltfSceneGraph`、`GltfNode`、`GltfNodeMesh`、按节点 mesh/material 绘制 | 场景图保留局部变换；动画与绘制留在示例 |
 | `ibl_pbr` | 环境贴图 IBL：漫反射 irradiance + 粗糙度预过滤高光 + 天空盒背景 | `sampler2DArray` 环境图、mip 采样、GGX + ACES、`inverse_view_projection` | 环境光是材质输入；采样与 BRDF 在 shader 内 |
 | `custom_sampler` | 自定义 filter / wrap / anisotropy 与 mip | `SamplerDesc`、`ImageViewDesc::sampler`、`TextureDesc::mip_levels` | 采样状态属于绑定契约，而不是全局硬编码 |
 | `texture_ops` | 纹理 copy / clear / readback / save | `Renderer::copyTexture` / `clearTexture` / `readTexture` / `saveTexture` | 图像操作是资源 API；示例只负责调用并展示结果 |
@@ -78,6 +84,8 @@ build\samples\Debug\obj_model.exe --frames 3 --model samples\obj_model\assets\cu
 build\samples\Debug\gltf_model.exe --frames 3
 build\samples\Debug\gltf_model.exe --frames 3 --model data\model\Bee.glb
 build\samples\Debug\skinned_animation.exe --frames 3
+build\samples\Debug\animation_blending.exe --frames 3
+build\samples\Debug\instanced_skinning.exe --frames 3
 build\samples\Debug\skinned_animation.exe --frames 3 --animation 1
 build\samples\Debug\skinned_animation.exe --frames 3 --glb data\model\Bee.glb
 build\samples\Debug\scene_benchmark.exe --items 2048 --frames 60
@@ -86,6 +94,8 @@ build\samples\Debug\textured_model.exe --frames 3
 build\samples\Debug\outline_model.exe --frames 3
 build\samples\Debug\postprocess.exe --frames 3
 build\samples\Debug\bloom.exe --frames 3
+build\samples\Debug\ssao.exe --frames 3
+build\samples\Debug\fxaa.exe --frames 3
 build\samples\Debug\toon_model.exe --frames 3
 build\samples\Debug\instancing.exe --frames 3
 build\samples\Debug\billboard.exe --frames 3
@@ -94,6 +104,7 @@ build\samples\Debug\water.exe --frames 3
 build\samples\Debug\planar_reflection.exe --frames 3
 build\samples\Debug\dynamic_cubemap.exe --frames 3
 build\samples\Debug\mesh_lod.exe --frames 3
+build\samples\Debug\geometry_gallery.exe --frames 3
 build\samples\Debug\wireframe.exe --frames 3
 build\samples\Debug\blend.exe --frames 3
 build\samples\Debug\multi_pipeline.exe --frames 3
@@ -119,6 +130,7 @@ build\samples\Debug\pbr_material.exe --frames 3
 build\samples\Debug\normal_mapping.exe --frames 3
 build\samples\Debug\point_lights.exe --frames 3
 build\samples\Debug\gltf_materials.exe --frames 3
+build\samples\Debug\gltf_scene.exe --frames 3
 build\samples\Debug\ibl_pbr.exe --frames 3
 build\samples\Debug\textured_quad.exe --frames 3 --texture data\images\cat.png
 build\samples\Debug\texture_array.exe --frames 3 --texture data\images\texturearray_plants_rgba.ktx

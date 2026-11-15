@@ -97,3 +97,68 @@ TEST(BuiltinMeshes, InvalidOptionsReturnEmptyMesh) {
     EXPECT_TRUE(sphere.layout.attributes.empty());
     EXPECT_TRUE(sphere.indices.empty());
 }
+
+
+TEST(BuiltinMeshes, UnifiedFactoryCreatesCubeAndCircle) {
+    const loom::MeshData cube = loom::builtin::meshes::makePrimitive(
+        loom::builtin::meshes::PrimitiveType::Cube);
+    EXPECT_EQ(cube.indices.size(), 36u);
+    EXPECT_EQ(cube.layout.stride, 32u);
+    EXPECT_EQ(cube.layout.attributes.size(), 3u);
+
+    loom::builtin::meshes::PrimitiveOptions circle_options;
+    circle_options.type = loom::builtin::meshes::PrimitiveType::Circle;
+    circle_options.radius = 2.0f;
+    circle_options.segments = 8;
+    const loom::MeshData circle =
+        loom::builtin::meshes::makePrimitive(circle_options);
+    ASSERT_TRUE(static_cast<bool>(circle.validate()));
+    EXPECT_EQ(circle.vertex_data.size(), 9u * 32u);
+    EXPECT_EQ(circle.indices.size(), 8u * 3u);
+    EXPECT_NEAR(circle.local_bounds.max.x, 2.0f, 1e-5f);
+    EXPECT_NEAR(circle.local_bounds.max.z, 2.0f, 1e-5f);
+}
+
+TEST(BuiltinMeshes, UnifiedFactoryCreatesSphereCylinderAndCone) {
+    loom::builtin::meshes::PrimitiveOptions sphere_options;
+    sphere_options.type = loom::builtin::meshes::PrimitiveType::Sphere;
+    sphere_options.radius = 1.5f;
+    sphere_options.segments = 16;
+    sphere_options.rings = 8;
+    const loom::MeshData sphere =
+        loom::builtin::meshes::makePrimitive(sphere_options);
+    ASSERT_TRUE(static_cast<bool>(sphere.validate()));
+    EXPECT_EQ(sphere.vertex_data.size(), 17u * 9u * 32u);
+    EXPECT_NEAR(sphere.local_bounds.max.y, 1.5f, 1e-4f);
+
+    loom::builtin::meshes::PrimitiveOptions cylinder_options;
+    cylinder_options.type = loom::builtin::meshes::PrimitiveType::Cylinder;
+    cylinder_options.radius = 0.75f;
+    cylinder_options.height = 2.0f;
+    cylinder_options.segments = 12;
+    const loom::MeshData cylinder =
+        loom::builtin::meshes::makePrimitive(cylinder_options);
+    ASSERT_TRUE(static_cast<bool>(cylinder.validate()));
+    EXPECT_NEAR(cylinder.local_bounds.min.y, -1.0f, 1e-5f);
+    EXPECT_NEAR(cylinder.local_bounds.max.y, 1.0f, 1e-5f);
+
+    loom::builtin::meshes::PrimitiveOptions cone_options;
+    cone_options.type = loom::builtin::meshes::PrimitiveType::Cone;
+    cone_options.radius = 0.75f;
+    cone_options.height = 2.0f;
+    cone_options.segments = 12;
+    const loom::MeshData cone =
+        loom::builtin::meshes::makePrimitive(cone_options);
+    ASSERT_TRUE(static_cast<bool>(cone.validate()));
+    EXPECT_NEAR(cone.local_bounds.min.y, -1.0f, 1e-5f);
+    EXPECT_NEAR(cone.local_bounds.max.y, 1.0f, 1e-5f);
+}
+
+TEST(BuiltinMeshes, UnifiedFactoryRejectsUnknownType) {
+    loom::builtin::meshes::PrimitiveOptions options;
+    options.type = static_cast<loom::builtin::meshes::PrimitiveType>(255);
+    const loom::MeshData mesh =
+        loom::builtin::meshes::makePrimitive(options);
+    EXPECT_TRUE(mesh.layout.attributes.empty());
+    EXPECT_TRUE(mesh.indices.empty());
+}

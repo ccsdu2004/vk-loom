@@ -2,6 +2,9 @@
 
 layout(location = 0) in vec3 frag_normal;
 layout(location = 1) in vec3 frag_world;
+layout(location = 2) in vec2 frag_uv;
+
+layout(set = 0, binding = 0) uniform sampler2D detail_texture;
 
 layout(location = 0) out vec4 out_color;
 
@@ -17,6 +20,8 @@ void main() {
     float t = smoothstep(-1.0, 3.0, frag_world.y);
     vec3 albedo = mix(low, high, t);
     albedo = mix(rock, albedo, smoothstep(0.45, 0.85, slope));
+    vec3 detail = texture(detail_texture, frag_uv * 9.0).rgb;
+    albedo *= mix(vec3(1.0), detail * 1.35, 0.48);
 
     vec3 color = albedo * (0.22 + 0.88 * diffuse);
     color = color / (color + vec3(1.0));

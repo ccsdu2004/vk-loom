@@ -150,7 +150,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 49 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 55 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -178,24 +178,24 @@
 #### 6.3 动画与 glTF（6）
 
 - [x] `gltf_materials`：导入 glTF material / 纹理 / sampler、切线、alpha / double-sided，新增 `gltf_materials` 示例与契约测试
-- [ ] `gltf_scene`：多节点场景层级与节点变换
+- [x] `gltf_scene`：保留 glTF 节点层级与局部变换，按节点绘制并动画
 - [x] `skinned_animation`：glTF skin / 关键帧动画 + 内嵌 base color 贴图、三点光照、鼠标旋转与 `--model/--glb`
 - [ ] `morph_target`：morph target 权重混合
-- [ ] `animation_blending`：动画交叉淡入淡出
-- [ ] `instanced_skinning`：GPU skinning + 多实例
+- [x] `animation_blending`：两个动画片段归一化相位交叉淡入淡出
+- [x] `instanced_skinning`：per-instance joint storage + GPU 顶点蒙皮 + 多实例
 
 #### 6.4 后处理与效果（8）
 
 - [x] `bloom`：HDR 亮度提取 + 9-tap 高斯分离模糊 + 合成 + HUD
-- [ ] `ssao`：屏幕空间环境光遮蔽
-- [ ] `fxaa`：FXAA 后处理抗锯齿
+- [x] `ssao`：深度重建 view-space 位置/法线 + 半球采样环境光遮蔽
+- [x] `fxaa`：亮度边缘检测 + 方向模糊抗锯齿
 - [ ] `msaa`：MSAA + resolve（含 capability 门控）
 - [ ] `depth_of_field`：CoC + 景深模糊
 - [ ] `volumetric_fog`：高度雾 / 体积雾
 - [ ] `gpu_particles`：compute 更新 + indirect draw 粒子
 - [ ] `god_rays`：屏幕空间光轴 / radial blur
 
-#### 6.5 场景与几何（6）
+#### 6.5 场景与几何（7）
 
 - [x] `terrain`：4x4 heightmap 分块，按距离选择 16/8/4 段 LOD
 - [x] `water`：多层正弦波顶点位移、解析法线扰动、Fresnel 反射/深水混合
@@ -203,6 +203,7 @@
 - [x] `dynamic_cubemap`：6 面动态探针 pass + 反射球方向采样
 - [x] `billboard`：实例化四边形 + 相机 right/up 朝向 + 圆形 alpha
 - [x] `mesh_lod`：3 档球体 LOD 按相机距离切换
+- [x] `geometry_gallery`：`makePrimitive` 统一接口创建 quad / cube / circle / sphere / cylinder / cone，并应用纹理
 
 #### 6.6 渲染架构与工具（4）
 

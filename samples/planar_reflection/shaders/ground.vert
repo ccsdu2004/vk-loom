@@ -1,6 +1,7 @@
 #version 450
 
 layout(location = 0) in vec3 in_position;
+layout(location = 1) in vec2 in_uv;
 
 layout(set = 0, binding = 1) uniform Transform {
     mat4 model;
@@ -11,10 +12,12 @@ layout(set = 0, binding = 2) uniform Camera {
 } camera;
 
 layout(location = 0) out vec3 frag_world;
+layout(location = 1) out vec2 frag_uv;
 
 void main() {
     vec4 world = transform.model * vec4(in_position, 1.0);
     vec4 clip = camera.view_projection * world;
     frag_world = world.xyz;
+    frag_uv = in_uv;
     gl_Position = clip;
 }

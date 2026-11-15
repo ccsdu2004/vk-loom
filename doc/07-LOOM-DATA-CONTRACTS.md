@@ -283,6 +283,8 @@ namespace loom::builtin::meshes {
 MeshData triangle();
 MeshData cube();
 
+struct CubeOptions { float size = 1.0f; bool with_texcoords = true; };
+
 struct PlaneOptions {
     float width = 1.0f;
     float depth = 1.0f;
@@ -297,11 +299,34 @@ struct SphereOptions { float radius = 0.5f; uint32_t segments = 32; uint32_t rin
 struct CylinderOptions { float radius = 0.5f; float height = 1.0f; uint32_t segments = 32; bool caps = true; bool with_texcoords = true; };
 struct ConeOptions { float radius = 0.5f; float height = 1.0f; uint32_t segments = 32; bool caps = true; bool with_texcoords = true; };
 
+MeshData makeCube(const CubeOptions& options = {});
 MeshData makePlane(const PlaneOptions& options = {});
 MeshData makeCircle(const CircleOptions& options = {});
 MeshData makeSphere(const SphereOptions& options = {});
 MeshData makeCylinder(const CylinderOptions& options = {});
 MeshData makeCone(const ConeOptions& options = {});
+
+enum class PrimitiveType : uint8_t {
+    Triangle, Cube, Plane, Circle, Sphere, Cylinder, Cone,
+};
+
+struct PrimitiveOptions {
+    PrimitiveType type = PrimitiveType::Cube;
+    float width = 1.0f;
+    float depth = 1.0f;
+    float radius = 0.5f;
+    float height = 1.0f;
+    uint32_t segments = 32;
+    uint32_t rings = 16;
+    uint32_t segments_x = 1;
+    uint32_t segments_z = 1;
+    bool caps = true;
+    bool with_normals = true;
+    bool with_texcoords = true;
+};
+
+MeshData makePrimitive(const PrimitiveOptions& options);
+MeshData makePrimitive(PrimitiveType type);
 
 } // namespace loom::builtin::meshes
 ```
@@ -310,6 +335,7 @@ MeshData makeCone(const ConeOptions& options = {});
 
 - `triangle()` 等价于 `mesh_data::fromPositions({...})`，顶点布局与 `createMesh` 兼容。
 - `cube()` 使用逐面法线（24 顶点），不是共享顶点平滑法线。
+- `makePrimitive` 按 `PrimitiveType` 统一分发到上述构造器；`Cube` 使用 `makeCube`，默认带 UV；类型无关选项会被忽略。
 - `makePlane` / `makeCircle` / `makeSphere` / `makeCylinder` / `makeCone` 默认输出 `position(0)` / `normal(1)` / `texcoord(2)` 布局，带索引；`with_normals` / `with_texcoords` 可按需裁剪属性。
 - 选项结构体可扩展；半径/尺寸/分段非法时返回空 `MeshData`（`layout.attributes` 为空）。
 - `builtin::` 命名空间只提供示例/测试友好的基础几何，不替代完整资源导入；复杂资产仍走 `loom::import`。
@@ -467,6 +493,48 @@ Expected<GltfSceneData, Error> importGltfScene(const std::string& path);
 - `materials` 读取 metallic-roughness 的 factor 与 base color / metallic-roughness / normal / occlusion / emissive texture info，并读取 `KHR_materials_pbrSpecularGlossiness` 的 diffuse / specular-glossiness 作为回退；保留 alpha mode / cutoff / double-sided。
 - `textures` / `samplers` 保留 image / sampler 索引；sampler 映射为 `SamplerDesc`。`images` 将内嵌 bufferView、相对 URI 与 base64 data URI 解码为 RGBA8。
 - 不支持稀疏 accessor、非三角 primitive、蒙皮、动画与 morph target。
+
+### 1.12 `importGltfSceneGraph`
+
+```
+namespace loom {
+
+struct GltfNode {
+    std::string name;
+    int parent = -1;
+    int mesh = -1;
+    glm::mat4 local_transform{1.0f};
+    std::vector<int> children;
+};
+
+struct GltfNodeMesh {
+    MeshData mesh;  // Local space.
+    std::vector<GltfPrimitive> primitives;
+};
+
+struct GltfSceneGraphData {
+    std::vector<GltfNodeMesh> meshes;
+    std::vector<GltfNode> nodes;
+    std::vector<int> roots;
+    std::vector<GltfMaterial> materials;
+    std::vector<GltfTexture> textures;
+    std::vector<SamplerDesc> samplers;
+    std::vector<GltfImage> images;
+};
+
+Expected<GltfSceneGraphData, Error> importGltfSceneGraph(
+    const std::string& path);
+
+} // namespace loom
+```
+
+**契约**：
+
+- 与 `importGltfScene` 共享材质 / 纹理 / sampler / image 导入，但保留节点层级与局部变换，不对节点 mesh 应用世界变换。
+- `nodes` 对应 glTF 节点顺序，`parent` / `children` 描述层级；`roots` 来自默认场景。
+- `meshes` 每个元素保存一个 glTF mesh 的局部空间 `MeshData`（position/normal/texcoord）与 primitive 区间；节点通过 `GltfNode::mesh` 引用。
+- 调用方递归计算世界变换：`world = parent_world * local_transform`；动画节点变换由调用方叠加。
+- 文件不存在返回 `MeshFileNotFound`；解析失败、非三角 primitive 或空几何返回 `MeshImportFailed` / `NotImplemented`。
 
 ------
 
@@ -1827,6 +1895,8 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `importSkinnedGLTF` 导入 joints 与动画                  | §1.10 | 同上                                       | `ImportsJointsAndAnimation`           |
 | `importGltfScene` 缺文件返回 `MeshFileNotFound` | §1.11 | `test/contract/GltfSceneImporterContract.h` | `MissingFileReturnsNotFound` |
 | `importGltfScene` 导入材质、纹理、sampler 与 tangent | §1.11 | 同上 | `ImportsMaterialTexturesAndTangents` |
+| `importGltfSceneGraph` 缺文件返回 `MeshFileNotFound` | §1.12 | `test/contract/GltfSceneGraphImporterContract.h` | `MissingFileReturnsNotFound` |
+| `importGltfSceneGraph` 保留节点层级与局部变换 | §1.12 | 同上 | `PreservesNodeHierarchyAndLocalTransforms` |
 | `importTexture` 输出 RGBA8 与正确尺寸                     | §1.8 | 同上                                       | `ImportsPpmAsRgba8`                   |
 | `builtin::meshes::cube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
 | `builtin::meshes::makePlane` 网格与 UV | §1.6 | `test/contract/BuiltinMeshesContract.h` | `PlaneHasGridAndTexcoords` |
@@ -1834,6 +1904,9 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `builtin::meshes::makeSphere` 拓扑与包围盒 | §1.6 | 同上 | `SphereHasExpectedTopology` |
 | `builtin::meshes::makeCylinder` / `makeCone` 校验 | §1.6 | 同上 | `CylinderAndConeValidate` |
 | `builtin::meshes` 非法选项返回空 | §1.6 | 同上 | `InvalidOptionsReturnEmptyMesh` |
+| `builtin::meshes::makePrimitive` 统一创建 cube/circle | §1.6 | 同上 | `UnifiedFactoryCreatesCubeAndCircle` |
+| `builtin::meshes::makePrimitive` 统一创建 sphere/cylinder/cone | §1.6 | 同上 | `UnifiedFactoryCreatesSphereCylinderAndCone` |
+| `builtin::meshes::makePrimitive` 拒绝未知类型 | §1.6 | 同上 | `UnifiedFactoryRejectsUnknownType` |
 | `Camera::setPerspective` 设置投影矩阵                     | §4.2 | `test/contract/CameraContract.h`           | `CameraPerspectiveSetsProjection`     |
 | `Camera::lookAt` 设置视图与位置                           | §4.2 | 同上                                       | `CameraLookAtSetsViewAndPosition`     |
 | `Camera::viewProjection` 等于 `projection * view`          | §4.2 | 同上                                       | `ViewProjectionCombinesMatrices`      |

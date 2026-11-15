@@ -1,4 +1,5 @@
 #include <loom/Loom.h>
+#include <loom/LoomImport.h>
 #include <loom/builtin/Meshes.h>
 
 #include <CLI/CLI.hpp>
@@ -35,9 +36,12 @@ struct CubeItem {
 
 int main(int argc, char** argv) {
     int frames = 0;
+    std::string texture_path =
+        std::string(LOOM_DATA_DIR) + "/images/abstract-010.png";
     CLI::App app{"Loom dynamic_cubemap sample"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path, "Cube/ground texture path");
     CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
@@ -62,6 +66,26 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
+    auto texture_result = loom::importTexture(texture_path);
+    if (!texture_result) {
+        std::fprintf(stderr, "importTexture failed: %s\n",
+                     texture_result.error().message.c_str());
+        return 1;
+    }
+    auto albedo_texture = renderer.createTexture(
+        texture_result->desc, texture_result->pixels);
+    if (!albedo_texture) {
+        std::fprintf(stderr, "createTexture failed: %s\n",
+                     albedo_texture.error().message.c_str());
+        return 1;
+    }
+
+    loom::SamplerDesc albedo_sampler;
+    albedo_sampler.min_filter = loom::FilterMode::Linear;
+    albedo_sampler.mag_filter = loom::FilterMode::Linear;
+    albedo_sampler.address_u = loom::AddressMode::Repeat;
+    albedo_sampler.address_v = loom::AddressMode::Repeat;
+
     loom::Camera camera;
     camera.setPerspective(
         45.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
@@ -81,6 +105,7 @@ int main(int argc, char** argv) {
                 {1, static_cast<uint32_t>(sizeof(glm::mat4))},
                 {2, static_cast<uint32_t>(sizeof(glm::mat4))},
                 {3, static_cast<uint32_t>(sizeof(glm::vec4))}},
+            .image_views = {{0, 1, albedo_sampler}},
             .requires_depth = true,
             .cull_mode = cull,
         });
@@ -91,6 +116,7 @@ int main(int argc, char** argv) {
         }
         const std::span<const glm::vec4> tint(&color, 1);
         (void)material->get()->setUniform(3, std::as_bytes(tint));
+        (void)material->get()->setTexture(0, albedo_texture->view());
         return std::move(*material);
     };
 
@@ -100,18 +126,26 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    loom::builtin::meshes::PrimitiveOptions sphere_options;
+    sphere_options.type = loom::builtin::meshes::PrimitiveType::Sphere;
+    sphere_options.radius = 1.3f;
+    sphere_options.segments = 48;
+    sphere_options.rings = 24;
+    sphere_options.with_texcoords = false;
     auto sphere_mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makeSphere(
-            loom::builtin::meshes::SphereOptions{
-                .radius = 1.3f, .segments = 48, .rings = 24,
-                .with_texcoords = false}));
-    auto cube_mesh_result =
-        renderer.createMesh(loom::builtin::meshes::cube());
-    auto ground_mesh_result =
-        renderer.createMesh(loom::builtin::meshes::makePlane(
-            loom::builtin::meshes::PlaneOptions{
-                .width = 24.0f, .depth = 24.0f,
-                .with_texcoords = false}));
+        loom::builtin::meshes::makePrimitive(sphere_options));
+    loom::builtin::meshes::PrimitiveOptions cube_options;
+    cube_options.type = loom::builtin::meshes::PrimitiveType::Cube;
+    cube_options.with_texcoords = true;
+    auto cube_mesh_result = renderer.createMesh(
+        loom::builtin::meshes::makePrimitive(cube_options));
+    loom::builtin::meshes::PrimitiveOptions ground_options;
+    ground_options.type = loom::builtin::meshes::PrimitiveType::Plane;
+    ground_options.width = 24.0f;
+    ground_options.depth = 24.0f;
+    ground_options.with_texcoords = true;
+    auto ground_mesh_result = renderer.createMesh(
+        loom::builtin::meshes::makePrimitive(ground_options));
     if (!sphere_mesh_result || !cube_mesh_result || !ground_mesh_result) {
         std::fprintf(stderr, "createMesh failed\n");
         return 1;

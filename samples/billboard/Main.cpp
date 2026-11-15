@@ -1,4 +1,5 @@
 #include <loom/Loom.h>
+#include <loom/LoomImport.h>
 #include <loom/builtin/Meshes.h>
 
 #include <CLI/CLI.hpp>
@@ -27,9 +28,12 @@ struct BillboardInstance {
 
 int main(int argc, char** argv) {
     int frames = 0;
+    std::string texture_path =
+        std::string(LOOM_DATA_DIR) + "/images/smile.png";
     CLI::App app{"Loom billboard sample"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path, "Sprite texture path");
     CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
@@ -54,6 +58,20 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
+    auto texture_result = loom::importTexture(texture_path);
+    if (!texture_result) {
+        std::fprintf(stderr, "importTexture failed: %s\n",
+                     texture_result.error().message.c_str());
+        return 1;
+    }
+    auto sprite_texture = renderer.createTexture(
+        texture_result->desc, texture_result->pixels);
+    if (!sprite_texture) {
+        std::fprintf(stderr, "createTexture failed: %s\n",
+                     sprite_texture.error().message.c_str());
+        return 1;
+    }
+
     loom::Camera camera;
     camera.setPerspective(
         45.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
@@ -62,23 +80,14 @@ int main(int argc, char** argv) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    const glm::vec3 quad_positions[4] = {
-        {-0.5f, 0.0f, -0.5f},
-        {0.5f, 0.0f, -0.5f},
-        {0.5f, 0.0f, 0.5f},
-        {-0.5f, 0.0f, 0.5f},
-    };
-    const glm::vec2 quad_uvs[4] = {
-        {0.0f, 1.0f},
-        {1.0f, 1.0f},
-        {1.0f, 0.0f},
-        {0.0f, 0.0f},
-    };
-    loom::MeshData quad = loom::mesh_data::fromPositionsTexcoords(
-        std::span<const glm::vec3>(quad_positions, 4),
-        std::span<const glm::vec2>(quad_uvs, 4));
-    quad.indices = {0, 2, 1, 0, 3, 2};
-    auto mesh_result = renderer.createMesh(std::move(quad));
+    loom::builtin::meshes::PrimitiveOptions quad_options;
+    quad_options.type = loom::builtin::meshes::PrimitiveType::Plane;
+    quad_options.width = 1.0f;
+    quad_options.depth = 1.0f;
+    quad_options.with_normals = false;
+    quad_options.with_texcoords = true;
+    auto mesh_result = renderer.createMesh(
+        loom::builtin::meshes::makePrimitive(quad_options));
     if (!mesh_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      mesh_result.error().message.c_str());
@@ -102,6 +111,7 @@ int main(int argc, char** argv) {
         .uniform_buffers = {
             {2, static_cast<uint32_t>(sizeof(glm::mat4))},
             {3, static_cast<uint32_t>(2 * sizeof(glm::vec4))}},
+        .image_views = {{0, 1, loom::SamplerDesc{}}},
         .instance_layout = instance_layout,
         .requires_depth = true,
         .depth_write = false,
@@ -114,6 +124,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     auto material = std::move(*material_result);
+    (void)material.get()->setTexture(0, sprite_texture->view());
 
     std::vector<BillboardInstance> instances;
     instances.reserve(28);

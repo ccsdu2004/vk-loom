@@ -1,4 +1,5 @@
 #include <loom/Loom.h>
+#include <loom/LoomImport.h>
 #include <loom/builtin/Meshes.h>
 
 #include <CLI/CLI.hpp>
@@ -27,9 +28,12 @@ struct Rock {
 
 int main(int argc, char** argv) {
     int frames = 0;
+    std::string texture_path =
+        std::string(LOOM_DATA_DIR) + "/images/abstract-005.png";
     CLI::App app{"Loom water sample"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path, "Water pattern texture");
     CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
@@ -54,6 +58,26 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
+    auto texture_result = loom::importTexture(texture_path);
+    if (!texture_result) {
+        std::fprintf(stderr, "importTexture failed: %s\n",
+                     texture_result.error().message.c_str());
+        return 1;
+    }
+    auto pattern_texture = renderer.createTexture(
+        texture_result->desc, texture_result->pixels);
+    if (!pattern_texture) {
+        std::fprintf(stderr, "createTexture failed: %s\n",
+                     pattern_texture.error().message.c_str());
+        return 1;
+    }
+
+    loom::SamplerDesc pattern_sampler;
+    pattern_sampler.min_filter = loom::FilterMode::Linear;
+    pattern_sampler.mag_filter = loom::FilterMode::Linear;
+    pattern_sampler.address_u = loom::AddressMode::Repeat;
+    pattern_sampler.address_v = loom::AddressMode::Repeat;
+
     loom::Camera camera;
     camera.setPerspective(
         45.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
@@ -62,12 +86,16 @@ int main(int argc, char** argv) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    auto water_mesh_result =
-        renderer.createMesh(loom::builtin::meshes::makePlane(
-            loom::builtin::meshes::PlaneOptions{
-                .width = 24.0f, .depth = 24.0f, .segments_x = 128,
-                .segments_z = 128, .with_normals = false,
-                .with_texcoords = false}));
+    loom::builtin::meshes::PrimitiveOptions water_options;
+    water_options.type = loom::builtin::meshes::PrimitiveType::Plane;
+    water_options.width = 24.0f;
+    water_options.depth = 24.0f;
+    water_options.segments_x = 128;
+    water_options.segments_z = 128;
+    water_options.with_normals = false;
+    water_options.with_texcoords = false;
+    auto water_mesh_result = renderer.createMesh(
+        loom::builtin::meshes::makePrimitive(water_options));
     if (!water_mesh_result) {
         std::fprintf(stderr, "createMesh (water) failed: %s\n",
                      water_mesh_result.error().message.c_str());
@@ -75,11 +103,15 @@ int main(int argc, char** argv) {
     }
     auto water_mesh = std::move(*water_mesh_result);
 
-    auto ground_mesh_result =
-        renderer.createMesh(loom::builtin::meshes::makePlane(
-            loom::builtin::meshes::PlaneOptions{
-                .width = 26.0f, .depth = 26.0f, .segments_x = 2,
-                .segments_z = 2, .with_texcoords = false}));
+    loom::builtin::meshes::PrimitiveOptions ground_options;
+    ground_options.type = loom::builtin::meshes::PrimitiveType::Plane;
+    ground_options.width = 26.0f;
+    ground_options.depth = 26.0f;
+    ground_options.segments_x = 2;
+    ground_options.segments_z = 2;
+    ground_options.with_texcoords = false;
+    auto ground_mesh_result = renderer.createMesh(
+        loom::builtin::meshes::makePrimitive(ground_options));
     if (!ground_mesh_result) {
         std::fprintf(stderr, "createMesh (ground) failed: %s\n",
                      ground_mesh_result.error().message.c_str());
@@ -87,7 +119,11 @@ int main(int argc, char** argv) {
     }
     auto ground_mesh = std::move(*ground_mesh_result);
 
-    auto cube_result = renderer.createMesh(loom::builtin::meshes::cube());
+    loom::builtin::meshes::PrimitiveOptions cube_options;
+    cube_options.type = loom::builtin::meshes::PrimitiveType::Cube;
+    cube_options.with_texcoords = false;
+    auto cube_result = renderer.createMesh(
+        loom::builtin::meshes::makePrimitive(cube_options));
     if (!cube_result) {
         std::fprintf(stderr, "createMesh (cube) failed: %s\n",
                      cube_result.error().message.c_str());
@@ -124,6 +160,7 @@ int main(int argc, char** argv) {
             {2, static_cast<uint32_t>(sizeof(glm::mat4))},
             {3, static_cast<uint32_t>(sizeof(glm::vec4))},
             {4, static_cast<uint32_t>(sizeof(glm::vec4))}},
+        .image_views = {{5, 1, pattern_sampler}},
         .requires_depth = true,
         .depth_write = false,
         .blend_mode = loom::BlendMode::AlphaBlend,
@@ -135,6 +172,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     auto water_material = std::move(*water_material_result);
+    (void)water_material.get()->setTexture(5, pattern_texture->view());
 
     const auto create_rock_material = [&](glm::vec4 color) {
         auto material = renderer.createMaterial(loom::MaterialDesc{

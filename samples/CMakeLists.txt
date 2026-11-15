@@ -355,6 +355,32 @@ if(LOOM_VULKAN_FOUND)
         skinned_animation/shaders/skin.frag
     )
 
+    add_executable(instanced_skinning instanced_skinning/Main.cpp)
+    target_link_libraries(
+        instanced_skinning PRIVATE loom::loom loom::import loom::freetype
+                                   Vulkan::Vulkan
+    )
+    loom_compile_shaders(
+        instanced_skinning LOOM_INSTANCED_SKIN_SHADER_DIR
+        instanced_skinning/shaders/skin.vert
+        instanced_skinning/shaders/skin.frag
+    )
+    loom_compile_shaders(
+        instanced_skinning LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(animation_blending animation_blending/Main.cpp)
+    target_link_libraries(
+        animation_blending PRIVATE loom::loom loom::import
+    )
+    loom_compile_shaders(
+        animation_blending LOOM_BLEND_SHADER_DIR
+        skinned_animation/shaders/skin.vert
+        skinned_animation/shaders/skin.frag
+    )
+
     add_executable(normal_mapping normal_mapping/Main.cpp)
     target_link_libraries(
         normal_mapping PRIVATE loom::loom loom::import loom::freetype
@@ -402,6 +428,21 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(gltf_scene gltf_scene/Main.cpp)
+    target_link_libraries(
+        gltf_scene PRIVATE loom::loom loom::import loom::freetype
+    )
+    loom_compile_shaders(
+        gltf_scene LOOM_GLTF_SCENE_SHADER_DIR
+        gltf_scene/shaders/scene.vert
+        gltf_scene/shaders/scene.frag
+    )
+    loom_compile_shaders(
+        gltf_scene LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(cascaded_shadow cascaded_shadow/Main.cpp)
     target_link_libraries(
         cascaded_shadow PRIVATE loom::loom loom::freetype
@@ -438,8 +479,39 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(ssao ssao/Main.cpp)
+    target_link_libraries(ssao PRIVATE loom::loom loom::import loom::freetype)
+    loom_compile_shaders(
+        ssao LOOM_SSAO_SHADER_DIR
+        ssao/shaders/scene.vert
+        ssao/shaders/scene.frag
+        ssao/shaders/fullscreen.vert
+        ssao/shaders/ssao.frag
+        ssao/shaders/composite.frag
+    )
+    loom_compile_shaders(
+        ssao LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(fxaa fxaa/Main.cpp)
+    target_link_libraries(fxaa PRIVATE loom::loom loom::import loom::freetype)
+    loom_compile_shaders(
+        fxaa LOOM_FXAA_SHADER_DIR
+        fxaa/shaders/scene.vert
+        fxaa/shaders/scene.frag
+        fxaa/shaders/fullscreen.vert
+        fxaa/shaders/fxaa.frag
+    )
+    loom_compile_shaders(
+        fxaa LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(billboard billboard/Main.cpp)
-    target_link_libraries(billboard PRIVATE loom::loom loom::freetype)
+    target_link_libraries(billboard PRIVATE loom::loom loom::import loom::freetype)
     loom_compile_shaders(
         billboard LOOM_BILLBOARD_SHADER_DIR
         billboard/shaders/billboard.vert
@@ -452,7 +524,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(terrain terrain/Main.cpp)
-    target_link_libraries(terrain PRIVATE loom::loom loom::freetype)
+    target_link_libraries(terrain PRIVATE loom::loom loom::import loom::freetype)
     loom_compile_shaders(
         terrain LOOM_TERRAIN_SHADER_DIR
         terrain/shaders/terrain.vert
@@ -465,7 +537,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(water water/Main.cpp)
-    target_link_libraries(water PRIVATE loom::loom loom::freetype)
+    target_link_libraries(water PRIVATE loom::loom loom::import loom::freetype)
     loom_compile_shaders(
         water LOOM_WATER_SHADER_DIR
         water/shaders/water.vert
@@ -481,7 +553,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(planar_reflection planar_reflection/Main.cpp)
     target_link_libraries(
-        planar_reflection PRIVATE loom::loom loom::freetype
+        planar_reflection PRIVATE loom::loom loom::import loom::freetype
     )
     loom_compile_shaders(
         planar_reflection LOOM_REFLECTION_SHADER_DIR
@@ -498,7 +570,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(dynamic_cubemap dynamic_cubemap/Main.cpp)
     target_link_libraries(
-        dynamic_cubemap PRIVATE loom::loom loom::freetype
+        dynamic_cubemap PRIVATE loom::loom loom::import loom::freetype
     )
     loom_compile_shaders(
         dynamic_cubemap LOOM_CUBEMAP_SHADER_DIR
@@ -514,7 +586,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(mesh_lod mesh_lod/Main.cpp)
-    target_link_libraries(mesh_lod PRIVATE loom::loom loom::freetype)
+    target_link_libraries(mesh_lod PRIVATE loom::loom loom::import loom::freetype)
     loom_compile_shaders(
         mesh_lod LOOM_LOD_SHADER_DIR
         mesh_lod/shaders/lod.vert
@@ -522,6 +594,21 @@ if(LOOM_VULKAN_FOUND)
     )
     loom_compile_shaders(
         mesh_lod LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(geometry_gallery geometry_gallery/Main.cpp)
+    target_link_libraries(
+        geometry_gallery PRIVATE loom::loom loom::import loom::freetype
+    )
+    loom_compile_shaders(
+        geometry_gallery LOOM_GALLERY_SHADER_DIR
+        geometry_gallery/shaders/geometry.vert
+        geometry_gallery/shaders/geometry.frag
+    )
+    loom_compile_shaders(
+        geometry_gallery LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
         common/shaders/text.frag
     )
@@ -578,17 +665,23 @@ if(LOOM_VULKAN_FOUND)
         ibl_pbr
         text_3d
         skinned_animation
+        instanced_skinning
+        animation_blending
+        gltf_scene
         normal_mapping
         point_lights
         gltf_materials
         cascaded_shadow
         bloom
+        ssao
+        fxaa
         billboard
         terrain
         water
         planar_reflection
         dynamic_cubemap
         mesh_lod
+        geometry_gallery
         headless_offscreen
     )
 endif()

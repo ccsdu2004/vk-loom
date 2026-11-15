@@ -103,4 +103,30 @@ struct GltfSceneData {
 
 Expected<GltfSceneData, Error> importGltfScene(const std::string& path);
 
+struct GltfNode {
+    std::string            name;
+    int                    parent = -1;
+    int                    mesh = -1;  // Index into GltfSceneGraphData::meshes.
+    glm::mat4              local_transform{1.0f};
+    std::vector<int>       children;
+};
+
+struct GltfNodeMesh {
+    MeshData                  mesh;  // Local space; apply node transforms.
+    std::vector<GltfPrimitive> primitives;
+};
+
+struct GltfSceneGraphData {
+    std::vector<GltfNodeMesh>  meshes;
+    std::vector<GltfNode>      nodes;
+    std::vector<int>           roots;
+    std::vector<GltfMaterial>  materials;
+    std::vector<GltfTexture>   textures;
+    std::vector<SamplerDesc>   samplers;
+    std::vector<GltfImage>     images;
+};
+
+Expected<GltfSceneGraphData, Error> importGltfSceneGraph(
+    const std::string& path);
+
 }  // namespace loom

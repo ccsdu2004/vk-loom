@@ -1,4 +1,5 @@
 #include <loom/Loom.h>
+#include <loom/LoomImport.h>
 #include <loom/builtin/Meshes.h>
 
 #include <CLI/CLI.hpp>
@@ -34,9 +35,12 @@ struct LodObject {
 
 int main(int argc, char** argv) {
     int frames = 0;
+    std::string texture_path =
+        std::string(LOOM_DATA_DIR) + "/images/abstract-003.png";
     CLI::App app{"Loom mesh_lod sample"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path, "Sphere texture path");
     CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
@@ -61,6 +65,26 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
+    auto texture_result = loom::importTexture(texture_path);
+    if (!texture_result) {
+        std::fprintf(stderr, "importTexture failed: %s\n",
+                     texture_result.error().message.c_str());
+        return 1;
+    }
+    auto albedo_texture = renderer.createTexture(
+        texture_result->desc, texture_result->pixels);
+    if (!albedo_texture) {
+        std::fprintf(stderr, "createTexture failed: %s\n",
+                     albedo_texture.error().message.c_str());
+        return 1;
+    }
+
+    loom::SamplerDesc albedo_sampler;
+    albedo_sampler.min_filter = loom::FilterMode::Linear;
+    albedo_sampler.mag_filter = loom::FilterMode::Linear;
+    albedo_sampler.address_u = loom::AddressMode::Repeat;
+    albedo_sampler.address_v = loom::AddressMode::Repeat;
+
     loom::Camera camera;
     camera.setPerspective(
         45.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
@@ -77,7 +101,7 @@ int main(int argc, char** argv) {
     const std::array<std::array<uint32_t, 2>, 3> lod_resolution = {{
         {48, 24}, {24, 12}, {12, 6}}};
 
-    const auto create_lod_material = [&](glm::vec4 color) {
+    const auto create_lod_material = [&](glm::vec4 color, float uv_scale) {
         auto material = renderer.createMaterial(loom::MaterialDesc{
             .vertex_shader =
                 std::string(LOOM_LOD_SHADER_DIR) + "/lod.vert.spv",
@@ -86,7 +110,9 @@ int main(int argc, char** argv) {
             .uniform_buffers = {
                 {1, static_cast<uint32_t>(sizeof(glm::mat4))},
                 {2, static_cast<uint32_t>(sizeof(glm::mat4))},
-                {3, static_cast<uint32_t>(sizeof(glm::vec4))}},
+                {3, static_cast<uint32_t>(sizeof(glm::vec4))},
+                {4, static_cast<uint32_t>(sizeof(glm::vec4))}},
+            .image_views = {{0, 1, albedo_sampler}},
             .requires_depth = true,
             .cull_mode = loom::CullMode::Back,
         });
@@ -95,19 +121,24 @@ int main(int argc, char** argv) {
                          material.error().message.c_str());
             return loom::MaterialOwner{};
         }
+        const glm::vec4 uv_scale_value(uv_scale, 0.0f, 0.0f, 0.0f);
         const std::span<const glm::vec4> tint(&color, 1);
+        const std::span<const glm::vec4> uv_span(&uv_scale_value, 1);
         (void)material->get()->setUniform(3, std::as_bytes(tint));
+        (void)material->get()->setUniform(4, std::as_bytes(uv_span));
+        (void)material->get()->setTexture(0, albedo_texture->view());
         return std::move(*material);
     };
 
     std::array<LodLevel, 3> levels;
     for (size_t i = 0; i < levels.size(); ++i) {
-        auto mesh = renderer.createMesh(loom::builtin::meshes::makeSphere(
-            loom::builtin::meshes::SphereOptions{
-                .radius = 0.75f,
-                .segments = lod_resolution[i][0],
-                .rings = lod_resolution[i][1],
-                .with_texcoords = false}));
+        loom::builtin::meshes::PrimitiveOptions sphere;
+        sphere.type = loom::builtin::meshes::PrimitiveType::Sphere;
+        sphere.radius = 0.75f;
+        sphere.segments = lod_resolution[i][0];
+        sphere.rings = lod_resolution[i][1];
+        auto mesh = renderer.createMesh(
+            loom::builtin::meshes::makePrimitive(sphere));
         if (!mesh) {
             std::fprintf(stderr, "createMesh failed: %s\n",
                          mesh.error().message.c_str());
@@ -116,10 +147,12 @@ int main(int argc, char** argv) {
         levels[i].mesh = std::move(*mesh);
     }
 
-    auto ground_result = renderer.createMesh(loom::builtin::meshes::makePlane(
-        loom::builtin::meshes::PlaneOptions{
-            .width = 24.0f, .depth = 24.0f,
-            .with_texcoords = false}));
+    loom::builtin::meshes::PrimitiveOptions ground;
+    ground.type = loom::builtin::meshes::PrimitiveType::Plane;
+    ground.width = 24.0f;
+    ground.depth = 24.0f;
+    auto ground_result = renderer.createMesh(
+        loom::builtin::meshes::makePrimitive(ground));
     if (!ground_result) {
         std::fprintf(stderr, "createMesh (ground) failed: %s\n",
                      ground_result.error().message.c_str());
@@ -127,7 +160,7 @@ int main(int argc, char** argv) {
     }
     auto ground_mesh = std::move(*ground_result);
     loom::MaterialOwner ground_material =
-        create_lod_material(glm::vec4(0.20f, 0.21f, 0.24f, 1.0f));
+        create_lod_material(glm::vec4(0.35f, 0.40f, 0.36f, 1.0f), 10.0f);
     if (!ground_material) {
         return 1;
     }
@@ -141,7 +174,7 @@ int main(int argc, char** argv) {
                 static_cast<float>(z) * 4.5f);
             object.scale =
                 1.0f + 0.12f * static_cast<float>((x + z + 4) % 3);
-            object.material = create_lod_material(lod_colors[0]);
+            object.material = create_lod_material(lod_colors[0], 1.0f);
             if (!object.material) {
                 return 1;
             }

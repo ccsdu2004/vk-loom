@@ -14,10 +14,12 @@ layout(set = 0, binding = 2) uniform Camera {
 
 layout(location = 0) out vec3 frag_normal;
 layout(location = 1) out vec3 frag_world;
+layout(location = 2) out vec2 frag_uv;
 
 void main() {
     vec4 world = transform.model * vec4(in_position, 1.0);
     frag_world = world.xyz;
     frag_normal = mat3(transform.model) * in_normal;
+    frag_uv = in_uv;
     gl_Position = camera.view_projection * world;
 }

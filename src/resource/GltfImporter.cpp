@@ -1708,4 +1708,276 @@ Expected<GltfSceneData, Error> importGltfScene(const std::string& path) {
     return result;
 }
 
+
+Expected<GltfSceneGraphData, Error> importGltfSceneGraph(
+    const std::string& path) {
+    auto scene_result = importGltfScene(path);
+    if (!scene_result) {
+        return scene_result.error();
+    }
+
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return Error{Error::Code::MeshFileNotFound,
+                     "importGltfSceneGraph: cannot open '" + path + "'"};
+    }
+    file.close();
+
+    tinygltf::TinyGLTF loader;
+    loader.SetImageLoader(skipImageData, nullptr);
+    tinygltf::Model model;
+    std::string error;
+    std::string warning;
+
+    const size_t dot = path.find_last_of('.');
+    std::string extension;
+    if (dot != std::string::npos) {
+        extension = path.substr(dot);
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char c) {
+                           return static_cast<char>(std::tolower(c));
+                       });
+    }
+    bool loaded = false;
+    if (extension == ".glb") {
+        loaded = loader.LoadBinaryFromFile(&model, &error, &warning, path);
+    } else if (extension == ".gltf") {
+        loaded = loader.LoadASCIIFromFile(&model, &error, &warning, path);
+    } else {
+        loaded = loader.LoadBinaryFromFile(&model, &error, &warning, path) ||
+                 loader.LoadASCIIFromFile(&model, &error, &warning, path);
+    }
+    if (!loaded) {
+        std::string message =
+            "importGltfSceneGraph: failed to load '" + path + "'";
+        if (!error.empty()) {
+            message += ": " + error;
+        }
+        return Error{Error::Code::MeshImportFailed, std::move(message)};
+    }
+
+    GltfSceneGraphData result;
+    result.materials = std::move(scene_result->materials);
+    result.textures = std::move(scene_result->textures);
+    result.samplers = std::move(scene_result->samplers);
+    result.images = std::move(scene_result->images);
+
+    const auto append_mesh = [&](int mesh_index)
+        -> Expected<GltfNodeMesh, Error> {
+        if (mesh_index < 0 ||
+            static_cast<size_t>(mesh_index) >= model.meshes.size()) {
+            return Error{Error::Code::MeshImportFailed,
+                         "importGltfSceneGraph: mesh index is out of range"};
+        }
+        const tinygltf::Mesh& source_mesh =
+            model.meshes[static_cast<size_t>(mesh_index)];
+        std::vector<glm::vec3> positions;
+        std::vector<glm::vec3> normals;
+        std::vector<glm::vec2> texcoords;
+        std::vector<uint32_t> indices;
+        GltfNodeMesh node_mesh;
+
+        for (const tinygltf::Primitive& primitive :
+             source_mesh.primitives) {
+            const int mode = primitive.mode == -1 ? TINYGLTF_MODE_TRIANGLES
+                                                  : primitive.mode;
+            if (mode != TINYGLTF_MODE_TRIANGLES) {
+                return Error{Error::Code::NotImplemented,
+                             "importGltfSceneGraph: only triangles are "
+                             "supported"};
+            }
+            const auto position_it = primitive.attributes.find("POSITION");
+            if (position_it == primitive.attributes.end()) {
+                return Error{Error::Code::MeshImportFailed,
+                             "importGltfSceneGraph: primitive has no "
+                             "POSITION"};
+            }
+            auto position_accessor =
+                makeAccessorView(model, position_it->second);
+            if (!position_accessor) {
+                return position_accessor.error();
+            }
+            const AccessorView& position_view = *position_accessor;
+            if (position_view.component_type !=
+                    TINYGLTF_COMPONENT_TYPE_FLOAT ||
+                position_view.component_count != 3) {
+                return Error{Error::Code::MeshImportFailed,
+                             "importGltfSceneGraph: POSITION must be a float "
+                             "VEC3"};
+            }
+
+            const auto normal_it = primitive.attributes.find("NORMAL");
+            AccessorView normal_view;
+            const bool has_normals =
+                normal_it != primitive.attributes.end();
+            if (has_normals) {
+                auto accessor = makeAccessorView(model, normal_it->second);
+                if (!accessor) {
+                    return accessor.error();
+                }
+                normal_view = *accessor;
+                if (normal_view.component_type !=
+                        TINYGLTF_COMPONENT_TYPE_FLOAT ||
+                    normal_view.component_count != 3 ||
+                    normal_view.count != position_view.count) {
+                    return Error{Error::Code::MeshImportFailed,
+                                 "importGltfSceneGraph: NORMAL must be a "
+                                 "float VEC3"};
+                }
+            }
+
+            const auto texcoord_it =
+                primitive.attributes.find("TEXCOORD_0");
+            AccessorView texcoord_view;
+            const bool has_texcoords =
+                texcoord_it != primitive.attributes.end();
+            if (has_texcoords) {
+                auto accessor = makeAccessorView(model, texcoord_it->second);
+                if (!accessor) {
+                    return accessor.error();
+                }
+                texcoord_view = *accessor;
+                if (texcoord_view.component_count != 2 ||
+                    texcoord_view.count != position_view.count) {
+                    return Error{Error::Code::MeshImportFailed,
+                                 "importGltfSceneGraph: TEXCOORD_0 must be "
+                                 "VEC2"};
+                }
+            }
+
+            const uint32_t base =
+                static_cast<uint32_t>(positions.size());
+            for (size_t i = 0; i < position_view.count; ++i) {
+                const std::byte* element =
+                    position_view.data + i * position_view.stride;
+                positions.emplace_back(
+                    readComponent(position_view, element, 0),
+                    readComponent(position_view, element, 1),
+                    readComponent(position_view, element, 2));
+                if (has_normals) {
+                    const std::byte* normal_element =
+                        normal_view.data + i * normal_view.stride;
+                    normals.emplace_back(
+                        readComponent(normal_view, normal_element, 0),
+                        readComponent(normal_view, normal_element, 1),
+                        readComponent(normal_view, normal_element, 2));
+                } else {
+                    normals.emplace_back(0.0f, 0.0f, 1.0f);
+                }
+                if (has_texcoords) {
+                    const std::byte* uv_element =
+                        texcoord_view.data + i * texcoord_view.stride;
+                    texcoords.emplace_back(
+                        readComponent(texcoord_view, uv_element, 0),
+                        readComponent(texcoord_view, uv_element, 1));
+                } else {
+                    texcoords.emplace_back(0.0f, 0.0f);
+                }
+            }
+
+            GltfPrimitive gltf_primitive;
+            gltf_primitive.first_index =
+                static_cast<uint32_t>(indices.size());
+            gltf_primitive.material = primitive.material;
+            if (primitive.indices >= 0) {
+                auto index_accessor =
+                    makeAccessorView(model, primitive.indices);
+                if (!index_accessor) {
+                    return index_accessor.error();
+                }
+                const AccessorView& index_view = *index_accessor;
+                if (index_view.component_count != 1 ||
+                    (index_view.component_type !=
+                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE &&
+                     index_view.component_type !=
+                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT &&
+                     index_view.component_type !=
+                         TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT)) {
+                    return Error{Error::Code::MeshImportFailed,
+                                 "importGltfSceneGraph: invalid indices"};
+                }
+                for (size_t i = 0; i < index_view.count; ++i) {
+                    const uint32_t index = readIndex(index_view, i);
+                    if (index >= position_view.count) {
+                        return Error{Error::Code::MeshImportFailed,
+                                     "importGltfSceneGraph: index out of "
+                                     "range"};
+                    }
+                    indices.push_back(base + index);
+                }
+            } else {
+                for (size_t i = 0; i < position_view.count; ++i) {
+                    indices.push_back(base + static_cast<uint32_t>(i));
+                }
+            }
+            gltf_primitive.index_count =
+                static_cast<uint32_t>(indices.size()) -
+                gltf_primitive.first_index;
+            if (gltf_primitive.index_count > 0) {
+                node_mesh.primitives.push_back(gltf_primitive);
+            }
+        }
+
+        if (positions.empty() || indices.empty()) {
+            return Error{Error::Code::MeshImportFailed,
+                         "importGltfSceneGraph: mesh has no geometry"};
+        }
+        node_mesh.mesh = mesh_data::fromPositionsNormalsTexcoords(
+            std::span<const glm::vec3>(positions),
+            std::span<const glm::vec3>(normals),
+            std::span<const glm::vec2>(texcoords));
+        node_mesh.mesh.indices = std::move(indices);
+        if (!node_mesh.mesh.validate()) {
+            return Error{Error::Code::MeshImportFailed,
+                         "importGltfSceneGraph: invalid mesh data"};
+        }
+        return node_mesh;
+    };
+
+    result.meshes.reserve(model.meshes.size());
+    for (size_t i = 0; i < model.meshes.size(); ++i) {
+        auto mesh = append_mesh(static_cast<int>(i));
+        if (!mesh) {
+            return mesh.error();
+        }
+        result.meshes.push_back(std::move(*mesh));
+    }
+
+    result.nodes.resize(model.nodes.size());
+    for (size_t i = 0; i < model.nodes.size(); ++i) {
+        const tinygltf::Node& source = model.nodes[i];
+        GltfNode& node = result.nodes[i];
+        node.name = source.name;
+        node.mesh = source.mesh;
+        node.local_transform = nodeTransform(source);
+        node.children = source.children;
+    }
+    for (size_t i = 0; i < result.nodes.size(); ++i) {
+        for (int child : result.nodes[i].children) {
+            if (child >= 0 && static_cast<size_t>(child) < result.nodes.size()) {
+                result.nodes[static_cast<size_t>(child)].parent =
+                    static_cast<int>(i);
+            }
+        }
+    }
+
+    if (!model.scenes.empty()) {
+        const int scene_index =
+            (model.defaultScene >= 0 &&
+             static_cast<size_t>(model.defaultScene) < model.scenes.size())
+                ? model.defaultScene
+                : 0;
+        result.roots = model.scenes[static_cast<size_t>(scene_index)].nodes;
+    }
+    if (result.roots.empty()) {
+        for (size_t i = 0; i < result.nodes.size(); ++i) {
+            if (result.nodes[i].parent < 0) {
+                result.roots.push_back(static_cast<int>(i));
+            }
+        }
+    }
+
+    return result;
+}
+
 }  // namespace loom

@@ -1,4 +1,5 @@
 #include <loom/Loom.h>
+#include <loom/LoomImport.h>
 #include <loom/builtin/Meshes.h>
 
 #include <CLI/CLI.hpp>
@@ -31,9 +32,12 @@ struct SceneObject {
 
 int main(int argc, char** argv) {
     int frames = 0;
+    std::string texture_path =
+        std::string(LOOM_DATA_DIR) + "/images/abstract-007.png";
     CLI::App app{"Loom planar_reflection sample"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path, "Ground texture path");
     CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
@@ -58,6 +62,26 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
+    auto texture_result = loom::importTexture(texture_path);
+    if (!texture_result) {
+        std::fprintf(stderr, "importTexture failed: %s\n",
+                     texture_result.error().message.c_str());
+        return 1;
+    }
+    auto ground_texture = renderer.createTexture(
+        texture_result->desc, texture_result->pixels);
+    if (!ground_texture) {
+        std::fprintf(stderr, "createTexture failed: %s\n",
+                     ground_texture.error().message.c_str());
+        return 1;
+    }
+
+    loom::SamplerDesc ground_sampler;
+    ground_sampler.min_filter = loom::FilterMode::Linear;
+    ground_sampler.mag_filter = loom::FilterMode::Linear;
+    ground_sampler.address_u = loom::AddressMode::Repeat;
+    ground_sampler.address_v = loom::AddressMode::Repeat;
+
     loom::Camera camera;
     camera.setPerspective(
         45.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
@@ -66,12 +90,14 @@ int main(int argc, char** argv) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    auto ground_mesh_result =
-        renderer.createMesh(loom::builtin::meshes::makePlane(
-            loom::builtin::meshes::PlaneOptions{
-                .width = 24.0f, .depth = 24.0f, .segments_x = 1,
-                .segments_z = 1, .with_normals = false,
-                .with_texcoords = false}));
+    loom::builtin::meshes::PrimitiveOptions ground_options;
+    ground_options.type = loom::builtin::meshes::PrimitiveType::Plane;
+    ground_options.width = 24.0f;
+    ground_options.depth = 24.0f;
+    ground_options.with_normals = false;
+    ground_options.with_texcoords = true;
+    auto ground_mesh_result = renderer.createMesh(
+        loom::builtin::meshes::makePrimitive(ground_options));
     if (!ground_mesh_result) {
         std::fprintf(stderr, "createMesh (ground) failed: %s\n",
                      ground_mesh_result.error().message.c_str());
@@ -109,13 +135,19 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    auto cube_mesh_result =
-        renderer.createMesh(loom::builtin::meshes::cube());
+    loom::builtin::meshes::PrimitiveOptions cube_options;
+    cube_options.type = loom::builtin::meshes::PrimitiveType::Cube;
+    cube_options.with_texcoords = false;
+    auto cube_mesh_result = renderer.createMesh(
+        loom::builtin::meshes::makePrimitive(cube_options));
+    loom::builtin::meshes::PrimitiveOptions sphere_options;
+    sphere_options.type = loom::builtin::meshes::PrimitiveType::Sphere;
+    sphere_options.radius = 0.5f;
+    sphere_options.segments = 32;
+    sphere_options.rings = 16;
+    sphere_options.with_texcoords = false;
     auto sphere_mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makeSphere(
-            loom::builtin::meshes::SphereOptions{
-                .radius = 0.5f, .segments = 32, .rings = 16,
-                .with_texcoords = false}));
+        loom::builtin::meshes::makePrimitive(sphere_options));
     if (!cube_mesh_result || !sphere_mesh_result) {
         std::fprintf(stderr, "createMesh failed\n");
         return 1;
@@ -165,7 +197,8 @@ int main(int argc, char** argv) {
         .uniform_buffers = {
             {1, static_cast<uint32_t>(sizeof(glm::mat4))},
             {2, static_cast<uint32_t>(sizeof(glm::mat4))}},
-        .image_views = {{0, 1, reflection_sampler}},
+        .image_views = {{0, 1, reflection_sampler},
+                        {7, 1, ground_sampler}},
         .requires_depth = true,
         .cull_mode = loom::CullMode::Back,
     });
@@ -241,8 +274,9 @@ int main(int argc, char** argv) {
             });
     });
 
-    if (!ground_material.get()->setTexture(0, reflection_texture)) {
-        std::fprintf(stderr, "setTexture (reflection) failed\n");
+    if (!ground_material.get()->setTexture(0, reflection_texture) ||
+        !ground_material.get()->setTexture(7, ground_texture->view())) {
+        std::fprintf(stderr, "setTexture (ground) failed\n");
         return 1;
     }
 

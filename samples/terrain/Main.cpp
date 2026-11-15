@@ -1,4 +1,5 @@
 #include <loom/Loom.h>
+#include <loom/LoomImport.h>
 
 #include <CLI/CLI.hpp>
 
@@ -137,9 +138,12 @@ struct Chunk {
 
 int main(int argc, char** argv) {
     int frames = 0;
+    std::string texture_path =
+        std::string(LOOM_DATA_DIR) + "/images/forest.png";
     CLI::App app{"Loom terrain sample"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--texture", texture_path, "Terrain detail texture");
     CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
@@ -164,6 +168,26 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
+    auto texture_result = loom::importTexture(texture_path);
+    if (!texture_result) {
+        std::fprintf(stderr, "importTexture failed: %s\n",
+                     texture_result.error().message.c_str());
+        return 1;
+    }
+    auto detail_texture = renderer.createTexture(
+        texture_result->desc, texture_result->pixels);
+    if (!detail_texture) {
+        std::fprintf(stderr, "createTexture failed: %s\n",
+                     detail_texture.error().message.c_str());
+        return 1;
+    }
+
+    loom::SamplerDesc detail_sampler;
+    detail_sampler.min_filter = loom::FilterMode::Linear;
+    detail_sampler.mag_filter = loom::FilterMode::Linear;
+    detail_sampler.address_u = loom::AddressMode::Repeat;
+    detail_sampler.address_v = loom::AddressMode::Repeat;
+
     loom::Camera camera;
     camera.setPerspective(
         45.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
@@ -180,6 +204,7 @@ int main(int argc, char** argv) {
         .uniform_buffers = {
             {1, static_cast<uint32_t>(sizeof(glm::mat4))},
             {2, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .image_views = {{0, 1, detail_sampler}},
         .requires_depth = true,
         .cull_mode = loom::CullMode::None,
     });
@@ -189,6 +214,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     auto material = std::move(*material_result);
+    (void)material.get()->setTexture(0, detail_texture->view());
 
     const std::array<uint32_t, 3> lod_segments = {16, 8, 4};
     std::vector<Chunk> chunks;

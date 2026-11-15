@@ -92,6 +92,70 @@ constexpr float kPi = 3.14159265359f;
 
 }  // namespace
 
+MeshData makeCube(const CubeOptions& options) {
+    if (options.size <= 0.0f) {
+        return {};
+    }
+
+    const float h = options.size * 0.5f;
+    const glm::vec3 positions[24] = {
+        {-h, -h, h}, {h, -h, h}, {h, h, h}, {-h, h, h},
+        {h, -h, -h}, {-h, -h, -h}, {-h, h, -h}, {h, h, -h},
+        {h, -h, h}, {h, -h, -h}, {h, h, -h}, {h, h, h},
+        {-h, -h, -h}, {-h, -h, h}, {-h, h, h}, {-h, h, -h},
+        {-h, h, h}, {h, h, h}, {h, h, -h}, {-h, h, -h},
+        {-h, -h, -h}, {h, -h, -h}, {h, -h, h}, {-h, -h, h},
+    };
+    const glm::vec3 normals[24] = {
+        {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f},
+        {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f},
+        {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f},
+        {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f},
+        {1.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f},
+        {1.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f},
+        {-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f},
+        {-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
+        {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f},
+        {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f},
+    };
+    const glm::vec2 texcoords[24] = {
+        {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
+        {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
+        {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
+        {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
+        {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
+        {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
+    };
+
+    std::vector<uint32_t> indices;
+    indices.reserve(36);
+    for (uint32_t face = 0; face < 6; ++face) {
+        const uint32_t base = face * 4;
+        const uint32_t face_indices[6] = {
+            base, base + 1, base + 2, base, base + 2, base + 3};
+        indices.insert(indices.end(), face_indices, face_indices + 6);
+    }
+
+    MeshData result;
+    if (options.with_texcoords) {
+        result = mesh_data::fromPositionsNormalsTexcoords(
+            std::span<const glm::vec3>(positions, 24),
+            std::span<const glm::vec3>(normals, 24),
+            std::span<const glm::vec2>(texcoords, 24));
+    } else {
+        result = mesh_data::fromPositionsNormals(
+            std::span<const glm::vec3>(positions, 24),
+            std::span<const glm::vec3>(normals, 24));
+    }
+    result.indices = std::move(indices);
+    if (!result.validate()) {
+        return {};
+    }
+    return result;
+}
+
 MeshData makePlane(const PlaneOptions& options) {
     if (options.width <= 0.0f || options.depth <= 0.0f ||
         options.segments_x == 0 || options.segments_z == 0) {
@@ -399,6 +463,66 @@ MeshData makeCone(const ConeOptions& options) {
     return makeIndexed(std::move(positions), std::move(normals),
                        std::move(texcoords), std::move(indices), true,
                        options.with_texcoords);
+}
+
+
+MeshData makePrimitive(PrimitiveType type) {
+    PrimitiveOptions options;
+    options.type = type;
+    return makePrimitive(options);
+}
+
+MeshData makePrimitive(const PrimitiveOptions& options) {
+    switch (options.type) {
+        case PrimitiveType::Triangle:
+            return triangle();
+        case PrimitiveType::Cube:
+            return makeCube(
+                CubeOptions{1.0f, options.with_texcoords});
+        case PrimitiveType::Plane: {
+            PlaneOptions plane;
+            plane.width = options.width;
+            plane.depth = options.depth;
+            plane.segments_x = options.segments_x;
+            plane.segments_z = options.segments_z;
+            plane.with_normals = options.with_normals;
+            plane.with_texcoords = options.with_texcoords;
+            return makePlane(plane);
+        }
+        case PrimitiveType::Circle: {
+            CircleOptions circle;
+            circle.radius = options.radius;
+            circle.segments = options.segments;
+            return makeCircle(circle);
+        }
+        case PrimitiveType::Sphere: {
+            SphereOptions sphere;
+            sphere.radius = options.radius;
+            sphere.segments = options.segments;
+            sphere.rings = options.rings;
+            sphere.with_texcoords = options.with_texcoords;
+            return makeSphere(sphere);
+        }
+        case PrimitiveType::Cylinder: {
+            CylinderOptions cylinder;
+            cylinder.radius = options.radius;
+            cylinder.height = options.height;
+            cylinder.segments = options.segments;
+            cylinder.caps = options.caps;
+            cylinder.with_texcoords = options.with_texcoords;
+            return makeCylinder(cylinder);
+        }
+        case PrimitiveType::Cone: {
+            ConeOptions cone;
+            cone.radius = options.radius;
+            cone.height = options.height;
+            cone.segments = options.segments;
+            cone.caps = options.caps;
+            cone.with_texcoords = options.with_texcoords;
+            return makeCone(cone);
+        }
+    }
+    return {};
 }
 
 }  // namespace loom::builtin::meshes
