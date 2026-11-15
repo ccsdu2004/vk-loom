@@ -19,6 +19,7 @@
 | `geometry` | 几何着色器阶段 | `geometry_shader` | 阶段装配完全由 `MaterialDesc` 声明，框架不做 SPIR-V reflection |
 | `obj_model` | OBJ 模型加载、索引网格、相机、Blinn-Phong 光照与 push constants | `importObj()`、`Camera`、binding 1/2 uniform、`push_constants` | 数据契约优先；导入逻辑已收敛为公共 `importObj`，示例只负责渲染 |
 | `gltf_model` | glTF / GLB 导入、多 primitive 合并、节点变换与法线光照 | `importGLTF()`、`GltfImportOptions`、`MeshData` | 导入器只负责几何契约；材质 / 蒙皮 / 动画留给后续能力 |
+| `skinned_animation` | glTF skin / 动画 + 内嵌贴图、三点光照、鼠标控制旋转 | `importSkinnedGLTF`、joint UBO、`Window::mouseState()`、`--model/--glb` | 导入器只给关节 / 动画 / base color；交互与光照留在示例 |
 | `scene_benchmark` | 对比 CPU 排序与 GPU-driven 的 CPU 提交耗时 | `Profile::Simple` / `Profile::LargeScene`、`Renderer::submit`、逐 item transform SSBO | 用可重复的基准数据验证策略组合收益；GPU-driven 路径可利用 storage transform 合并 indirect draw |
 | `textured_quad` | 图片文件导入、CPU 像素上传纹理与采样 | `importTexture`、`Renderer::createTexture`、`Material::setTexture`、`MaterialDesc::image_views` | 把“导入图片”和“上传像素”拆成显式 API；示例只负责数据与 shader |
 | `textured_model` | 带 UV 的 OBJ + 图片纹理 + 光照 | `importObj(import_texcoords=true)`、`importTexture`、binding 0/1/2 | 资产管线按导入 → 上传 → 材质绑定分层；UV 是可选契约而非强加字段 |
@@ -62,6 +63,9 @@ build\samples\Debug\obj_model.exe --frames 3
 build\samples\Debug\obj_model.exe --frames 3 --model samples\obj_model\assets\cube.obj
 build\samples\Debug\gltf_model.exe --frames 3
 build\samples\Debug\gltf_model.exe --frames 3 --model data\model\Bee.glb
+build\samples\Debug\skinned_animation.exe --frames 3
+build\samples\Debug\skinned_animation.exe --frames 3 --animation 1
+build\samples\Debug\skinned_animation.exe --frames 3 --glb data\model\Bee.glb
 build\samples\Debug\scene_benchmark.exe --items 2048 --frames 60
 build\samples\Debug\textured_quad.exe --frames 3
 build\samples\Debug\textured_model.exe --frames 3

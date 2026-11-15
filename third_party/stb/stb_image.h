@@ -14,6 +14,7 @@ enum
 extern "C"
 {
     unsigned char *stbi_load(char const *filename, int *x, int *y, int *comp, int req_comp);
+    unsigned char *stbi_load_from_memory(unsigned char const *buffer, int len, int *x, int *y, int *comp, int req_comp);
     void stbi_image_free(void *data);
 }
 

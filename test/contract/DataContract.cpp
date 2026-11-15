@@ -7,3 +7,4 @@
 #include "KtxImporterContract.h"
 #include "MeshDataContract.h"
 #include "MeshImporterContract.h"
+#include "SkinnedGltfImporterContract.h"

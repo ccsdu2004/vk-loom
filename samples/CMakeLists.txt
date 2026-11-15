@@ -344,6 +344,16 @@ if(LOOM_VULKAN_FOUND)
         text_3d/shaders/cube.vert
         text_3d/shaders/cube.frag
     )
+
+    add_executable(skinned_animation skinned_animation/Main.cpp)
+    target_link_libraries(
+        skinned_animation PRIVATE loom::loom loom::import
+    )
+    loom_compile_shaders(
+        skinned_animation LOOM_SKIN_SHADER_DIR
+        skinned_animation/shaders/skin.vert
+        skinned_animation/shaders/skin.frag
+    )
 endif()
 
 # Smoke tests: every sample must survive one frame. Window creation makes
@@ -388,6 +398,7 @@ if(LOOM_VULKAN_FOUND)
         pbr_material
         ibl_pbr
         text_3d
+        skinned_animation
     )
 endif()
 

@@ -369,6 +369,60 @@ Expected<TextureImage, Error> importTexture(const std::string& path);
 - 输出固定为 `RGBA8_SRGB`、`mip_levels = 1`、`array_layers = 1`；`pixels` 紧排布，大小为 `width * height * 4`。
 - 结果可直接传给 `Renderer::createTexture(desc, pixels)`，不涉及 GPU 资源所有权。
 
+### 1.10 `importSkinnedGLTF`
+
+```
+namespace loom {
+
+struct SkinnedGltfNode {
+    int parent = -1;
+    glm::vec3 translation{0.0f};
+    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec3 scale{1.0f};
+    bool has_matrix = false;
+    glm::mat4 matrix{1.0f};
+};
+
+struct SkinnedGltfSampler {
+    int node = -1;
+    SkinnedGltfPath path;
+    bool step = false;
+    std::vector<float> times;
+    std::vector<glm::vec4> values;
+};
+
+struct SkinnedGltfAnimation {
+    std::string name;
+    float duration = 0.0f;
+    std::vector<SkinnedGltfSampler> samplers;
+};
+
+struct SkinnedGltfData {
+    MeshData mesh;
+    std::vector<SkinnedGltfNode> nodes;
+    std::vector<int> joints;
+    std::vector<glm::mat4> inverse_bind_matrices;
+    std::vector<SkinnedGltfAnimation> animations;
+    glm::vec4 base_color_factor;
+    TextureImage base_color_texture;
+    bool has_base_color_texture;
+};
+
+Expected<SkinnedGltfData, Error> importSkinnedGLTF(
+    const std::string& path);
+
+} // namespace loom
+```
+
+**契约**：
+
+- 只读取默认场景中第一个带 `skin` 的 mesh primitive；只支持 `TRIANGLES`，缺失 `POSITION` / `JOINTS_0` / `WEIGHTS_0` 返回 `MeshImportFailed`。
+- `mesh` 固定布局：`position(0)` / `normal(1)` / `texcoord(2)` / `joints(3, UINT8_4)` / `weights(4, FLOAT4)`；缺失 normal / UV 时分别回退 `(0,0,1)` / `(0,0)`。
+- `nodes` 保存节点父索引与基础 TRS / matrix；动画只支持 `TRANSLATION` / `ROTATION` / `SCALE` 的 `LINEAR` / `STEP`，`CUBICSPLINE` 跳过。
+- `joints` / `inverse_bind_matrices` 来自 skin；缺少 inverse bind 时使用单位矩阵。
+- `base_color_factor` / `base_color_texture` 读取标准 `baseColorTexture` 或 `KHR_materials_pbrSpecularGlossiness.diffuseTexture`；内嵌 PNG 用 stb_image 解码为 `RGBA8_SRGB`。无纹理时 `has_base_color_texture == false`。
+- 不读取 normal / occlusion / metallic-roughness / morph target；蒙皮与动画采样由使用方完成。
+
 ------
 
 ## 2. 数据契约：材质
@@ -1724,6 +1778,8 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `importGLTF` 按选项导入 UV                               | §1.8 | 同上                                       | `ImportsTexcoordsWhenRequested`       |
 | `importGLTF` 可选跳过节点变换                            | §1.8 | 同上                                       | `CanSkipNodeTransforms`               |
 | `importTexture` 缺文件返回 `TextureFileNotFound`          | §1.9 | `test/contract/ImageImporterContract.h`   | `MissingFileReturnsNotFound`          |
+| `importSkinnedGLTF` 缺文件返回 `MeshFileNotFound`       | §1.10 | `test/contract/SkinnedGltfImporterContract.h` | `MissingFileReturnsNotFound`        |
+| `importSkinnedGLTF` 导入 joints 与动画                  | §1.10 | 同上                                       | `ImportsJointsAndAnimation`           |
 | `importTexture` 输出 RGBA8 与正确尺寸                     | §1.8 | 同上                                       | `ImportsPpmAsRgba8`                   |
 | `builtin::meshes::cube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
 | `Camera::setPerspective` 设置投影矩阵                     | §4.2 | `test/contract/CameraContract.h`           | `CameraPerspectiveSetsProjection`     |

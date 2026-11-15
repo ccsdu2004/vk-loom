@@ -133,3 +133,29 @@ ADR-018 之前写的契约使用 snake_case 方法名（如 `begin_frame`、`cre
 - `python tools/doc_check/doc_check.py --frozen`：检查文档引用、ADR、契约测试映射。
 - 构建与测试：`cmake --build ...`；`ctest -C Release`（`window_contract` 标记 `requires_display`）。
 - 测试框架：使用 vendored GoogleTest（`loom::gtest`），测试函数用 `TEST(Suite, Name)`，断言用 `ASSERT_*` / `EXPECT_*`；不新增自建测试宏。`test/CMakeLists.txt` 用 `gtest_discover_tests()` 注册到 CTest。
+
+------
+
+## 7. 验证节奏
+
+不要每改一处就运行全部用例；全量构建和 `ctest` 只在必要节点执行。
+
+**单点修改：**
+
+- 只编译并运行相关 target，例如 `--target renderer_contract`，再用 `--gtest_filter=Renderer.*` 或 `ctest -R "Renderer\."`。
+- 示例改动只跑对应 smoke test，例如 `ctest -R "^sample_shadow_map$"`，或直接运行该示例 `--frames 1`。
+- 文档 / 注释 / 格式修改只需 `doc_check` 或相关 target，不触发全量测试。
+
+**批量验证：**
+
+- 同一模块或同一能力域连续修改 5–8 处后，再统一运行该模块的 contract / sample 测试。
+- 完成一个可交付切片时，运行一次完整 `cmake --build` + `ctest` + `doc_check`。
+
+**必须全量验证的改动：**
+
+- 公开头文件 / 数据契约 / 策略接口；
+- CMake、third_party、import 库拆分等构建边界；
+- 资源生命周期、同步、命令录制、allocator、swapchain 等核心路径；
+- 提交 / 推送前的最终检查。
+
+修改说明中应写明“本轮只跑了哪些相关测试”；不要在每次小改动后重复报告全量 200+ 用例。
