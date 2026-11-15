@@ -32,6 +32,15 @@ target_include_directories(
 )
 target_link_libraries(loom_third_party INTERFACE loom_cli11)
 
+# --- EnTT (vendored, header-only, planned for loom_scene) -------------------
+add_library(loom_entt INTERFACE)
+add_library(loom::entt ALIAS loom_entt)
+target_compile_features(loom_entt INTERFACE cxx_std_20)
+target_include_directories(
+    loom_entt SYSTEM INTERFACE
+    "${CMAKE_CURRENT_SOURCE_DIR}/entt/src"
+)
+
 # --- tinygltf (vendored) ----------------------------------------------------
 add_library(loom_tinygltf STATIC tinygltf/tiny_gltf_impl.cpp)
 add_library(loom::tinygltf ALIAS loom_tinygltf)

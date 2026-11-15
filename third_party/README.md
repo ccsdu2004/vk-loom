@@ -14,6 +14,7 @@ Loom 的第三方依赖层。目标是让 `add_subdirectory(loom)` 的使用者�
 | tinyobjloader | vendored | 2.0.0 | `loom::tinyobjloader` | MIT，`tinyobjloader/tiny_obj_loader.h` 头部 |
 | tinygltf | vendored | 2.9.7 + nlohmann/json 3.11.3 | `loom::tinygltf` | MIT，`tinygltf/LICENSE` / `tinygltf/LICENSE.json` |
 | FreeType | vendored | 2.14.3 | `freetype` | FTL / GPLv2，`freetype/LICENSE.TXT` |
+| EnTT | vendored（header-only） | 4.0.0 | `loom::entt` | MIT，`entt/LICENSE` |
 | GoogleTest | vendored（仅 `LOOM_BUILD_TESTS=ON`） | 1.18.0 | `loom::gtest` | BSD-3-Clause，`googletest/LICENSE` |
 | GLFW | vendored 二进制（WIN64 静态库）；缺失时 `find_package` / FetchContent | 3.5.1（vendored） | `loom::glfw` | zlib/libpng，`glfw/LICENSE.md` |
 | VulkanMemoryAllocator | `find_path(vk_mem_alloc.h)`（优先 Vulkan SDK 的 `Include/vma`），找不到时 FetchContent | v3.4.0（SDK / fetch） | `loom::vma` | MIT |
@@ -24,6 +25,8 @@ Loom 的第三方依赖层。目标是让 `add_subdirectory(loom)` 的使用者�
 `loom::import` 独立承载 importer，并 PRIVATE 链接 tinygltf / stb_image / ktx /
 tinyobjloader。`loom::gtest` 只供 `test/` 使用，链接 `GTest::gtest` 与
 `GTest::gtest_main`，不进入 `loom::third_party`。`loom::cli11` 只被 `samples/` 使用。
+`loom::entt` 是独立 header-only target，预留给 `loom_scene`，不进入核心或
+`loom::third_party`；核心 `loom` 不依赖 ECS。
 
 ## 来源
 
@@ -43,6 +46,7 @@ vendored 文件来自 `E:\project\vulkan-cpp-demo`（参考实现，HEAD `6c27fe
 - CLI11 来自 CLIUtils/CLI11 v2.5.0 官方发布，只使用 header-only 的 `include/` 目录。
 - tinygltf 来自 syoyo/tinygltf v2.9.7，JSON 解析使用 nlohmann/json v3.11.3；只编译 GLB/glTF 解析，不启用图像编解码。
 - FreeType 来自 gitee `mirrors/freetype2`（2.14.3），关闭 zlib / bzip2 / png / harfbuzz / brotli / hvf，只保留 TTF/OTF 核心字形路径。
+- EnTT 来自 skypjack/entt v4.0.0，只保留 `src/entt/`、`LICENSE`、`AUTHORS` 与 `README.md`；使用 C++20，由 `loom_entt` INTERFACE target 暴露。
 
 ## 构建
 
