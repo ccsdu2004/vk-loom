@@ -54,6 +54,10 @@ public:
                            bool begin)>;
     void setPassTimingCallback(PassTimingCallback callback);
 
+    // Headless graphs may render only to offscreen textures. Windowed graphs
+    // require exactly one pass to call writeSwapchain().
+    void setRequireSwapchain(bool required);
+
     std::string exportDot() const;
     std::string exportJson() const;
 

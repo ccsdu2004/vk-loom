@@ -277,25 +277,42 @@ MeshData fromInterleavedIndexed(std::span<const V> vertices,
 
 ### 1.6 `builtin::meshes`
 
-
 ```
 namespace loom::builtin::meshes {
 
 MeshData triangle();
 MeshData cube();
 
+struct PlaneOptions {
+    float width = 1.0f;
+    float depth = 1.0f;
+    uint32_t segments_x = 1;
+    uint32_t segments_z = 1;
+    bool with_normals = true;
+    bool with_texcoords = true;
+};
+
+struct CircleOptions { float radius = 0.5f; uint32_t segments = 32; };
+struct SphereOptions { float radius = 0.5f; uint32_t segments = 32; uint32_t rings = 16; bool with_texcoords = true; };
+struct CylinderOptions { float radius = 0.5f; float height = 1.0f; uint32_t segments = 32; bool caps = true; bool with_texcoords = true; };
+struct ConeOptions { float radius = 0.5f; float height = 1.0f; uint32_t segments = 32; bool caps = true; bool with_texcoords = true; };
+
+MeshData makePlane(const PlaneOptions& options = {});
+MeshData makeCircle(const CircleOptions& options = {});
+MeshData makeSphere(const SphereOptions& options = {});
+MeshData makeCylinder(const CylinderOptions& options = {});
+MeshData makeCone(const ConeOptions& options = {});
+
 } // namespace loom::builtin::meshes
 ```
 
-
-
 **契约**：
 
-- `triangle()` **等价于** `mesh_data::fromPositions({...})`，两者产出的 `MeshData` 在 `create_mesh` 面前完全等价。
-- `cube()` 的顶点法线按"每个面独立法线"生成（24 顶点），不是"共享顶点平滑法线"（8 顶点）。
-- `builtin::` 命名空间下的一切都是**示例/调试用途**，不承诺生产环境适用（见 `02-LOOM-NON-GOALS.md`）。
-
-> Import API 由 `include/loom/LoomImport.h` 聚合；使用 importer 的 target 必须链接 `loom::import`。`Loom.h` 不再包含 importer 头。
+- `triangle()` 等价于 `mesh_data::fromPositions({...})`，顶点布局与 `createMesh` 兼容。
+- `cube()` 使用逐面法线（24 顶点），不是共享顶点平滑法线。
+- `makePlane` / `makeCircle` / `makeSphere` / `makeCylinder` / `makeCone` 默认输出 `position(0)` / `normal(1)` / `texcoord(2)` 布局，带索引；`with_normals` / `with_texcoords` 可按需裁剪属性。
+- 选项结构体可扩展；半径/尺寸/分段非法时返回空 `MeshData`（`layout.attributes` 为空）。
+- `builtin::` 命名空间只提供示例/测试友好的基础几何，不替代完整资源导入；复杂资产仍走 `loom::import`。
 
 ### 1.7 `importObj`
 
@@ -1812,6 +1829,11 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `importGltfScene` 导入材质、纹理、sampler 与 tangent | §1.11 | 同上 | `ImportsMaterialTexturesAndTangents` |
 | `importTexture` 输出 RGBA8 与正确尺寸                     | §1.8 | 同上                                       | `ImportsPpmAsRgba8`                   |
 | `builtin::meshes::cube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
+| `builtin::meshes::makePlane` 网格与 UV | §1.6 | `test/contract/BuiltinMeshesContract.h` | `PlaneHasGridAndTexcoords` |
+| `builtin::meshes::makeCircle` 扇形拓扑 | §1.6 | 同上 | `CircleHasFanTopology` |
+| `builtin::meshes::makeSphere` 拓扑与包围盒 | §1.6 | 同上 | `SphereHasExpectedTopology` |
+| `builtin::meshes::makeCylinder` / `makeCone` 校验 | §1.6 | 同上 | `CylinderAndConeValidate` |
+| `builtin::meshes` 非法选项返回空 | §1.6 | 同上 | `InvalidOptionsReturnEmptyMesh` |
 | `Camera::setPerspective` 设置投影矩阵                     | §4.2 | `test/contract/CameraContract.h`           | `CameraPerspectiveSetsProjection`     |
 | `Camera::lookAt` 设置视图与位置                           | §4.2 | 同上                                       | `CameraLookAtSetsViewAndPosition`     |
 | `Camera::viewProjection` 等于 `projection * view`          | §4.2 | 同上                                       | `ViewProjectionCombinesMatrices`      |
@@ -1903,6 +1925,7 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `App::create` / `create_mesh` / `create_material` / `draw` / `run` | §6.2           |
 | `Window::create(WindowDesc)` / `isOpen` / `pollEvents`     | §4.1           |
 | `Renderer::create(Window&, Profile) -> Expected<Renderer, Error>` | §6.1       |
+| `Renderer::createHeadless(width, height, Profile) -> Expected<Renderer, Error>` | §6.1 |
 | `Renderer::create_mesh(MeshData) -> Expected<MeshOwner, Error>` | §6.1        |
 | `Renderer::create_material(MaterialDesc) -> Expected<MaterialOwner, Error>` | §6.1 |
 | `Renderer::draw(MeshHandle, MaterialHandle)`                 | §6.1           |

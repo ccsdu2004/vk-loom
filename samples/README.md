@@ -9,6 +9,8 @@
 `samples/common/FrameLoop.h` 提供统一的 `pollEvents` / `beginFrame` / `endFrame` 帧循环；`multi_pipeline` 已使用，后续示例可直接复用。
 `samples/common/FreeTypeText.h` 提供共享的字形图集、UTF-8 文本布局与 GPU text renderer；`freetype_text` 与 `debug_hud` 共用。
 
+`include/loom/builtin/Meshes.h` 提供 triangle / cube / plane / circle / sphere / cylinder / cone 基础几何；球体、圆柱等由 `makeSphere` / `makeCylinder` 等选项结构体生成，可直接用于示例或测试。
+
 ## 示例列表
 
 | 示例 | 演示能力 | 关键接口 | 设计哲学 |
@@ -25,8 +27,15 @@
 | `textured_model` | 带 UV 的 OBJ + 图片纹理 + 光照 | `importObj(import_texcoords=true)`、`importTexture`、binding 0/1/2 | 资产管线按导入 → 上传 → 材质绑定分层；UV 是可选契约而非强加字段 |
 | `outline_model` | 同一 mesh 两次提交：法线外扩 + front-face culling 描边 | `ImmediateSubmitPolicy`、`CullMode::Front`、多个材质同一 frame | 用提交顺序与 culling 表达效果，不引入专用“描边 pass”API |
 | `postprocess` | 离屏渲染 + 全屏采样后处理 | `RenderGraph` 多 pass、`createTexture`、pass callback、`Material::setTexture` | 图资源依赖由 read/write 声明表达；后处理只是另一个 pass |
+| `bloom` | HDR 离屏场景 + 亮度提取 + 高斯分离模糊 + 合成 | RGBA16_FLOAT 离屏纹理、多 pass 全屏材质、`SampleHud` | bloom 是独立后处理链；场景与合成不共享 shader 状态 |
 | `toon_model` | 卡通分层光照 | 单个 `MaterialDesc`、world-space normal、binding 1/2 | 风格化在 shader 内完成，不扩展材质 API |
 | `instancing` | per-instance 顶点流与 `drawIndexedInstanced` | `MaterialDesc::instance_layout`、`Renderer::createBuffer`、`Renderer::drawInstanced` | 实例布局是材质契约；实例数据来自 buffer 而非逐 draw uniform |
+| `billboard` | 实例化四边形始终朝向相机，圆形 alpha 精灵 | `instance_layout`、相机 right/up uniform、`drawIndexed(instance_count)` | 朝向在 shader 内由相机基向量构造；实例数据只描述位置/大小/颜色 |
+| `terrain` | 4x4 heightmap 分块地形，按距离切换 16/8/4 段 LOD | 分块 mesh、距离选 LOD、裙边隐藏接缝、`SampleHud` | LOD 是 CPU 侧选择；每块独立 mesh，shader 只负责地形着色 |
+| `water` | 多层正弦波水面、解析法线、Fresnel 反射与深水混合 | 高分段平面、顶点位移、透明混合、`SampleHud` | 水面是材质动画；反射/折射用颜色近似，不额外 pass |
+| `planar_reflection` | 镜像相机反射 pass + 地面屏幕空间反射采样 | 镜像 `Camera`、第二 VP、离屏纹理、`submitItems(override_material)` | 反射是独立 pass；地面只消费反射纹理 |
+| `dynamic_cubemap` | 6 面动态探针 + 反射球方向采样 | 6 个面 camera、6 张离屏纹理、方向到面 UV 映射 | 探针是 6 次场景 pass；反射材质按方向选择面 |
+| `mesh_lod` | 3 档球体 LOD 与距离切换 | `makeSphere`、不同 segments/rings、距离阈值 | LOD 选 mesh 是 CPU 数据决策；颜色标识当前档位 |
 | `wireframe` | `fillModeNonSolid` + 动态 line width | `MaterialDesc::polygon_mode` / `line_width`、`Renderer::capabilities()` | 非实体模式显式声明并受设备能力门控 |
 | `blend` | alpha blending 与透明深度写入策略 | `BlendMode::AlphaBlend` / `BlendState`、`depth_write = false`、`ImmediateSubmitPolicy` | 混合顺序由提交顺序表达，不新增专用透明 pass |
 | `multi_pipeline` | 同一帧切换多个 graphics pipeline：光照、平面着色、线框与半透明 | `MaterialDesc` 的 shader / `polygon_mode` / `blend_mode` / `depth_write`、`ImmediateSubmitPolicy` | pipeline 由材质状态声明，提交策略只负责顺序 |
@@ -49,6 +58,7 @@
 | `texture_array` | KTX1 纹理数组 + `sampler2DArray` | `importKTX`、`TextureDesc::array_layers`、`ImageViewDesc` | 导入与上传分层；数组层数由纹理契约表达 |
 | `texel_buffer` | uniform texel buffer 与 `samplerBuffer` | `Renderer::createBufferView`、`Material::setBufferView`、`TexelBufferType` | buffer view 是类型化资源；材质显式声明 texel buffer binding |
 | `secondary_commands` | 复用 secondary command buffer 录制 compute | `Renderer::createRecordedCommands` / `recordCommands`、`CommandBuffer::executeCommands` | 录制与执行分离；每个 list 独立 pool，可在工作线程录制 |
+| `headless_offscreen` | 无窗口 headless renderer + 离屏纹理读回 | `Renderer::createHeadless`、离屏 `TextureDesc`、`readTexture` | 测试渲染不需要窗口/swapchain；读回是测试契约 |
 | `input_attachment` | legacy render pass 的 subpass input attachment | `PassBuilder::inputAttachment`、`MaterialDesc::input_attachments`、`setInputAttachment` | 输入附件是 pass 契约；仅 legacy render pass 路径可用 |
 | `multi_subpass` | 单个 render pass 内的多个 subpass | `PassBuilder::setSubpasses`、`SubpassDesc`、上一 subpass 输出作为 input attachment | 多 subpass 共享 render pass/framebuffer；subpass 依赖由后端生成 |
 | `skybox` | 6 面天空盒：6 层 2D 数组 + 方向到面映射 | `importTexture`、`sampler2DArray`、pass callback、`FrameParams` | 没有 cubemap 核心 API 时，用 6 层数组和 shader 映射表达天空盒 |
@@ -75,8 +85,15 @@ build\samples\Debug\textured_quad.exe --frames 3
 build\samples\Debug\textured_model.exe --frames 3
 build\samples\Debug\outline_model.exe --frames 3
 build\samples\Debug\postprocess.exe --frames 3
+build\samples\Debug\bloom.exe --frames 3
 build\samples\Debug\toon_model.exe --frames 3
 build\samples\Debug\instancing.exe --frames 3
+build\samples\Debug\billboard.exe --frames 3
+build\samples\Debug\terrain.exe --frames 3
+build\samples\Debug\water.exe --frames 3
+build\samples\Debug\planar_reflection.exe --frames 3
+build\samples\Debug\dynamic_cubemap.exe --frames 3
+build\samples\Debug\mesh_lod.exe --frames 3
 build\samples\Debug\wireframe.exe --frames 3
 build\samples\Debug\blend.exe --frames 3
 build\samples\Debug\multi_pipeline.exe --frames 3
@@ -85,6 +102,7 @@ build\samples\Debug\texture_ops.exe --frames 3
 build\samples\Debug\texture_array.exe --frames 3
 build\samples\Debug\texel_buffer.exe --frames 3
 build\samples\Debug\secondary_commands.exe --frames 3
+build\samples\Debug\headless_offscreen.exe --frames 2
 build\samples\Debug\input_attachment.exe --frames 3
 build\samples\Debug\multi_subpass.exe --frames 3
 build\samples\Debug\skybox.exe --frames 3

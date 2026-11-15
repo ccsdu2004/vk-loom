@@ -418,6 +418,121 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.vert
         common/shaders/text.frag
     )
+
+    add_executable(bloom bloom/Main.cpp)
+    target_link_libraries(
+        bloom PRIVATE loom::loom loom::freetype
+    )
+    loom_compile_shaders(
+        bloom LOOM_BLOOM_SHADER_DIR
+        bloom/shaders/scene.vert
+        bloom/shaders/scene.frag
+        bloom/shaders/fullscreen.vert
+        bloom/shaders/bright.frag
+        bloom/shaders/blur.frag
+        bloom/shaders/composite.frag
+    )
+    loom_compile_shaders(
+        bloom LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(billboard billboard/Main.cpp)
+    target_link_libraries(billboard PRIVATE loom::loom loom::freetype)
+    loom_compile_shaders(
+        billboard LOOM_BILLBOARD_SHADER_DIR
+        billboard/shaders/billboard.vert
+        billboard/shaders/billboard.frag
+    )
+    loom_compile_shaders(
+        billboard LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(terrain terrain/Main.cpp)
+    target_link_libraries(terrain PRIVATE loom::loom loom::freetype)
+    loom_compile_shaders(
+        terrain LOOM_TERRAIN_SHADER_DIR
+        terrain/shaders/terrain.vert
+        terrain/shaders/terrain.frag
+    )
+    loom_compile_shaders(
+        terrain LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(water water/Main.cpp)
+    target_link_libraries(water PRIVATE loom::loom loom::freetype)
+    loom_compile_shaders(
+        water LOOM_WATER_SHADER_DIR
+        water/shaders/water.vert
+        water/shaders/water.frag
+        water/shaders/scene.vert
+        water/shaders/scene.frag
+    )
+    loom_compile_shaders(
+        water LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(planar_reflection planar_reflection/Main.cpp)
+    target_link_libraries(
+        planar_reflection PRIVATE loom::loom loom::freetype
+    )
+    loom_compile_shaders(
+        planar_reflection LOOM_REFLECTION_SHADER_DIR
+        planar_reflection/shaders/scene.vert
+        planar_reflection/shaders/scene.frag
+        planar_reflection/shaders/ground.vert
+        planar_reflection/shaders/ground.frag
+    )
+    loom_compile_shaders(
+        planar_reflection LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(dynamic_cubemap dynamic_cubemap/Main.cpp)
+    target_link_libraries(
+        dynamic_cubemap PRIVATE loom::loom loom::freetype
+    )
+    loom_compile_shaders(
+        dynamic_cubemap LOOM_CUBEMAP_SHADER_DIR
+        dynamic_cubemap/shaders/scene.vert
+        dynamic_cubemap/shaders/scene.frag
+        dynamic_cubemap/shaders/reflect.vert
+        dynamic_cubemap/shaders/reflect.frag
+    )
+    loom_compile_shaders(
+        dynamic_cubemap LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(mesh_lod mesh_lod/Main.cpp)
+    target_link_libraries(mesh_lod PRIVATE loom::loom loom::freetype)
+    loom_compile_shaders(
+        mesh_lod LOOM_LOD_SHADER_DIR
+        mesh_lod/shaders/lod.vert
+        mesh_lod/shaders/lod.frag
+    )
+    loom_compile_shaders(
+        mesh_lod LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(headless_offscreen headless_offscreen/Main.cpp)
+    target_link_libraries(headless_offscreen PRIVATE loom::loom)
+    loom_compile_shaders(
+        headless_offscreen LOOM_HEADLESS_SHADER_DIR
+        headless_offscreen/shaders/triangle.vert
+        headless_offscreen/shaders/triangle.frag
+    )
 endif()
 
 # Smoke tests: every sample must survive one frame. Window creation makes
@@ -467,6 +582,14 @@ if(LOOM_VULKAN_FOUND)
         point_lights
         gltf_materials
         cascaded_shadow
+        bloom
+        billboard
+        terrain
+        water
+        planar_reflection
+        dynamic_cubemap
+        mesh_lod
+        headless_offscreen
     )
 endif()
 
@@ -476,10 +599,17 @@ foreach(sample_target IN LISTS loom_sample_targets)
             NAME sample_${sample_target}
             COMMAND $<TARGET_FILE:${sample_target}> --frames 1
         )
-        set_tests_properties(
-            sample_${sample_target}
-            PROPERTIES LABELS "requires_display;samples"
-        )
+        if(sample_target STREQUAL "headless_offscreen")
+            set_tests_properties(
+                sample_${sample_target}
+                PROPERTIES LABELS "samples"
+            )
+        else()
+            set_tests_properties(
+                sample_${sample_target}
+                PROPERTIES LABELS "requires_display;samples"
+            )
+        endif()
     endif()
 endforeach()
 

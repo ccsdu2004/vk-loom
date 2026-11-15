@@ -46,6 +46,8 @@ public:
     static Expected<std::unique_ptr<VulkanContext>, Error> create(
         void* native_window, uint32_t width, uint32_t height,
         PresentMode present_mode);
+    static Expected<std::unique_ptr<VulkanContext>, Error> createHeadless(
+        uint32_t width, uint32_t height, PresentMode present_mode);
     ~VulkanContext();
 
     VulkanContext(const VulkanContext&) = delete;
@@ -128,6 +130,7 @@ public:
     bool supportsTessellationShader() const noexcept {
         return tessellation_shader_;
     }
+    bool headless() const noexcept { return headless_; }
 #if defined(LOOM_VMA_FOUND)
     VmaAllocator vmaAllocator() const noexcept { return vma_allocator_; }
 #endif
@@ -243,6 +246,7 @@ private:
     std::array<bool, kMaxFramesInFlight> timestamp_written_{};
 
     PresentMode present_mode_ = PresentMode::Fifo;
+    bool        headless_ = false;
     uint32_t    width_ = 0;
     uint32_t    height_ = 0;
     bool        recreate_pending_ = false;

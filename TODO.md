@@ -6,6 +6,7 @@
 ## 已完成
 
 - [x] `BoundingBox` / `MeshData` / `Camera` 数据契约
+- [x] `builtin::meshes` 几何库：triangle / cube / plane / circle / sphere / cylinder / cone，选项可扩展
 - [x] `Window`（GLFW）与 `window_contract`
 - [x] `OwnedResource` / `ResourceView` / `BorrowedResource` / `SharedResource`
 - [x] `DeletionQueue` / `ResourceManager` / `ExternalSemaphore`
@@ -149,7 +150,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 41 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 49 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -185,7 +186,7 @@
 
 #### 6.4 后处理与效果（8）
 
-- [ ] `bloom`：HDR 亮度提取 + 多级模糊 + 合成
+- [x] `bloom`：HDR 亮度提取 + 9-tap 高斯分离模糊 + 合成 + HUD
 - [ ] `ssao`：屏幕空间环境光遮蔽
 - [ ] `fxaa`：FXAA 后处理抗锯齿
 - [ ] `msaa`：MSAA + resolve（含 capability 门控）
@@ -196,17 +197,17 @@
 
 #### 6.5 场景与几何（6）
 
-- [ ] `terrain`：heightmap 地形 + LOD / 分块
-- [ ] `water`：水面反射 / 折射与法线扰动
-- [ ] `planar_reflection`：平面反射（镜面）
-- [ ] `dynamic_cubemap`：动态 cubemap 反射探针
-- [ ] `billboard`：相机朝向四边形 / 精灵
-- [ ] `mesh_lod`：距离 LOD 选择与切换
+- [x] `terrain`：4x4 heightmap 分块，按距离选择 16/8/4 段 LOD
+- [x] `water`：多层正弦波顶点位移、解析法线扰动、Fresnel 反射/深水混合
+- [x] `planar_reflection`：镜像相机反射 pass + 屏幕空间反射贴图
+- [x] `dynamic_cubemap`：6 面动态探针 pass + 反射球方向采样
+- [x] `billboard`：实例化四边形 + 相机 right/up 朝向 + 圆形 alpha
+- [x] `mesh_lod`：3 档球体 LOD 按相机距离切换
 
 #### 6.6 渲染架构与工具（4）
 
 - [ ] `multiview`：multi-viewport 分屏渲染
-- [ ] `headless_offscreen`：无窗口离屏渲染到纹理
+- [x] `headless_offscreen`：无窗口 headless renderer + 离屏纹理读回
 - [ ] `shader_hot_reload`：运行时 SPIR-V 重编译与 pipeline 重建
 - [ ] `gpu_profiler`：分 pass GPU 时间叠加与导出
 

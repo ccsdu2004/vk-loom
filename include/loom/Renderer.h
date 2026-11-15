@@ -39,6 +39,8 @@ bool rendererSupportsDrawIndirectFirstInstance(Renderer& renderer);
 class Renderer {
 public:
     static Expected<Renderer, Error> create(Window& window, Profile profile);
+    static Expected<Renderer, Error> createHeadless(
+        uint32_t width, uint32_t height, Profile profile);
 
     ~Renderer();
 

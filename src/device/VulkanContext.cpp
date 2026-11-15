@@ -114,6 +114,40 @@ Expected<std::unique_ptr<VulkanContext>, Error> VulkanContext::create(
     return context;
 }
 
+Expected<std::unique_ptr<VulkanContext>, Error> VulkanContext::createHeadless(
+    uint32_t width, uint32_t height, PresentMode present_mode) {
+    if (width == 0 || height == 0) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::createHeadless: invalid extent"};
+    }
+
+    std::unique_ptr<VulkanContext> context(new VulkanContext());
+    context->headless_ = true;
+    context->present_mode_ = present_mode;
+    context->width_ = width;
+    context->height_ = height;
+    context->extent_ = VkExtent2D{width, height};
+    context->swapchain_format_ = VK_FORMAT_B8G8R8A8_SRGB;
+
+    if (auto result = context->createInstance(); !result) {
+        return result.error();
+    }
+    if (auto result = context->pickPhysicalDevice(); !result) {
+        return result.error();
+    }
+    if (auto result = context->createDevice(); !result) {
+        return result.error();
+    }
+    if (auto result = context->createCommandResources(); !result) {
+        return result.error();
+    }
+    if (auto result = context->createSyncResources(); !result) {
+        return result.error();
+    }
+
+    return context;
+}
+
 VulkanContext::~VulkanContext() {
     destroy();
 }
@@ -218,17 +252,19 @@ void VulkanContext::destroy() noexcept {
 }
 
 Expected<void, Error> VulkanContext::createInstance() {
-    uint32_t extension_count = 0;
-    const char** required_extensions =
-        glfwGetRequiredInstanceExtensions(&extension_count);
-    if (required_extensions == nullptr || extension_count == 0) {
-        return Error{Error::Code::VulkanCreationFailed,
-                     "VulkanContext: GLFW did not provide Vulkan instance "
-                     "extensions"};
+    std::vector<const char*> extensions;
+    if (!headless_) {
+        uint32_t extension_count = 0;
+        const char** required_extensions =
+            glfwGetRequiredInstanceExtensions(&extension_count);
+        if (required_extensions == nullptr || extension_count == 0) {
+            return Error{Error::Code::VulkanCreationFailed,
+                         "VulkanContext: GLFW did not provide Vulkan instance "
+                         "extensions"};
+        }
+        extensions.assign(required_extensions,
+                          required_extensions + extension_count);
     }
-
-    std::vector<const char*> extensions(required_extensions,
-                                        required_extensions + extension_count);
 
 #ifdef LOOM_VULKAN_VALIDATION_ENABLED
     bool validation_available = false;
@@ -362,7 +398,8 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
         result = vkEnumerateDeviceExtensionProperties(
             device, nullptr, &extension_count, extensions.data());
         if (result != VK_SUCCESS ||
-            !supportsExtension(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+            (!headless_ &&
+             !supportsExtension(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME))) {
             continue;
         }
 
@@ -399,34 +436,39 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
         const bool timestamp_capable =
             families[graphics_family].timestampValidBits > 0;
 
-        VkBool32 present_supported = VK_FALSE;
-        result = vkGetPhysicalDeviceSurfaceSupportKHR(
-            device, static_cast<uint32_t>(graphics_family), surface_,
-            &present_supported);
-        if (result == VK_SUCCESS && present_supported == VK_TRUE) {
+        if (headless_) {
             present_family = graphics_family;
         } else {
-            for (uint32_t index = 0; index < family_count; ++index) {
-                result = vkGetPhysicalDeviceSurfaceSupportKHR(
-                    device, index, surface_, &present_supported);
-                if (result == VK_SUCCESS && present_supported == VK_TRUE) {
-                    present_family = static_cast<int>(index);
-                    break;
+            VkBool32 present_supported = VK_FALSE;
+            result = vkGetPhysicalDeviceSurfaceSupportKHR(
+                device, static_cast<uint32_t>(graphics_family), surface_,
+                &present_supported);
+            if (result == VK_SUCCESS && present_supported == VK_TRUE) {
+                present_family = graphics_family;
+            } else {
+                for (uint32_t index = 0; index < family_count; ++index) {
+                    result = vkGetPhysicalDeviceSurfaceSupportKHR(
+                        device, index, surface_, &present_supported);
+                    if (result == VK_SUCCESS &&
+                        present_supported == VK_TRUE) {
+                        present_family = static_cast<int>(index);
+                        break;
+                    }
                 }
             }
-        }
-        if (present_family < 0) {
-            continue;
-        }
+            if (present_family < 0) {
+                continue;
+            }
 
-        uint32_t format_count = 0;
-        vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface_, &format_count,
-                                             nullptr);
-        uint32_t mode_count = 0;
-        vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface_, &mode_count,
-                                                  nullptr);
-        if (format_count == 0 || mode_count == 0) {
-            continue;
+            uint32_t format_count = 0;
+            vkGetPhysicalDeviceSurfaceFormatsKHR(
+                device, surface_, &format_count, nullptr);
+            uint32_t mode_count = 0;
+            vkGetPhysicalDeviceSurfacePresentModesKHR(
+                device, surface_, &mode_count, nullptr);
+            if (format_count == 0 || mode_count == 0) {
+                continue;
+            }
         }
 
         VkPhysicalDeviceProperties properties{};
@@ -497,7 +539,15 @@ Expected<void, Error> VulkanContext::createDevice() {
                                              available_extensions.data());
     }
 
-    std::vector<const char*> extensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    std::vector<const char*> extensions;
+    if (!headless_) {
+        if (!supportsExtension(available_extensions,
+                               VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+            return Error{Error::Code::VulkanCreationFailed,
+                         "VulkanContext: device does not support swapchain"};
+        }
+        extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    }
 
     const bool push_descriptor_requested =
         std::getenv("LOOM_DISABLE_PUSH_DESCRIPTOR") == nullptr;
@@ -1679,6 +1729,20 @@ Expected<void, Error> VulkanContext::recreate(uint32_t width,
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::recreate: window is minimized"};
     }
+    if (headless_) {
+        if (width == width_ && height == height_ && !recreate_pending_) {
+            return {};
+        }
+        const VkResult idle = vkDeviceWaitIdle(device_);
+        if (idle != VK_SUCCESS) {
+            return vulkanError("vkDeviceWaitIdle", idle);
+        }
+        width_ = width;
+        height_ = height;
+        extent_ = VkExtent2D{width, height};
+        recreate_pending_ = false;
+        return {};
+    }
     if (width == width_ && height == height_ && !recreate_pending_ &&
         swapchain_ != VK_NULL_HANDLE) {
         return {};
@@ -1694,7 +1758,8 @@ Expected<void, Error> VulkanContext::recreate(uint32_t width,
 Expected<uint32_t, Error> VulkanContext::beginFrame(
     uint32_t slot, VkFence wait_fence, VkCommandPool command_pool,
     VkCommandBuffer command_buffer) {
-    if (slot >= kMaxFramesInFlight || swapchain_ == VK_NULL_HANDLE) {
+    if (slot >= kMaxFramesInFlight ||
+        (!headless_ && swapchain_ == VK_NULL_HANDLE)) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::beginFrame: invalid frame slot or "
                      "swapchain"};
@@ -1723,16 +1788,18 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
     }
 
     uint32_t image_index = 0;
-    result = vkAcquireNextImageKHR(
-        device_, swapchain_, std::numeric_limits<uint64_t>::max(),
-        image_available_[slot], VK_NULL_HANDLE, &image_index);
-    if (result == VK_ERROR_OUT_OF_DATE_KHR) {
-        recreate_pending_ = true;
-        return Error{Error::Code::VulkanCreationFailed,
-                     "VulkanContext::beginFrame: swapchain is out of date"};
-    }
-    if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
-        return vulkanError("vkAcquireNextImageKHR", result);
+    if (!headless_) {
+        result = vkAcquireNextImageKHR(
+            device_, swapchain_, std::numeric_limits<uint64_t>::max(),
+            image_available_[slot], VK_NULL_HANDLE, &image_index);
+        if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+            recreate_pending_ = true;
+            return Error{Error::Code::VulkanCreationFailed,
+                         "VulkanContext::beginFrame: swapchain is out of date"};
+        }
+        if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
+            return vulkanError("vkAcquireNextImageKHR", result);
+        }
     }
 
     VkCommandPool pool = command_pool != VK_NULL_HANDLE
@@ -1772,7 +1839,8 @@ Expected<void, Error> VulkanContext::endFrame(
     uint32_t slot, uint32_t image_index, VkSemaphore signal_timeline,
     uint64_t signal_value, VkFence signal_fence,
     VkCommandBuffer command_buffer) {
-    if (slot >= kMaxFramesInFlight || image_index >= images_.size()) {
+    if (slot >= kMaxFramesInFlight ||
+        (!headless_ && image_index >= images_.size())) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::endFrame: invalid frame or image index"};
     }
@@ -1790,6 +1858,38 @@ Expected<void, Error> VulkanContext::endFrame(
     VkResult result = vkEndCommandBuffer(active_command_buffer);
     if (result != VK_SUCCESS) {
         return vulkanError("vkEndCommandBuffer", result);
+    }
+
+    if (headless_) {
+        VkSubmitInfo submit_info{};
+        submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submit_info.commandBufferCount = 1;
+        submit_info.pCommandBuffers = &active_command_buffer;
+        if (signal_timeline != VK_NULL_HANDLE) {
+            submit_info.signalSemaphoreCount = 1;
+            submit_info.pSignalSemaphores = &signal_timeline;
+        }
+
+        VkTimelineSemaphoreSubmitInfo timeline_info{};
+        if (signal_timeline != VK_NULL_HANDLE && signal_value != 0) {
+            const uint64_t signal_values[1] = {signal_value};
+            timeline_info.sType =
+                VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
+            timeline_info.signalSemaphoreValueCount = 1;
+            timeline_info.pSignalSemaphoreValues = signal_values;
+            submit_info.pNext = &timeline_info;
+        }
+
+        VkFence frame_fence =
+            signal_fence != VK_NULL_HANDLE ? signal_fence : in_flight_[slot];
+        result = vkQueueSubmit(graphics_queue_, 1, &submit_info, frame_fence);
+        if (result != VK_SUCCESS) {
+            return vulkanError("vkQueueSubmit", result);
+        }
+        if (timestamp_pool_ != VK_NULL_HANDLE) {
+            timestamp_written_[slot] = true;
+        }
+        return {};
     }
 
     const VkPipelineStageFlags wait_stage =

@@ -196,8 +196,8 @@ FrameParams makeFrameParams(const Camera* camera, const Camera& default_camera,
 struct Renderer::Impl {
     static constexpr uint32_t kMaxTimedPasses = 32;
 
-    Impl(Window& window_ref, Profile&& profile_ref)
-        : window(&window_ref),
+    Impl(Window* window_ref, Profile&& profile_ref)
+        : window(window_ref),
           profile(std::move(profile_ref)),
           resource_manager(std::make_shared<ResourceManager>()),
           graph(detail::ResourceFactory::makeRenderGraph(*profile.submit)),
@@ -401,7 +401,7 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
         return context.error();
     }
 
-    auto impl = std::make_unique<Impl>(window, std::move(profile));
+    auto impl = std::make_unique<Impl>(&window, std::move(profile));
     impl->context = std::shared_ptr<detail::VulkanContext>(
         std::move(*context));
     impl->capabilities = makeCapabilities(*impl->context);
@@ -484,6 +484,111 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
                      "Renderer::create: failed to compile the default forward "
                      "pass"};
     }
+
+    return Renderer(std::move(impl));
+}
+
+Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
+                                                    uint32_t height,
+                                                    Profile profile) {
+    if (width == 0 || height == 0) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::createHeadless: invalid extent"};
+    }
+
+    auto validation = validateProfile(profile);
+    if (!validation) {
+        return validation.error();
+    }
+
+    const PresentMode present_mode = profile.present->preferredMode();
+    auto context = detail::VulkanContext::createHeadless(
+        width, height, present_mode);
+    if (!context) {
+        return context.error();
+    }
+
+    auto impl = std::make_unique<Impl>(nullptr, std::move(profile));
+    impl->context =
+        std::shared_ptr<detail::VulkanContext>(std::move(*context));
+    impl->capabilities = makeCapabilities(*impl->context);
+    if (impl->context->supportsGpuTimestamps()) {
+        impl->timestamp_period_ns = impl->context->timestampPeriod();
+        VkQueryPoolCreateInfo query_info{};
+        query_info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+        query_info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        query_info.queryCount =
+            detail::VulkanContext::kMaxFramesInFlight *
+            Impl::kMaxTimedPasses * 2;
+        if (vkCreateQueryPool(impl->context->device(), &query_info, nullptr,
+                              &impl->pass_timestamp_pool) != VK_SUCCESS) {
+            impl->pass_timestamp_pool = VK_NULL_HANDLE;
+        }
+    }
+#if defined(LOOM_VMA_FOUND)
+    if (auto* allocator_binding =
+            detail::asVulkanAllocatorBinding(*impl->profile.allocator)) {
+        allocator_binding->attachVma(impl->context->device(),
+                                     impl->context->vmaAllocator());
+    }
+#endif
+    impl->context->setAllocatorPolicy(impl->profile.allocator.get());
+
+    const VkExtent2D extent = impl->context->extent();
+    const float aspect =
+        extent.height > 0
+            ? static_cast<float>(extent.width) /
+                  static_cast<float>(extent.height)
+            : 1.0f;
+    impl->default_camera.setPerspective(45.0f, aspect, 0.1f, 100.0f);
+    impl->default_camera.lookAt(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f),
+                                glm::vec3(0.0f, 1.0f, 0.0f));
+
+    if (auto* sync = detail::asVulkanSyncPolicy(*impl->profile.sync)) {
+        if (!sync->initialize(impl->context->device(),
+                              detail::VulkanContext::kMaxFramesInFlight)) {
+            std::fprintf(stderr,
+                         "loom: Renderer::createHeadless: failed to "
+                         "initialize the Vulkan sync policy; using CPU "
+                         "timing\n");
+        }
+    }
+    if (auto* command_pool =
+            detail::asVulkanCommandPoolPolicy(*impl->profile.command_pool)) {
+        if (!command_pool->initialize(impl->context->device(),
+                                      impl->context->graphicsQueueFamily())) {
+            std::fprintf(stderr,
+                         "loom: Renderer::createHeadless: failed to "
+                         "initialize the Vulkan command pool policy\n");
+        }
+    }
+    impl->backend =
+        std::make_unique<detail::VulkanGraphBackend>(*impl->context);
+    impl->pipeline_cache =
+        std::make_shared<detail::VulkanPipelineCache>(*impl->context);
+    if (detail::asGpuCullBackendBinding(*impl->profile.cull) != nullptr) {
+        if (impl->context->supportsCompute()) {
+            impl->gpu_driven =
+                std::make_shared<detail::VulkanGpuDrivenBackend>(
+                    *impl->context, *impl->pipeline_cache);
+        } else {
+            std::fprintf(stderr,
+                         "loom: Renderer::createHeadless: no compute-capable "
+                         "queue; GpuCullPolicy falls back to CPU frustum "
+                         "culling\n");
+        }
+    }
+    if (auto* gpu_cull =
+            detail::asGpuCullBackendBinding(*impl->profile.cull)) {
+        gpu_cull->setGpuDrivenBackend(impl->gpu_driven);
+    }
+    impl->backend->onSwapchainRecreated();
+    impl->graph = detail::ResourceFactory::makeRenderGraph(
+        *impl->profile.submit, impl->backend.get());
+    impl->graph.setSubmitCapabilities(
+        impl->context->supportsMultiDrawIndirect(),
+        impl->context->supportsDrawIndirectFirstInstance());
+    impl->graph.setRequireSwapchain(false);
 
     return Renderer(std::move(impl));
 }
@@ -1604,20 +1709,22 @@ FrameContext Renderer::beginFrame() {
         return FrameContext(nullptr);
     }
 
-    const uint32_t width = self.window->width();
-    const uint32_t height = self.window->height();
-    if (width > 0 && height > 0 &&
-        (width != self.context->extent().width ||
-         height != self.context->extent().height ||
-         self.context->recreatePending())) {
-        auto recreated = self.context->recreate(width, height);
-        if (!recreated) {
-            std::fprintf(stderr, "loom: Renderer::beginFrame: %s\n",
-                         recreated.error().message.c_str());
-            self.items.clear();
-            return FrameContext(nullptr);
+    if (self.window != nullptr) {
+        const uint32_t width = self.window->width();
+        const uint32_t height = self.window->height();
+        if (width > 0 && height > 0 &&
+            (width != self.context->extent().width ||
+             height != self.context->extent().height ||
+             self.context->recreatePending())) {
+            auto recreated = self.context->recreate(width, height);
+            if (!recreated) {
+                std::fprintf(stderr, "loom: Renderer::beginFrame: %s\n",
+                             recreated.error().message.c_str());
+                self.items.clear();
+                return FrameContext(nullptr);
+            }
+            self.backend->onSwapchainRecreated();
         }
-        self.backend->onSwapchainRecreated();
     }
 
     self.slot = self.frame_index %
@@ -1887,8 +1994,10 @@ void Renderer::endFrame() {
             self.pass_timing_valid[self.slot] = true;
         }
 
-        self.backend->preparePresent(*self.active_command_buffer,
-                                     self.image_index);
+        if (!self.context->headless()) {
+            self.backend->preparePresent(*self.active_command_buffer,
+                                         self.image_index);
+        }
 
         VkSemaphore signal_timeline = VK_NULL_HANDLE;
         uint64_t signal_value = 0;

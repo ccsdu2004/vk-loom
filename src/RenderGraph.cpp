@@ -190,6 +190,7 @@ struct RenderGraph::Impl {
     bool                  supports_multi_draw_indirect = true;
     bool                  supports_draw_indirect_first_instance = true;
     bool                  compiled = false;
+    bool                  require_swapchain = true;
 
     ~Impl() {
         destroyBackendResources();
@@ -458,6 +459,12 @@ void RenderGraph::addPass(std::string_view name,
     declare(builder);
 }
 
+void RenderGraph::setRequireSwapchain(bool required) {
+    if (impl_ != nullptr) {
+        impl_->require_swapchain = required;
+    }
+}
+
 bool RenderGraph::compile() {
     if (impl_ == nullptr) {
         return false;
@@ -492,7 +499,7 @@ bool RenderGraph::compile() {
         }
     }
 
-    if (swapchain_pass == Impl::kInvalidResource) {
+    if (swapchain_pass == Impl::kInvalidResource && graph.require_swapchain) {
         return fail("no pass calls writeSwapchain()");
     }
 

@@ -596,7 +596,7 @@ bool VulkanGraphBackend::beginPass(
         swapchain_layouts_.resize(context_.imageCount(),
                                   VK_IMAGE_LAYOUT_UNDEFINED);
     }
-    if (current_image_ >= context_.imageCount()) {
+    if (swapchain && current_image_ >= context_.imageCount()) {
         return false;
     }
 

@@ -1,5 +1,6 @@
 #include <loom/builtin/Meshes.h>
 
+#include <cmath>
 #include <span>
 #include <utility>
 #include <vector>
@@ -52,6 +53,352 @@ MeshData cube() {
         return {};
     }
     return result;
+}
+
+
+namespace {
+
+MeshData makeIndexed(std::vector<glm::vec3> positions,
+                     std::vector<glm::vec3> normals,
+                     std::vector<glm::vec2> texcoords,
+                     std::vector<uint32_t> indices, bool with_normals,
+                     bool with_texcoords) {
+    MeshData result;
+    if (with_normals && with_texcoords) {
+        result = mesh_data::fromPositionsNormalsTexcoords(
+            std::span<const glm::vec3>(positions),
+            std::span<const glm::vec3>(normals),
+            std::span<const glm::vec2>(texcoords));
+    } else if (with_normals) {
+        result = mesh_data::fromPositionsNormals(
+            std::span<const glm::vec3>(positions),
+            std::span<const glm::vec3>(normals));
+    } else if (with_texcoords) {
+        result = mesh_data::fromPositionsTexcoords(
+            std::span<const glm::vec3>(positions),
+            std::span<const glm::vec2>(texcoords));
+    } else {
+        result = mesh_data::fromPositions(
+            std::span<const glm::vec3>(positions));
+    }
+    result.indices = std::move(indices);
+    if (!result.validate()) {
+        return {};
+    }
+    return result;
+}
+
+constexpr float kPi = 3.14159265359f;
+
+}  // namespace
+
+MeshData makePlane(const PlaneOptions& options) {
+    if (options.width <= 0.0f || options.depth <= 0.0f ||
+        options.segments_x == 0 || options.segments_z == 0) {
+        return {};
+    }
+
+    const uint32_t cols = options.segments_x + 1;
+    const uint32_t rows = options.segments_z + 1;
+    std::vector<glm::vec3> positions;
+    std::vector<glm::vec3> normals;
+    std::vector<glm::vec2> texcoords;
+    positions.reserve(cols * rows);
+    normals.reserve(cols * rows);
+    texcoords.reserve(cols * rows);
+
+    for (uint32_t z = 0; z < rows; ++z) {
+        const float v = static_cast<float>(z) /
+                        static_cast<float>(options.segments_z);
+        for (uint32_t x = 0; x < cols; ++x) {
+            const float u = static_cast<float>(x) /
+                            static_cast<float>(options.segments_x);
+            positions.emplace_back(
+                (u - 0.5f) * options.width, 0.0f,
+                (v - 0.5f) * options.depth);
+            normals.emplace_back(0.0f, 1.0f, 0.0f);
+            texcoords.emplace_back(u, v);
+        }
+    }
+
+    std::vector<uint32_t> indices;
+    indices.reserve(options.segments_x * options.segments_z * 6);
+    for (uint32_t z = 0; z < options.segments_z; ++z) {
+        for (uint32_t x = 0; x < options.segments_x; ++x) {
+            const uint32_t a = z * cols + x;
+            const uint32_t b = a + 1;
+            const uint32_t d = a + cols;
+            const uint32_t c = d + 1;
+            const uint32_t quad[6] = {a, c, b, a, d, c};
+            indices.insert(indices.end(), quad, quad + 6);
+        }
+    }
+    return makeIndexed(std::move(positions), std::move(normals),
+                       std::move(texcoords), std::move(indices),
+                       options.with_normals, options.with_texcoords);
+}
+
+MeshData makeCircle(const CircleOptions& options) {
+    if (options.radius <= 0.0f || options.segments < 3) {
+        return {};
+    }
+
+    std::vector<glm::vec3> positions;
+    std::vector<glm::vec3> normals;
+    std::vector<glm::vec2> texcoords;
+    positions.reserve(options.segments + 1);
+    normals.reserve(options.segments + 1);
+    texcoords.reserve(options.segments + 1);
+
+    positions.emplace_back(0.0f, 0.0f, 0.0f);
+    normals.emplace_back(0.0f, 1.0f, 0.0f);
+    texcoords.emplace_back(0.5f, 0.5f);
+    for (uint32_t i = 0; i < options.segments; ++i) {
+        const float angle = 2.0f * kPi * static_cast<float>(i) /
+                            static_cast<float>(options.segments);
+        const float x = std::cos(angle);
+        const float z = std::sin(angle);
+        positions.emplace_back(x * options.radius, 0.0f,
+                               z * options.radius);
+        normals.emplace_back(0.0f, 1.0f, 0.0f);
+        texcoords.emplace_back(0.5f + 0.5f * x, 0.5f + 0.5f * z);
+    }
+
+    std::vector<uint32_t> indices;
+    indices.reserve(options.segments * 3);
+    for (uint32_t i = 0; i < options.segments; ++i) {
+        const uint32_t current = i + 1;
+        const uint32_t next = (i + 1) % options.segments + 1;
+        indices.push_back(0);
+        indices.push_back(next);
+        indices.push_back(current);
+    }
+    return makeIndexed(std::move(positions), std::move(normals),
+                       std::move(texcoords), std::move(indices), true,
+                       true);
+}
+
+MeshData makeSphere(const SphereOptions& options) {
+    if (options.radius <= 0.0f || options.segments < 3 ||
+        options.rings < 2) {
+        return {};
+    }
+
+    std::vector<glm::vec3> positions;
+    std::vector<glm::vec3> normals;
+    std::vector<glm::vec2> texcoords;
+    const uint32_t cols = options.segments + 1;
+    const uint32_t rows = options.rings + 1;
+    positions.reserve(cols * rows);
+    normals.reserve(cols * rows);
+    texcoords.reserve(cols * rows);
+
+    for (uint32_t ring = 0; ring < rows; ++ring) {
+        const float v = static_cast<float>(ring) /
+                        static_cast<float>(options.rings);
+        const float phi = kPi * v;
+        for (uint32_t segment = 0; segment < cols; ++segment) {
+            const float u = static_cast<float>(segment) /
+                            static_cast<float>(options.segments);
+            const float theta = 2.0f * kPi * u;
+            const glm::vec3 normal(
+                std::sin(phi) * std::cos(theta), std::cos(phi),
+                std::sin(phi) * std::sin(theta));
+            positions.push_back(normal * options.radius);
+            normals.push_back(normal);
+            texcoords.emplace_back(u, 1.0f - v);
+        }
+    }
+
+    std::vector<uint32_t> indices;
+    indices.reserve(options.rings * options.segments * 6);
+    for (uint32_t ring = 0; ring < options.rings; ++ring) {
+        for (uint32_t segment = 0; segment < options.segments; ++segment) {
+            const uint32_t a = ring * cols + segment;
+            const uint32_t b = a + cols;
+            const uint32_t c = b + 1;
+            const uint32_t d = a + 1;
+            const uint32_t quad[6] = {a, c, b, a, d, c};
+            indices.insert(indices.end(), quad, quad + 6);
+        }
+    }
+    return makeIndexed(std::move(positions), std::move(normals),
+                       std::move(texcoords), std::move(indices), true,
+                       options.with_texcoords);
+}
+
+MeshData makeCylinder(const CylinderOptions& options) {
+    if (options.radius <= 0.0f || options.height <= 0.0f ||
+        options.segments < 3) {
+        return {};
+    }
+
+    std::vector<glm::vec3> positions;
+    std::vector<glm::vec3> normals;
+    std::vector<glm::vec2> texcoords;
+    const float half_height = options.height * 0.5f;
+    const uint32_t side_cols = options.segments + 1;
+    positions.reserve(side_cols * 2 + (options.caps ? options.segments * 2 + 2 : 0));
+    normals.reserve(positions.capacity());
+    texcoords.reserve(positions.capacity());
+
+    for (uint32_t i = 0; i < side_cols; ++i) {
+        const float u = static_cast<float>(i) /
+                        static_cast<float>(options.segments);
+        const float angle = 2.0f * kPi * u;
+        const float x = std::cos(angle);
+        const float z = std::sin(angle);
+        positions.emplace_back(x * options.radius, -half_height,
+                               z * options.radius);
+        normals.emplace_back(x, 0.0f, z);
+        texcoords.emplace_back(u, 1.0f);
+        positions.emplace_back(x * options.radius, half_height,
+                               z * options.radius);
+        normals.emplace_back(x, 0.0f, z);
+        texcoords.emplace_back(u, 0.0f);
+    }
+
+    std::vector<uint32_t> indices;
+    indices.reserve(options.segments * 6 +
+                    (options.caps ? options.segments * 6 : 0));
+    for (uint32_t i = 0; i < options.segments; ++i) {
+        const uint32_t a = i * 2;
+        const uint32_t b = a + 1;
+        const uint32_t c = a + 2;
+        const uint32_t d = a + 3;
+        const uint32_t quad[6] = {a, b, d, a, d, c};
+        indices.insert(indices.end(), quad, quad + 6);
+    }
+
+    if (options.caps) {
+        const uint32_t bottom_center =
+            static_cast<uint32_t>(positions.size());
+        positions.emplace_back(0.0f, -half_height, 0.0f);
+        normals.emplace_back(0.0f, -1.0f, 0.0f);
+        texcoords.emplace_back(0.5f, 0.5f);
+
+        const uint32_t bottom_ring =
+            static_cast<uint32_t>(positions.size());
+        for (uint32_t i = 0; i < options.segments; ++i) {
+            const float angle = 2.0f * kPi * static_cast<float>(i) /
+                                static_cast<float>(options.segments);
+            const float x = std::cos(angle);
+            const float z = std::sin(angle);
+            positions.emplace_back(x * options.radius, -half_height,
+                                   z * options.radius);
+            normals.emplace_back(0.0f, -1.0f, 0.0f);
+            texcoords.emplace_back(0.5f + 0.5f * x, 0.5f + 0.5f * z);
+        }
+
+        const uint32_t top_center =
+            static_cast<uint32_t>(positions.size());
+        positions.emplace_back(0.0f, half_height, 0.0f);
+        normals.emplace_back(0.0f, 1.0f, 0.0f);
+        texcoords.emplace_back(0.5f, 0.5f);
+
+        const uint32_t top_ring =
+            static_cast<uint32_t>(positions.size());
+        for (uint32_t i = 0; i < options.segments; ++i) {
+            const float angle = 2.0f * kPi * static_cast<float>(i) /
+                                static_cast<float>(options.segments);
+            const float x = std::cos(angle);
+            const float z = std::sin(angle);
+            positions.emplace_back(x * options.radius, half_height,
+                                   z * options.radius);
+            normals.emplace_back(0.0f, 1.0f, 0.0f);
+            texcoords.emplace_back(0.5f + 0.5f * x, 0.5f + 0.5f * z);
+        }
+
+        for (uint32_t i = 0; i < options.segments; ++i) {
+            const uint32_t next = (i + 1) % options.segments;
+            indices.push_back(bottom_center);
+            indices.push_back(bottom_ring + i);
+            indices.push_back(bottom_ring + next);
+            indices.push_back(top_center);
+            indices.push_back(top_ring + next);
+            indices.push_back(top_ring + i);
+        }
+    }
+
+    return makeIndexed(std::move(positions), std::move(normals),
+                       std::move(texcoords), std::move(indices), true,
+                       options.with_texcoords);
+}
+
+MeshData makeCone(const ConeOptions& options) {
+    if (options.radius <= 0.0f || options.height <= 0.0f ||
+        options.segments < 3) {
+        return {};
+    }
+
+    std::vector<glm::vec3> positions;
+    std::vector<glm::vec3> normals;
+    std::vector<glm::vec2> texcoords;
+    const float half_height = options.height * 0.5f;
+    const float slope_length =
+        std::sqrt(options.height * options.height +
+                  options.radius * options.radius);
+
+    positions.emplace_back(0.0f, half_height, 0.0f);
+    normals.emplace_back(0.0f, 1.0f, 0.0f);
+    texcoords.emplace_back(0.5f, 1.0f);
+
+    for (uint32_t i = 0; i <= options.segments; ++i) {
+        const float u = static_cast<float>(i) /
+                        static_cast<float>(options.segments);
+        const float angle = 2.0f * kPi * u;
+        const float x = std::cos(angle);
+        const float z = std::sin(angle);
+        positions.emplace_back(x * options.radius, -half_height,
+                               z * options.radius);
+        normals.emplace_back(x * options.height / slope_length,
+                             options.radius / slope_length,
+                             z * options.height / slope_length);
+        texcoords.emplace_back(u, 0.0f);
+    }
+
+    std::vector<uint32_t> indices;
+    indices.reserve(options.segments * 3 +
+                    (options.caps ? options.segments * 3 : 0));
+    for (uint32_t i = 0; i < options.segments; ++i) {
+        const uint32_t current = i + 1;
+        const uint32_t next = i + 2;
+        indices.push_back(0);
+        indices.push_back(next);
+        indices.push_back(current);
+    }
+
+    if (options.caps) {
+        const uint32_t base_center =
+            static_cast<uint32_t>(positions.size());
+        positions.emplace_back(0.0f, -half_height, 0.0f);
+        normals.emplace_back(0.0f, -1.0f, 0.0f);
+        texcoords.emplace_back(0.5f, 0.5f);
+
+        const uint32_t base_ring =
+            static_cast<uint32_t>(positions.size());
+        for (uint32_t i = 0; i < options.segments; ++i) {
+            const float angle = 2.0f * kPi * static_cast<float>(i) /
+                                static_cast<float>(options.segments);
+            const float x = std::cos(angle);
+            const float z = std::sin(angle);
+            positions.emplace_back(x * options.radius, -half_height,
+                                   z * options.radius);
+            normals.emplace_back(0.0f, -1.0f, 0.0f);
+            texcoords.emplace_back(0.5f + 0.5f * x, 0.5f + 0.5f * z);
+        }
+
+        for (uint32_t i = 0; i < options.segments; ++i) {
+            const uint32_t next = (i + 1) % options.segments;
+            indices.push_back(base_center);
+            indices.push_back(base_ring + i);
+            indices.push_back(base_ring + next);
+        }
+    }
+
+    return makeIndexed(std::move(positions), std::move(normals),
+                       std::move(texcoords), std::move(indices), true,
+                       options.with_texcoords);
 }
 
 }  // namespace loom::builtin::meshes
