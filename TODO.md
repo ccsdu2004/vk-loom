@@ -150,7 +150,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 63 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 64 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -192,7 +192,7 @@
 - [x] `msaa`：2x 超采样场景 + resolve 到 swapchain
 - [x] `depth_of_field`：线性深度 CoC + 螺旋采样景深模糊
 - [x] `volumetric_fog`：深度感知高度雾 raymarch + 透射率合成
-- [ ] `gpu_particles`：compute 更新 + indirect draw 粒子
+- [x] `gpu_particles`：compute 更新 storage particle buffer + indirect draw
 - [x] `god_rays`：屏幕空间太阳径向模糊 + 亮度阈值
 
 #### 6.5 场景与几何（7）

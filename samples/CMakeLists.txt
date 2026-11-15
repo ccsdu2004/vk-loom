@@ -595,6 +595,22 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(gpu_particles gpu_particles/Main.cpp)
+    target_link_libraries(
+        gpu_particles PRIVATE loom::loom loom::freetype
+    )
+    loom_compile_shaders(
+        gpu_particles LOOM_PARTICLE_SHADER_DIR
+        gpu_particles/shaders/update.comp
+        gpu_particles/shaders/particle.vert
+        gpu_particles/shaders/particle.frag
+    )
+    loom_compile_shaders(
+        gpu_particles LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(fxaa fxaa/Main.cpp)
     target_link_libraries(fxaa PRIVATE loom::loom loom::import loom::freetype)
     loom_compile_shaders(
@@ -810,6 +826,7 @@ if(LOOM_VULKAN_FOUND)
         god_rays
         tiled_light_culling
         gpu_profiler
+        gpu_particles
         billboard
         terrain
         water
