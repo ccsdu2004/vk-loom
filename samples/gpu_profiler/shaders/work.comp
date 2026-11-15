@@ -1,0 +1,19 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(std430, binding = 0) writeonly buffer Output {
+    uint values[];
+} output_data;
+
+void main() {
+    uint index = gl_GlobalInvocationID.y * 256u + gl_GlobalInvocationID.x;
+    uint value = index * 747796405u + 2891336453u;
+    for (int i = 0; i < 256; ++i) {
+        value = value * 1664525u + 1013904223u;
+        value ^= value >> 13u;
+    }
+    if (index < 65536u) {
+        output_data.values[index] = value;
+    }
+}

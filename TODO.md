@@ -150,7 +150,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 61 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 63 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -163,7 +163,7 @@
 - [x] `normal_mapping`：切线空间法线贴图 + 移动点光源 + FreeType HUD（帧率 / 测试点）
 - [x] `ibl_pbr`：skansen 环境图、mip 近似 irradiance、粗糙度预过滤高光与天空盒背景
 - [ ] `deferred_lighting`：G-buffer + 延迟光照 pass
-- [ ] `tiled_light_culling`：compute tile light list + 前向 / 延迟光照
+- [x] `tiled_light_culling`：compute 生成 per-tile 光源列表 + 前向 tiled 光照
 
 #### 6.2 文字与 UI（6）
 
@@ -210,7 +210,7 @@
 - [x] `multiview`：3 viewport 同屏，1 次 instanced draw + `gl_ViewportIndex`
 - [x] `headless_offscreen`：无窗口 headless renderer + 离屏纹理读回
 - [ ] `shader_hot_reload`：运行时 SPIR-V 重编译与 pipeline 重建
-- [ ] `gpu_profiler`：分 pass GPU 时间叠加与导出
+- [x] `gpu_profiler`：分 pass GPU 时间 HUD + CSV 导出
 
 #### 6.7 补充缺口（替换候选，不机械增加 64 目标）
 

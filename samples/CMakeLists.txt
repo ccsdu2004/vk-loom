@@ -561,6 +561,40 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(tiled_light_culling tiled_light_culling/Main.cpp)
+    target_link_libraries(
+        tiled_light_culling PRIVATE loom::loom loom::import loom::freetype
+                                     Vulkan::Vulkan
+    )
+    loom_compile_shaders(
+        tiled_light_culling LOOM_TILED_SHADER_DIR
+        tiled_light_culling/shaders/cull.comp
+        tiled_light_culling/shaders/scene.vert
+        tiled_light_culling/shaders/scene.frag
+    )
+    loom_compile_shaders(
+        tiled_light_culling LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(gpu_profiler gpu_profiler/Main.cpp)
+    target_link_libraries(gpu_profiler PRIVATE loom::loom loom::freetype)
+    loom_compile_shaders(
+        gpu_profiler LOOM_PROFILER_SHADER_DIR
+        gpu_profiler/shaders/work.comp
+    )
+    loom_compile_shaders(
+        gpu_profiler LOOM_PROFILER_SCENE_SHADER_DIR
+        debug_hud/shaders/scene.vert
+        debug_hud/shaders/scene.frag
+    )
+    loom_compile_shaders(
+        gpu_profiler LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(fxaa fxaa/Main.cpp)
     target_link_libraries(fxaa PRIVATE loom::loom loom::import loom::freetype)
     loom_compile_shaders(
@@ -774,6 +808,8 @@ if(LOOM_VULKAN_FOUND)
         msaa
         volumetric_fog
         god_rays
+        tiled_light_culling
+        gpu_profiler
         billboard
         terrain
         water

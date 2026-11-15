@@ -1,0 +1,60 @@
+#version 450
+
+layout(local_size_x = 1, local_size_y = 1) in;
+
+layout(std430, binding = 0) readonly buffer Lights {
+    vec4 data[];
+} lights;
+
+layout(std430, binding = 1) writeonly buffer TileIndices {
+    uint indices[];
+} tile_indices;
+
+layout(std430, binding = 2) writeonly buffer TileCounts {
+    uint counts[];
+} tile_counts;
+
+layout(set = 0, binding = 3) uniform Camera {
+    mat4 view_projection;
+} camera;
+
+layout(set = 0, binding = 4) uniform Info {
+    vec4 info;  // screen_w, screen_h, tiles_x, max_lights
+} info;
+
+layout(set = 0, binding = 5) uniform TileInfo {
+    vec4 tile;  // tile_size, light_count, 0, 0
+} tile_info;
+
+void main() {
+    uint tiles_x = uint(info.info.z);
+    uint max_lights = uint(info.info.w);
+    float tile_size = tile_info.tile.x;
+    uint light_count = uint(tile_info.tile.y);
+    uvec2 tile = gl_GlobalInvocationID.xy;
+    uint tile_index = tile.y * tiles_x + tile.x;
+    float min_x = float(tile.x) * tile_size;
+    float min_y = float(tile.y) * tile_size;
+    float max_x = min_x + tile_size;
+    float max_y = min_y + tile_size;
+
+    uint count = 0;
+    for (uint i = 0; i < light_count && count < max_lights; ++i) {
+        vec4 light = lights.data[i * 2];
+        vec4 clip = camera.view_projection * vec4(light.xyz, 1.0);
+        if (clip.w <= 0.01) {
+            continue;
+        }
+        vec2 ndc = clip.xy / clip.w;
+        vec2 screen = vec2(ndc.x * 0.5 + 0.5,
+                           0.5 - ndc.y * 0.5) * info.info.xy;
+        float radius = max(light.w * 0.5 * info.info.y / clip.w, 1.0);
+        if (screen.x + radius < min_x || screen.x - radius > max_x ||
+            screen.y + radius < min_y || screen.y - radius > max_y) {
+            continue;
+        }
+        tile_indices.indices[tile_index * max_lights + count] = i;
+        ++count;
+    }
+    tile_counts.counts[tile_index] = count;
+}
