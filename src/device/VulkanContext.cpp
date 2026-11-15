@@ -557,6 +557,11 @@ Expected<void, Error> VulkanContext::createDevice() {
         extensions.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
         push_descriptor_ = true;
     }
+    if (supportsExtension(available_extensions,
+                          VK_EXT_SHADER_VIEWPORT_INDEX_LAYER_EXTENSION_NAME)) {
+        extensions.push_back(
+            VK_EXT_SHADER_VIEWPORT_INDEX_LAYER_EXTENSION_NAME);
+    }
 
     VkPhysicalDeviceTimelineSemaphoreFeatures timeline_features{};
     timeline_features.sType =

@@ -150,7 +150,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 55 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 57 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -180,7 +180,7 @@
 - [x] `gltf_materials`：导入 glTF material / 纹理 / sampler、切线、alpha / double-sided，新增 `gltf_materials` 示例与契约测试
 - [x] `gltf_scene`：保留 glTF 节点层级与局部变换，按节点绘制并动画
 - [x] `skinned_animation`：glTF skin / 关键帧动画 + 内嵌 base color 贴图、三点光照、鼠标旋转与 `--model/--glb`
-- [ ] `morph_target`：morph target 权重混合
+- [x] `morph_target`：3 个 target delta + animated weights 在 vertex shader 混合
 - [x] `animation_blending`：两个动画片段归一化相位交叉淡入淡出
 - [x] `instanced_skinning`：per-instance joint storage + GPU 顶点蒙皮 + 多实例
 
@@ -207,7 +207,7 @@
 
 #### 6.6 渲染架构与工具（4）
 
-- [ ] `multiview`：multi-viewport 分屏渲染
+- [x] `multiview`：3 viewport 同屏，1 次 instanced draw + `gl_ViewportIndex`
 - [x] `headless_offscreen`：无窗口 headless renderer + 离屏纹理读回
 - [ ] `shader_hot_reload`：运行时 SPIR-V 重编译与 pipeline 重建
 - [ ] `gpu_profiler`：分 pass GPU 时间叠加与导出

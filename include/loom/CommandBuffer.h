@@ -121,6 +121,12 @@ public:
         }
     }
     virtual void setScissor(const Rect2D& scissor) = 0;
+    // Sets several scissors at once for materials with viewport_count > 1.
+    virtual void setScissors(std::span<const Rect2D> scissors) {
+        if (!scissors.empty()) {
+            setScissor(scissors.front());
+        }
+    }
 
     virtual void debugMarkerBegin(const char* name, glm::vec4 color) = 0;
     virtual void debugMarkerEnd() = 0;

@@ -40,6 +40,8 @@
 | `planar_reflection` | 镜像相机反射 pass + 地面屏幕空间反射采样 | 镜像 `Camera`、第二 VP、离屏纹理、`submitItems(override_material)` | 反射是独立 pass；地面只消费反射纹理 |
 | `dynamic_cubemap` | 6 面动态探针 + 反射球方向采样 | 6 个面 camera、6 张离屏纹理、方向到面 UV 映射 | 探针是 6 次场景 pass；反射材质按方向选择面 |
 | `mesh_lod` | 3 档球体 LOD 与距离切换 | `makeSphere`、不同 segments/rings、距离阈值 | LOD 选 mesh 是 CPU 数据决策；颜色标识当前档位 |
+| `morph_target` | 3 个 morph target delta 按动态权重混合 | target storage buffer、`gl_VertexIndex` 索引、权重 uniform、纹理 | 变形目标作为数据；顶点 shader 只做加权累加 |
+| `multiview` | 3 个 viewport 同时显示同一物体不同视角 | `MaterialDesc::viewport_count`、`setViewports` / `setScissors`、`gl_ViewportIndex`、instanced draw | 多视口是 pipeline/viewport 状态；对象与材质只提交一次 |
 | `geometry_gallery` | `makePrimitive` 统一接口创建 quad / cube / circle / sphere / cylinder / cone，带纹理 | `PrimitiveType` / `PrimitiveOptions`、`makePrimitive`、`importTexture`、`SampleHud` | 几何种类是数据；示例只负责布局、材质与纹理绑定 |
 | `wireframe` | `fillModeNonSolid` + 动态 line width | `MaterialDesc::polygon_mode` / `line_width`、`Renderer::capabilities()` | 非实体模式显式声明并受设备能力门控 |
 | `blend` | alpha blending 与透明深度写入策略 | `BlendMode::AlphaBlend` / `BlendState`、`depth_write = false`、`ImmediateSubmitPolicy` | 混合顺序由提交顺序表达，不新增专用透明 pass |
@@ -104,6 +106,8 @@ build\samples\Debug\water.exe --frames 3
 build\samples\Debug\planar_reflection.exe --frames 3
 build\samples\Debug\dynamic_cubemap.exe --frames 3
 build\samples\Debug\mesh_lod.exe --frames 3
+build\samples\Debug\morph_target.exe --frames 3
+build\samples\Debug\multiview.exe --frames 3
 build\samples\Debug\geometry_gallery.exe --frames 3
 build\samples\Debug\wireframe.exe --frames 3
 build\samples\Debug\blend.exe --frames 3

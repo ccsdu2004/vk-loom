@@ -894,6 +894,26 @@ void VulkanCommandBuffer::setScissor(const Rect2D& scissor) {
     vkCmdSetScissor(command_buffer_, 0, 1, &vk_scissor);
 }
 
+void VulkanCommandBuffer::setScissors(
+    std::span<const Rect2D> scissors) {
+    if (command_buffer_ == VK_NULL_HANDLE || scissors.empty()) {
+        return;
+    }
+    std::vector<VkRect2D> converted;
+    converted.reserve(scissors.size());
+    for (const Rect2D& scissor : scissors) {
+        VkRect2D vk_scissor{};
+        vk_scissor.offset.x = scissor.x;
+        vk_scissor.offset.y = scissor.y;
+        vk_scissor.extent.width = scissor.width;
+        vk_scissor.extent.height = scissor.height;
+        converted.push_back(vk_scissor);
+    }
+    vkCmdSetScissor(command_buffer_, 0,
+                    static_cast<uint32_t>(converted.size()),
+                    converted.data());
+}
+
 void VulkanCommandBuffer::debugMarkerBegin(const char* name,
                                            glm::vec4 color) {
     (void)name;

@@ -53,6 +53,7 @@ public:
     void setViewport(const Viewport& viewport) override;
     void setViewports(std::span<const Viewport> viewports) override;
     void setScissor(const Rect2D& scissor) override;
+    void setScissors(std::span<const Rect2D> scissors) override;
 
     void debugMarkerBegin(const char* name, glm::vec4 color) override;
     void debugMarkerEnd() override;

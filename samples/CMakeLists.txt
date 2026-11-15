@@ -598,6 +598,35 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(morph_target morph_target/Main.cpp)
+    target_link_libraries(
+        morph_target PRIVATE loom::loom loom::import loom::freetype
+                              Vulkan::Vulkan
+    )
+    loom_compile_shaders(
+        morph_target LOOM_MORPH_SHADER_DIR
+        morph_target/shaders/morph.vert
+        morph_target/shaders/morph.frag
+    )
+    loom_compile_shaders(
+        morph_target LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(multiview multiview/Main.cpp)
+    target_link_libraries(multiview PRIVATE loom::loom loom::import loom::freetype)
+    loom_compile_shaders(
+        multiview LOOM_MULTIVIEW_SHADER_DIR
+        multiview/shaders/object.vert
+        multiview/shaders/object.frag
+    )
+    loom_compile_shaders(
+        multiview LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(geometry_gallery geometry_gallery/Main.cpp)
     target_link_libraries(
         geometry_gallery PRIVATE loom::loom loom::import loom::freetype
@@ -682,6 +711,8 @@ if(LOOM_VULKAN_FOUND)
         dynamic_cubemap
         mesh_lod
         geometry_gallery
+        morph_target
+        multiview
         headless_offscreen
     )
 endif()
