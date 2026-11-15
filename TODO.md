@@ -148,13 +148,13 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 32 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 33 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
 #### 6.1 光照与材质（8）
 
-- [ ] `shadow_map`：方向光单级 shadow map（depth-only pass + 光空间矩阵 + PCF）
+- [x] `shadow_map`：方向光单级 shadow map（depth-only pass + 光空间矩阵 + 3x3 PCF）
 - [ ] `cascaded_shadow`：CSM 级联阴影与级联选择
 - [ ] `point_lights`：多点光源前向光照（逐光源衰减与范围）
 - [ ] `pbr_material`：metallic-roughness PBR + HDR 输出 + tonemap

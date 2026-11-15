@@ -303,4 +303,14 @@ if(LOOM_VULKAN_FOUND)
         mouse_control/shaders/cube.vert
         mouse_control/shaders/cube.frag
     )
+
+    add_executable(shadow_map shadow_map/Main.cpp)
+    target_link_libraries(shadow_map PRIVATE loom::loom)
+    loom_compile_shaders(
+        shadow_map LOOM_SHADOW_SHADER_DIR
+        shadow_map/shaders/shadow.vert
+        shadow_map/shaders/shadow.frag
+        shadow_map/shaders/scene.vert
+        shadow_map/shaders/scene.frag
+    )
 endif()
