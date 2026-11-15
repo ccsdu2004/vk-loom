@@ -174,9 +174,12 @@ loom/
     ├── 07-LOOM-DATA-CONTRACTS.md     # 公开类型与契约（唯一来源）
     ├── 08-LOOM-LARGESCENE.md         # 规模验收样本（可编译子集）
     ├── 09-LOOM-CODING-STYLE.md       # 命名、格式与接口约束
+    ├── 10-LOOM-LIBRARY-STRUCTURE.md  # 核心/辅助库拆分与依赖边界
     └── adr/
         └── README.md              # ADR-001..018 索引
 ```
+
+本节只描述 `loom` 核心库内部的目录布局；核心库与 `loom_import`、`loom_effex`、`loom_scene`、`loom_world`、`loom_geometry`、`loom_field` 等辅助库的拆分原则、依赖矩阵与构建规则见 `10-LOOM-LIBRARY-STRUCTURE.md`。
 
 **依赖来源**：`glm` / `stb_image` / `tinyobjloader` / `libktx` 以源码 vendored 在 `third_party/`；GLFW 3.5.1 的 Windows 64-bit 静态库 vendored 在 `third_party/glfw`；VMA 优先使用 Vulkan SDK 的 `Include/vma`，系统找不到时由 CMake FetchContent 拉取；Vulkan 来自使用者安装的 SDK。目标名与版本表见 `third_party/README.md`。
 
@@ -219,6 +222,7 @@ loom/
 | `05-LOOM-ARCHITECTURE.md` | L1 / 实现者 | 分层与依赖规则（本文档） |
 | `08-LOOM-LARGESCENE.md` | L1 / 实现者 | 规模验收样本（可编译子集；G1 ~ G6 已关闭，见 07 §13.3） |
 | `09-LOOM-CODING-STYLE.md` | 实现者 | 命名、格式、接口约束与迁移规则 |
+| `10-LOOM-LIBRARY-STRUCTURE.md` | 实现者 / 集成者 | 核心与辅助库的职责边界、依赖矩阵与构建规则 |
 | `adr/` | 实现者 | 决策及其论证 |
 
 **冻结门槛**（全部满足才可进入“纯虚头文件 + 契约测试”阶段）：

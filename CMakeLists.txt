@@ -13,6 +13,9 @@ option(LOOM_VULKAN_VALIDATION "Enable the Vulkan validation layer in Debug build
 option(LOOM_GLFW_STATIC_RUNTIME "Link GLFW built with the static CRT (/MT)" OFF)
 option(LOOM_BUILD_SAMPLES "Build sample programs" ON)
 option(LOOM_BUILD_TESTS "Build contract tests" ON)
+option(LOOM_BUILD_INPUT "Build loom_input helper library" ON)
+option(LOOM_BUILD_ANIM "Build loom_anim helper library" ON)
+option(LOOM_BUILD_SCENE "Build loom_scene helper library" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(LoomShaders)

@@ -104,6 +104,7 @@
 - [x] `samples/common/FrameLoop.h`：统一示例的 poll / beginFrame / endFrame 帧循环，`multi_pipeline` 已改用
 - [x] `samples/common/FreeTypeText.h`：共享字形图集、UTF-8 布局、样式与 GPU text renderer
 - [x] importer 分库：新增 `loom::import`，核心 `loom` 不再链接 importer 依赖；`LoomImport.h` 聚合 import 头
+- [x] 辅助库首切片：`loom_input`（键鼠动作映射）、`loom_anim`（clip 采样/pose 混合）、`loom_scene`（ECS/层级/双精度变换/RenderItem 提取）
 
 ### 5. vulkan-cpp-demo 能力差距
 

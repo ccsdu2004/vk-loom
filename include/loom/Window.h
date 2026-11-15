@@ -17,6 +17,57 @@ struct WindowDesc {
     bool        resizable = true;
 };
 
+struct KeyState {
+    bool down = false;
+    bool pressed = false;
+    bool released = false;
+};
+
+// Raw keyboard snapshot. Values follow the stable GLFW key codes so the
+// platform layer can forward them without a lookup table.
+enum class Key : uint16_t {
+    Unknown = 0,
+    Space = 32,
+    Apostrophe = 39,
+    Comma = 44,
+    Minus = 45,
+    Period = 46,
+    Slash = 47,
+    Num0 = 48, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9,
+    Semicolon = 59,
+    Equal = 61,
+    A = 65, B, C, D, E, F, G, H, I, J, K, L, M,
+    N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+    LeftBracket = 91,
+    Backslash = 92,
+    RightBracket = 93,
+    Grave = 96,
+    Escape = 256,
+    Enter = 257,
+    Tab = 258,
+    Backspace = 259,
+    Insert = 260,
+    Delete = 261,
+    Right = 262,
+    Left = 263,
+    Down = 264,
+    Up = 265,
+    PageUp = 266,
+    PageDown = 267,
+    Home = 268,
+    End = 269,
+    CapsLock = 280,
+    F1 = 290, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+    LeftShift = 340,
+    LeftControl = 341,
+    LeftAlt = 342,
+    LeftSuper = 343,
+    RightShift = 344,
+    RightControl = 345,
+    RightAlt = 346,
+    RightSuper = 347,
+};
+
 struct MouseButtonState {
     bool down = false;
     bool pressed = false;
@@ -60,6 +111,10 @@ public:
     // delta_y, scroll and pressed / released are reset at the start of each
     // pollEvents(); down and the cursor position persist.
     const MouseState& mouseState() const noexcept;
+
+    // Keyboard state accumulated since the latest pollEvents(). pressed /
+    // released are transient; down persists.
+    KeyState keyState(Key key) const noexcept;
 
     NativeWindowHandle nativeHandle() const noexcept;
 

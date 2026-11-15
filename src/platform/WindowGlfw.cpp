@@ -2,6 +2,7 @@
 
 #include <GLFW/glfw3.h>
 
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <mutex>
@@ -48,8 +49,9 @@ struct Window::Impl {
     uint32_t    width_ = 0;
     uint32_t    height_ = 0;
     MouseState  mouse_;
+    std::array<KeyState, 512> keys_{};
 
-    void resetMouseTransient() noexcept {
+    void resetTransient() noexcept {
         mouse_.delta_x = 0.0;
         mouse_.delta_y = 0.0;
         mouse_.scroll_x = 0.0;
@@ -60,6 +62,10 @@ struct Window::Impl {
         mouse_.right.released = false;
         mouse_.middle.pressed = false;
         mouse_.middle.released = false;
+        for (KeyState& key : keys_) {
+            key.pressed = false;
+            key.released = false;
+        }
     }
 
     ~Impl() {
@@ -172,6 +178,24 @@ Expected<Window, Error> Window::create(WindowDesc desc) {
             }
         });
 
+    glfwSetKeyCallback(
+        impl->handle_, [](GLFWwindow* glfw_window, int key, int,
+                          int action, int) {
+            auto* impl = static_cast<Impl*>(glfwGetWindowUserPointer(glfw_window));
+            if (impl == nullptr || key < 0 ||
+                static_cast<size_t>(key) >= impl->keys_.size()) {
+                return;
+            }
+            KeyState& state = impl->keys_[static_cast<size_t>(key)];
+            if (action == GLFW_PRESS) {
+                state.down = true;
+                state.pressed = true;
+            } else if (action == GLFW_RELEASE) {
+                state.down = false;
+                state.released = true;
+            }
+        });
+
     glfwSetScrollCallback(
         impl->handle_, [](GLFWwindow* glfw_window, double xoffset,
                           double yoffset) {
@@ -200,7 +224,7 @@ bool Window::isOpen() const noexcept {
 
 void Window::pollEvents() {
     if (impl_ != nullptr && impl_->handle_ != nullptr) {
-        impl_->resetMouseTransient();
+        impl_->resetTransient();
         glfwPollEvents();
     }
 }
@@ -216,6 +240,14 @@ uint32_t Window::height() const noexcept {
 const MouseState& Window::mouseState() const noexcept {
     static const MouseState empty{};
     return impl_ != nullptr ? impl_->mouse_ : empty;
+}
+
+KeyState Window::keyState(Key key) const noexcept {
+    static const KeyState empty{};
+    const auto index = static_cast<size_t>(key);
+    return impl_ != nullptr && index < impl_->keys_.size()
+               ? impl_->keys_[index]
+               : empty;
 }
 
 NativeWindowHandle Window::nativeHandle() const noexcept {

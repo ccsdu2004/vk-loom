@@ -76,3 +76,21 @@ target_link_libraries(
     loom::ktx
     loom::tinyobjloader
 )
+
+if(LOOM_BUILD_INPUT)
+    add_library(loom_input INTERFACE)
+    add_library(loom::input ALIAS loom_input)
+    target_link_libraries(loom_input INTERFACE loom::loom)
+endif()
+
+if(LOOM_BUILD_ANIM)
+    add_library(loom_anim INTERFACE)
+    add_library(loom::anim ALIAS loom_anim)
+    target_link_libraries(loom_anim INTERFACE loom::loom)
+endif()
+
+if(LOOM_BUILD_SCENE)
+    add_library(loom_scene INTERFACE)
+    add_library(loom::scene ALIAS loom_scene)
+    target_link_libraries(loom_scene INTERFACE loom::loom)
+endif()
