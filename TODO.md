@@ -148,7 +148,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 33 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 34 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -157,7 +157,7 @@
 - [x] `shadow_map`：方向光单级 shadow map（depth-only pass + 光空间矩阵 + 3x3 PCF）
 - [ ] `cascaded_shadow`：CSM 级联阴影与级联选择
 - [ ] `point_lights`：多点光源前向光照（逐光源衰减与范围）
-- [ ] `pbr_material`：metallic-roughness PBR + HDR 输出 + tonemap
+- [x] `pbr_material`：metallic-roughness PBR + 多材质球体 + ACES tonemap
 - [ ] `normal_mapping`：法线 / 粗糙度贴图与切线空间
 - [ ] `ibl_pbr`：skansen 环境贴图 irradiance / prefilter / BRDF LUT
 - [ ] `deferred_lighting`：G-buffer + 延迟光照 pass
@@ -230,6 +230,37 @@
 - 动画：glTF animation / skin / morph 导入，joint buffer 与蒙皮材质契约。
 - 后处理：全屏 pass 辅助、MSAA / HDR 资源格式与 resolve。
 - 工具：headless / offscreen 后端与运行时 shader 重载接口。
+
+### 7. Review 后续项（2026-11-15）
+
+已处理：
+
+- [x] `beginMultiPass` depth attachment 索引按 color → depth → external input 顺序修正
+- [x] graph texture `array_layers > 1` 使用 `VK_IMAGE_VIEW_TYPE_2D_ARRAY`
+- [x] `RenderGraph::execute` 使用 Renderer 的真实 `DeletionQueue`
+- [x] `bindMaterial` 使用 material binding / push constant 深拷贝快照，避免 span 悬垂
+- [x] descriptor cache 更新加互斥，避免多线程录制时共享 material 缓存竞争
+- [x] 单参数 `bindMaterial` 输出一次性警告
+- [x] `FrameContext` 生命周期文档化，`endFrame` 清空内部指针
+- [x] `GpuCullPolicy::visible_indices` 语义注释
+- [x] `Profile::Expert()` 空 Profile 说明
+- [x] OBJ `VertexKeyHash` 将 -1 映射到独立值
+- [x] `Renderer::createMaterial` 移除 `const_cast`
+- [x] `beginFrame` 失败路径清空待提交 items
+- [x] item transform barrier 覆盖 fragment shader
+- [x] `beginMultiPass` 移除 `thread_local` depth reference
+
+待处理：
+
+- [ ] 多线程录制仍共享 material 的 uniform slice；需要 per-recorder descriptor / uniform state
+- [ ] multi-pass framebuffer 按 swapchain image / signature 缓存，避免每帧创建
+- [ ] `MeshData::fromInterleaved*` 失败原因不可见，考虑返回 `Expected`
+- [ ] `beginMultiPass` render pass signature 加入 color / depth format
+- [ ] `VulkanComputePipeline` push constant size 可配置
+- [ ] `beginPass` / `SubpassDesc` 支持 load op（保留 attachment 内容）
+- [ ] `beginMultiPass` 多 color attachment / MRT
+- [ ] `GpuDrivenSubmitPolicy` 按 item 回退 instance buffer，而不是整帧回退
+- [ ] 统一 `RenderGraph::planBarriers` 与 backend `last_usage` 状态
 
 ## 阻塞项
 

@@ -313,4 +313,12 @@ if(LOOM_VULKAN_FOUND)
         shadow_map/shaders/scene.vert
         shadow_map/shaders/scene.frag
     )
+
+    add_executable(pbr_material pbr_material/Main.cpp)
+    target_link_libraries(pbr_material PRIVATE loom::loom)
+    loom_compile_shaders(
+        pbr_material LOOM_PBR_SHADER_DIR
+        pbr_material/shaders/pbr.vert
+        pbr_material/shaders/pbr.frag
+    )
 endif()
