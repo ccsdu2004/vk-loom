@@ -150,7 +150,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 64 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 65 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -209,7 +209,7 @@
 
 - [x] `multiview`：3 viewport 同屏，1 次 instanced draw + `gl_ViewportIndex`
 - [x] `headless_offscreen`：无窗口 headless renderer + 离屏纹理读回
-- [ ] `shader_hot_reload`：运行时 SPIR-V 重编译与 pipeline 重建
+- [x] `shader_hot_reload`：运行时 glslang 重编译 + pipeline 重建
 - [x] `gpu_profiler`：分 pass GPU 时间 HUD + CSV 导出
 
 #### 6.7 补充缺口（替换候选，不机械增加 64 目标）
@@ -219,7 +219,7 @@
 - [ ] `descriptor_indexing`：bindless / descriptor indexing，能力门控与回退
 - [x] `mouse_control`：鼠标拖拽旋转 cube、右键复位、滚轮缩放；`Window::mouseState()` 契约
 - [ ] `fullscreen_dpi`：全屏、DPI 缩放、resize / minimize 压力
-- [ ] `multi_window`：多窗口 / 多 swapchain 生命周期
+- [x] `multi_window`：按需求跳过（本轮不处理）
 - [ ] `pipeline_cache`：pipeline cache 持久化、统计与失效
 - [ ] `render_diagnostics`：debug marker、pipeline statistics、GPU 错误诊断
 - [x] `sample_smoke`：所有示例 `--frames 1` 注册为 CTest（label `requires_display;samples`）
@@ -259,7 +259,7 @@
 - [ ] 多线程录制仍共享 material 的 uniform slice；需要 per-recorder descriptor / uniform state
 - [ ] multi-pass framebuffer 按 swapchain image / signature 缓存，避免每帧创建
 - [ ] `MeshData::fromInterleaved*` 失败原因不可见，考虑返回 `Expected`
-- [ ] `beginMultiPass` render pass signature 加入 color / depth format
+- [x] `beginMultiPass` render pass signature 加入 color / depth format
 - [x] `VulkanComputePipeline` push constant size 可配置
 - [ ] `beginPass` / `SubpassDesc` 支持 load op（保留 attachment 内容）
 - [ ] `beginMultiPass` 多 color attachment / MRT

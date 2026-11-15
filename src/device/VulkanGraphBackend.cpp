@@ -1032,7 +1032,11 @@ bool VulkanGraphBackend::beginMultiPass(
     }
 
     std::vector<const void*> signature;
-    signature.reserve(subpasses.size() * 4 + 1);
+    signature.reserve(subpasses.size() * 4 + color_attachments.size() + 2);
+    for (const ColorAttachment& color : color_attachments) {
+        signature.push_back(reinterpret_cast<const void*>(
+            static_cast<uintptr_t>(color.format) + 1));
+    }
     for (const SubpassBeginInfo& info : subpasses) {
         signature.push_back(
             info.swapchain ? reinterpret_cast<const void*>(uintptr_t{1})
@@ -1043,6 +1047,8 @@ bool VulkanGraphBackend::beginMultiPass(
         }
     }
     signature.push_back(depth_token);
+    signature.push_back(reinterpret_cast<const void*>(
+        static_cast<uintptr_t>(depth_format) + 1));
 
     VkRenderPass render_pass = cached_multi_render_pass_;
     const bool reuse = render_pass != VK_NULL_HANDLE &&

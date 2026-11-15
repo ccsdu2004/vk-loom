@@ -611,6 +611,26 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(shader_hot_reload shader_hot_reload/Main.cpp)
+    target_link_libraries(
+        shader_hot_reload PRIVATE loom::loom loom::import loom::freetype
+    )
+    loom_compile_shaders(
+        shader_hot_reload LOOM_HOT_SHADER_DIR
+        shader_hot_reload/shaders/fullscreen.vert
+        shader_hot_reload/shaders/hot.frag
+    )
+    loom_compile_shaders(
+        shader_hot_reload LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+    target_compile_definitions(
+        shader_hot_reload PRIVATE
+        "LOOM_HOT_SOURCE_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/shader_hot_reload/shaders/hot.frag\""
+        "LOOM_GLSLANG_VALIDATOR=\"${LOOM_GLSLANG_VALIDATOR}\""
+    )
+
     add_executable(fxaa fxaa/Main.cpp)
     target_link_libraries(fxaa PRIVATE loom::loom loom::import loom::freetype)
     loom_compile_shaders(
@@ -827,6 +847,7 @@ if(LOOM_VULKAN_FOUND)
         tiled_light_culling
         gpu_profiler
         gpu_particles
+        shader_hot_reload
         billboard
         terrain
         water
