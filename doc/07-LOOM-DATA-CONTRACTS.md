@@ -423,6 +423,34 @@ Expected<SkinnedGltfData, Error> importSkinnedGLTF(
 - `base_color_factor` / `base_color_texture` 读取标准 `baseColorTexture` 或 `KHR_materials_pbrSpecularGlossiness.diffuseTexture`；内嵌 PNG 用 stb_image 解码为 `RGBA8_SRGB`。无纹理时 `has_base_color_texture == false`。
 - 不读取 normal / occlusion / metallic-roughness / morph target；蒙皮与动画采样由使用方完成。
 
+### 1.11 `importGltfScene`
+
+```
+namespace loom {
+
+struct GltfSceneData {
+    MeshData                   mesh;
+    std::vector<GltfPrimitive> primitives;
+    std::vector<GltfMaterial>  materials;
+    std::vector<GltfTexture>   textures;
+    std::vector<SamplerDesc>   samplers;
+    std::vector<GltfImage>     images;
+};
+
+Expected<GltfSceneData, Error> importGltfScene(const std::string& path);
+
+} // namespace loom
+```
+
+**契约**：
+
+- 导入默认场景，应用节点世界变换；文件不存在返回 `MeshFileNotFound`，解析失败、空几何或 `MeshData::validate` 失败返回 `MeshImportFailed`。
+- `mesh` 固定布局：`position(0)` / `normal(1)` / `texcoord(2)` / `tangent(3, FLOAT4)`；缺失 normal / UV / tangent 时分别回退 `(0,0,1)` / `(0,0)` / `(1,0,0,1)`。
+- `primitives` 保留每个 primitive 的 `first_index` / `index_count` / `material`，供示例按材质分段绘制；只支持 `TRIANGLES`。
+- `materials` 读取 metallic-roughness 的 factor 与 base color / metallic-roughness / normal / occlusion / emissive texture info，并读取 `KHR_materials_pbrSpecularGlossiness` 的 diffuse / specular-glossiness 作为回退；保留 alpha mode / cutoff / double-sided。
+- `textures` / `samplers` 保留 image / sampler 索引；sampler 映射为 `SamplerDesc`。`images` 将内嵌 bufferView、相对 URI 与 base64 data URI 解码为 RGBA8。
+- 不支持稀疏 accessor、非三角 primitive、蒙皮、动画与 morph target。
+
 ------
 
 ## 2. 数据契约：材质
@@ -1780,6 +1808,8 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `importTexture` 缺文件返回 `TextureFileNotFound`          | §1.9 | `test/contract/ImageImporterContract.h`   | `MissingFileReturnsNotFound`          |
 | `importSkinnedGLTF` 缺文件返回 `MeshFileNotFound`       | §1.10 | `test/contract/SkinnedGltfImporterContract.h` | `MissingFileReturnsNotFound`        |
 | `importSkinnedGLTF` 导入 joints 与动画                  | §1.10 | 同上                                       | `ImportsJointsAndAnimation`           |
+| `importGltfScene` 缺文件返回 `MeshFileNotFound` | §1.11 | `test/contract/GltfSceneImporterContract.h` | `MissingFileReturnsNotFound` |
+| `importGltfScene` 导入材质、纹理、sampler 与 tangent | §1.11 | 同上 | `ImportsMaterialTexturesAndTangents` |
 | `importTexture` 输出 RGBA8 与正确尺寸                     | §1.8 | 同上                                       | `ImportsPpmAsRgba8`                   |
 | `builtin::meshes::cube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
 | `Camera::setPerspective` 设置投影矩阵                     | §4.2 | `test/contract/CameraContract.h`           | `CameraPerspectiveSetsProjection`     |

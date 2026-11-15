@@ -149,17 +149,17 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 37 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 41 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
 #### 6.1 光照与材质（8）
 
 - [x] `shadow_map`：方向光单级 shadow map（depth-only pass + 光空间矩阵 + 3x3 PCF）
-- [ ] `cascaded_shadow`：CSM 级联阴影与级联选择
-- [ ] `point_lights`：多点光源前向光照（逐光源衰减与范围）
+- [x] `cascaded_shadow`：3 级联阴影（视锥切片 + 每级 ortho 光矩阵 + 3x3 PCF + HUD）
+- [x] `point_lights`：4 个移动点光源前向光照（逐光源衰减、范围与可见标记）+ FreeType HUD
 - [x] `pbr_material`：metallic-roughness PBR + 多材质球体 + ACES tonemap
-- [ ] `normal_mapping`：法线 / 粗糙度贴图与切线空间
+- [x] `normal_mapping`：切线空间法线贴图 + 移动点光源 + FreeType HUD（帧率 / 测试点）
 - [x] `ibl_pbr`：skansen 环境图、mip 近似 irradiance、粗糙度预过滤高光与天空盒背景
 - [ ] `deferred_lighting`：G-buffer + 延迟光照 pass
 - [ ] `tiled_light_culling`：compute tile light list + 前向 / 延迟光照
@@ -176,7 +176,7 @@
 
 #### 6.3 动画与 glTF（6）
 
-- [ ] `gltf_materials`：导入 glTF material / 纹理 / sampler
+- [x] `gltf_materials`：导入 glTF material / 纹理 / sampler、切线、alpha / double-sided，新增 `gltf_materials` 示例与契约测试
 - [ ] `gltf_scene`：多节点场景层级与节点变换
 - [x] `skinned_animation`：glTF skin / 关键帧动画 + 内嵌 base color 贴图、三点光照、鼠标旋转与 `--model/--glb`
 - [ ] `morph_target`：morph target 权重混合

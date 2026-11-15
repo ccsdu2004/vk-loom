@@ -38,7 +38,11 @@
 | `ui_overlay` | 2D 面板、背景图、图标与文字叠加 | `importTexture`、solid / textured UI shader、`FreeTypeText::updateBlocks` | UI 元素按绘制顺序叠加；共享同一 swapchain pass |
 | `mouse_control` | 鼠标拖拽旋转、右键复位、滚轮缩放 | `Window::mouseState()`、`MouseState::delta_*` / `pressed` / `scroll_y` | 输入是窗口契约；示例只把状态映射到旋转与相机距离 |
 | `shadow_map` | 方向光 shadow map + 3x3 PCF | 多 pass `RenderGraph`、depth-only pass、`submitItems(override_material)`、depth texture 采样 | 阴影是独立 pass；光照 pass 只消费 shadow texture |
+| `cascaded_shadow` | 3 级联阴影：视锥切片 ortho 矩阵、逐级 shadow map、3x3 PCF | `RenderGraph` 多 depth pass、`submitItems(override_material)`、级联 split uniform、`SampleHud` | 级联是相机/光源数据；阴影 map 与采样留在 pass / shader |
 | `pbr_material` | metallic-roughness PBR：不同金属度 / 粗糙度球体 | Cook-Torrance GGX、逐材质 base/metallic/roughness、ACES tonemap | 材质参数是数据；光照与 BRDF 在 shader 内 |
+| `normal_mapping` | 切线空间法线贴图 + 移动点光源 + 屏幕文字说明 | `FLOAT4` tangent、`sampler2D` normal map、TBN、`FreeTypeText` HUD | 法线贴图是材质输入；HUD 在同一 pass 内覆盖场景 |
+| `point_lights` | 4 个移动点光源前向光照、衰减、可见光源标记 | 逐光源 uniform、Blinn-Phong、`SampleHud` | 多光源是材质输入；光源位置/颜色每帧上传，标记与灯共享数据 |
+| `gltf_materials` | glTF material / 纹理 / sampler 导入；diffuse、normal、occlusion、emissive 与 spec-gloss 回退 | `importGltfScene`、`GltfMaterial`、`GltfTextureInfo`、tangent 顶点布局、`SampleHud` | 导入器只给材质数据；纹理上传、sampler 映射与光照留在示例 |
 | `ibl_pbr` | 环境贴图 IBL：漫反射 irradiance + 粗糙度预过滤高光 + 天空盒背景 | `sampler2DArray` 环境图、mip 采样、GGX + ACES、`inverse_view_projection` | 环境光是材质输入；采样与 BRDF 在 shader 内 |
 | `custom_sampler` | 自定义 filter / wrap / anisotropy 与 mip | `SamplerDesc`、`ImageViewDesc::sampler`、`TextureDesc::mip_levels` | 采样状态属于绑定契约，而不是全局硬编码 |
 | `texture_ops` | 纹理 copy / clear / readback / save | `Renderer::copyTexture` / `clearTexture` / `readTexture` / `saveTexture` | 图像操作是资源 API；示例只负责调用并展示结果 |
@@ -92,7 +96,11 @@ build\samples\Debug\text_3d.exe --frames 3
 build\samples\Debug\ui_overlay.exe --frames 3
 build\samples\Debug\mouse_control.exe --frames 3
 build\samples\Debug\shadow_map.exe --frames 3
+build\samples\Debug\cascaded_shadow.exe --frames 3
 build\samples\Debug\pbr_material.exe --frames 3
+build\samples\Debug\normal_mapping.exe --frames 3
+build\samples\Debug\point_lights.exe --frames 3
+build\samples\Debug\gltf_materials.exe --frames 3
 build\samples\Debug\ibl_pbr.exe --frames 3
 build\samples\Debug\textured_quad.exe --frames 3 --texture data\images\cat.png
 build\samples\Debug\texture_array.exe --frames 3 --texture data\images\texturearray_plants_rgba.ktx

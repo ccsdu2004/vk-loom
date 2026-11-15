@@ -354,6 +354,70 @@ if(LOOM_VULKAN_FOUND)
         skinned_animation/shaders/skin.vert
         skinned_animation/shaders/skin.frag
     )
+
+    add_executable(normal_mapping normal_mapping/Main.cpp)
+    target_link_libraries(
+        normal_mapping PRIVATE loom::loom loom::import loom::freetype
+    )
+    loom_compile_shaders(
+        normal_mapping LOOM_NORMAL_SHADER_DIR
+        normal_mapping/shaders/normal.vert
+        normal_mapping/shaders/normal.frag
+    )
+    loom_compile_shaders(
+        normal_mapping LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(point_lights point_lights/Main.cpp)
+    target_link_libraries(
+        point_lights PRIVATE loom::loom loom::freetype
+    )
+    loom_compile_shaders(
+        point_lights LOOM_POINT_LIGHTS_SHADER_DIR
+        point_lights/shaders/lit.vert
+        point_lights/shaders/lit.frag
+        point_lights/shaders/marker.vert
+        point_lights/shaders/marker.frag
+    )
+    loom_compile_shaders(
+        point_lights LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(gltf_materials gltf_materials/Main.cpp)
+    target_link_libraries(
+        gltf_materials PRIVATE loom::loom loom::import loom::freetype
+    )
+    loom_compile_shaders(
+        gltf_materials LOOM_GLTF_MATERIALS_SHADER_DIR
+        gltf_materials/shaders/material.vert
+        gltf_materials/shaders/material.frag
+    )
+    loom_compile_shaders(
+        gltf_materials LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(cascaded_shadow cascaded_shadow/Main.cpp)
+    target_link_libraries(
+        cascaded_shadow PRIVATE loom::loom loom::freetype
+    )
+    loom_compile_shaders(
+        cascaded_shadow LOOM_CASCADE_SHADER_DIR
+        cascaded_shadow/shaders/shadow.vert
+        cascaded_shadow/shaders/shadow.frag
+        cascaded_shadow/shaders/scene.vert
+        cascaded_shadow/shaders/scene.frag
+    )
+    loom_compile_shaders(
+        cascaded_shadow LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
 endif()
 
 # Smoke tests: every sample must survive one frame. Window creation makes
@@ -399,6 +463,10 @@ if(LOOM_VULKAN_FOUND)
         ibl_pbr
         text_3d
         skinned_animation
+        normal_mapping
+        point_lights
+        gltf_materials
+        cascaded_shadow
     )
 endif()
 

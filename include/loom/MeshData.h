@@ -75,6 +75,12 @@ MeshData fromPositionsNormalsTexcoords(std::span<const glm::vec3> positions,
                                        std::span<const glm::vec3> normals,
                                        std::span<const glm::vec2> texcoords);
 
+MeshData fromPositionsNormalsTexcoordsTangents(
+    std::span<const glm::vec3> positions,
+    std::span<const glm::vec3> normals,
+    std::span<const glm::vec2> texcoords,
+    std::span<const glm::vec4> tangents);
+
 template <typename V>
 MeshData fromInterleaved(std::span<const V> vertices, VertexLayout layout);
 

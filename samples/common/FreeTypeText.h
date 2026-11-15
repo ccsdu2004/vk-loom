@@ -69,6 +69,7 @@ struct TextLayoutOptions {
     bool      background = false;
     glm::vec4 background_color{0.04f, 0.05f, 0.07f, 0.75f};
     float     padding = 12.0f;
+    float     line_gap = 10.0f;
 };
 
 struct TextBlock {
@@ -342,7 +343,7 @@ inline void buildTextVertices(const FontAtlas& atlas,
     std::vector<LineInfo> infos;
     float total_height = 0.0f;
     float max_width = 0.0f;
-    constexpr float kLineGap = 10.0f;
+    const float line_gap = layout.line_gap;
 
     for (const TextLine& line : lines) {
         const FontMetrics* metrics = atlas.metrics(line.style.size);
@@ -365,7 +366,7 @@ inline void buildTextVertices(const FontAtlas& atlas,
     if (infos.empty()) {
         return;
     }
-    total_height += kLineGap * static_cast<float>(infos.size() - 1);
+    total_height += line_gap * static_cast<float>(infos.size() - 1);
 
     float block_left = layout.x;
     switch (layout.align) {
@@ -463,7 +464,7 @@ inline void buildTextVertices(const FontAtlas& atlas,
                        height);
         }
 
-        line_top += static_cast<float>(metrics.line_height) + kLineGap;
+        line_top += static_cast<float>(metrics.line_height) + line_gap;
     }
 }
 

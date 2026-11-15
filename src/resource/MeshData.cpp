@@ -22,6 +22,13 @@ void writeVec3(std::byte* destination, const glm::vec3& value) {
     std::memcpy(destination + 2 * sizeof(float), &value.z, sizeof(float));
 }
 
+void writeVec4(std::byte* destination, const glm::vec4& value) {
+    std::memcpy(destination, &value.x, sizeof(float));
+    std::memcpy(destination + sizeof(float), &value.y, sizeof(float));
+    std::memcpy(destination + 2 * sizeof(float), &value.z, sizeof(float));
+    std::memcpy(destination + 3 * sizeof(float), &value.w, sizeof(float));
+}
+
 bool closeEnough(float a, float b) {
     const float scale = std::max({1.0f, std::fabs(a), std::fabs(b)});
     return std::fabs(a - b) <= kBoundsEpsilon * scale;
@@ -266,6 +273,42 @@ MeshData fromPositionsNormalsTexcoords(std::span<const glm::vec3> positions,
         writeVec3(vertex, positions[i]);
         writeVec3(vertex + 12, normals[i]);
         writeVec2(vertex + 24, texcoords[i]);
+    }
+    result.local_bounds = BoundingBox::fromPositions(positions);
+
+    if (!result.validate()) {
+        return {};
+    }
+    return result;
+}
+
+MeshData fromPositionsNormalsTexcoordsTangents(
+    std::span<const glm::vec3> positions,
+    std::span<const glm::vec3> normals,
+    std::span<const glm::vec2> texcoords,
+    std::span<const glm::vec4> tangents) {
+    if (positions.size() != normals.size() ||
+        positions.size() != texcoords.size() ||
+        positions.size() != tangents.size()) {
+        return {};
+    }
+
+    MeshData result;
+    result.layout.stride = 48;
+    result.layout.attributes = {
+        {0, VertexFormat::FLOAT3, 0},
+        {1, VertexFormat::FLOAT3, 12},
+        {2, VertexFormat::FLOAT2, 24},
+        {3, VertexFormat::FLOAT4, 32},
+    };
+    result.vertex_data.resize(positions.size() * result.layout.stride);
+
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        std::byte* vertex = result.vertex_data.data() + i * result.layout.stride;
+        writeVec3(vertex, positions[i]);
+        writeVec3(vertex + 12, normals[i]);
+        writeVec2(vertex + 24, texcoords[i]);
+        writeVec4(vertex + 32, tangents[i]);
     }
     result.local_bounds = BoundingBox::fromPositions(positions);
 
