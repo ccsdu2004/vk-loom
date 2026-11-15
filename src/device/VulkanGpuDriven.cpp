@@ -2,6 +2,7 @@
 
 #include "GpuCullShader.h"
 #include "VulkanComputePipeline.h"
+#include "VulkanBarriers.h"
 #include "VulkanContext.h"
 #include "VulkanPipelineCache.h"
 
@@ -16,27 +17,13 @@
 namespace loom::detail {
 namespace {
 
-VkBufferMemoryBarrier bufferBarrier(VkBuffer buffer, VkAccessFlags src_access,
-                                    VkAccessFlags dst_access) {
-    VkBufferMemoryBarrier barrier{};
-    barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
-    barrier.srcAccessMask = src_access;
-    barrier.dstAccessMask = dst_access;
-    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.buffer = buffer;
-    barrier.offset = 0;
-    barrier.size = VK_WHOLE_SIZE;
-    return barrier;
-}
-
 void hostToComputeBarrier(VkCommandBuffer command_buffer,
                           std::span<const BufferAllocation> allocations,
                           std::span<const VkAccessFlags> accesses) {
     std::vector<VkBufferMemoryBarrier> barriers;
     barriers.reserve(allocations.size());
     for (size_t index = 0; index < allocations.size(); ++index) {
-        barriers.push_back(bufferBarrier(allocations[index].buffer,
+        barriers.push_back(bufferMemoryBarrier(allocations[index].buffer,
                                          VK_ACCESS_HOST_WRITE_BIT,
                                          accesses[index]));
     }
@@ -369,7 +356,7 @@ const GpuDrivenFrame& VulkanGpuDrivenBackend::recordCull(
     const uint32_t group_count = (item_count + 63) / 64;
     resources.pipeline->dispatch(native, group_count);
 
-    const VkBufferMemoryBarrier command_barrier = bufferBarrier(
+    const VkBufferMemoryBarrier command_barrier = bufferMemoryBarrier(
         resources.commands.buffer, VK_ACCESS_SHADER_WRITE_BIT,
         VK_ACCESS_INDIRECT_COMMAND_READ_BIT);
     vkCmdPipelineBarrier(native, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,

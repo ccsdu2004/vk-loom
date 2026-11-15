@@ -1,5 +1,6 @@
 #include "VulkanGraphBackend.h"
 
+#include "VulkanBarriers.h"
 #include "VulkanConversions.h"
 
 #include "VulkanCommandBuffer.h"
@@ -468,15 +469,9 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
         }
         BufferData& data = found->second;
         const GraphResourceUsage effective_from = data.last_usage;
-        VkBufferMemoryBarrier barrier{};
-        barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
-        barrier.srcAccessMask = accessFor(effective_from, false);
-        barrier.dstAccessMask = accessFor(to, false);
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.buffer = data.allocation.buffer;
-        barrier.offset = 0;
-        barrier.size = VK_WHOLE_SIZE;
+        const VkBufferMemoryBarrier barrier = bufferMemoryBarrier(
+            data.allocation.buffer, accessFor(effective_from, false),
+            accessFor(to, false));
         vkCmdPipelineBarrier(native, stagesFor(effective_from),
                              destination_stage, 0, 0, nullptr, 1, &barrier, 0,
                              nullptr);
@@ -491,20 +486,11 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
     TextureData& data = found->second;
     const GraphResourceUsage effective_from = data.last_usage;
 
-    VkImageMemoryBarrier barrier{};
-    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    barrier.srcAccessMask = accessFor(effective_from, data.depth);
-    barrier.dstAccessMask = accessFor(to, data.depth);
-    barrier.oldLayout = data.layout;
-    barrier.newLayout = layoutFor(to, data.aspect);
-    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.image = data.allocation.image;
-    barrier.subresourceRange.aspectMask = data.aspect;
-    barrier.subresourceRange.baseMipLevel = 0;
-    barrier.subresourceRange.levelCount = VK_REMAINING_MIP_LEVELS;
-    barrier.subresourceRange.baseArrayLayer = 0;
-    barrier.subresourceRange.layerCount = VK_REMAINING_ARRAY_LAYERS;
+    const VkImageMemoryBarrier barrier = imageMemoryBarrier(
+        data.allocation.image, data.layout, layoutFor(to, data.aspect),
+        accessFor(effective_from, data.depth), accessFor(to, data.depth),
+        data.aspect, 0, VK_REMAINING_MIP_LEVELS, 0,
+        VK_REMAINING_ARRAY_LAYERS);
 
     vkCmdPipelineBarrier(native, stagesFor(effective_from), destination_stage,
                          0, 0, nullptr, 0, nullptr, 1, &barrier);
@@ -530,20 +516,10 @@ void VulkanGraphBackend::transitionSwapchain(
         return;
     }
 
-    VkImageMemoryBarrier barrier{};
-    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    barrier.srcAccessMask = src_access;
-    barrier.dstAccessMask = dst_access;
-    barrier.oldLayout = swapchain_layouts_[current_image_];
-    barrier.newLayout = new_layout;
-    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.image = context_.images()[current_image_];
-    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    barrier.subresourceRange.baseMipLevel = 0;
-    barrier.subresourceRange.levelCount = 1;
-    barrier.subresourceRange.baseArrayLayer = 0;
-    barrier.subresourceRange.layerCount = 1;
+    const VkImageMemoryBarrier barrier = imageMemoryBarrier(
+        context_.images()[current_image_],
+        swapchain_layouts_[current_image_], new_layout, src_access,
+        dst_access, VK_IMAGE_ASPECT_COLOR_BIT);
 
     vkCmdPipelineBarrier(native, src_stage, dst_stage, 0, 0, nullptr, 0,
                          nullptr, 1, &barrier);
