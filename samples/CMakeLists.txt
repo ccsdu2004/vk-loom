@@ -495,6 +495,72 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(depth_of_field depth_of_field/Main.cpp)
+    target_link_libraries(
+        depth_of_field PRIVATE loom::loom loom::import loom::freetype
+    )
+    loom_compile_shaders(
+        depth_of_field LOOM_DOF_SHADER_DIR
+        ssao/shaders/scene.vert
+        ssao/shaders/scene.frag
+        depth_of_field/shaders/fullscreen.vert
+        depth_of_field/shaders/dof.frag
+    )
+    loom_compile_shaders(
+        depth_of_field LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(msaa msaa/Main.cpp)
+    target_link_libraries(msaa PRIVATE loom::loom loom::import loom::freetype)
+    loom_compile_shaders(
+        msaa LOOM_MSAA_SHADER_DIR
+        fxaa/shaders/scene.vert
+        fxaa/shaders/scene.frag
+        msaa/shaders/fullscreen.vert
+        msaa/shaders/resolve.frag
+    )
+    loom_compile_shaders(
+        msaa LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(volumetric_fog volumetric_fog/Main.cpp)
+    target_link_libraries(
+        volumetric_fog PRIVATE loom::loom loom::import loom::freetype
+    )
+    loom_compile_shaders(
+        volumetric_fog LOOM_FOG_SHADER_DIR
+        ssao/shaders/scene.vert
+        ssao/shaders/scene.frag
+        volumetric_fog/shaders/fullscreen.vert
+        volumetric_fog/shaders/fog.frag
+    )
+    loom_compile_shaders(
+        volumetric_fog LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(god_rays god_rays/Main.cpp)
+    target_link_libraries(
+        god_rays PRIVATE loom::loom loom::import loom::freetype
+    )
+    loom_compile_shaders(
+        god_rays LOOM_RAYS_SHADER_DIR
+        ssao/shaders/scene.vert
+        ssao/shaders/scene.frag
+        god_rays/shaders/fullscreen.vert
+        god_rays/shaders/rays.frag
+    )
+    loom_compile_shaders(
+        god_rays LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(fxaa fxaa/Main.cpp)
     target_link_libraries(fxaa PRIVATE loom::loom loom::import loom::freetype)
     loom_compile_shaders(
@@ -704,6 +770,10 @@ if(LOOM_VULKAN_FOUND)
         bloom
         ssao
         fxaa
+        depth_of_field
+        msaa
+        volumetric_fog
+        god_rays
         billboard
         terrain
         water

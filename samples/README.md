@@ -31,6 +31,10 @@
 | `postprocess` | 离屏渲染 + 全屏采样后处理 | `RenderGraph` 多 pass、`createTexture`、pass callback、`Material::setTexture` | 图资源依赖由 read/write 声明表达；后处理只是另一个 pass |
 | `bloom` | HDR 离屏场景 + 亮度提取 + 高斯分离模糊 + 合成 | RGBA16_FLOAT 离屏纹理、多 pass 全屏材质、`SampleHud` | bloom 是独立后处理链；场景与合成不共享 shader 状态 |
 | `ssao` | 深度重建 view-space 位置/法线 + 半球采样 AO | `RGBA8_SRGB` 场景、`D32` 深度、`R8_UNORM` AO、逆投影 uniform | AO 是独立后处理 pass；合成只消费 AO 与颜色 |
+| `depth_of_field` | 基于深度的 CoC 景深模糊，焦点距离动画 | 离屏颜色/深度、线性深度、16-tap 螺旋采样、焦点 uniform | 景深是后处理；聚焦距离是运行时参数 |
+| `msaa` | 2x 超采样离屏渲染 + resolve 抗锯齿 | 2x 颜色/深度纹理、linear resolve、全屏合成 | 当前用 supersampling 表达 resolve；MSAA 原生 attachment 待核心扩展 |
+| `volumetric_fog` | 深度感知高度雾 raymarch 与透射率合成 | 逆 VP 重建世界射线、24 步 fog 累积、`sampleHud` | 雾是后处理；密度/高度衰减是运行时参数 |
+| `god_rays` | 屏幕空间太阳径向模糊与亮度阈值 | 离屏颜色、32-tap radial blur、太阳 UV uniform | 光线是后处理；太阳位置与强度是参数 |
 | `fxaa` | 亮度边缘检测 + 方向模糊 | 离屏颜色、全屏 FXAA shader | FXAA 只处理最终颜色；场景 pass 不变 |
 | `toon_model` | 卡通分层光照 | 单个 `MaterialDesc`、world-space normal、binding 1/2 | 风格化在 shader 内完成，不扩展材质 API |
 | `instancing` | per-instance 顶点流与 `drawIndexedInstanced` | `MaterialDesc::instance_layout`、`Renderer::createBuffer`、`Renderer::drawInstanced` | 实例布局是材质契约；实例数据来自 buffer 而非逐 draw uniform |
@@ -97,6 +101,10 @@ build\samples\Debug\outline_model.exe --frames 3
 build\samples\Debug\postprocess.exe --frames 3
 build\samples\Debug\bloom.exe --frames 3
 build\samples\Debug\ssao.exe --frames 3
+build\samples\Debug\depth_of_field.exe --frames 3
+build\samples\Debug\msaa.exe --frames 3
+build\samples\Debug\volumetric_fog.exe --frames 3
+build\samples\Debug\god_rays.exe --frames 3
 build\samples\Debug\fxaa.exe --frames 3
 build\samples\Debug\toon_model.exe --frames 3
 build\samples\Debug\instancing.exe --frames 3
