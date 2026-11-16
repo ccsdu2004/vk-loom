@@ -2,6 +2,8 @@
 
 #include <loom/Window.h>
 
+#include <loom_ext/Export.h>
+
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,7 +24,7 @@ struct Action {
     std::vector<ActionBinding> bindings;
 };
 
-class ActionMap {
+class LOOM_INPUT_API ActionMap {
 public:
     Action& addAction(std::string name) {
         actions_.push_back(Action{std::move(name), {}});

@@ -2,6 +2,8 @@
 
 #include <glm/gtc/quaternion.hpp>
 
+#include <loom_ext/Export.h>
+
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -30,7 +32,7 @@ struct Pose {
     std::vector<glm::vec3> scales;
 };
 
-inline glm::vec4 sampleVector(const Sampler& sampler, float time) {
+LOOM_ANIM_API inline glm::vec4 sampleVector(const Sampler& sampler, float time) {
     if (sampler.times.empty() || sampler.values.empty()) {
         return glm::vec4(0.0f);
     }
@@ -54,7 +56,7 @@ inline glm::vec4 sampleVector(const Sampler& sampler, float time) {
                     alpha);
 }
 
-inline glm::quat sampleRotation(const Sampler& sampler, float time) {
+LOOM_ANIM_API inline glm::quat sampleRotation(const Sampler& sampler, float time) {
     if (sampler.times.empty() || sampler.values.empty()) {
         return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
     }
@@ -82,7 +84,7 @@ inline glm::quat sampleRotation(const Sampler& sampler, float time) {
                                     alpha));
 }
 
-inline void apply(const Clip& clip, float time, Pose& pose) {
+LOOM_ANIM_API inline void apply(const Clip& clip, float time, Pose& pose) {
     for (const Sampler& sampler : clip.samplers) {
         if (sampler.target < 0 ||
             static_cast<size_t>(sampler.target) >= pose.translations.size()) {
@@ -104,7 +106,7 @@ inline void apply(const Clip& clip, float time, Pose& pose) {
     }
 }
 
-inline Pose blend(const Pose& a, const Pose& b, float weight) {
+LOOM_ANIM_API inline Pose blend(const Pose& a, const Pose& b, float weight) {
     Pose result = a;
     const size_t count = std::min({a.translations.size(),
                                    b.translations.size(),

@@ -641,6 +641,19 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.vert
         common/shaders/text.frag
     )
+
+    add_executable(earth earth/Main.cpp)
+    target_link_libraries(earth PRIVATE loom::loom loom::scene loom::freetype)
+    loom_compile_shaders(
+        earth LOOM_EARTH_SHADER_DIR
+        earth/shaders/earth.vert
+        earth/shaders/earth.frag
+    )
+    loom_compile_shaders(
+        earth LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
     target_compile_definitions(
         shader_hot_reload PRIVATE
         "LOOM_HOT_SOURCE_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/shader_hot_reload/shaders/hot.frag\""
@@ -865,6 +878,7 @@ if(LOOM_VULKAN_FOUND)
         gpu_particles
         shader_hot_reload
         manipulator_demo
+        earth
         billboard
         terrain
         water

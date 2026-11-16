@@ -2,6 +2,8 @@
 
 #include <loom/Loom.h>
 
+#include <loom_ext/Export.h>
+
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
@@ -77,7 +79,7 @@ struct TextBlock {
     TextLayoutOptions     layout;
 };
 
-inline std::vector<uint32_t> decodeUtf8(std::string_view text) {
+LOOM_TEXT_API inline std::vector<uint32_t> decodeUtf8(std::string_view text) {
     std::vector<uint32_t> codepoints;
     for (size_t i = 0; i < text.size();) {
         const auto lead = static_cast<unsigned char>(text[i]);
@@ -127,7 +129,7 @@ enum class GlyphRenderMode {
     Sdf,
 };
 
-class FontAtlas {
+class LOOM_TEXT_API FontAtlas {
 public:
     ~FontAtlas() {
         if (face_ != nullptr) {
@@ -468,7 +470,7 @@ inline void buildTextVertices(const FontAtlas& atlas,
     }
 }
 
-class TextRenderer {
+class LOOM_TEXT_API TextRenderer {
 public:
     struct DrawRange {
         uint32_t first = 0;

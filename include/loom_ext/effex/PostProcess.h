@@ -2,11 +2,13 @@
 
 #include <loom/Loom.h>
 
+#include <loom_ext/Export.h>
+
 #include <span>
 
 namespace loom::effex {
 
-inline MeshData fullscreenQuad() {
+LOOM_EFFEX_API inline MeshData fullscreenQuad() {
     const glm::vec3 positions[4] = {
         {-1.0f, -1.0f, 0.0f},
         {1.0f, -1.0f, 0.0f},
@@ -26,11 +28,11 @@ inline MeshData fullscreenQuad() {
     return mesh;
 }
 
-inline Expected<MeshOwner, Error> createFullscreenMesh(Renderer& renderer) {
+LOOM_EFFEX_API inline Expected<MeshOwner, Error> createFullscreenMesh(Renderer& renderer) {
     return renderer.createMesh(fullscreenQuad());
 }
 
-inline SamplerDesc linearClampSampler() {
+LOOM_EFFEX_API inline SamplerDesc linearClampSampler() {
     SamplerDesc sampler;
     sampler.min_filter = FilterMode::Linear;
     sampler.mag_filter = FilterMode::Linear;
@@ -39,7 +41,7 @@ inline SamplerDesc linearClampSampler() {
     return sampler;
 }
 
-inline SamplerDesc nearestClampSampler() {
+LOOM_EFFEX_API inline SamplerDesc nearestClampSampler() {
     SamplerDesc sampler;
     sampler.min_filter = FilterMode::Nearest;
     sampler.mag_filter = FilterMode::Nearest;
@@ -49,7 +51,7 @@ inline SamplerDesc nearestClampSampler() {
     return sampler;
 }
 
-inline SamplerDesc linearRepeatSampler() {
+LOOM_EFFEX_API inline SamplerDesc linearRepeatSampler() {
     SamplerDesc sampler;
     sampler.min_filter = FilterMode::Linear;
     sampler.mag_filter = FilterMode::Linear;

@@ -40,6 +40,7 @@
 | `gpu_particles` | compute 更新粒子 storage buffer，indirect draw 消费 | compute dispatch、particle storage buffer、indirect 参数缓冲、billboard shader | 粒子状态在 GPU 上；实例与 draw 参数由 compute 生成 |
 | `shader_hot_reload` | 监听 GLSL 文件变化，运行时重编译并重建 pipeline | `glslangValidator`、文件 mtime、`createMaterial` 重建 | 热重载是工具链能力；场景材质只替换 pipeline |
 | `manipulator_demo` | `loom_scene` + `loom_input` + `loom_manipulator`：拖拽立方体，1-5 切换平移/旋转/缩放/自由移动/均匀缩放 | `Scene`、`ActionMap`、`Manipulator`、`rayFromScreen`、`applyDelta` | 场景、输入与操纵器解耦；示例只负责桥接与绘制 |
+| `earth` | 程序化地球纹理 + 球体光照与慢速自转 | `makePrimitive(Sphere)`、程序化 RGBA 纹理、`loom_scene`、`SampleHud` | 地球是普通球体+纹理；场景与渲染仍然分离 |
 | `fxaa` | 亮度边缘检测 + 方向模糊 | 离屏颜色、全屏 FXAA shader | FXAA 只处理最终颜色；场景 pass 不变 |
 | `toon_model` | 卡通分层光照 | 单个 `MaterialDesc`、world-space normal、binding 1/2 | 风格化在 shader 内完成，不扩展材质 API |
 | `instancing` | per-instance 顶点流与 `drawIndexedInstanced` | `MaterialDesc::instance_layout`、`Renderer::createBuffer`、`Renderer::drawInstanced` | 实例布局是材质契约；实例数据来自 buffer 而非逐 draw uniform |
@@ -115,6 +116,7 @@ build\samples\Debug\gpu_profiler.exe --frames 3
 build\samples\Debug\gpu_particles.exe --frames 3
 build\samples\Debug\shader_hot_reload.exe --frames 3
 build\samples\Debug\manipulator_demo.exe --frames 3
+build\samples\Debug\earth.exe --frames 3
 build\samples\Debug\fxaa.exe --frames 3
 build\samples\Debug\toon_model.exe --frames 3
 build\samples\Debug\instancing.exe --frames 3

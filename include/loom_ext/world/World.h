@@ -1,6 +1,8 @@
 #pragma once
 
 #include <loom_ext/scene/Scene.h>
+
+#include <loom_ext/Export.h>
 #include <loom_ext/world/Terrain.h>
 
 #include <glm/glm.hpp>
@@ -10,7 +12,7 @@
 
 namespace loom::world {
 
-class World {
+class LOOM_WORLD_API World {
 public:
     void setHeightField(HeightField field) {
         height_field_ = std::move(field);

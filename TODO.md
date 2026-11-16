@@ -109,6 +109,7 @@
 - [x] `loom_effex` 首切片：`loom_ext/effex/PostProcess.h` fullscreen quad 与 sampler 辅助
 - [x] `loom_world` 首切片：double HeightField、双线性采样/法线、`buildTerrainChunk`、`World` scene 包装
 - [x] `loom_manipulator` 首切片：translate/rotate/scale/universal/uniform-scale、射线拾取、轴/平面/环手柄、变换增量；新增 `manipulator_demo`
+- [x] `earth`：程序化地球纹理 + 球体光照与自转
 
 ### 5. vulkan-cpp-demo 能力差距
 

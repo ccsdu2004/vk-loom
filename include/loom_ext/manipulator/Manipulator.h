@@ -3,6 +3,8 @@
 #include <loom/Camera.h>
 #include <loom_ext/scene/Scene.h>
 
+#include <loom_ext/Export.h>
+
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
@@ -34,7 +36,7 @@ struct TransformDelta {
     glm::dvec3 scale{1.0};
 };
 
-inline Ray rayFromScreen(const Camera& camera, glm::dvec2 screen,
+LOOM_MANIPULATOR_API inline Ray rayFromScreen(const Camera& camera, glm::dvec2 screen,
                          glm::dvec2 viewport) {
     if (viewport.x <= 0.0 || viewport.y <= 0.0) {
         return {};
@@ -50,7 +52,7 @@ inline Ray rayFromScreen(const Camera& camera, glm::dvec2 screen,
     return Ray{near_world, glm::normalize(far_world - near_world)};
 }
 
-class Manipulator {
+class LOOM_MANIPULATOR_API Manipulator {
 public:
     Kind kind() const noexcept { return kind_; }
     Handle handle() const noexcept { return active_; }
@@ -384,7 +386,7 @@ private:
     double handle_size_ = 1.0;
 };
 
-inline void applyDelta(scene::Transform& transform,
+LOOM_MANIPULATOR_API inline void applyDelta(scene::Transform& transform,
                        const TransformDelta& delta) {
     transform.translation += delta.translation;
     transform.rotation = glm::normalize(delta.rotation * transform.rotation);

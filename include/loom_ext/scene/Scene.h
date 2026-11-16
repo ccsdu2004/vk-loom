@@ -2,6 +2,8 @@
 
 #include <loom/RenderItem.h>
 
+#include <loom_ext/Export.h>
+
 #include <entt/entt.hpp>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -50,7 +52,7 @@ struct MeshRenderer {
     uint64_t       sort_key = 0;
 };
 
-class Scene {
+class LOOM_SCENE_API Scene {
 public:
     Entity create() {
         const Entity entity = registry_.create();

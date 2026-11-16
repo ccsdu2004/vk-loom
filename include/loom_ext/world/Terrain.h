@@ -2,6 +2,8 @@
 
 #include <loom/MeshData.h>
 
+#include <loom_ext/Export.h>
+
 #include <glm/glm.hpp>
 
 #include <algorithm>
@@ -13,7 +15,7 @@
 
 namespace loom::world {
 
-struct HeightField {
+struct LOOM_WORLD_API HeightField {
     glm::dvec3        origin{0.0};
     double            spacing = 1.0;
     uint32_t          width = 0;
@@ -92,7 +94,7 @@ struct TerrainChunkDesc {
     double   skirt_depth = 0.0;
 };
 
-inline MeshData buildTerrainChunk(const HeightField& field,
+LOOM_WORLD_API inline MeshData buildTerrainChunk(const HeightField& field,
                                   const TerrainChunkDesc& desc,
                                   const glm::dvec3& render_origin) {
     if (!field.valid() || desc.segments_x == 0 || desc.segments_z == 0 ||
