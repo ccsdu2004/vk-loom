@@ -306,7 +306,7 @@ loom_field
 | `loom_ui` | 规划 | 2D 叠加、控件、布局、图表 | `loom`、`loom_text` |
 | `loom_input` | 已存在（首个切片） | 原始窗口输入快照、键鼠动作映射；手柄与复杂动作图后续扩展 | `loom`（最小窗口层） |
 | `loom_anim` | 已存在（首个切片） | 通用 clip 采样与 pose 混合；状态机与导入适配后续扩展 | `loom` |
-| `loom_scene` | 已存在（首个切片） | ECS 实体/组件、`Parent` 层级、双精度变换、`RenderItem` 提取；LOD/分页后续扩展 | `loom` |
+| `loom_scene` | 已存在（首个切片） | 基于 EnTT 的 ECS 实体/组件、`Parent` 层级、双精度变换、`RenderItem` 提取；LOD/分页后续扩展 | `loom`（EnTT 为第三方） |
 | `loom_world` | 规划 | 大尺度地形、cube-sphere、程序化高度、地形碰撞、游戏相机 | `loom`、`loom_scene`、可选 `loom_effex` / `loom_text` |
 | `loom_geometry` | 设计稿（暂不开发） | 几何导入/三角化、拓扑映射、选择、测量、标注、剖切 UI | `loom`、`loom_import`、`loom_text`、`loom_ui` |
 | `loom_field` | 设计稿（暂不开发） | 场数据读取、映射、色标、等值面、体积、流线、时间步 | `loom`、`loom_import`、`loom_effex`、`loom_text`、`loom_ui` |
@@ -332,7 +332,7 @@ loom_field
 
 ### 6.1.1 场景层采用 ECS
 
-`loom_scene` 不提供 Node / SceneGraph API。层级通过 `Parent` / `Children` 组件表达，变换、可见性、LOD、流式状态用 ECS 组件表达；系统负责变换传播、空间索引、剔除、LOD 选择、分页和 `RenderItem` 提取。
+`loom_scene` 不提供 Node / SceneGraph API，实体/组件由 EnTT 承载。层级通过 `Parent` / `Children` 组件表达，变换、可见性、LOD、流式状态用 ECS 组件表达；系统负责变换传播、空间索引、剔除、LOD 选择、分页和 `RenderItem` 提取。
 
 ECS 只替代“场景组织”，不替代以下能力：
 
