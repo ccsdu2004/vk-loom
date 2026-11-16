@@ -5,6 +5,25 @@ target_link_libraries(window_contract PRIVATE loom::loom loom::glfw loom::gtest)
 # Requires a windowing session; skip with `ctest -LE requires_display`.
 gtest_discover_tests(window_contract PROPERTIES LABELS "requires_display")
 
+if(LOOM_BUILD_MANIPULATOR)
+    add_executable(manipulator_contract contract/ManipulatorContract.cpp)
+    target_link_libraries(
+        manipulator_contract PRIVATE loom::manipulator loom::gtest)
+    gtest_discover_tests(manipulator_contract)
+endif()
+
+if(LOOM_BUILD_WORLD)
+    add_executable(world_contract contract/WorldContract.cpp)
+    target_link_libraries(world_contract PRIVATE loom::world loom::gtest)
+    gtest_discover_tests(world_contract)
+endif()
+
+if(LOOM_BUILD_EFFEX)
+    add_executable(effex_contract contract/EffexContract.cpp)
+    target_link_libraries(effex_contract PRIVATE loom::effex loom::gtest)
+    gtest_discover_tests(effex_contract)
+endif()
+
 if(LOOM_BUILD_TEXT)
     add_executable(text_contract contract/TextContract.cpp)
     target_link_libraries(text_contract PRIVATE loom::text loom::gtest)

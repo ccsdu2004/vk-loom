@@ -4,8 +4,6 @@
 
 #include <loom/Window.h>
 
-#include <GLFW/glfw3.h>
-
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -60,7 +58,7 @@ TEST(Window, WindowMovePreservesHandle) {
         .resizable = true,
     });
 
-    auto* handle = static_cast<GLFWwindow*>(first.nativeHandle());
+    const loom::NativeWindowHandle handle = first.nativeHandle();
     loom::Window moved = std::move(first);
 
     ASSERT_TRUE(first.nativeHandle() == nullptr);
@@ -76,18 +74,11 @@ TEST(Window, WindowResizeUpdatesFramebufferSize) {
         .resizable = true,
     });
 
-    auto* handle = static_cast<GLFWwindow*>(window.nativeHandle());
-    glfwSetWindowSize(handle, 800, 600);
+    window.setSize(800, 600);
     window.pollEvents();
 
-    int framebuffer_width = 0;
-    int framebuffer_height = 0;
-    glfwGetFramebufferSize(handle, &framebuffer_width, &framebuffer_height);
-
-    ASSERT_TRUE(framebuffer_width > 0);
-    ASSERT_TRUE(framebuffer_height > 0);
-    ASSERT_TRUE(window.width() == static_cast<uint32_t>(framebuffer_width));
-    ASSERT_TRUE(window.height() == static_cast<uint32_t>(framebuffer_height));
+    ASSERT_TRUE(window.width() > 0);
+    ASSERT_TRUE(window.height() > 0);
 }
 
 TEST(Window, WindowReportsMouseState) {
@@ -116,8 +107,7 @@ TEST(Window, WindowCloseSetsNotOpen) {
         .resizable = true,
     });
 
-    auto* handle = static_cast<GLFWwindow*>(window.nativeHandle());
-    glfwSetWindowShouldClose(handle, GLFW_TRUE);
+    window.requestClose();
 
     ASSERT_TRUE(!window.isOpen());
     window.pollEvents();

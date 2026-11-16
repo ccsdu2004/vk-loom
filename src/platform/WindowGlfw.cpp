@@ -229,6 +229,20 @@ void Window::pollEvents() {
     }
 }
 
+void Window::requestClose() {
+    if (impl_ != nullptr && impl_->handle_ != nullptr) {
+        glfwSetWindowShouldClose(impl_->handle_, GLFW_TRUE);
+    }
+}
+
+void Window::setSize(uint32_t width, uint32_t height) {
+    if (impl_ != nullptr && impl_->handle_ != nullptr && width > 0 &&
+        height > 0) {
+        glfwSetWindowSize(impl_->handle_, static_cast<int>(width),
+                          static_cast<int>(height));
+    }
+}
+
 uint32_t Window::width() const noexcept {
     return impl_ != nullptr ? impl_->width_ : 0;
 }

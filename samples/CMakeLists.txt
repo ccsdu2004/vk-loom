@@ -625,6 +625,22 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.vert
         common/shaders/text.frag
     )
+
+    add_executable(manipulator_demo manipulator_demo/Main.cpp)
+    target_link_libraries(
+        manipulator_demo PRIVATE
+        loom::manipulator loom::scene loom::input loom::freetype
+    )
+    loom_compile_shaders(
+        manipulator_demo LOOM_MANIPULATOR_SHADER_DIR
+        manipulator_demo/shaders/object.vert
+        manipulator_demo/shaders/object.frag
+    )
+    loom_compile_shaders(
+        manipulator_demo LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
     target_compile_definitions(
         shader_hot_reload PRIVATE
         "LOOM_HOT_SOURCE_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/shader_hot_reload/shaders/hot.frag\""
@@ -848,6 +864,7 @@ if(LOOM_VULKAN_FOUND)
         gpu_profiler
         gpu_particles
         shader_hot_reload
+        manipulator_demo
         billboard
         terrain
         water

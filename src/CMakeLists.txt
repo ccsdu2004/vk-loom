@@ -1,4 +1,9 @@
-add_library(loom STATIC
+set(LOOM_LIBRARY_TYPE STATIC)
+if(LOOM_BUILD_SHARED_LIBS)
+    set(LOOM_LIBRARY_TYPE SHARED)
+endif()
+
+add_library(loom ${LOOM_LIBRARY_TYPE}
     platform/WindowGlfw.cpp
     Camera.cpp
     resource/BoundingBox.cpp
@@ -47,6 +52,11 @@ if(LOOM_VULKAN_FOUND)
 endif()
 
 add_library(loom::loom ALIAS loom)
+set_target_properties(
+    loom PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    WINDOWS_EXPORT_ALL_SYMBOLS ON
+)
 
 target_compile_features(loom PUBLIC cxx_std_20)
 target_include_directories(
@@ -61,13 +71,18 @@ if(LOOM_VULKAN_FOUND)
     target_link_libraries(loom PRIVATE Vulkan::Vulkan)
 endif()
 
-add_library(loom_import STATIC
+add_library(loom_import ${LOOM_LIBRARY_TYPE}
     resource/GltfImporter.cpp
     resource/ImageImporter.cpp
     resource/KtxImporter.cpp
     resource/ObjImporter.cpp
 )
 add_library(loom::import ALIAS loom_import)
+set_target_properties(
+    loom_import PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    WINDOWS_EXPORT_ALL_SYMBOLS ON
+)
 target_link_libraries(loom_import PUBLIC loom::loom)
 target_link_libraries(
     loom_import PRIVATE
@@ -78,25 +93,94 @@ target_link_libraries(
 )
 
 if(LOOM_BUILD_INPUT)
-    add_library(loom_input INTERFACE)
+    if(LOOM_BUILD_SHARED_LIBS)
+        add_library(loom_input SHARED ext/input/Input.cpp)
+        set_target_properties(loom_input PROPERTIES
+            POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        target_link_libraries(loom_input PUBLIC loom::loom)
+    else()
+        add_library(loom_input INTERFACE)
+        target_link_libraries(loom_input INTERFACE loom::loom)
+    endif()
     add_library(loom::input ALIAS loom_input)
-    target_link_libraries(loom_input INTERFACE loom::loom)
 endif()
 
 if(LOOM_BUILD_ANIM)
-    add_library(loom_anim INTERFACE)
+    if(LOOM_BUILD_SHARED_LIBS)
+        add_library(loom_anim SHARED ext/anim/Anim.cpp)
+        set_target_properties(loom_anim PROPERTIES
+            POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        target_link_libraries(loom_anim PUBLIC loom::loom)
+    else()
+        add_library(loom_anim INTERFACE)
+        target_link_libraries(loom_anim INTERFACE loom::loom)
+    endif()
     add_library(loom::anim ALIAS loom_anim)
-    target_link_libraries(loom_anim INTERFACE loom::loom)
 endif()
 
 if(LOOM_BUILD_SCENE)
-    add_library(loom_scene INTERFACE)
+    if(LOOM_BUILD_SHARED_LIBS)
+        add_library(loom_scene SHARED ext/scene/Scene.cpp)
+        set_target_properties(loom_scene PROPERTIES
+            POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        target_link_libraries(loom_scene PUBLIC loom::loom loom::entt)
+    else()
+        add_library(loom_scene INTERFACE)
+        target_link_libraries(loom_scene INTERFACE loom::loom loom::entt)
+    endif()
     add_library(loom::scene ALIAS loom_scene)
-    target_link_libraries(loom_scene INTERFACE loom::loom loom::entt)
 endif()
 
 if(LOOM_BUILD_TEXT)
-    add_library(loom_text INTERFACE)
+    if(LOOM_BUILD_SHARED_LIBS)
+        add_library(loom_text SHARED ext/text/Text.cpp)
+        set_target_properties(loom_text PROPERTIES
+            POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        target_link_libraries(loom_text PUBLIC loom::loom loom::freetype)
+    else()
+        add_library(loom_text INTERFACE)
+        target_link_libraries(loom_text INTERFACE loom::loom loom::freetype)
+    endif()
     add_library(loom::text ALIAS loom_text)
-    target_link_libraries(loom_text INTERFACE loom::loom loom::freetype)
+endif()
+
+if(LOOM_BUILD_EFFEX)
+    if(LOOM_BUILD_SHARED_LIBS)
+        add_library(loom_effex SHARED ext/effex/Effex.cpp)
+        set_target_properties(loom_effex PROPERTIES
+            POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        target_link_libraries(loom_effex PUBLIC loom::loom)
+    else()
+        add_library(loom_effex INTERFACE)
+        target_link_libraries(loom_effex INTERFACE loom::loom)
+    endif()
+    add_library(loom::effex ALIAS loom_effex)
+endif()
+
+if(LOOM_BUILD_WORLD)
+    if(LOOM_BUILD_SHARED_LIBS)
+        add_library(loom_world SHARED ext/world/World.cpp)
+        set_target_properties(loom_world PROPERTIES
+            POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        target_link_libraries(loom_world PUBLIC loom::loom loom::scene)
+    else()
+        add_library(loom_world INTERFACE)
+        target_link_libraries(loom_world INTERFACE loom::loom loom::scene)
+    endif()
+    add_library(loom::world ALIAS loom_world)
+endif()
+
+if(LOOM_BUILD_MANIPULATOR)
+    if(LOOM_BUILD_SHARED_LIBS)
+        add_library(loom_manipulator SHARED ext/manipulator/Manipulator.cpp)
+        set_target_properties(loom_manipulator PROPERTIES
+            POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        target_link_libraries(loom_manipulator PUBLIC
+            loom::loom loom::input loom::scene)
+    else()
+        add_library(loom_manipulator INTERFACE)
+        target_link_libraries(loom_manipulator INTERFACE
+            loom::loom loom::input loom::scene)
+    endif()
+    add_library(loom::manipulator ALIAS loom_manipulator)
 endif()

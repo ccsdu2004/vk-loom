@@ -102,6 +102,11 @@ public:
 
     bool isOpen() const noexcept;
     void pollEvents();
+    void requestClose();
+
+    // Window client size. The platform may adjust for DPI; pollEvents()
+    // refreshes the framebuffer size reported by width()/height().
+    void setSize(uint32_t width, uint32_t height);
 
     // Framebuffer size in pixels; suitable for swapchain extent.
     uint32_t width() const noexcept;

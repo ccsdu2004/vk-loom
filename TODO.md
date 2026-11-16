@@ -106,6 +106,9 @@
 - [x] importer 分库：新增 `loom::import`，核心 `loom` 不再链接 importer 依赖；`LoomImport.h` 聚合 import 头
 - [x] 辅助库首切片：`loom_input`（键鼠动作映射）、`loom_anim`（clip 采样/pose 混合）、`loom_scene`（ECS/层级/双精度变换/RenderItem 提取）
 - [x] `loom_text` 首切片：`loom_ext/text/Text.h` 字形图集、布局与 renderer；samples 保留兼容别名
+- [x] `loom_effex` 首切片：`loom_ext/effex/PostProcess.h` fullscreen quad 与 sampler 辅助
+- [x] `loom_world` 首切片：double HeightField、双线性采样/法线、`buildTerrainChunk`、`World` scene 包装
+- [x] `loom_manipulator` 首切片：translate/rotate/scale/universal/uniform-scale、射线拾取、轴/平面/环手柄、变换增量；新增 `manipulator_demo`
 
 ### 5. vulkan-cpp-demo 能力差距
 
@@ -152,7 +155,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 65 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 66 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
