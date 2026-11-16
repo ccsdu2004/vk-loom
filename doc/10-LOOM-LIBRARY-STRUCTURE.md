@@ -302,7 +302,7 @@ loom_field
 | `loom` | 已存在 | 核心渲染机制 | 第三方 / Vulkan / VMA / GLFW / glm |
 | `loom_import` | 已存在 | OBJ / glTF / 图片 / KTX1 导入 | `loom` |
 | `loom_effex` | 规划 | PBR/IBL、阴影、天空、大气、体积等可选渲染扩展 | `loom` |
-| `loom_text` | 规划 | FreeType/SDF 文本、字形图集、billboard | `loom` |
+| `loom_text` | 已存在（首个切片） | FreeType/SDF 文本、字形图集、布局；billboard 后续扩展 | `loom`（FreeType 为第三方） |
 | `loom_ui` | 规划 | 2D 叠加、控件、布局、图表 | `loom`、`loom_text` |
 | `loom_input` | 已存在（首个切片） | 原始窗口输入快照、键鼠动作映射；手柄与复杂动作图后续扩展 | `loom`（最小窗口层） |
 | `loom_anim` | 已存在（首个切片） | 通用 clip 采样与 pose 混合；状态机与导入适配后续扩展 | `loom` |

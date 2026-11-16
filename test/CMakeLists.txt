@@ -5,6 +5,12 @@ target_link_libraries(window_contract PRIVATE loom::loom loom::glfw loom::gtest)
 # Requires a windowing session; skip with `ctest -LE requires_display`.
 gtest_discover_tests(window_contract PROPERTIES LABELS "requires_display")
 
+if(LOOM_BUILD_TEXT)
+    add_executable(text_contract contract/TextContract.cpp)
+    target_link_libraries(text_contract PRIVATE loom::text loom::gtest)
+    gtest_discover_tests(text_contract)
+endif()
+
 if(LOOM_BUILD_INPUT AND LOOM_BUILD_ANIM AND LOOM_BUILD_SCENE)
     add_executable(library_contract contract/LibraryContract.cpp)
     target_link_libraries(
