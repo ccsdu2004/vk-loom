@@ -4,6 +4,8 @@
 
 #include <loom_ext/Export.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,7 +48,7 @@ public:
         return find(name) != nullptr;
     }
 
-    size_t actionCount() const noexcept { return actions_.size(); }
+    std::size_t actionCount() const noexcept { return actions_.size(); }
 
     ActionState state(std::string_view name,
                       const Window& window) const noexcept {

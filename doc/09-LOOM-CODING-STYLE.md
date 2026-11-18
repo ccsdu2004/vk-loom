@@ -114,7 +114,7 @@ ADR-018 之前写的契约使用 snake_case 方法名（如 `begin_frame`、`cre
 
 1. **Window 已迁移**：`isOpen`、`pollEvents`、`nativeHandle`；头文件改为 `Window.h`。
 2. **数据契约已迁移**：`BoundingBox.h`、`MeshData.h`、`Camera.h`、`Mesh.h`、`Material.h`、`RenderItem.h`、`FrameContext.h`；`Material::setTexture` / `setUniform` 等方法名与文件名同时迁移。
-3. **资源所有权已迁移**：`ResourceHandle.h`、`DeletionQueue.h`、`internal/ResourceManager.h`、`internal/ExternalSemaphore.h`、`EscapeHatch.h`；`currentRetireValue` / `deletionQueue` / `onFrameSubmitted` / `notifyDestroyed` 等已改为 camelCase。
+3. **资源所有权已迁移**：`ResourceHandle.h`、`DeletionQueue.h`、`src/private/loom/internal/ResourceManager.h`、`include/loom/ExternalSemaphore.h`、`EscapeHatch.h`；`currentRetireValue` / `deletionQueue` / `onFrameSubmitted` / `notifyDestroyed` 等已改为 camelCase。
    `SyncPolicy`（`policy/SyncPolicy.h`）在实现时冻结为 camelCase：`createFrameSync` / `destroyFrameSync` / `submitAndSignal` / `waitForFrame` / `supportsTimeline` / `supportsExternalInjection`。
    `LifetimePolicy`（`policy/LifetimePolicy.h`）同时冻结：`acquire` / `retire` / `collectGarbage`。
    `CullPolicy`（`policy/CullPolicy.h`）冻结：`cull`；`FrameContext` 的 `timelineValue` / `swapchainImageIndex` / `frameIndex` / `elapsedTime` / `commandBuffer` 已迁移。

@@ -12,10 +12,13 @@
 #include <loom/RecordedCommands.h>
 #include <loom/RenderGraph.h>
 #include <loom/RenderItem.h>
+#include <loom/ResourceDesc.h>
 #include <loom/ResourceHandle.h>
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <span>

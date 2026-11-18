@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include <loom/internal/ExternalSemaphore.h>
+#include <loom/ExternalSemaphore.h>
 #include <loom/policy/SyncPolicy.h>
 
 #include <cstdint>

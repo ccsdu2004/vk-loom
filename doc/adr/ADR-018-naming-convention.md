@@ -40,7 +40,7 @@
 
 - `Window` 已迁移：`isOpen` / `pollEvents` / `nativeHandle`；文件改为 `Window.h` / `WindowGlfw.cpp`。
 - 数据契约已迁移：`BoundingBox.h`、`MeshData.h`、`Camera.h`、`Mesh.h`、`Material.h`、`RenderItem.h`、`FrameContext.h`；`Material::setTexture` / `setUniform`。
-- 资源所有权已迁移：`ResourceHandle.h`、`DeletionQueue.h`、`internal/ResourceManager.h`、`internal/ExternalSemaphore.h`、`EscapeHatch.h`。
+- 资源所有权已迁移：`ResourceHandle.h`、`DeletionQueue.h`、`src/private/loom/internal/ResourceManager.h`、`include/loom/ExternalSemaphore.h`、`EscapeHatch.h`。
 - `SyncPolicy` 在实现时冻结为 camelCase：`policy/SyncPolicy.h` 的 `createFrameSync` / `destroyFrameSync` / `submitAndSignal` / `waitForFrame` / `supportsTimeline` / `supportsExternalInjection`。
 - `LifetimePolicy` 在实现时冻结为 camelCase：`policy/LifetimePolicy.h` 的 `acquire` / `retire` / `collectGarbage`。
 - `CullPolicy` 在实现时冻结为 camelCase：`policy/CullPolicy.h` 的 `cull`；`FrameContext` 的 `timelineValue` / `swapchainImageIndex` / `frameIndex` / `elapsedTime` / `commandBuffer`。

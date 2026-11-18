@@ -1,7 +1,7 @@
 #pragma once
 
 #include <loom/Error.h>
-#include <loom/PassBuilder.h>
+#include <loom/ResourceDesc.h>
 
 #include <cstddef>
 #include <string>

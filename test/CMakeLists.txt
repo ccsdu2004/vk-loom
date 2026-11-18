@@ -1,5 +1,9 @@
 include(GoogleTest)
 
+# Contract tests may inspect internal headers; keep them out of the public
+# include tree.
+include_directories(${CMAKE_SOURCE_DIR}/src/private)
+
 add_executable(window_contract contract/WindowContract.cpp)
 target_link_libraries(window_contract PRIVATE loom::loom loom::glfw loom::gtest)
 # Requires a windowing session; skip with `ctest -LE requires_display`.

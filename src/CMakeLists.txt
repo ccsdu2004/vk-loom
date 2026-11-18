@@ -38,6 +38,8 @@ if(LOOM_VULKAN_FOUND)
         device/VulkanGraphBackend.cpp
         device/VulkanMaterial.cpp
         device/VulkanPipelineCache.cpp
+        device/RendererResourceService.cpp
+        device/TextureService.cpp
     )
     if(LOOM_VULKAN_VALIDATION)
         target_compile_definitions(
@@ -63,6 +65,9 @@ target_include_directories(
     loom PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include>
     $<INSTALL_INTERFACE:include>
+)
+target_include_directories(loom PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/private
 )
 find_package(Threads REQUIRED)
 target_link_libraries(loom PUBLIC loom::glm Threads::Threads)

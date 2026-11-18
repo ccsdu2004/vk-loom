@@ -6,6 +6,7 @@
 #include <loom/Mesh.h>
 #include <loom/Predef.h>
 #include <loom/RenderGraph.h>
+#include <loom/ResourceDesc.h>
 
 #include <cstdint>
 #include <functional>

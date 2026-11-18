@@ -42,7 +42,7 @@
 | 构造 / 注入 | `createExternalSyncPolicy(ExternalSemaphore&)`；信号量由使用者拥有，必须比策略活得长；与 `ManualLifetimePolicy` 组合（2.0） |
 | 与胶水层 | 每帧把 `timeline_value` 写入 `FrameContext` 与 `ResourceManager::currentRetireValue()` |
 
-`policy/SyncPolicy.h` 只前向声明 `ExternalSemaphore`；完整定义在 `internal/ExternalSemaphore.h`，不进入 `Loom.h`。使用 `ExternalSyncPolicy` 时必须显式 include 两者。
+`policy/SyncPolicy.h` 只前向声明 `ExternalSemaphore`；完整定义在 `include/loom/ExternalSemaphore.h`，不进入 `Loom.h`。使用 `ExternalSyncPolicy` 时必须显式 include 两者。
 
 ## 2.2 LifetimePolicy（资源生命周期策略）
 

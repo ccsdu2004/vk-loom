@@ -5,14 +5,11 @@
 #include <loom_ext/Export.h>
 
 #include <glm/gtc/matrix_transform.hpp>
-
-#include <memory>
-
 #include <glm/gtc/quaternion.hpp>
 
 #include <cstdint>
-#include <unordered_map>
-#include <utility>
+#include <limits>
+#include <memory>
 #include <vector>
 
 namespace loom::scene {

@@ -923,7 +923,7 @@ public:
 **契约**：
 
 - `FrameContext` 由 `Renderer::begin_frame()` 返回，生命周期止于 `end_frame()`。
-- 构造由 `Renderer` / 内部工厂完成（状态定义在 `internal/FrameContextState.h`），使用者不能自行创建。
+- 构造由 `Renderer` / 内部工厂完成（状态定义在 `src/private/loom/internal/FrameContextState.h`），使用者不能自行创建。
 - **不得跨帧持有** `FrameContext` 的引用、指针或拷贝。
 - `elapsedTime()` 返回从 `Renderer` 创建到当前帧的秒数（单调递增）。
 - `frameParams()` 返回该帧生效的 `FrameParams`（view / projection / camera / time）；pass 内使用 `PassBuilder::set_camera` 时，`RenderGraph` 会为 pass 构造单独的 `FrameParams`，但 `FrameContext::frameParams()` 始终是该帧的默认相机版本。无可用参数时返回单位矩阵与 0 秒的默认值。
@@ -1232,7 +1232,7 @@ public:
 } // namespace loom
 ```
 
-`ResourceManager::adopt<T>(T*)` 定义在 `include/loom/internal/ResourceManager.h`，由框架内部使用；它把 `T*` 的所有权转成 `OwnedResource<T>`，使用者不直接调用。
+`ResourceManager::adopt<T>(T*)` 定义在 `src/private/loom/internal/ResourceManager.h`，由框架内部使用；它把 `T*` 的所有权转成 `OwnedResource<T>`，使用者不直接调用。
 
 **契约**：
 
@@ -1249,7 +1249,7 @@ public:
 ```
 namespace loom {
 
-// 定义在 include/loom/internal/ExternalSemaphore.h，不进入 Loom.h 聚合头
+// 定义在 include/loom/ExternalSemaphore.h，不进入 Loom.h 聚合头
 class ExternalSemaphore {
 public:
     // 包装外部拥有的原生信号量；框架不销毁它
@@ -1666,7 +1666,7 @@ public:
 };
 
 // policy/SyncPolicy.h 只前向声明 ExternalSemaphore；使用外部同步时必须同时
-// include internal/ExternalSemaphore.h。具体实现定义在 src/policy/SyncPolicies.cpp。
+// include loom/ExternalSemaphore.h。具体实现定义在 src/policy/SyncPolicies.cpp。
 std::unique_ptr<SyncPolicy> createExternalSyncPolicy(ExternalSemaphore& semaphore);
 
 } // namespace loom

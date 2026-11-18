@@ -2,7 +2,7 @@
 
 #include <loom/Material.h>
 #include <loom/MeshData.h>
-#include <loom/PassBuilder.h>
+#include <loom/ResourceDesc.h>
 
 #include <vulkan/vulkan.h>
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loom/PassBuilder.h>
+#include <loom/ResourceDesc.h>
 #include <loom/ResourceHandle.h>
 
 #include <cstdint>

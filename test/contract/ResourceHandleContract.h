@@ -4,7 +4,7 @@
 
 #include <loom/DeletionQueue.h>
 #include <loom/ResourceHandle.h>
-#include <loom/internal/ExternalSemaphore.h>
+#include <loom/ExternalSemaphore.h>
 #include <loom/internal/ResourceManager.h>
 
 #include <atomic>

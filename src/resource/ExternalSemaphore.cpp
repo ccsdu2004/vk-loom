@@ -1,4 +1,4 @@
-#include <loom/internal/ExternalSemaphore.h>
+#include <loom/ExternalSemaphore.h>
 
 #include <atomic>
 #include <mutex>

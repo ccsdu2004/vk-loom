@@ -4,7 +4,7 @@
 #include <memory>
 #include <vector>
 
-#include <loom/internal/ExternalSemaphore.h>
+#include <loom/ExternalSemaphore.h>
 
 #include "SyncPoliciesInternal.h"
 

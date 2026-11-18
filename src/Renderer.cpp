@@ -7,14 +7,14 @@
 #include <loom/internal/FrameContextState.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/internal/ResourceManager.h>
-#include <loom/internal/Texture.h>
 
+#include "device/GpuResourceLifetime.h"
+#include "device/RendererResourceService.h"
+#include "device/TextureService.h"
 #include "device/VulkanCommandBuffer.h"
-#include "device/VulkanConversions.h"
 #include "device/VulkanContext.h"
 #include "device/VulkanGraphBackend.h"
 #include "device/VulkanGpuDriven.h"
-#include "device/VulkanMaterial.h"
 #include "device/VulkanPipelineCache.h"
 #include "policy/CommandPoolPoliciesInternal.h"
 #include "policy/GpuDrivenPoliciesInternal.h"
@@ -28,7 +28,6 @@
 #include <array>
 #include <chrono>
 #include <cstdio>
-#include <cstring>
 #include <functional>
 #include <limits>
 #include <utility>
@@ -46,18 +45,15 @@ Expected<void, Error> validateProfile(const Profile& profile) {
     }
 
     const bool external_sync = profile.sync->supportsExternalInjection();
-    const bool auto_lifetime =
-        std::strcmp(profile.lifetime->name(), "AutoLifetimePolicy") == 0;
+    const bool auto_lifetime = profile.lifetime->isAutomatic();
     if (external_sync && auto_lifetime) {
         return Error{Error::Code::InvalidPolicyCombination,
                      "ExternalSyncPolicy cannot be combined with "
                      "AutoLifetimePolicy"};
     }
 
-    const bool gpu_driven =
-        std::strcmp(profile.submit->name(), "GpuDrivenSubmitPolicy") == 0;
-    const bool gpu_cull =
-        std::strcmp(profile.cull->name(), "GpuCullPolicy") == 0;
+    const bool gpu_driven = profile.submit->requiresGpuDriven();
+    const bool gpu_cull = profile.cull->requiresGpuBackend();
     if ((gpu_driven || gpu_cull) &&
         !profile.backend->supportsComputePasses()) {
         return Error{Error::Code::InvalidPolicyCombination,
@@ -77,20 +73,6 @@ void addDefaultForwardPass(RenderGraph& graph) {
         builder.submitItems();
     });
 }
-
-struct GpuResourceLifetime {
-    ~GpuResourceLifetime() { release(); }
-
-    void release() noexcept {
-        if (destroy) {
-            std::function<void()> action = std::move(destroy);
-            destroy = nullptr;
-            action();
-        }
-    }
-
-    std::function<void()> destroy;
-};
 
 DeviceCapabilities makeCapabilities(const detail::VulkanContext& context) {
     DeviceCapabilities capabilities;
@@ -122,14 +104,6 @@ DeviceCapabilities makeCapabilities(const detail::VulkanContext& context) {
     capabilities.max_line_width = context.maxLineWidth();
     return capabilities;
 }
-
-constexpr VkQueryPipelineStatisticFlags kPipelineStatisticsFlags =
-    VK_QUERY_PIPELINE_STATISTIC_INPUT_ASSEMBLY_VERTICES_BIT |
-    VK_QUERY_PIPELINE_STATISTIC_INPUT_ASSEMBLY_PRIMITIVES_BIT |
-    VK_QUERY_PIPELINE_STATISTIC_VERTEX_SHADER_INVOCATIONS_BIT |
-    VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT;
-
-constexpr uint32_t kPipelineStatisticsValues = 4;
 
 FrameParams makeFrameParams(const Camera* camera, const Camera& default_camera,
                             float elapsed_time) {
@@ -240,6 +214,13 @@ struct Renderer::Impl {
         return true;
     }
 
+    void initServices() {
+        texture_service = std::make_unique<detail::TextureService>(
+            context, resource_manager);
+        resource_service = std::make_unique<detail::RendererResourceService>(
+            context, resource_manager, pipeline_cache, gpu_resources);
+    }
+
     void readPassTimings(uint32_t frame_slot) {
         if (context == nullptr || pass_timestamp_pool == VK_NULL_HANDLE) {
             return;
@@ -285,6 +266,8 @@ struct Renderer::Impl {
     std::shared_ptr<detail::VulkanPipelineCache> pipeline_cache;
     std::shared_ptr<detail::VulkanGpuDrivenBackend> gpu_driven;
     std::vector<std::weak_ptr<GpuResourceLifetime>> gpu_resources;
+    std::unique_ptr<detail::TextureService> texture_service;
+    std::unique_ptr<detail::RendererResourceService> resource_service;
     detail::BufferAllocation         item_transform_allocation;
     std::unique_ptr<Buffer>          item_transform_token;
     uint32_t                         item_transform_capacity = 0;
@@ -408,6 +391,7 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
         std::make_unique<detail::VulkanGraphBackend>(*impl->context);
     impl->pipeline_cache =
         std::make_shared<detail::VulkanPipelineCache>(*impl->context);
+    impl->initServices();
     if (detail::asGpuCullBackendBinding(*impl->profile.cull) != nullptr) {
         if (impl->context->supportsCompute()) {
             impl->gpu_driven =
@@ -517,6 +501,7 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
         std::make_unique<detail::VulkanGraphBackend>(*impl->context);
     impl->pipeline_cache =
         std::make_shared<detail::VulkanPipelineCache>(*impl->context);
+    impl->initServices();
     if (detail::asGpuCullBackendBinding(*impl->profile.cull) != nullptr) {
         if (impl->context->supportsCompute()) {
             impl->gpu_driven =
@@ -545,794 +530,138 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
 }
 
 Expected<MeshOwner, Error> Renderer::createMesh(MeshData mesh_data) {
-    if (impl_ == nullptr) {
+    if (impl_ == nullptr || impl_->resource_service == nullptr) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::createMesh: renderer is empty"};
     }
-
-    auto mesh = detail::ResourceFactory::makeMesh(mesh_data);
-    if (!mesh) {
-        return mesh.error();
-    }
-
-    detail::BufferAllocation vertex_buffer;
-    detail::BufferAllocation index_buffer;
-
-    if (!mesh_data.vertex_data.empty()) {
-        auto uploaded = impl_->context->uploadBuffer(
-            std::span<const std::byte>(mesh_data.vertex_data),
-            VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-        if (!uploaded) {
-            return uploaded.error();
-        }
-        vertex_buffer = *uploaded;
-    }
-
-    if (!mesh_data.indices.empty()) {
-        const auto* index_bytes =
-            reinterpret_cast<const std::byte*>(mesh_data.indices.data());
-        auto uploaded = impl_->context->uploadBuffer(
-            std::span<const std::byte>(
-                index_bytes,
-                mesh_data.indices.size() * sizeof(uint32_t)),
-            VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-        if (!uploaded) {
-            impl_->context->destroyBuffer(vertex_buffer);
-            return uploaded.error();
-        }
-        index_buffer = *uploaded;
-    }
-
-    detail::MeshGpuData gpu;
-    gpu.vertex_buffer = reinterpret_cast<void*>(vertex_buffer.buffer);
-    gpu.index_buffer = reinterpret_cast<void*>(index_buffer.buffer);
-    gpu.vertex_bytes = vertex_buffer.size;
-    gpu.index_bytes = index_buffer.size;
-
-    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
-    auto lifetime = std::make_shared<GpuResourceLifetime>();
-    lifetime->destroy = [weak_context, vertex_buffer, index_buffer]() mutable {
-        if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
-            context->destroyBuffer(vertex_buffer);
-            context->destroyBuffer(index_buffer);
-        }
-    };
-    gpu.destroy = [lifetime]() { lifetime->release(); };
-    impl_->gpu_resources.push_back(lifetime);
-
-    detail::ResourceFactory::attachMeshGpuData(**mesh, std::move(gpu));
-    return impl_->resource_manager->adopt(mesh->release());
+    return impl_->resource_service->createMesh(std::move(mesh_data));
 }
 
 Expected<MaterialOwner, Error> Renderer::createMaterial(MaterialDesc desc) {
-    if (impl_ == nullptr) {
+    if (impl_ == nullptr || impl_->resource_service == nullptr) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::createMaterial: renderer is empty"};
     }
-
-    auto material = detail::ResourceFactory::makeMaterial(desc);
-    if (!material) {
-        return material.error();
-    }
-
-    auto gpu = detail::createVulkanMaterial(*impl_->context, desc,
-                                            impl_->context);
-    if (!gpu) {
-        return gpu.error();
-    }
-    detail::ResourceFactory::attachMaterialGpuData(**material,
-                                                   std::move(*gpu));
-
-    auto& stored_gpu =
-        detail::ResourceFactory::materialGpuData(**material);
-    std::function<void()> previous_destroy = stored_gpu.destroy;
-    std::weak_ptr<detail::VulkanPipelineCache> weak_cache =
-        impl_->pipeline_cache;
-    const void* material_key = &stored_gpu;
-    auto lifetime = std::make_shared<GpuResourceLifetime>();
-    lifetime->destroy = [weak_cache, material_key, previous_destroy]() {
-        if (auto cache = weak_cache.lock()) {
-            cache->removeMaterial(material_key);
-        }
-        if (previous_destroy) {
-            previous_destroy();
-        }
-    };
-    stored_gpu.destroy = [lifetime]() { lifetime->release(); };
-    impl_->gpu_resources.push_back(lifetime);
-
-    return impl_->resource_manager->adopt(material->release());
+    return impl_->resource_service->createMaterial(std::move(desc));
 }
 
 Expected<TextureOwner, Error> Renderer::createTexture(
     const TextureDesc& desc, std::span<const std::byte> pixels) {
-    if (impl_ == nullptr) {
+    if (impl_ == nullptr || impl_->texture_service == nullptr) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::createTexture: renderer is empty"};
     }
-    if (desc.width == 0 || desc.height == 0) {
-        return Error{Error::Code::InvalidAllocationRequest,
-                     "Renderer::createTexture: invalid texture extent"};
-    }
-
-    TextureDesc resolved = desc;
-    resolved.mip_levels = std::max(1u, desc.mip_levels);
-    resolved.array_layers = std::max(1u, desc.array_layers);
-
-    const uint64_t expected_bytes =
-        static_cast<uint64_t>(resolved.width) * resolved.height *
-        detail::textureFormatBytes(resolved.format) * resolved.array_layers;
-    if (pixels.size() != expected_bytes) {
-        return Error{Error::Code::InvalidAllocationRequest,
-                     "Renderer::createTexture: pixel data size does not match "
-                     "the texture descriptor"};
-    }
-
-    const VkFormat format = detail::toVulkanFormat(resolved.format);
-    // Transfer source is needed for mip generation, blits, copies and
-    // readbacks; transfer destination covers uploads and clears.
-    VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT |
-                              VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                              VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    auto image = impl_->context->createImage(
-        resolved.width, resolved.height, 1, resolved.mip_levels,
-        resolved.array_layers, format, usage);
-    if (!image) {
-        return image.error();
-    }
-
-    auto uploaded = impl_->context->uploadImage(
-        *image, resolved.width, resolved.height, pixels,
-        resolved.array_layers, resolved.mip_levels);
-    if (!uploaded) {
-        impl_->context->destroyImage(*image);
-        return uploaded.error();
-    }
-
-    VkImageViewCreateInfo view_info{};
-    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    view_info.image = image->image;
-    view_info.viewType = resolved.array_layers > 1
-                             ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
-                             : VK_IMAGE_VIEW_TYPE_2D;
-    view_info.format = format;
-    view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    view_info.subresourceRange.levelCount = resolved.mip_levels;
-    view_info.subresourceRange.layerCount = resolved.array_layers;
-
-    VkImageView view = VK_NULL_HANDLE;
-    if (vkCreateImageView(impl_->context->device(), &view_info, nullptr,
-                          &view) != VK_SUCCESS) {
-        impl_->context->destroyImage(*image);
-        return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::createTexture: vkCreateImageView failed"};
-    }
-
-    auto texture = std::make_unique<Texture>("uploaded_texture");
-    texture->setNativeView(reinterpret_cast<void*>(view));
-    texture->setNativeImage(reinterpret_cast<void*>(image->image));
-    texture->setDesc(resolved);
-
-    detail::ImageAllocation allocation = *image;
-    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
-    texture->setDestroy([weak_context, allocation, view]() mutable {
-        if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
-            vkDestroyImageView(context->device(), view, nullptr);
-            context->destroyImage(allocation);
-        }
-    });
-
-    return impl_->resource_manager->adopt(texture.release());
+    return impl_->texture_service->createTexture(desc, pixels);
 }
 
 Expected<TextureOwner, Error> Renderer::copyTexture(TextureHandle source) {
-    if (impl_ == nullptr || !source || source.get()->nativeImage() == nullptr) {
+    if (impl_ == nullptr || impl_->texture_service == nullptr) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "Renderer::copyTexture: source texture is empty"};
     }
-
-    const TextureDesc desc = source.get()->desc();
-    const VkFormat format = detail::toVulkanFormat(desc.format);
-    auto image = impl_->context->createImage(
-        desc.width, desc.height, 1, desc.mip_levels, desc.array_layers, format,
-        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-            VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-    if (!image) {
-        return image.error();
-    }
-
-    VkImageViewCreateInfo view_info{};
-    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    view_info.image = image->image;
-    view_info.viewType = desc.array_layers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
-                                               : VK_IMAGE_VIEW_TYPE_2D;
-    view_info.format = format;
-    view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    view_info.subresourceRange.levelCount = desc.mip_levels;
-    view_info.subresourceRange.layerCount = desc.array_layers;
-
-    VkImageView view = VK_NULL_HANDLE;
-    if (vkCreateImageView(impl_->context->device(), &view_info, nullptr,
-                          &view) != VK_SUCCESS) {
-        impl_->context->destroyImage(*image);
-        return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::copyTexture: vkCreateImageView failed"};
-    }
-
-    auto texture = std::make_unique<Texture>("copied_texture");
-    texture->setNativeView(reinterpret_cast<void*>(view));
-    texture->setNativeImage(reinterpret_cast<void*>(image->image));
-    texture->setDesc(desc);
-
-    detail::ImageAllocation allocation = *image;
-    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
-    texture->setDestroy([weak_context, allocation, view]() mutable {
-        if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
-            vkDestroyImageView(context->device(), view, nullptr);
-            context->destroyImage(allocation);
-        }
-    });
-
-    TextureOwner owner = impl_->resource_manager->adopt(texture.release());
-    auto copied = blitTexture(source, owner);
-    if (!copied) {
-        return copied.error();
-    }
-    return owner;
+    return impl_->texture_service->copyTexture(source);
 }
 
 Expected<void, Error> Renderer::blitTexture(TextureHandle source,
                                             TextureHandle destination) {
-    if (impl_ == nullptr || !source || !destination ||
-        source.get()->nativeImage() == nullptr ||
-        destination.get()->nativeImage() == nullptr) {
+    if (impl_ == nullptr || impl_->texture_service == nullptr) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "Renderer::blitTexture: texture is empty"};
     }
-
-    const TextureDesc& src_desc = source.get()->desc();
-    const TextureDesc& dst_desc = destination.get()->desc();
-    if (src_desc.format != dst_desc.format ||
-        src_desc.width != dst_desc.width ||
-        src_desc.height != dst_desc.height ||
-        src_desc.array_layers != dst_desc.array_layers ||
-        src_desc.mip_levels != dst_desc.mip_levels) {
-        return Error{Error::Code::InvalidAllocationRequest,
-                     "Renderer::blitTexture: source and destination texture "
-                     "descriptors do not match"};
-    }
-
-    const VkImage src_image =
-        reinterpret_cast<VkImage>(source.get()->nativeImage());
-    const VkImage dst_image =
-        reinterpret_cast<VkImage>(destination.get()->nativeImage());
-    return impl_->context->immediateSubmit([&](VkCommandBuffer command_buffer) {
-        VkImageMemoryBarrier barriers[2]{};
-        for (VkImageMemoryBarrier& barrier : barriers) {
-            barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            barrier.subresourceRange.baseMipLevel = 0;
-            barrier.subresourceRange.levelCount = src_desc.mip_levels;
-            barrier.subresourceRange.baseArrayLayer = 0;
-            barrier.subresourceRange.layerCount = src_desc.array_layers;
-        }
-        barriers[0].image = src_image;
-        barriers[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        barriers[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        barriers[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        barriers[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        barriers[1].image = dst_image;
-        barriers[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        barriers[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barriers[1].srcAccessMask = 0;
-        barriers[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        vkCmdPipelineBarrier(
-            command_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2,
-            barriers);
-
-        VkImageBlit blit{};
-        blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        blit.srcSubresource.mipLevel = 0;
-        blit.srcSubresource.baseArrayLayer = 0;
-        blit.srcSubresource.layerCount = src_desc.array_layers;
-        blit.srcOffsets[1] = {static_cast<int32_t>(src_desc.width),
-                              static_cast<int32_t>(src_desc.height), 1};
-        blit.dstSubresource = blit.srcSubresource;
-        blit.dstOffsets[1] = blit.srcOffsets[1];
-        vkCmdBlitImage(command_buffer, src_image,
-                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst_image,
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
-                       VK_FILTER_NEAREST);
-
-        barriers[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        barriers[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        barriers[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        barriers[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barriers[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        barriers[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        barriers[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        vkCmdPipelineBarrier(
-            command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
-            2, barriers);
-    });
+    return impl_->texture_service->blitTexture(source, destination);
 }
 
 Expected<void, Error> Renderer::clearTexture(TextureHandle texture,
                                              glm::vec4 color) {
-    if (impl_ == nullptr || !texture ||
-        texture.get()->nativeImage() == nullptr) {
+    if (impl_ == nullptr || impl_->texture_service == nullptr) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "Renderer::clearTexture: texture is empty"};
     }
-
-    const TextureDesc& desc = texture.get()->desc();
-    const VkImage image =
-        reinterpret_cast<VkImage>(texture.get()->nativeImage());
-    return impl_->context->immediateSubmit([&](VkCommandBuffer command_buffer) {
-        VkImageMemoryBarrier barrier{};
-        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.image = image;
-        barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        barrier.subresourceRange.baseMipLevel = 0;
-        barrier.subresourceRange.levelCount = desc.mip_levels;
-        barrier.subresourceRange.baseArrayLayer = 0;
-        barrier.subresourceRange.layerCount = desc.array_layers;
-        barrier.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        vkCmdPipelineBarrier(
-            command_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-            &barrier);
-
-        VkClearColorValue clear{};
-        clear.float32[0] = color.r;
-        clear.float32[1] = color.g;
-        clear.float32[2] = color.b;
-        clear.float32[3] = color.a;
-        const VkImageSubresourceRange range = barrier.subresourceRange;
-        vkCmdClearColorImage(command_buffer, image,
-                             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1,
-                             &range);
-
-        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        vkCmdPipelineBarrier(
-            command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
-            1, &barrier);
-    });
+    return impl_->texture_service->clearTexture(texture, color);
 }
 
 Expected<std::vector<std::byte>, Error> Renderer::readTexture(
     TextureHandle texture) {
-    if (impl_ == nullptr || !texture ||
-        texture.get()->nativeImage() == nullptr) {
+    if (impl_ == nullptr || impl_->texture_service == nullptr) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "Renderer::readTexture: texture is empty"};
     }
-
-    const TextureDesc& desc = texture.get()->desc();
-    const uint64_t layer_bytes = static_cast<uint64_t>(desc.width) *
-                                 desc.height *
-                                 detail::textureFormatBytes(desc.format);
-    const uint64_t total_bytes = layer_bytes * desc.array_layers;
-    auto staging = impl_->context->createMappedBuffer(
-        total_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-    if (!staging) {
-        return staging.error();
-    }
-
-    const VkImage image =
-        reinterpret_cast<VkImage>(texture.get()->nativeImage());
-    auto submitted =
-        impl_->context->immediateSubmit([&](VkCommandBuffer command_buffer) {
-            VkImageMemoryBarrier barrier{};
-            barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            barrier.image = image;
-            barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            barrier.subresourceRange.baseMipLevel = 0;
-            barrier.subresourceRange.levelCount = 1;
-            barrier.subresourceRange.baseArrayLayer = 0;
-            barrier.subresourceRange.layerCount = desc.array_layers;
-            barrier.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-            barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-            vkCmdPipelineBarrier(
-                command_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                &barrier);
-
-            std::vector<VkBufferImageCopy> regions;
-            regions.reserve(desc.array_layers);
-            for (uint32_t layer = 0; layer < desc.array_layers; ++layer) {
-                VkBufferImageCopy region{};
-                region.bufferOffset = layer * layer_bytes;
-                region.imageSubresource.aspectMask =
-                    VK_IMAGE_ASPECT_COLOR_BIT;
-                region.imageSubresource.mipLevel = 0;
-                region.imageSubresource.baseArrayLayer = layer;
-                region.imageSubresource.layerCount = 1;
-                region.imageExtent = {desc.width, desc.height, 1};
-                regions.push_back(region);
-            }
-            vkCmdCopyImageToBuffer(
-                command_buffer, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                staging->buffer, static_cast<uint32_t>(regions.size()),
-                regions.data());
-
-            barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-            barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-            vkCmdPipelineBarrier(
-                command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0,
-                nullptr, 1, &barrier);
-        });
-
-    std::vector<std::byte> pixels;
-    if (submitted) {
-        pixels.resize(static_cast<size_t>(total_bytes));
-        std::memcpy(pixels.data(), staging->mapped,
-                    static_cast<size_t>(total_bytes));
-    }
-    impl_->context->destroyBuffer(*staging);
-    if (!submitted) {
-        return submitted.error();
-    }
-    return pixels;
+    return impl_->texture_service->readTexture(texture);
 }
 
 Expected<void, Error> Renderer::saveTexture(TextureHandle texture,
                                             const std::string& path) {
-    if (impl_ == nullptr || !texture) {
+    if (impl_ == nullptr || impl_->texture_service == nullptr) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "Renderer::saveTexture: texture is empty"};
     }
-    const TextureDesc& desc = texture.get()->desc();
-    if (desc.format != TextureFormat::RGBA8_UNORM &&
-        desc.format != TextureFormat::RGBA8_SRGB) {
-        return Error{Error::Code::NotImplemented,
-                     "Renderer::saveTexture: only RGBA8 textures can be saved"};
-    }
-
-    auto pixels = readTexture(texture);
-    if (!pixels) {
-        return pixels.error();
-    }
-
-    std::FILE* file = std::fopen(path.c_str(), "wb");
-    if (file == nullptr) {
-        return Error{Error::Code::InvalidAllocationRequest,
-                     "Renderer::saveTexture: cannot open '" + path + "'"};
-    }
-
-    std::fprintf(file, "P6\n%u %u\n255\n", desc.width, desc.height);
-    for (uint32_t layer = 0; layer < desc.array_layers; ++layer) {
-        const uint64_t offset =
-            static_cast<uint64_t>(layer) * desc.width * desc.height * 4;
-        for (uint64_t pixel = 0;
-             pixel < static_cast<uint64_t>(desc.width) * desc.height;
-             ++pixel) {
-            const std::byte* texel = pixels->data() + offset + pixel * 4;
-            const std::byte rgb[3] = {texel[0], texel[1], texel[2]};
-            std::fwrite(rgb, 1, 3, file);
-        }
-    }
-    std::fclose(file);
-    return {};
+    return impl_->texture_service->saveTexture(texture, path);
 }
 
 Expected<BufferOwner, Error> Renderer::createBuffer(
     const BufferDesc& desc, std::span<const std::byte> data) {
-    if (impl_ == nullptr || impl_->context == nullptr) {
+    if (impl_ == nullptr || impl_->resource_service == nullptr) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::createBuffer: renderer is empty"};
     }
-    if (desc.size_bytes == 0) {
-        return Error{Error::Code::InvalidAllocationRequest,
-                     "Renderer::createBuffer: buffer size is zero"};
-    }
-    if (data.size() > desc.size_bytes) {
-        return Error{Error::Code::InvalidAllocationRequest,
-                     "Renderer::createBuffer: initial data exceeds the buffer "
-                     "size"};
-    }
-
-    const VkBufferUsageFlags usage =
-        desc.usage_flags == 0 ? VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
-                              : static_cast<VkBufferUsageFlags>(
-                                    desc.usage_flags);
-    auto allocation =
-        impl_->context->createMappedBuffer(desc.size_bytes, usage);
-    if (!allocation) {
-        return allocation.error();
-    }
-    if (!data.empty()) {
-        std::memcpy(allocation->mapped, data.data(), data.size());
-    }
-
-    auto buffer = std::make_unique<Buffer>("uploaded_buffer");
-    buffer->setNativeHandle(reinterpret_cast<void*>(allocation->buffer));
-    buffer->setNativeMemory(reinterpret_cast<void*>(allocation->memory));
-    buffer->setMappedData(allocation->mapped);
-    buffer->setSizeBytes(allocation->size);
-
-    detail::BufferAllocation stored = *allocation;
-    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
-    buffer->setDestroy([weak_context, stored]() mutable {
-        if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
-            context->destroyBuffer(stored);
-        }
-    });
-
-    return impl_->resource_manager->adopt(buffer.release());
+    return impl_->resource_service->createBuffer(desc, data);
 }
 
 Expected<void, Error> Renderer::updateBuffer(BufferHandle buffer,
                                              std::span<const std::byte> data,
                                              uint64_t offset) {
-    if (impl_ == nullptr || !buffer) {
+    if (impl_ == nullptr || impl_->resource_service == nullptr) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "Renderer::updateBuffer: buffer is empty"};
     }
-    if (buffer.get()->mappedData() == nullptr) {
-        return Error{Error::Code::InvalidAllocationRequest,
-                     "Renderer::updateBuffer: buffer is not host visible"};
-    }
-    if (offset + data.size() > buffer.get()->sizeBytes()) {
-        return Error{Error::Code::InvalidAllocationRequest,
-                     "Renderer::updateBuffer: write exceeds the buffer size"};
-    }
-    if (!data.empty()) {
-        auto* destination =
-            static_cast<std::byte*>(buffer.get()->mappedData()) + offset;
-        std::memcpy(destination, data.data(), data.size());
-    }
-    return {};
+    return impl_->resource_service->updateBuffer(buffer, data, offset);
 }
 
 Expected<RecordedCommandsOwner, Error> Renderer::createRecordedCommands() {
-    if (impl_ == nullptr || impl_->context == nullptr) {
+    if (impl_ == nullptr || impl_->resource_service == nullptr) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::createRecordedCommands: renderer is empty"};
     }
-
-    VkCommandPoolCreateInfo pool_info{};
-    pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    pool_info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-    pool_info.queueFamilyIndex = impl_->context->graphicsQueueFamily();
-
-    VkCommandPool pool = VK_NULL_HANDLE;
-    VkResult result = vkCreateCommandPool(
-        impl_->context->device(), &pool_info, nullptr, &pool);
-    if (result != VK_SUCCESS) {
-        return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::createRecordedCommands: vkCreateCommandPool "
-                     "failed"};
-    }
-
-    VkCommandBufferAllocateInfo allocate_info{};
-    allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    allocate_info.commandPool = pool;
-    allocate_info.level = VK_COMMAND_BUFFER_LEVEL_SECONDARY;
-    allocate_info.commandBufferCount = 1;
-
-    VkCommandBuffer buffer = VK_NULL_HANDLE;
-    result = vkAllocateCommandBuffers(impl_->context->device(), &allocate_info,
-                                      &buffer);
-    if (result != VK_SUCCESS) {
-        vkDestroyCommandPool(impl_->context->device(), pool, nullptr);
-        return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::createRecordedCommands: "
-                     "vkAllocateCommandBuffers failed"};
-    }
-
-    auto commands = std::make_unique<RecordedCommands>("recorded_commands");
-    commands->setNativeHandle(reinterpret_cast<void*>(buffer));
-
-    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
-    commands->setDestroy([weak_context, pool]() {
-        if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
-            vkDestroyCommandPool(context->device(), pool, nullptr);
-        }
-    });
-
-    return impl_->resource_manager->adopt(commands.release());
+    return impl_->resource_service->createRecordedCommands();
 }
 
 Expected<void, Error> Renderer::recordCommands(
     RecordedCommandsHandle commands,
     const std::function<void(CommandBuffer&, const FrameParams&)>& record,
     const FrameParams& params) {
-    if (impl_ == nullptr || impl_->context == nullptr || !commands ||
-        commands.get()->nativeHandle() == nullptr) {
+    if (impl_ == nullptr || impl_->resource_service == nullptr) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "Renderer::recordCommands: command buffer is empty"};
     }
-
-    VkCommandBuffer buffer =
-        reinterpret_cast<VkCommandBuffer>(commands.get()->nativeHandle());
-    const VkResult reset = vkResetCommandBuffer(buffer, 0);
-    if (reset != VK_SUCCESS) {
-        return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::recordCommands: vkResetCommandBuffer failed"};
-    }
-
-    VkCommandBufferInheritanceInfo inheritance{};
-    inheritance.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO;
-
-    VkCommandBufferBeginInfo begin_info{};
-    begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    begin_info.flags = VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT;
-    begin_info.pInheritanceInfo = &inheritance;
-    const VkResult begin = vkBeginCommandBuffer(buffer, &begin_info);
-    if (begin != VK_SUCCESS) {
-        return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::recordCommands: vkBeginCommandBuffer failed"};
-    }
-
-    detail::VulkanCommandBuffer command_buffer(
-        buffer, impl_->context->device(), impl_->pipeline_cache.get(),
-        impl_->context->cmdPushDescriptorSet());
-    record(command_buffer, params);
-
-    const VkResult end = vkEndCommandBuffer(buffer);
-    if (end != VK_SUCCESS) {
-        return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::recordCommands: vkEndCommandBuffer failed"};
-    }
-    return {};
+    return impl_->resource_service->recordCommands(commands, record, params);
 }
 
 Expected<BufferViewOwner, Error> Renderer::createBufferView(
     const BufferViewDesc& desc) {
-    if (impl_ == nullptr || impl_->context == nullptr) {
+    if (impl_ == nullptr || impl_->resource_service == nullptr) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::createBufferView: renderer is empty"};
     }
-    if (!desc.buffer || desc.buffer.get()->nativeHandle() == nullptr) {
-        return Error{Error::Code::InvalidAllocationRequest,
-                     "Renderer::createBufferView: buffer is empty"};
-    }
-
-    VkBufferViewCreateInfo create_info{};
-    create_info.sType = VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO;
-    create_info.buffer =
-        reinterpret_cast<VkBuffer>(desc.buffer.get()->nativeHandle());
-    create_info.format = detail::toVulkanFormat(desc.format);
-    create_info.offset = 0;
-    create_info.range = VK_WHOLE_SIZE;
-
-    VkBufferView view = VK_NULL_HANDLE;
-    const VkResult result = vkCreateBufferView(
-        impl_->context->device(), &create_info, nullptr, &view);
-    if (result != VK_SUCCESS) {
-        return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::createBufferView: vkCreateBufferView failed"};
-    }
-
-    auto buffer_view = std::make_unique<BufferView>("buffer_view");
-    buffer_view->setType(desc.type);
-    buffer_view->setFormat(desc.format);
-    buffer_view->setNativeHandle(reinterpret_cast<void*>(view));
-
-    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
-    buffer_view->setDestroy([weak_context, view]() {
-        if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
-            vkDestroyBufferView(context->device(), view, nullptr);
-        }
-    });
-
-    return impl_->resource_manager->adopt(buffer_view.release());
+    return impl_->resource_service->createBufferView(desc);
 }
 
 Expected<QueryPoolOwner, Error> Renderer::createQueryPool(
     const QueryPoolDesc& desc) {
-    if (impl_ == nullptr || impl_->context == nullptr) {
+    if (impl_ == nullptr || impl_->resource_service == nullptr) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::createQueryPool: renderer is empty"};
     }
-    if (desc.count == 0) {
-        return Error{Error::Code::InvalidAllocationRequest,
-                     "Renderer::createQueryPool: count is zero"};
-    }
-
-    VkQueryPoolCreateInfo create_info{};
-    create_info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
-    create_info.queryCount = desc.count;
-    uint32_t values_per_query = 1;
-    switch (desc.type) {
-        case QueryType::Occlusion:
-            create_info.queryType = VK_QUERY_TYPE_OCCLUSION;
-            break;
-        case QueryType::PipelineStatistics:
-            if (!impl_->capabilities.pipeline_statistics_query) {
-                return Error{Error::Code::VulkanCreationFailed,
-                             "Renderer::createQueryPool: pipeline statistics "
-                             "queries are not supported by the device"};
-            }
-            create_info.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;
-            create_info.pipelineStatistics = kPipelineStatisticsFlags;
-            values_per_query = kPipelineStatisticsValues;
-            break;
-        default:
-            return Error{Error::Code::InvalidAllocationRequest,
-                         "Renderer::createQueryPool: unknown query type"};
-    }
-
-    VkQueryPool query_pool = VK_NULL_HANDLE;
-    const VkResult result = vkCreateQueryPool(
-        impl_->context->device(), &create_info, nullptr, &query_pool);
-    if (result != VK_SUCCESS) {
-        return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::createQueryPool: vkCreateQueryPool failed"};
-    }
-
-    auto pool = std::make_unique<QueryPool>("query_pool");
-    pool->setType(desc.type);
-    pool->setCount(desc.count);
-    pool->setValuesPerQuery(values_per_query);
-    pool->setNativeHandle(reinterpret_cast<void*>(query_pool));
-
-    std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
-    pool->setDestroy([weak_context, query_pool]() {
-        if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
-            vkDestroyQueryPool(context->device(), query_pool, nullptr);
-        }
-    });
-
-    return impl_->resource_manager->adopt(pool.release());
+    return impl_->resource_service->createQueryPool(
+        desc, impl_->capabilities.pipeline_statistics_query);
 }
 
 Expected<std::vector<uint64_t>, Error> Renderer::readQueryPool(
     QueryPoolHandle pool) {
-    if (impl_ == nullptr || !pool || impl_->context == nullptr ||
-        pool.get()->nativeHandle() == nullptr) {
+    if (impl_ == nullptr || impl_->resource_service == nullptr) {
         return Error{Error::Code::InvalidAllocationRequest,
                      "Renderer::readQueryPool: query pool is empty"};
     }
-    const uint32_t count = pool.get()->count();
-    const uint32_t values_per_query = pool.get()->valuesPerQuery();
-    if (count == 0 || values_per_query == 0) {
-        return Error{Error::Code::InvalidAllocationRequest,
-                     "Renderer::readQueryPool: query pool has no queries"};
-    }
-
-    (void)impl_->context->waitIdle();
-    std::vector<uint64_t> values(
-        static_cast<size_t>(count) * values_per_query, 0);
-    const VkResult result = vkGetQueryPoolResults(
-        impl_->context->device(),
-        reinterpret_cast<VkQueryPool>(pool.get()->nativeHandle()), 0, count,
-        values.size() * sizeof(uint64_t), values.data(), sizeof(uint64_t),
-        VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
-    if (result != VK_SUCCESS) {
-        return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::readQueryPool: vkGetQueryPoolResults failed"};
-    }
-    return values;
+    return impl_->resource_service->readQueryPool(pool);
 }
 
 void Renderer::setCamera(Camera* camera) noexcept {

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <utility>
@@ -24,7 +25,7 @@ struct LOOM_WORLD_API HeightField {
 
     bool valid() const noexcept {
         return width > 0 && depth > 0 &&
-               heights.size() == static_cast<size_t>(width) * depth;
+               heights.size() == static_cast<std::size_t>(width) * depth;
     }
 
     template <typename Function>
@@ -36,12 +37,12 @@ struct LOOM_WORLD_API HeightField {
         field.spacing = spacing;
         field.width = width;
         field.depth = depth;
-        field.heights.resize(static_cast<size_t>(width) * depth);
+        field.heights.resize(static_cast<std::size_t>(width) * depth);
         for (uint32_t z = 0; z < depth; ++z) {
             for (uint32_t x = 0; x < width; ++x) {
                 const double wx = origin.x + static_cast<double>(x) * spacing;
                 const double wz = origin.z + static_cast<double>(z) * spacing;
-                field.heights[static_cast<size_t>(z) * width + x] =
+                field.heights[static_cast<std::size_t>(z) * width + x] =
                     function(wx, wz);
             }
         }
@@ -65,7 +66,7 @@ struct LOOM_WORLD_API HeightField {
         const double tx = clamped_x - static_cast<double>(x0);
         const double tz = clamped_z - static_cast<double>(z0);
         const auto at = [&](uint32_t px, uint32_t pz) {
-            return heights[static_cast<size_t>(pz) * width + px];
+            return heights[static_cast<std::size_t>(pz) * width + px];
         };
         return (at(x0, z0) * (1.0 - tx) + at(x1, z0) * tx) * (1.0 - tz) +
                (at(x0, z1) * (1.0 - tx) + at(x1, z1) * tx) * tz +
@@ -107,7 +108,7 @@ LOOM_WORLD_API inline MeshData buildTerrainChunk(const HeightField& field,
     std::vector<glm::vec3> positions;
     std::vector<glm::vec3> normals;
     std::vector<glm::vec2> texcoords;
-    positions.reserve(static_cast<size_t>(cols) * (desc.segments_z + 1));
+    positions.reserve(static_cast<std::size_t>(cols) * (desc.segments_z + 1));
     normals.reserve(positions.capacity());
     texcoords.reserve(positions.capacity());
 
@@ -137,7 +138,7 @@ LOOM_WORLD_API inline MeshData buildTerrainChunk(const HeightField& field,
     }
 
     std::vector<uint32_t> indices;
-    indices.reserve(static_cast<size_t>(desc.segments_x) *
+    indices.reserve(static_cast<std::size_t>(desc.segments_x) *
                     desc.segments_z * 6);
     for (uint32_t z = 0; z < desc.segments_z; ++z) {
         for (uint32_t x = 0; x < desc.segments_x; ++x) {
@@ -162,7 +163,7 @@ LOOM_WORLD_API inline MeshData buildTerrainChunk(const HeightField& field,
                 texcoords.push_back(texcoords[top]);
                 bottom.push_back(static_cast<uint32_t>(positions.size() - 1));
             }
-            for (size_t i = 0; i + 1 < edge.size(); ++i) {
+            for (std::size_t i = 0; i + 1 < edge.size(); ++i) {
                 const uint32_t a = edge[i];
                 const uint32_t b = edge[i + 1];
                 const uint32_t c = bottom[i + 1];

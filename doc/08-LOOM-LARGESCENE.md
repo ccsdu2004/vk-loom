@@ -81,12 +81,12 @@ large_scene/
 | `loom::FrameContext` | `include/loom/FrameContext.h`；07 §4.4 | 时间线、帧号、删除队列 |
 | `loom::DeletionQueue` | 07 §5.5 | 显式延迟销毁 |
 | `loom::BorrowedResource<T>` / `SharedResource<T>` / `ResourceView<T>` 转换 | 07 §5.3、§5.4 | 外部所有权与视图 |
-| `loom::ExternalSemaphore` / `ExternalSyncPolicy` | `include/loom/internal/ExternalSemaphore.h` + `include/loom/policy/SyncPolicy.h`；07 §5.6、06 §2.1 | 外部同步与注入 |
+| `loom::ExternalSemaphore` / `ExternalSyncPolicy` | `include/loom/ExternalSemaphore.h` + `include/loom/policy/SyncPolicy.h`；07 §5.6、06 §2.1 | 外部同步与注入 |
 | `loom::RenderGraph::export_dot` / `export_json` | 07 §7.2 | 可调试性 |
 | `loom::Error` / `Expected<T, Error>` | 07 §5.1 | 错误处理 |
 | `loom::Profile::Expert()` | 07 §8；06 §2.9 | 自定义组合（可选） |
 
-**注意**：`ExternalSemaphore` 定义在 `internal/` 下，**不进入** `Loom.h` 聚合头。只有需要外部同步的高级使用者才显式 include `loom/internal/ExternalSemaphore.h`（07 §5.6）。
+**注意**：`ExternalSemaphore` 定义在 `include/loom/ExternalSemaphore.h`，**不进入** `Loom.h` 聚合头。只有需要外部同步的高级使用者才显式 include `loom/ExternalSemaphore.h`（07 §5.6）。
 
 ------
 

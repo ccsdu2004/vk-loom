@@ -199,12 +199,12 @@ loom/
 | `Window` / `Camera` / `FrameParams` / `FrameContext` / `CommandBuffer` / `EscapeHatch` | §4 |
 | `NativeWindowHandle` / `NativeSemaphoreHandle` / `NativeCommandBuffer` / `NativeDevice` | §4.1 / §4.5（opaque） |
 | `Error` / `Expected` / `DeletionQueue` / `ExternalSemaphore` | §5 |
-| `ResourceManager` | §5.5（`internal/ResourceManager.h`，不进入 `Loom.h`） |
+| `ResourceManager` | §5.5（`src/private/loom/internal/ResourceManager.h`，不进入 `Loom.h`） |
 | `Renderer` / `App` | §6 |
 | `SubmitContext` / `PassBuilder` / `RenderGraph` / `TextureDesc` / `DepthDesc` / `BufferDesc` | §7 |
 | `Profile` | §8 |
 | 8 个策略接口 | `06-LOOM-CHOICE-POINTS.md` §2 + `include/loom/policy/*.h` |
-| `SyncPolicy` / `FrameSync` / `FrameSignal` | §9（`policy/SyncPolicy.h`；外部同步由 `createExternalSyncPolicy()` 构造，依赖 `internal/ExternalSemaphore.h`） |
+| `SyncPolicy` / `FrameSync` / `FrameSignal` | §9（`policy/SyncPolicy.h`；外部同步由 `createExternalSyncPolicy()` 构造，依赖 `include/loom/ExternalSemaphore.h`） |
 | `LifetimePolicy` / `LifetimeToken` | §9（`policy/LifetimePolicy.h`；内置实现由 `createAutoLifetimePolicy()` / `createManualLifetimePolicy()` 构造） |
 
 ------
@@ -249,9 +249,9 @@ loom/
 
 2026-10-31：实现 `BoundingBox` / `MeshData` / `Camera` 数据契约与 `data_contract` 测试；C++ 源/头文件改为 PascalCase（`BoundingBox.h`、`MeshData.h`、`Camera.h`），目录名保持 snake_case。
 
-2026-10-31：实现资源所有权与 `DeletionQueue`（`ResourceHandle.h` / `DeletionQueue.h` / `internal/ResourceManager.h`）与 `resource_contract` 测试。
+2026-10-31：实现资源所有权与 `DeletionQueue`（`ResourceHandle.h` / `DeletionQueue.h` / `src/private/loom/internal/ResourceManager.h`）与 `resource_contract` 测试。
 
-2026-10-31：实现 `ExternalSemaphore`（`include/loom/internal/ExternalSemaphore.h`）与 `EscapeHatch.h` 的 opaque `Native*` 句柄；`notifyDestroyed` / `onFrameSubmitted` 迁移到 camelCase，并补充 `resource_contract` 契约测试。
+2026-10-31：实现 `ExternalSemaphore`（`include/loom/ExternalSemaphore.h`）与 `EscapeHatch.h` 的 opaque `Native*` 句柄；`notifyDestroyed` / `onFrameSubmitted` 迁移到 camelCase，并补充 `resource_contract` 契约测试。
 
 2026-10-31：冻结 `SyncPolicy` 接口（`include/loom/policy/SyncPolicy.h`），实现借用外部信号量的 `ExternalSyncPolicy`，新增 `sync_policy_contract` 测试。
 
@@ -261,7 +261,7 @@ loom/
 
 2026-10-31：集成 vendored GoogleTest 1.18.0（`loom::gtest`），`test/` 契约测试改用 `TEST` / `ASSERT_TRUE` 并由 `gtest_discover_tests` 注册到 CTest；移除自建 `TestFramework.h`。
 
-2026-10-31：实现 `RenderItem` / `MaterialDesc` / `FrameParams` 与最小 `Mesh` / `Material`（`RenderItem.h` / `Material.h` / `Mesh.h` / `FrameContext.h`）；句柄别名集中到 `ResourceHandle.h`，内部构造走 `internal/ResourceFactory.h`；新增 `render_contract` 测试。
+2026-10-31：实现 `RenderItem` / `MaterialDesc` / `FrameParams` 与最小 `Mesh` / `Material`（`RenderItem.h` / `Material.h` / `Mesh.h` / `FrameContext.h`）；句柄别名集中到 `ResourceHandle.h`，内部构造走 `src/private/loom/internal/ResourceFactory.h`；新增 `render_contract` 测试。
 
 2026-10-31：实现 `FrameContext` 只读接口与 `CullPolicy`（`policy/CullPolicy.h` 的 `NoneCullPolicy` / `FrustumCullPolicy`）；新增 `cull_policy_contract` 测试。
 

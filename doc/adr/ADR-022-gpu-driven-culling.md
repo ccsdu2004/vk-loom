@@ -34,7 +34,7 @@
 
 ## 4. 决策
 
-新增内部接口（`include/loom/internal/GpuDriven.h`）：
+新增内部接口（`src/private/loom/internal/GpuDriven.h`）：
 
 ```cpp
 struct GpuDrivenFrame {

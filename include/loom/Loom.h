@@ -19,5 +19,6 @@
 #include <loom/RenderGraph.h>
 #include <loom/RenderItem.h>
 #include <loom/Renderer.h>
+#include <loom/ResourceDesc.h>
 #include <loom/ResourceHandle.h>
 #include <loom/Window.h>

@@ -2,7 +2,7 @@
 
 #include <loom/Error.h>
 #include <loom/MeshData.h>
-#include <loom/PassBuilder.h>
+#include <loom/ResourceDesc.h>
 #include <loom/ResourceHandle.h>
 
 #include <cstddef>
