@@ -168,7 +168,7 @@
 - [x] `pbr_material`：metallic-roughness PBR + 多材质球体 + ACES tonemap
 - [x] `normal_mapping`：切线空间法线贴图 + 移动点光源 + FreeType HUD（帧率 / 测试点）
 - [x] `ibl_pbr`：skansen 环境图、mip 近似 irradiance、粗糙度预过滤高光与天空盒背景
-- [ ] `deferred_lighting`：G-buffer + 延迟光照 pass
+- [x] `deferred_lighting`：G-buffer + 延迟光照 pass
 - [x] `tiled_light_culling`：compute 生成 per-tile 光源列表 + 前向 tiled 光照
 
 #### 6.2 文字与 UI（6）

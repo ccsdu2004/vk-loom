@@ -190,6 +190,22 @@ if(LOOM_VULKAN_FOUND)
         multi_subpass/shaders/composite.frag
     )
 
+    add_executable(deferred_lighting deferred_lighting/Main.cpp)
+    target_link_libraries(
+        deferred_lighting PRIVATE loom::loom loom::effex loom::text)
+    loom_compile_shaders(
+        deferred_lighting LOOM_DEFERRED_SHADER_DIR
+        deferred_lighting/shaders/gbuffer.vert
+        deferred_lighting/shaders/gbuffer.frag
+        deferred_lighting/shaders/lighting.vert
+        deferred_lighting/shaders/lighting.frag
+    )
+    loom_compile_shaders(
+        deferred_lighting LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(input_attachment input_attachment/Main.cpp)
     target_link_libraries(input_attachment PRIVATE loom::loom loom::import)
     loom_compile_shaders(
@@ -842,6 +858,7 @@ if(LOOM_VULKAN_FOUND)
         multi_pipeline
         custom_sampler
         multi_subpass
+        deferred_lighting
         input_attachment
         secondary_commands
         texel_buffer
