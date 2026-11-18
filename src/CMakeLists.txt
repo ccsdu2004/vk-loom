@@ -197,6 +197,7 @@ if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
         ext/ui/layout/UIRelativeLayout.cpp
         ext/ui/layout/UIStackLayout.cpp
         ext/ui/style/Background.cpp
+        ext/ui/style/UiTheme.cpp
         ext/ui/style/UIButtonStyle.cpp
         ext/ui/style/UICheckBoxStyle.cpp
         ext/ui/style/UILineEditStyle.cpp
@@ -209,6 +210,8 @@ if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
         ext/ui/style/UISliderStyle.cpp
         ext/ui/style/UIWidgetStyle.cpp
         ext/ui/widgets/UICheckBox.cpp
+        ext/ui/widgets/UIComboBox.cpp
+        ext/ui/widgets/UIContextMenu.cpp
         ext/ui/widgets/UIImageButton.cpp
         ext/ui/widgets/UILabel.cpp
         ext/ui/widgets/UILineEdit.cpp
@@ -222,8 +225,10 @@ if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
         ext/ui/widgets/UIScrollableContainer.cpp
         ext/ui/widgets/UIListWidget.cpp
         ext/ui/widgets/UISegmentedControl.cpp
+        ext/ui/widgets/UIRichLabel.cpp
         ext/ui/widgets/UISlider.cpp
         ext/ui/widgets/UITableWidget.cpp
+        ext/ui/widgets/UITabWidget.cpp
         ext/ui/widgets/UITreeWidget.cpp
         ext/ui/widgets/UISpacer.cpp
         ext/ui/widgets/UITextButton.cpp
@@ -241,6 +246,6 @@ if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
     endif()
     set_target_properties(loom_ui PROPERTIES
         POSITION_INDEPENDENT_CODE ON)
-    target_link_libraries(loom_ui PUBLIC loom::loom loom::text)
+    target_link_libraries(loom_ui PUBLIC loom::loom loom::text loom::tinyxml2)
     add_library(loom::ui ALIAS loom_ui)
 endif()

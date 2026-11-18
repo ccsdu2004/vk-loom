@@ -2,6 +2,8 @@
 
 #include <loom_ext/ui/UiText.h>
 #include <loom_ext/ui/UiSignal.h>
+#include <loom_ext/ui/layout/UIVBox.h>
+#include <loom_ext/ui/widgets/SizePolicy.h>
 #include <loom_ext/ui/widgets/UIManager.h>
 #include <loom_ext/ui/widgets/UIScrollBar.h>
 
@@ -21,6 +23,7 @@ struct UITableWidget::Impl {
     std::vector<std::vector<String>> rows;
     RowFactory row_factory;
     std::shared_ptr<UIWidget> spacer;
+    std::shared_ptr<UIVBox> custom_box;
     bool dirty = true;
     int selected = -1;
     bool alternate = true;
@@ -154,13 +157,43 @@ Signal<int>& UITableWidget::onRowSelected() noexcept {
 }
 
 void UITableWidget::rebuildContent() {
-    if (!impl_->spacer) {
-        return;
+    if (impl_->row_factory) {
+        if (!impl_->custom_box) {
+            impl_->custom_box = std::make_shared<UIVBox>(0.0f);
+            impl_->custom_box->setPadding({0.0f, 0.0f});
+            impl_->custom_box->setDrawBackground(false);
+        }
+        while (!impl_->custom_box->children().empty()) {
+            impl_->custom_box->removeChild(*impl_->custom_box->children().back());
+        }
+        for (std::size_t i = 0; i < impl_->rows.size(); ++i) {
+            auto row = impl_->row_factory(i);
+            if (!row) {
+                continue;
+            }
+            row->setSizePolicy(SizePolicy{SizeMode::Percent, SizeMode::Fixed,
+                                          100.0f, impl_->row_height});
+            impl_->custom_box->addWidget(std::move(row));
+        }
+        if (auto* ui_manager = manager()) {
+            ui_manager->applyWidgetStyle(*impl_->custom_box);
+        }
+        if (content() != impl_->custom_box.get()) {
+            setContent(impl_->custom_box);
+        }
+        impl_->custom_box->relayout();
+    } else {
+        if (!impl_->spacer) {
+            return;
+        }
+        if (content() != impl_->spacer.get()) {
+            setContent(impl_->spacer);
+        }
+        impl_->spacer->setSize(
+            {std::max(1.0f, size().x - 12.0f),
+             std::max(1.0f, static_cast<float>(impl_->rows.size()) *
+                                impl_->row_height)});
     }
-    impl_->spacer->setSize(
-        {std::max(1.0f, size().x - 12.0f),
-         std::max(1.0f, static_cast<float>(impl_->rows.size()) *
-                            impl_->row_height)});
     impl_->dirty = false;
     doRelayout();
 }
@@ -287,27 +320,35 @@ void UITableWidget::draw(RenderTarget& target, RenderStates states) const {
     }
 
     target.pushClip(body);
-    const float total = static_cast<float>(impl_->rows.size()) * impl_->row_height;
-    const float offset = std::clamp(scrollOffset(), 0.0f, std::max(0.0f, total - body.size.y));
-    for (std::size_t i = 0; i < impl_->rows.size(); ++i) {
-        const float y = body.position.y +
-                        static_cast<float>(i) * impl_->row_height - offset;
-        if (y + impl_->row_height < body.position.y ||
-            y > body.bottom()) {
-            continue;
-        }
-        if (impl_->alternate && (i % 2u) == 1u &&
-            static_cast<int>(i) != impl_->selected) {
-            target.fillRect({{bounds.position.x, y},
-                             {bounds.size.x - 12.0f, impl_->row_height}},
-                            Color{42, 44, 54, 255});
-        }
-        draw_cells(impl_->rows[i], y, Color{210, 214, 222, 255},
-                   static_cast<int>(i) == impl_->selected);
-        if (impl_->row_lines) {
-            target.fillRect({{bounds.position.x, y + impl_->row_height - 1.0f},
-                             {bounds.size.x - 12.0f, 1.0f}},
-                            Color{70, 70, 80, 150});
+    if (impl_->row_factory && impl_->custom_box) {
+        impl_->custom_box->draw(target, states);
+    } else {
+        const float total =
+            static_cast<float>(impl_->rows.size()) * impl_->row_height;
+        const float offset = std::clamp(
+            scrollOffset(), 0.0f,
+            std::max(0.0f, total - body.size.y));
+        for (std::size_t i = 0; i < impl_->rows.size(); ++i) {
+            const float y = body.position.y +
+                            static_cast<float>(i) * impl_->row_height - offset;
+            if (y + impl_->row_height < body.position.y ||
+                y > body.bottom()) {
+                continue;
+            }
+            if (impl_->alternate && (i % 2u) == 1u &&
+                static_cast<int>(i) != impl_->selected) {
+                target.fillRect({{bounds.position.x, y},
+                                 {bounds.size.x - 12.0f, impl_->row_height}},
+                                Color{42, 44, 54, 255});
+            }
+            draw_cells(impl_->rows[i], y, Color{210, 214, 222, 255},
+                       static_cast<int>(i) == impl_->selected);
+            if (impl_->row_lines) {
+                target.fillRect(
+                    {{bounds.position.x, y + impl_->row_height - 1.0f},
+                     {bounds.size.x - 12.0f, 1.0f}},
+                    Color{70, 70, 80, 150});
+            }
         }
     }
     target.popClip();

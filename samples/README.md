@@ -62,10 +62,11 @@
 | `text_sdf` | FreeType SDF 字形：清晰缩放、填充与轮廓 | `GlyphRenderMode::Sdf`、`FT_RENDER_MODE_SDF`、SDF 阈值 shader | 距离场只提供覆盖率/距离；轮廓与平滑在 shader 内完成 |
 | `text_3d` | 世界空间文字与 billboard 文字 | `FreeTypeText::FontAtlas`、手工生成 3D 顶点网格、`ImmediateSubmitPolicy` | 3D 文字是普通 mesh + 材质；billboard 由相机视图矩阵构造 |
 | `ui_overlay` | 2D 面板、背景图、图标与文字叠加 | `loom::ui::UiRenderTarget`、`UiText`、`UILabel`、`UIPicture`、`UIManager` | UI 元素按控件树/绘制顺序叠加；共享同一 swapchain pass |
-| `ui_widgets` | `UIPanel` / `UIVBox` / `UIHBox` / `UIGridLayout` 组合的控件面板，可拖拽标题栏、按钮、Slider、ProgressBar、CheckBox、Radio、SegmentedControl、ImageButton、List、Table、Tree、LineEdit、Toast | `UIPanel`、`UIVBox`、`UIHBox`、`UIGridLayout`、`UIPicture`、`UILabel`、`UITextButton`、`UiText`、`UiInput` | 布局由控件树驱动；鼠标事件由 `pollWindowEvents` 转成 `UiEvent`；面板/图片/文字共享 `UiRenderTarget` |
+| `ui_widgets` | `UIPanel` / `UIVBox` / `UIHBox` / `UIGridLayout` 组合的控件面板，可拖拽标题栏、按钮、Slider、ProgressBar、CheckBox、Radio、SegmentedControl、ImageButton、List、Table、Tree、LineEdit、ComboBox、Tab、RichLabel、ContextMenu、Theme XML、stencil rounded clip、Toast | `UIPanel`、`UIVBox`、`UIHBox`、`UIGridLayout`、`UIPicture`、`UILabel`、`UITextButton`、`UiText`、`UiInput` | 布局由控件树驱动；鼠标事件由 `pollWindowEvents` 转成 `UiEvent`；面板/图片/文字共享 `UiRenderTarget` |
 | `mouse_control` | 鼠标拖拽旋转、右键复位、滚轮缩放 | `Window::mouseState()`、`MouseState::delta_*` / `pressed` / `scroll_y` | 输入是窗口契约；示例只把状态映射到旋转与相机距离 |
 | `deferred_lighting` | G-buffer MRT（albedo / normal / world position）+ 全屏延迟光照与移动点光 | `SubpassDesc::colors`、MRT pass、`RGBA16_FLOAT` G-buffer、全屏采样、`SampleHud` | 几何与光照在独立 pass；G-buffer 是普通图纹理 |
-| `pipeline_cache` | `VkPipelineCache` ????????????????????? pipeline ?? / ??? | `Renderer::loadPipelineCache` / `savePipelineCache`?`pipelineCount` / `pipelineCacheSize`?`--cache` | ???????????????????? |
+| `pipeline_cache` | `VkPipelineCache` 持久化：首次运行写缓存，后续启动加载并统计 pipeline 数量 / 字节数 | `Renderer::loadPipelineCache` / `savePipelineCache`、`pipelineCount` / `pipelineCacheSize`、`--cache` | 缓存是运行期工具状态；失败时回退为新缓存 |
+| `render_diagnostics` | debug marker + pipeline statistics + pass timing 诊断 | `CommandBuffer::debugMarkerBegin/End`、`QueryCommands`、`gpuPassTimings` | 诊断信息与渲染分离；不支持时降级输出 |
 | `shadow_map` | 方向光 shadow map + 3x3 PCF | 多 pass `RenderGraph`、depth-only pass、`submitItems(override_material)`、depth texture 采样 | 阴影是独立 pass；光照 pass 只消费 shadow texture |
 | `cascaded_shadow` | 3 级联阴影：视锥切片 ortho 矩阵、逐级 shadow map、3x3 PCF | `RenderGraph` 多 depth pass、`submitItems(override_material)`、级联 split uniform、`SampleHud` | 级联是相机/光源数据；阴影 map 与采样留在 pass / shader |
 | `pbr_material` | metallic-roughness PBR：不同金属度 / 粗糙度球体 | Cook-Torrance GGX、逐材质 base/metallic/roughness、ACES tonemap | 材质参数是数据；光照与 BRDF 在 shader 内 |
@@ -156,6 +157,7 @@ build\samples\Debug\ui_widgets.exe --frames 3
 build\samples\Debug\mouse_control.exe --frames 3
 build\samples\Debug\deferred_lighting.exe --frames 3
 build\samples\Debug\pipeline_cache.exe --frames 3
+build\samples\Debug\render_diagnostics.exe --frames 3
 build\samples\Debug\shadow_map.exe --frames 3
 build\samples\Debug\cascaded_shadow.exe --frames 3
 build\samples\Debug\pbr_material.exe --frames 3

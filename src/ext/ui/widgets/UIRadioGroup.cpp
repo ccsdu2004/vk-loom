@@ -17,7 +17,11 @@ UIRadioGroup::UIRadioGroup() : impl_(std::make_unique<Impl>()) {}
 UIRadioGroup::~UIRadioGroup() = default;
 
 std::shared_ptr<UIRadioButton> UIRadioGroup::addButton(const String& label) {
-    auto radio = std::make_shared<UIRadioButton>(shared_from_this());
+    auto self = weak_from_this().lock();
+    if (!self) {
+        return nullptr;
+    }
+    auto radio = std::make_shared<UIRadioButton>(self);
     radio->setText(label);
     return radio;
 }

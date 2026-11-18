@@ -35,6 +35,10 @@ public:
     }
 
     virtual void pushClip(const Rect& rect) { (void)rect; }
+    virtual void pushClipRounded(const Rect& rect, float corner_radius) {
+        (void)corner_radius;
+        pushClip(rect);
+    }
     virtual void popClip() {}
     virtual void pushTransform(const Transform2D& transform) {
         (void)transform;

@@ -198,6 +198,12 @@ void UIManager::removeWidget(UIWidget& widget) {
     if (impl_->activeWidget_.lock().get() == &widget) {
         impl_->activeWidget_.reset();
     }
+    impl_->toasts_.erase(
+        std::remove_if(impl_->toasts_.begin(), impl_->toasts_.end(),
+                       [&widget](const std::shared_ptr<UIToast>& toast) {
+                           return toast.get() == &widget;
+                       }),
+        impl_->toasts_.end());
 
     for (auto it = impl_->rootWidgets_.begin(); it != impl_->rootWidgets_.end();
          ++it) {
@@ -221,6 +227,7 @@ void UIManager::clear() {
     impl_->popupWidget_ = nullptr;
     impl_->activeWidget_.reset();
     impl_->rootWidgets_.clear();
+    impl_->toasts_.clear();
     impl_->rootsMutated_ = true;
     impl_->cachedParentSize_ = {0.0f, 0.0f};
 }
@@ -364,7 +371,14 @@ void UIManager::setPopup(std::shared_ptr<UIWidget> popup) {
     }
     popup->setZOrder(std::numeric_limits<int>::max());
     UIWidget* raw = popup.get();
-    addWidget(std::move(popup));
+    const bool already_root =
+        std::any_of(impl_->rootWidgets_.begin(), impl_->rootWidgets_.end(),
+                    [raw](const std::shared_ptr<UIWidget>& root) {
+                        return root.get() == raw;
+                    });
+    if (!already_root) {
+        addWidget(std::move(popup));
+    }
     impl_->popupWidget_ = raw;
 }
 

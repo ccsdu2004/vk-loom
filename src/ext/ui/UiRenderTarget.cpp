@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <map>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -42,6 +43,12 @@ struct UiRenderTarget::Impl {
         std::uint32_t count = 0;
         TextureHandle texture;
         Rect clip;
+        bool mask = false;
+        std::uint32_t stencil_ref = 0;
+    };
+    struct ClipEntry {
+        Rect rect;
+        bool stencil = false;
     };
 
     explicit Impl(loom::Renderer& renderer, std::string shader_dir)
@@ -56,12 +63,14 @@ struct UiRenderTarget::Impl {
 
     void initialize();
 
-    loom::MaterialOwner* materialFor(TextureHandle texture);
+    loom::MaterialOwner* materialFor(TextureHandle texture, int mode);
     void ensureCapacity(std::uint32_t vertex_count);
     void reset();
     void appendQuad(const Rect& rect, const Rect& uv, Color color);
     void appendVertex(const Vec2& point, const Vec2& uv, Color color);
-    Batch& appendBatch(TextureHandle texture);
+    void appendRoundedRect(const Rect& rect, float corner_radius, Color color,
+                           bool mask);
+    Batch& appendBatch(TextureHandle texture, bool mask = false);
     void applyTransform(Vec2& point) const;
     Rect clipIntersect(const Rect& a, const Rect& b) const;
 
@@ -71,7 +80,7 @@ struct UiRenderTarget::Impl {
     // One material per texture: descriptors are bound once at creation, so
     // recording never updates a descriptor set that a command buffer still
     // has bound (VUID-vkCmdBindDescriptorSets-commandBuffer-recording).
-    std::unordered_map<const void*, loom::MaterialOwner> materials;
+    std::map<std::pair<const void*, int>, loom::MaterialOwner> materials;
     loom::BufferOwner vertex_buffer;
     loom::TextureOwner white_texture;
     loom::VertexLayout layout;
@@ -85,10 +94,12 @@ struct UiRenderTarget::Impl {
 
     std::vector<UiVertex> vertices;
     std::vector<Batch> batches;
-    std::vector<Rect> clip_stack;
+    std::vector<ClipEntry> clip_stack;
     std::vector<Transform2D> transform_stack;
     Transform2D transform;
     UiResourceRegistry registry;
+    bool stencil_enabled = false;
+    std::uint32_t stencil_ref = 0;
 };
 
 void UiRenderTarget::Impl::initialize() {
@@ -120,7 +131,7 @@ void UiRenderTarget::Impl::initialize() {
     }
     white_texture = std::move(*created_white);
 
-    if (materialFor(white_texture.view()) == nullptr) {
+    if (materialFor(white_texture.view(), 0) == nullptr) {
         return;
     }
 
@@ -136,17 +147,18 @@ void UiRenderTarget::Impl::initialize() {
     ready = true;
 }
 
-loom::MaterialOwner* UiRenderTarget::Impl::materialFor(TextureHandle texture) {
+loom::MaterialOwner* UiRenderTarget::Impl::materialFor(TextureHandle texture,
+                                                       int mode) {
     if (renderer == nullptr || shader_dir.empty() || !texture) {
         return nullptr;
     }
-    const void* key = texture.get();
+    const auto key = std::make_pair(texture.get(), mode);
     const auto found = materials.find(key);
     if (found != materials.end()) {
         return &found->second;
     }
 
-    auto created = renderer->createMaterial(loom::MaterialDesc{
+    loom::MaterialDesc desc{
         .vertex_shader = shader_dir + "/ui.vert.spv",
         .fragment_shader = shader_dir + "/ui.frag.spv",
         .image_views = {{0}},
@@ -154,7 +166,26 @@ loom::MaterialOwner* UiRenderTarget::Impl::materialFor(TextureHandle texture) {
         .depth_write = false,
         .blend_mode = loom::BlendMode::AlphaBlend,
         .cull_mode = loom::CullMode::None,
-    });
+    };
+    if (mode == 1) {
+        loom::StencilState stencil;
+        stencil.compare = loom::CompareOp::Equal;
+        stencil.fail = loom::StencilOp::Keep;
+        stencil.pass = loom::StencilOp::Keep;
+        stencil.depth_fail = loom::StencilOp::Keep;
+        stencil.write_mask = 0;
+        desc.stencil = stencil;
+    } else if (mode == 2) {
+        loom::StencilState stencil;
+        stencil.compare = loom::CompareOp::Always;
+        stencil.fail = loom::StencilOp::Keep;
+        stencil.pass = loom::StencilOp::Replace;
+        stencil.depth_fail = loom::StencilOp::Keep;
+        stencil.write_mask = 0xFF;
+        desc.stencil = stencil;
+    }
+
+    auto created = renderer->createMaterial(desc);
     if (!created) {
         return nullptr;
     }
@@ -188,8 +219,9 @@ void UiRenderTarget::Impl::reset() {
     batches.clear();
     clip_stack.clear();
     transform_stack.clear();
-    clip_stack.push_back({0.0f, 0.0f, static_cast<float>(width),
-                          static_cast<float>(height)});
+    clip_stack.push_back({{0.0f, 0.0f, static_cast<float>(width),
+                          static_cast<float>(height)}, false});
+    stencil_ref = 0;
     transform = Transform2D{};
     stats = {};
 }
@@ -233,11 +265,13 @@ void UiRenderTarget::Impl::appendQuad(const Rect& rect, const Rect& uv,
     appendVertex(p3, {uv0.x, uv1.y}, color);
 }
 
-UiRenderTarget::Impl::Batch& UiRenderTarget::Impl::appendBatch(TextureHandle texture) {
-    const Rect clip = clip_stack.empty() ? Rect{} : clip_stack.back();
+UiRenderTarget::Impl::Batch& UiRenderTarget::Impl::appendBatch(
+    TextureHandle texture, bool mask) {
+    const Rect clip = clip_stack.empty() ? Rect{} : clip_stack.back().rect;
     if (!batches.empty() && batches.back().count > 0) {
         Batch& last = batches.back();
-        if (sameTexture(last.texture, texture) &&
+        if (sameTexture(last.texture, texture) && last.mask == mask &&
+            last.stencil_ref == stencil_ref &&
             last.clip.position == clip.position && last.clip.size == clip.size) {
             return last;
         }
@@ -248,6 +282,8 @@ UiRenderTarget::Impl::Batch& UiRenderTarget::Impl::appendBatch(TextureHandle tex
     batch.count = 0;
     batch.texture = texture;
     batch.clip = clip;
+    batch.mask = mask;
+    batch.stencil_ref = stencil_ref;
     batches.push_back(batch);
     return batches.back();
 }
@@ -282,16 +318,14 @@ const UiResourceRegistry& UiRenderTarget::textures() const noexcept {
     return impl_->registry;
 }
 
-void UiRenderTarget::fillRect(const Rect& rect, Color color,
-                              float corner_radius) {
-    if (!impl_->ready || rect.size.x <= 0.0f || rect.size.y <= 0.0f) {
-        return;
-    }
-    const TextureHandle texture = impl_->white_texture.view();
+void UiRenderTarget::Impl::appendRoundedRect(const Rect& rect,
+                                             float corner_radius,
+                                             Color color, bool mask) {
+    const TextureHandle texture = white_texture.view();
     if (corner_radius <= 0.0f) {
-        auto& batch = impl_->appendBatch(texture);
-        impl_->appendQuad(rect, {{0.0f, 0.0f}, {1.0f, 1.0f}}, color);
-        batch.count = static_cast<std::uint32_t>(impl_->vertices.size() -
+        auto& batch = appendBatch(texture, mask);
+        appendQuad(rect, {{0.0f, 0.0f}, {1.0f, 1.0f}}, color);
+        batch.count = static_cast<std::uint32_t>(vertices.size() -
                                                    batch.first);
         return;
     }
@@ -316,23 +350,29 @@ void UiRenderTarget::fillRect(const Rect& rect, Color color,
         for (int segment = 0; segment <= kCornerSegments; ++segment) {
             const float t = static_cast<float>(segment) /
                             static_cast<float>(kCornerSegments);
-            const float angle =
-                start_angles[corner] + t * 1.57079633f;
+            const float angle = start_angles[corner] + t * 1.57079633f;
             outline[count++] = {
                 corners[corner].x + std::cos(angle) * radius,
                 corners[corner].y + std::sin(angle) * radius};
         }
     }
 
-    auto& batch = impl_->appendBatch(texture);
+    auto& batch = appendBatch(texture, mask);
     const Vec2 uv{0.0f, 0.0f};
     for (std::size_t i = 0; i < count; ++i) {
-        impl_->appendVertex(center, uv, color);
-        impl_->appendVertex(outline[i], uv, color);
-        impl_->appendVertex(outline[(i + 1) % count], uv, color);
+        appendVertex(center, uv, color);
+        appendVertex(outline[i], uv, color);
+        appendVertex(outline[(i + 1) % count], uv, color);
     }
-    batch.count = static_cast<std::uint32_t>(impl_->vertices.size() -
-                                               batch.first);
+    batch.count = static_cast<std::uint32_t>(vertices.size() - batch.first);
+}
+
+void UiRenderTarget::fillRect(const Rect& rect, Color color,
+                              float corner_radius) {
+    if (!impl_->ready || rect.size.x <= 0.0f || rect.size.y <= 0.0f) {
+        return;
+    }
+    impl_->appendRoundedRect(rect, corner_radius, color, false);
 }
 
 void UiRenderTarget::drawTexture(const Rect& rect, TextureHandle texture,
@@ -352,15 +392,42 @@ void UiRenderTarget::drawTexture(const Rect& rect, TextureHandle texture,
 void UiRenderTarget::pushClip(const Rect& rect) {
     Rect clip = rect;
     if (!impl_->clip_stack.empty()) {
-        clip = impl_->clip_stack.back().intersect(rect);
+        clip = impl_->clip_stack.back().rect.intersect(rect);
     }
-    impl_->clip_stack.push_back(clip);
+    impl_->clip_stack.push_back({clip, false});
+}
+
+void UiRenderTarget::pushClipRounded(const Rect& rect, float corner_radius) {
+    if (!impl_->stencil_enabled || corner_radius <= 0.0f ||
+        impl_->stencil_ref >= 15) {
+        pushClip(rect);
+        return;
+    }
+    Rect clip = rect;
+    if (!impl_->clip_stack.empty()) {
+        clip = impl_->clip_stack.back().rect.intersect(rect);
+    }
+    impl_->clip_stack.push_back({clip, true});
+    ++impl_->stencil_ref;
+    impl_->appendRoundedRect(rect, corner_radius, Color{0, 0, 0, 0}, true);
 }
 
 void UiRenderTarget::popClip() {
-    if (impl_->clip_stack.size() > 1) {
-        impl_->clip_stack.pop_back();
+    if (impl_->clip_stack.size() <= 1) {
+        return;
     }
+    if (impl_->clip_stack.back().stencil && impl_->stencil_ref > 0) {
+        --impl_->stencil_ref;
+    }
+    impl_->clip_stack.pop_back();
+}
+
+void UiRenderTarget::setStencilEnabled(bool enabled) noexcept {
+    impl_->stencil_enabled = enabled;
+}
+
+bool UiRenderTarget::stencilEnabled() const noexcept {
+    return impl_->stencil_enabled;
 }
 
 void UiRenderTarget::pushTransform(const Transform2D& transform) {
@@ -423,7 +490,11 @@ void UiRenderTarget::end(loom::CommandBuffer& command_buffer) {
             std::ceil(clip.position.y + clip.size.y) - scissor.y);
         command_buffer.setScissor(scissor);
 
-        loom::MaterialOwner* material = impl_->materialFor(batch.texture);
+        const int material_mode =
+            batch.mask ? 2 : (batch.stencil_ref > 0 ? 1 : 0);
+        command_buffer.setStencilReference(batch.stencil_ref);
+        loom::MaterialOwner* material =
+            impl_->materialFor(batch.texture, material_mode);
         if (material == nullptr) {
             impl_->stats.skipped_draws++;
             continue;

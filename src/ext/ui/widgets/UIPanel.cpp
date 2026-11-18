@@ -19,6 +19,7 @@ struct UIPanel::Impl {
     bool auto_fit_content = false;
     bool fitting = false;
     bool draggable = true;
+    bool geometry_override = false;
     bool dragging = false;
     Vec2 drag_offset{0.0f, 0.0f};
     std::optional<Rect> drag_clamp_rect;
@@ -99,6 +100,35 @@ void UIPanel::relayoutContent() {
     }
 }
 
+void UIPanel::applyThemeStyle() {
+    if (auto* ui_manager = manager()) {
+        if (const UIWidgetStyle* base = ui_manager->widgetStyle(WidgetType::Panel)) {
+            if (const auto* style = dynamic_cast<const UIPanelStyle*>(base)) {
+                impl_->panel_style.bodyColor =
+                    style->normal.color() != colors::kWidgetNormal
+                        ? style->normal
+                        : style->bodyColor;
+                impl_->panel_style.titleBarColor = style->titleBarColor;
+                impl_->panel_style.borderColor = style->borderColor;
+                impl_->panel_style.titleTextColor = style->titleTextColor;
+                if (!impl_->geometry_override) {
+                    impl_->panel_style.titleBarHeight = style->titleBarHeight;
+                    impl_->panel_style.titleFontSize = style->titleFontSize;
+                    impl_->panel_style.titleAlignment = style->titleAlignment;
+                    impl_->panel_style.contentInset = style->contentInset;
+                    const float inset = impl_->panel_style.contentInset;
+                    const Vec2 target{inset,
+                                      impl_->panel_style.titleBarHeight + inset};
+                    if (padding() != target) {
+                        setPadding(target);
+                    }
+                }
+            }
+        }
+    }
+}
+
+void UIPanel::onThemeUpdated() { applyThemeStyle(); }
 void UIPanel::onChildResized() {
     if (impl_->auto_fit_content && impl_->content) {
         fitToContent();
@@ -116,6 +146,7 @@ void UIPanel::setDragClampRect(Rect rect) { impl_->drag_clamp_rect = rect; }
 void UIPanel::clearDragClampRect() { impl_->drag_clamp_rect.reset(); }
 
 void UIPanel::setTitleBarHeight(float height) {
+    impl_->geometry_override = true;
     impl_->panel_style.titleBarHeight = std::max(0.0f, height);
     const float inset = impl_->panel_style.contentInset;
     setPadding({inset, impl_->panel_style.titleBarHeight + inset});
@@ -127,6 +158,7 @@ float UIPanel::titleBarHeight() const noexcept {
 }
 
 void UIPanel::setTitleFontSize(unsigned size) {
+    impl_->geometry_override = true;
     impl_->panel_style.titleFontSize = size;
 }
 
@@ -135,6 +167,7 @@ unsigned UIPanel::titleFontSize() const noexcept {
 }
 
 void UIPanel::setContentInset(float inset) {
+    impl_->geometry_override = true;
     impl_->panel_style.contentInset = std::max(0.0f, inset);
     const float ci = impl_->panel_style.contentInset;
     setPadding({ci, impl_->panel_style.titleBarHeight + ci});
@@ -146,6 +179,7 @@ float UIPanel::contentInset() const noexcept {
 }
 
 void UIPanel::setTitleAlignment(HAnchor align) {
+    impl_->geometry_override = true;
     impl_->panel_style.titleAlignment = align;
 }
 
@@ -163,6 +197,7 @@ void UIPanel::setVisible(bool visible) {
 void UIPanel::toggle() { setVisible(!isVisible()); }
 
 void UIPanel::update(float dt) {
+    applyThemeStyle();
     UILayout::update(dt);
     if (impl_->auto_fit_content) {
         fitToContent();

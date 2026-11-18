@@ -55,12 +55,14 @@ public:
     bool processEvent(const Event& event) override;
     void draw(RenderTarget& target, RenderStates states) const override;
     void onChildResized() override;
+    void onThemeUpdated() override;
     void doRelayout() override;
 
     void toggle();
 
 protected:
     void relayoutContent();
+    void applyThemeStyle();
 
 private:
     struct Impl;

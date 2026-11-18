@@ -56,6 +56,14 @@ target_compile_definitions(
 )
 target_link_libraries(loom_third_party INTERFACE loom_tinygltf)
 
+# --- tinyxml2 (vendored, loom_ui theme files) --------------------------------
+add_library(loom_tinyxml2 STATIC tinyxml2/tinyxml2.cpp)
+add_library(loom::tinyxml2 ALIAS loom_tinyxml2)
+target_include_directories(
+    loom_tinyxml2 SYSTEM PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/tinyxml2"
+)
+target_link_libraries(loom_third_party INTERFACE loom_tinyxml2)
 # --- FreeType (vendored) ----------------------------------------------------
 # Only the core TTF/OTF path is needed for the text samples.
 set(FT_DISABLE_ZLIB ON CACHE BOOL "" FORCE)

@@ -63,7 +63,10 @@ void UISlider::setValue(float value) {
 
 float UISlider::getValue() const noexcept { return impl_->value; }
 
-void UISlider::setStep(float step) { impl_->step = std::max(0.0f, step); }
+void UISlider::setStep(float step) {
+    impl_->step = std::max(0.0f, step);
+    setValue(impl_->value);
+}
 float UISlider::getStep() const noexcept { return impl_->step; }
 
 void UISlider::setPercent(float percent) {

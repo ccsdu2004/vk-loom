@@ -144,6 +144,38 @@ struct PushConstantRangeDesc {
     uint32_t size;
 };
 
+enum class CompareOp : uint8_t {
+    Never,
+    Less,
+    Equal,
+    LessOrEqual,
+    Greater,
+    NotEqual,
+    GreaterOrEqual,
+    Always,
+};
+
+enum class StencilOp : uint8_t {
+    Keep,
+    Zero,
+    Replace,
+    IncrementClamp,
+    DecrementClamp,
+    Invert,
+    IncrementWrap,
+    DecrementWrap,
+};
+
+struct StencilState {
+    bool      enable = true;
+    CompareOp compare = CompareOp::Always;
+    StencilOp fail = StencilOp::Keep;
+    StencilOp pass = StencilOp::Keep;
+    StencilOp depth_fail = StencilOp::Keep;
+    uint8_t   read_mask = 0xFF;
+    uint8_t   write_mask = 0xFF;
+};
+
 struct MaterialDesc {
     std::string vertex_shader;
     std::string fragment_shader;
@@ -176,6 +208,9 @@ struct MaterialDesc {
     bool      requires_depth = false;
     bool      depth_test     = true;
     bool      depth_write    = true;
+    // Requires a depth/stencil attachment in the pass. The stencil reference
+    // is dynamic (CommandBuffer::setStencilReference).
+    std::optional<StencilState> stencil;
     BlendMode   blend_mode     = BlendMode::Opaque;
     // When set, overrides blend_mode with explicit color/alpha factors and
     // operations.

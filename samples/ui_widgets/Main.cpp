@@ -113,6 +113,7 @@ int main(int argc, char** argv) {
     }
 
     loom::ui::UiRenderTarget ui(renderer);
+    ui.setStencilEnabled(true);
     if (!ui.valid()) {
         std::fprintf(stderr, "UiRenderTarget initialization failed\n");
         return 1;
@@ -132,6 +133,12 @@ int main(int argc, char** argv) {
     loom::ui::UIManager ui_manager;
     ui_manager.setResourceRegistry(&ui.textures());
     ui_manager.setTextRenderer(&ui_text);
+    loom::ui::UiTheme theme;
+    if (theme.loadFile(std::string(LOOM_DATA_DIR) + "/ui/theme.xml", error)) {
+        theme.apply(ui_manager);
+    } else {
+        std::fprintf(stderr, "Theme load failed: %s\n", error.c_str());
+    }
 
     auto content = std::make_shared<loom::ui::UIVBox>(10.0f);
     content->setPadding({0.0f, 0.0f});
@@ -192,8 +199,14 @@ int main(int argc, char** argv) {
         slider_value->setText("Value: " +
                               std::to_string(static_cast<int>(value)));
     });
+    auto combo = std::make_shared<loom::ui::UIComboBox>();
+    combo->setUIManager(&ui_manager);
+    combo->setItems({"Low", "Medium", "High"});
+    combo->setSelectedIndex(1);
+    combo->setSize({150.0f, 30.0f});
     slider_row->addWidget(slider);
     slider_row->addWidget(slider_value);
+    slider_row->addWidget(combo);
     content->addWidget(slider_row);
 
     auto edit_row = std::make_shared<loom::ui::UIHBox>(12.0f);
@@ -351,12 +364,33 @@ int main(int argc, char** argv) {
     tree->addNode(units, "Cavalry");
     tree->addNode(scene, "Lights");
     tree->setSelected(units);
+    auto rich = std::make_shared<loom::ui::UIRichLabel>();
+    *rich << loom::ui::Color{255, 220, 120, 255} << "Scene: "
+          << loom::ui::Color{120, 220, 255, 255} << "Battlefield\n"
+          << loom::ui::Color{200, 205, 215, 255}
+          << "Trees, tables, lists and tabs share one widget tree.";
+    auto tabs = std::make_shared<loom::ui::UITabWidget>();
+    tabs->addTab("Tree", tree);
+    tabs->addTab("Rich", rich);
     auto tree_panel = std::make_shared<loom::ui::UIPanel>();
     tree_panel->setPosition({1080.0f, 40.0f});
     tree_panel->setSize({260.0f, 400.0f});
-    tree_panel->setTitle("Scene Tree");
-    tree_panel->setContent(tree);
+    tree_panel->setTitle("Scene");
+    tree_panel->setContent(tabs);
 
+    auto context_menu = std::make_shared<loom::ui::UIContextMenu>();
+    context_menu->addItem("Show toast", [&ui_manager] {
+        ui_manager.showToast("Context action",
+                             loom::ui::ToastOptions{
+                                 .type = loom::ui::ToastType::Info});
+    });
+    context_menu->addItem("Clear status", [&ui_manager] {
+        ui_manager.showToast("Cleared",
+                             loom::ui::ToastOptions{
+                                 .type = loom::ui::ToastType::Success});
+    });
+    context_menu->setZOrder(1000);
+    ui_manager.addWidget(context_menu);
     ui_manager.addWidget(panel);
     ui_manager.addWidget(list_panel);
     ui_manager.addWidget(table_panel);
@@ -372,6 +406,9 @@ int main(int argc, char** argv) {
     const uint32_t height = window.height();
     renderer.graph().clear();
     renderer.graph().addPass("ui", [&](loom::PassBuilder& builder) {
+        auto depth = builder.createDepth(
+            "ui_depth", {.format = loom::DepthFormat::D24S8});
+        builder.write(depth);
         builder.writeSwapchain();
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
@@ -389,6 +426,12 @@ int main(int argc, char** argv) {
                                wall.view(), {{0.0f, 0.0f}, {1.0f, 1.0f}},
                                loom::ui::Color{90, 100, 125, 255});
                 ui_manager.draw(ui);
+                ui.pushClipRounded({{690.0f, 610.0f}, {150.0f, 110.0f}},
+                                  24.0f);
+                ui.drawTexture({{690.0f, 610.0f}, {150.0f, 110.0f}},
+                               forest.view(), {{0.0f, 0.0f}, {1.0f, 1.0f}},
+                               loom::ui::Color::White);
+                ui.popClip();
                 ui.end(command_buffer);
             });
     });

@@ -629,6 +629,15 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     gpu.requires_depth = desc.requires_depth;
     gpu.depth_test = desc.depth_test;
     gpu.depth_write = desc.depth_write;
+    if (desc.stencil) {
+        gpu.stencil_enable = desc.stencil->enable;
+        gpu.stencil_compare = static_cast<uint32_t>(desc.stencil->compare);
+        gpu.stencil_fail = static_cast<uint32_t>(desc.stencil->fail);
+        gpu.stencil_pass = static_cast<uint32_t>(desc.stencil->pass);
+        gpu.stencil_depth_fail = static_cast<uint32_t>(desc.stencil->depth_fail);
+        gpu.stencil_read_mask = desc.stencil->read_mask;
+        gpu.stencil_write_mask = desc.stencil->write_mask;
+    }
     gpu.blend_mode = static_cast<uint32_t>(desc.blend_mode);
     if (desc.blend_state.has_value()) {
         gpu.custom_blend = true;

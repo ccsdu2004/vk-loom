@@ -6,6 +6,8 @@
 #include <loom_ext/text/Text.h>
 
 #include <array>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <span>
 #include <string>
@@ -630,6 +632,168 @@ TEST(UiContract, TreeWidgetExpandsAndSelects) {
     tree->setSelected(b);
     EXPECT_EQ(tree->selectedNode(), b);
     EXPECT_EQ(selected_count, 1);
+}
+TEST(UiContract, TabWidgetSwitchesPages) {
+    UIManager manager;
+    auto tabs = std::make_shared<UITabWidget>();
+    tabs->setPosition({10.0f, 10.0f});
+    tabs->setSize({320.0f, 200.0f});
+    auto first = std::make_shared<TestWidget>();
+    auto second = std::make_shared<TestWidget>();
+    tabs->addTab("One", first);
+    tabs->addTab("Two", second);
+    manager.addWidget(tabs);
+    tabs->relayout();
+
+    EXPECT_EQ(tabs->tabCount(), 2);
+    EXPECT_EQ(tabs->selectedIndex(), 0);
+    EXPECT_TRUE(first->isVisible());
+    EXPECT_FALSE(second->isVisible());
+
+    int changed = -1;
+    tabs->onTabChanged().connect([&changed](int index) { changed = index; });
+    EXPECT_TRUE(manager.processEvent(mousePressed({200.0f, 20.0f})));
+    EXPECT_EQ(tabs->selectedIndex(), 1);
+    EXPECT_EQ(changed, 1);
+    EXPECT_FALSE(first->isVisible());
+    EXPECT_TRUE(second->isVisible());
+}
+
+TEST(UiContract, ComboBoxOpensAndSelects) {
+    UIManager manager;
+    auto combo = std::make_shared<UIComboBox>();
+    combo->setPosition({10.0f, 10.0f});
+    combo->setSize({180.0f, 30.0f});
+    combo->setUIManager(&manager);
+    combo->setItems({"A", "B", "C"});
+    combo->setSelectedIndex(1);
+    manager.addWidget(combo);
+
+    EXPECT_EQ(combo->selectedIndex(), 1);
+    EXPECT_EQ(combo->currentText(), "B");
+    EXPECT_TRUE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_TRUE(combo->isPopupOpen());
+    EXPECT_NE(manager.popupWidget(), nullptr);
+    combo->close();
+    EXPECT_FALSE(combo->isPopupOpen());
+}
+
+TEST(UiContract, RichLabelBuildsSegments) {
+    UIRichLabel label;
+    label << Color::Red << "HP: " << Color::Green << "85";
+    EXPECT_EQ(label.characterSize(), 16u);
+    label.setCharacterSize(20);
+    EXPECT_EQ(label.characterSize(), 20u);
+    label.clear();
+}
+TEST(UiContract, ContextMenuShowsItems) {
+    UIContextMenu menu;
+    int clicks = 0;
+    menu.addItem("Copy", [&clicks] { ++clicks; });
+    menu.addItem("Paste", [] {});
+    EXPECT_FALSE(menu.empty());
+    menu.showAt(20.0f, 30.0f);
+    EXPECT_TRUE(menu.isVisible());
+    auto* box = dynamic_cast<UILayout*>(menu.content());
+    ASSERT_NE(box, nullptr);
+    EXPECT_EQ(box->children().size(), 2u);
+    menu.hide();
+    EXPECT_FALSE(menu.isVisible());
+}
+TEST(UiContract, ThemeXmlLoadApplySave) {
+    const auto path =
+        std::filesystem::temp_directory_path() / "loom_ui_theme_test.xml";
+    {
+        std::ofstream out(path);
+        out << "<ui>\n"
+               "  <style type=\"Button\">\n"
+               "    <normal color=\"#112233\"/>\n"
+               "    <hover color=\"#445566\"/>\n"
+               "    <textColor color=\"#AABBCC\"/>\n"
+               "    <fontKey>ui/test</fontKey>\n"
+               "  </style>\n"
+               "</ui>\n";
+    }
+
+    UiTheme theme;
+    std::string error;
+    ASSERT_TRUE(theme.loadFile(path.string(), error)) << error;
+
+    UIManager manager;
+    theme.apply(manager);
+    const UIWidgetStyle* button = manager.widgetStyle(WidgetType::Button);
+    ASSERT_NE(button, nullptr);
+    EXPECT_EQ(button->normal.color(), (Color{0x11, 0x22, 0x33, 0xFF}));
+    EXPECT_EQ(button->hover.color(), (Color{0x44, 0x55, 0x66, 0xFF}));
+    EXPECT_EQ(button->fontKey, "ui/test");
+    ASSERT_TRUE(button->textColor.has_value());
+    EXPECT_EQ(*button->textColor, (Color{0xAA, 0xBB, 0xCC, 0xFF}));
+
+    const auto path2 =
+        std::filesystem::temp_directory_path() / "loom_ui_theme_test_saved.xml";
+    ASSERT_TRUE(theme.saveFile(path2.string(), error)) << error;
+    UiTheme reloaded;
+    ASSERT_TRUE(reloaded.loadFile(path2.string(), error)) << error;
+    const UIWidgetStyle* reloaded_button =
+        reloaded.style(WidgetType::Button);
+    ASSERT_NE(reloaded_button, nullptr);
+    EXPECT_EQ(reloaded_button->normal.color(), button->normal.color());
+
+    std::filesystem::remove(path);
+    std::filesystem::remove(path2);
+}
+TEST(UiContract, ComboBoxSyncsExternalPopupClose) {
+    UIManager manager;
+    auto combo = std::make_shared<UIComboBox>();
+    combo->setPosition({10.0f, 10.0f});
+    combo->setSize({180.0f, 30.0f});
+    combo->setUIManager(&manager);
+    combo->setItems({"A", "B"});
+    manager.addWidget(combo);
+    combo->open();
+    EXPECT_TRUE(combo->isPopupOpen());
+    manager.closePopup();
+    combo->update(0.0f);
+    EXPECT_FALSE(combo->isPopupOpen());
+}
+
+TEST(UiContract, TreeRemovingSubtreeClearsSelection) {
+    auto tree = std::make_shared<UITreeWidget>();
+    auto* root = tree->root();
+    auto* parent = tree->addNode(root, "Parent");
+    auto* child = tree->addNode(parent, "Child");
+    tree->setSelected(child);
+    EXPECT_EQ(tree->selectedNode(), child);
+    tree->removeNode(parent);
+    EXPECT_EQ(tree->selectedNode(), nullptr);
+}
+
+TEST(UiContract, SliderStepRequantizesValue) {
+    UISlider slider;
+    slider.setRange(0.0f, 100.0f);
+    slider.setValue(7.0f);
+    slider.setStep(5.0f);
+    EXPECT_FLOAT_EQ(slider.getValue(), 5.0f);
+}
+
+TEST(UiContract, TableRowFactoryBuildsCustomRows) {
+    UIManager manager;
+    auto table = std::make_shared<UITableWidget>();
+    table->setPosition({10.0f, 10.0f});
+    table->setSize({300.0f, 200.0f});
+    table->setColumnCount(1);
+    table->addRow({"a"});
+    table->addRow({"b"});
+    table->setRowFactory([](std::size_t row) {
+        auto label = std::make_shared<UILabel>();
+        label->setText("row " + std::to_string(row));
+        return label;
+    });
+    manager.addWidget(table);
+    table->update(0.0f);
+    auto* box = dynamic_cast<UILayout*>(table->content());
+    ASSERT_NE(box, nullptr);
+    EXPECT_EQ(box->children().size(), 2u);
 }
 TEST(UiContract, ToastFinishesAfterDuration) {
     UIToast toast;

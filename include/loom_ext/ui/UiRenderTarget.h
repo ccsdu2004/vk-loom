@@ -53,11 +53,17 @@ public:
     void drawTexture(const Rect& rect, TextureHandle texture, const Rect& uv,
                      Color tint) override;
     void pushClip(const Rect& rect) override;
+    void pushClipRounded(const Rect& rect, float corner_radius) override;
     void popClip() override;
     void pushTransform(const Transform2D& transform) override;
     void popTransform() override;
     TextureHandle resolveTexture(std::string_view key,
                                  Vec2* size = nullptr) const override;
+
+    /// Enables stencil-based rounded clipping. The pass must include a
+    /// depth/stencil attachment (for example D24S8).
+    void setStencilEnabled(bool enabled) noexcept;
+    bool stencilEnabled() const noexcept;
 
 private:
     struct Impl;

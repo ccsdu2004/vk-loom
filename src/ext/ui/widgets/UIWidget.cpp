@@ -92,6 +92,7 @@ bool UIWidget::isInteractiveType(WidgetType type)
     case WidgetType::CheckBox:
     case WidgetType::RadioButton:
     case WidgetType::ComboBox:
+    case WidgetType::Picture:
     case WidgetType::CardItem:
         return true;
     default:

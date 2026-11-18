@@ -181,7 +181,7 @@ void UIPicture::draw(RenderTarget& target, RenderStates states) const {
         tint = Color{128, 128, 128, 128};
     }
 
-    if (impl_->hover_effect && isInteractiveType(widgetType())) {
+    if (impl_->hover_effect) {
         target.pushTransform(getHoverTransform());
     }
     if (impl_->has_shadow) {
@@ -193,7 +193,7 @@ void UIPicture::draw(RenderTarget& target, RenderStates states) const {
     }
     target.drawTexture(destination, impl_->texture,
                        {{0.0f, 0.0f}, {1.0f, 1.0f}}, tint);
-    if (impl_->hover_effect && isInteractiveType(widgetType())) {
+    if (impl_->hover_effect) {
         target.popTransform();
     }
 }

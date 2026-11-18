@@ -69,6 +69,13 @@ struct MaterialGpuData {
     bool  requires_depth = false;
     bool  depth_test = true;
     bool  depth_write = true;
+    bool  stencil_enable = false;
+    uint32_t stencil_compare = 0;
+    uint32_t stencil_fail = 0;
+    uint32_t stencil_pass = 0;
+    uint32_t stencil_depth_fail = 0;
+    uint8_t  stencil_read_mask = 0xFF;
+    uint8_t  stencil_write_mask = 0xFF;
     uint32_t blend_mode = 0;
     bool     custom_blend = false;
     bool     blend_enable = false;

@@ -227,7 +227,7 @@
 - [ ] `fullscreen_dpi`：全屏、DPI 缩放、resize / minimize 压力
 - [x] `multi_window`：按需求跳过（本轮不处理）
 - [x] `pipeline_cache`：pipeline cache 持久化、统计与失效
-- [ ] `render_diagnostics`：debug marker、pipeline statistics、GPU 错误诊断
+- [x] `render_diagnostics`：debug marker、pipeline statistics、GPU 错误诊断
 - [x] `sample_smoke`：所有示例 `--frames 1` 注册为 CTest（label `requires_display;samples`）
 - [ ] `golden_image`：关键示例确定性渲染 + golden image 对比
 

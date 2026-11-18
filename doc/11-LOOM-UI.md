@@ -24,12 +24,12 @@
   - UIButtonStyle / UITextButton / UiSignal：点击、右键、按下信号；按钮文字由 UiText 绘制。
 - **仍待补齐的 P3/P4**：
   - `ui_overlay` 的面板仍直接调用 `UiRenderTarget`（未改成 `UIPanel`）。
-  - 剩余控件：`UIComboBox`、`UITabWidget`、`UIRichLabel`、`UIContextMenu`。
+  - 剩余工作：IME/组合输入、DPI/resize、golden image。。
   - `UIManager::showToast` 已接入 `UIToast`（淡入/停留/淡出）；错误/警告颜色已支持。
   - `UILayout::processEvent` 对普通容器不消费事件，面板在 P3 覆盖。
   - `UIManager` 对多数 `WidgetType` 使用基础 `UIWidgetStyle`；专属 style 随控件移植（Picture 已接入）。
   - stencil/圆角裁剪仍后置；当前使用 scissor 矩形裁剪。
-- **测试**：`ui_contract` 31 项通过；`sample_ui_overlay`、`sample_ui_widgets` 通过。
+- **测试**：`ui_contract` 40 项通过；`sample_ui_overlay`、`sample_ui_widgets` 通过。
 
 ------
 
@@ -64,7 +64,7 @@
 | Widget 基类 | `widgets/UIWidget.h/.cpp` | 树节点、几何、padding、状态机、z-order、hit-test、样式解析 |
 | 布局 | `layout/*` | `UILayout` / `UIBox` / `HBox` / `VBox` / `UIStackLayout` / `UIGridLayout` / `UIRelativeLayout` / `UIDock` |
 | 尺寸意图 | `widgets/UIUnit.h`、`SizePolicy.h` | Pixels / Percent / Flex / Natural |
-| 控件 | `widgets/*` | 25+ 控件，含 `UIPanel`、`UIScrollableContainer`、`UIComboBox`、`UITabWidget`、`UIRichLabel`、`UIContextMenu`、`UIRichLabel` |
+| 控件 | `widgets/*` | 25+ 控件，含 `UIPanel`、`UIScrollableContainer`、`UIContextMenu`、`UIRichLabel` |
 | 样式 | `style/*` | 每状态背景、文本色、描边、圆角、字体 key、XML 序列化 |
 | 门面 | `UIManager` | roots、焦点、popup、toast、事件路由、布局刷新、绘制遍历 |
 | 绘制 | 各控件 `draw()`、`Background`、`StencilClip` | 基于 `sf::RenderTarget` / `sf::Shape` / `sf::Text` |

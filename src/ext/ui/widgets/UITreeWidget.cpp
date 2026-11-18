@@ -56,6 +56,23 @@ UITreeWidget::Node* UITreeWidget::addNode(Node* parent, const String& text) {
     return raw;
 }
 
+namespace {
+bool containsNode(const UITreeWidget::Node* root,
+                  const UITreeWidget::Node* candidate) {
+    if (root == nullptr || candidate == nullptr) {
+        return false;
+    }
+    if (root == candidate) {
+        return true;
+    }
+    for (const auto& child : root->children) {
+        if (containsNode(child.get(), candidate)) {
+            return true;
+        }
+    }
+    return false;
+}
+}  // namespace
 void UITreeWidget::removeNode(Node* node) {
     if (node == nullptr || node == impl_->root.get()) {
         return;
@@ -64,7 +81,8 @@ void UITreeWidget::removeNode(Node* node) {
     if (parent == nullptr) {
         return;
     }
-    if (impl_->selected == node) {
+    if (impl_->selected != nullptr &&
+        containsNode(node, impl_->selected)) {
         impl_->selected = nullptr;
         impl_->selection_changed.emit(nullptr);
     }
@@ -134,6 +152,9 @@ void UITreeWidget::collapseAll() {
 }
 
 void UITreeWidget::setSelected(Node* node) {
+    if (node != nullptr && !containsNode(impl_->root.get(), node)) {
+        return;
+    }
     if (impl_->selected == node) {
         return;
     }
