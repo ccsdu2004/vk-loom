@@ -63,6 +63,7 @@ public:
               const FrameParams& params,
               std::vector<uint32_t>& visible_indices) override;
     bool gpuResult(GpuCullResult& result) const noexcept override;
+    bool requiresGpuBackend() const noexcept override;
 
     void setGpuDrivenBackend(
         std::shared_ptr<detail::GpuDrivenBackend> backend) override;
@@ -130,6 +131,8 @@ void FrustumCullPolicy::cull(std::span<const RenderItem> items,
 const char* GpuCullPolicy::name() const noexcept {
     return "GpuCullPolicy";
 }
+
+bool GpuCullPolicy::requiresGpuBackend() const noexcept { return true; }
 
 void GpuCullPolicy::cull(std::span<const RenderItem> items,
                          const FrameContext& frame, const FrameParams& params,

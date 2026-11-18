@@ -47,6 +47,7 @@ private:
 class AutoLifetimePolicy final : public LifetimePolicy {
 public:
     const char* name() const noexcept override;
+    bool isAutomatic() const noexcept override;
     Expected<LifetimeToken, Error> acquire() override;
     Expected<void, Error> retire(LifetimeToken token,
                                  DeletionQueue& deletion_queue,
@@ -75,6 +76,8 @@ private:
 const char* AutoLifetimePolicy::name() const noexcept {
     return "AutoLifetimePolicy";
 }
+
+bool AutoLifetimePolicy::isAutomatic() const noexcept { return true; }
 
 Expected<LifetimeToken, Error> AutoLifetimePolicy::acquire() {
     return tracker_.acquire();
