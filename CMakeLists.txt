@@ -20,6 +20,7 @@ option(LOOM_BUILD_TEXT "Build loom_text helper library" ON)
 option(LOOM_BUILD_EFFEX "Build loom_effex helper library" ON)
 option(LOOM_BUILD_WORLD "Build loom_world helper library" ON)
 option(LOOM_BUILD_MANIPULATOR "Build loom_manipulator helper library" ON)
+option(LOOM_BUILD_UI "Build loom_ui helper library" ON)
 option(LOOM_BUILD_SHARED_LIBS "Build Loom libraries as shared libraries" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")

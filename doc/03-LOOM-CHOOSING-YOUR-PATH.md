@@ -248,6 +248,9 @@ doc/
 ├── 06-LOOM-CHOICE-POINTS.md       ← L1：策略、兼容性矩阵、Profile
 ├── 07-LOOM-DATA-CONTRACTS.md      ← L1：完整契约
 ├── 08-LOOM-LARGESCENE.md          ← L1：规模验收样本（可编译子集）
+├── 09-LOOM-CODING-STYLE.md        ← 实现者：命名、格式与接口约束
+├── 10-LOOM-LIBRARY-STRUCTURE.md   ← 辅助库拆分与依赖边界
+├── 11-LOOM-UI.md                  ← UI 辅助库设计（基于 uwe::ui 移植）
 └── adr/README.md                  ← 决策索引
 ```
 

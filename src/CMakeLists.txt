@@ -176,3 +176,68 @@ if(LOOM_BUILD_MANIPULATOR)
         loom::loom loom::input loom::scene)
     add_library(loom::manipulator ALIAS loom_manipulator)
 endif()
+
+if(LOOM_BUILD_UI AND NOT LOOM_BUILD_TEXT)
+    message(STATUS "Loom: loom_ui requires LOOM_BUILD_TEXT; skipping UI")
+endif()
+
+if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
+    add_library(loom_ui ${LOOM_LIBRARY_TYPE}
+        ext/ui/UiInput.cpp
+        ext/ui/UiRenderTarget.cpp
+        ext/ui/UiResourceRegistry.cpp
+        ext/ui/UiText.cpp
+        ext/ui/layout/UIBox.cpp
+        ext/ui/layout/UIDock.cpp
+        ext/ui/layout/UIGridLayout.cpp
+        ext/ui/layout/UILayout.cpp
+        ext/ui/layout/UIRelativeLayout.cpp
+        ext/ui/layout/UIStackLayout.cpp
+        ext/ui/style/Background.cpp
+        ext/ui/style/UIButtonStyle.cpp
+        ext/ui/style/UICheckBoxStyle.cpp
+        ext/ui/style/UILineEditStyle.cpp
+        ext/ui/style/UILineStyle.cpp
+        ext/ui/style/UIPanelStyle.cpp
+        ext/ui/style/UIPictureStyle.cpp
+        ext/ui/style/UIProgressBarStyle.cpp
+        ext/ui/style/UIRadioButtonStyle.cpp
+        ext/ui/style/UIScrollBarStyle.cpp
+        ext/ui/style/UISliderStyle.cpp
+        ext/ui/style/UIWidgetStyle.cpp
+        ext/ui/widgets/UICheckBox.cpp
+        ext/ui/widgets/UIImageButton.cpp
+        ext/ui/widgets/UILabel.cpp
+        ext/ui/widgets/UILineEdit.cpp
+        ext/ui/widgets/UILine.cpp
+        ext/ui/widgets/UIManager.cpp
+        ext/ui/widgets/UIPanel.cpp
+        ext/ui/widgets/UIProgressBar.cpp
+        ext/ui/widgets/UIRadioButton.cpp
+        ext/ui/widgets/UIRadioGroup.cpp
+        ext/ui/widgets/UIScrollBar.cpp
+        ext/ui/widgets/UIScrollableContainer.cpp
+        ext/ui/widgets/UIListWidget.cpp
+        ext/ui/widgets/UISegmentedControl.cpp
+        ext/ui/widgets/UISlider.cpp
+        ext/ui/widgets/UITableWidget.cpp
+        ext/ui/widgets/UITreeWidget.cpp
+        ext/ui/widgets/UISpacer.cpp
+        ext/ui/widgets/UITextButton.cpp
+        ext/ui/widgets/UIToast.cpp
+        ext/ui/widgets/UIPicture.cpp
+        ext/ui/widgets/UIWidget.cpp
+    )
+    loom_compile_shaders(
+        loom_ui LOOM_UI_SHADER_DIR
+        ext/ui/shaders/ui.vert
+        ext/ui/shaders/ui.frag
+    )
+    if(LOOM_BUILD_SHARED_LIBS)
+        target_compile_definitions(loom_ui PRIVATE LOOM_UI_EXPORTS)
+    endif()
+    set_target_properties(loom_ui PROPERTIES
+        POSITION_INDEPENDENT_CODE ON)
+    target_link_libraries(loom_ui PUBLIC loom::loom loom::text)
+    add_library(loom::ui ALIAS loom_ui)
+endif()

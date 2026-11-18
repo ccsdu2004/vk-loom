@@ -49,3 +49,9 @@
 #else
 #define LOOM_MANIPULATOR_API
 #endif
+
+#if defined(LOOM_UI_EXPORTS)
+#define LOOM_UI_API LOOM_EXT_DLL_EXPORT
+#else
+#define LOOM_UI_API
+#endif

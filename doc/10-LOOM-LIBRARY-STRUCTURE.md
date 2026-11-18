@@ -303,7 +303,7 @@ loom_field
 | `loom_import` | 已存在 | OBJ / glTF / 图片 / KTX1 导入 | `loom` |
 | `loom_effex` | 已存在（首个切片） | 全屏后处理基础、sampler/fullscreen quad；PBR/阴影/大气等后续扩展 | `loom` |
 | `loom_text` | 已存在（首个切片） | FreeType/SDF 文本、字形图集、布局；billboard 后续扩展 | `loom`（FreeType 为第三方） |
-| `loom_ui` | 规划 | 2D 叠加、控件、布局、图表 | `loom`、`loom_text` |
+| `loom_ui` | 已存在（首个切片） | widget 树、布局、样式、UIManager；绘制后端与控件见 `11-LOOM-UI.md` | `loom`（`loom_text` 在文本控件阶段接入） |
 | `loom_input` | 已存在（首个切片） | 原始窗口输入快照、键鼠动作映射；手柄与复杂动作图后续扩展 | `loom`（最小窗口层） |
 | `loom_anim` | 已存在（首个切片） | 通用 clip 采样与 pose 混合；状态机与导入适配后续扩展 | `loom` |
 | `loom_scene` | 已存在（首个切片） | 基于 EnTT 的 ECS 实体/组件、`Parent` 层级、双精度变换、`RenderItem` 提取；LOD/分页后续扩展 | `loom`（EnTT 为第三方） |

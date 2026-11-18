@@ -34,6 +34,15 @@ if(LOOM_BUILD_TEXT)
     gtest_discover_tests(text_contract)
 endif()
 
+if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
+    add_executable(ui_contract contract/UiContract.cpp)
+    target_link_libraries(ui_contract PRIVATE loom::ui loom::gtest)
+    target_compile_definitions(
+        ui_contract PRIVATE
+        LOOM_UI_TEST_FONT_DIR="${CMAKE_SOURCE_DIR}/data/fonts")
+    gtest_discover_tests(ui_contract)
+endif()
+
 if(LOOM_BUILD_INPUT AND LOOM_BUILD_ANIM AND LOOM_BUILD_SCENE)
     add_executable(library_contract contract/LibraryContract.cpp)
     target_link_libraries(

@@ -272,7 +272,40 @@
 - [x] `GpuDrivenSubmitPolicy` 按 item 回退 instance buffer，而不是整帧回退
 - [x] 统一 `RenderGraph::planBarriers` 与 backend `last_usage` 状态
 
-### 8. 辅助库 ABI 与地球（2026-11-17）
+### 8. UI 模块（2026-11-17）
+
+> 设计见 `doc/11-LOOM-UI.md`；按 P0/P1 先落地骨架、值类型、widget 树、布局、样式与管理器。
+
+- [x] P0：`LOOM_BUILD_UI`、`loom_ui` target、`include/loom_ext/ui`、`src/ext/ui`、`LOOM_UI_API`
+- [x] P0：`UiTypes`（Vec2/Rect/Color/Transform2D/RoundedRectShape）、`UiEvent`、`UiPainter`、`UiFontKeys`
+- [x] P0：内部 `NumberTween`、hex 颜色工具、`Predef` / `LOOM_UI_NONCOPYABLE`
+- [x] P1：`UIWidget`（几何、状态机、hit-test、z-order、样式注入、hover/颜色过渡）
+- [x] P1：`UILayout` / `UIBox` / `UIHBox` / `UIVBox` / `UIGridLayout` / `UIStackLayout` / `UIRelativeLayout` / `UIDock`
+- [x] P1：`UIUnit` / `SizePolicy` / `UIWidgetStyle` / `Background` / `UIColors` / `UISizes` / `WidgetOutline`
+- [x] P1：`UIManager` roots / focus / popup / active / 布局刷新 / 事件路由
+- [x] P1：`ui_contract`（12 项：单位、Dock、几何、状态机、Box/Grid/Stack/Relative、hit-test、manager、Background）
+- [x] P2：`UiRenderTarget` 顶点合批、按纹理/裁剪分桶、scissor、圆角矩形、1x1 白纹理
+- [x] P2：`UiResourceRegistry`（纹理 key → `TextureHandle` + 像素尺寸；字体 key 预留）
+- [x] P2：`ui.vert` / `ui.frag` 由 `loom_ui` 构建时编译；`LOOM_UI_SHADER_DIR` 注入
+- [x] P2：`Background` 走 `UiPainter`；纹理/九宫格绘制；每纹理缓存 `Material`，避免录制期更新 descriptor
+- [x] P2：`ui_overlay` 改用 `UiRenderTarget`（保留 `TextRenderer`），`sample_ui_overlay` 通过
+- [x] P2：`UIPicture`（纹理 key/handle、fit/contain、size-follows-image、tint、shadow、hover transform）
+- [x] P2：`UIPictureStyle`；`UIManager::setResourceRegistry` / `resourceRegistry`
+- [x] P2：`ui_overlay` 的图标改为 `UIPicture` + `UIManager` 控件树
+- [x] P3：`UiText`（FontAtlas 纹理、UTF-8、测量、字符换行、对齐、粗体/下划线/删除线）
+- [x] P3：`UILabel`（文本、字号、颜色、对齐、换行、naturalSize/naturalSizeForWidth）
+- [x] P3：`UIManager::setTextRenderer` / `textRenderer`；`ui_overlay` 文字改用 `UILabel`
+- [x] P3：新增 `samples/ui_widgets`（`UIVBox` + `UIHBox` + `UIGridLayout` + `UIPicture` + `UILabel`）
+- [x] P3：`UIPanel`（标题栏、body/title 背景、边框、内容区、auto-fit、拖动/clamp）
+- [x] P3：`UIPanelStyle`；`UIManager` Panel 默认样式
+- [x] P3：`UiInput::pollWindowEvents`（鼠标移动/按键/滚轮 → `UiEvent`）
+- [x] P3：ui_widgets 使用 UIPanel + 可拖动面板 + 鼠标事件
+- [x] P3：UIButtonStyle / UITextButton / UiSignal；ui_widgets 增加按钮与点击计数
+- [ ] P4：UIComboBox / UITabWidget / UIRichLabel / UIContextMenu
+- [ ] P4：字符输入、LineEdit/ComboBox、Toast、stencil/圆角裁剪
+- [ ] P5：主题 XML（tinyxml2）、DPI/resize、golden image
+
+### 9. 辅助库 ABI 与地球（2026-11-17）
 
 - [x] `loom_scene` 使用 pimpl 隐藏 EnTT，实现迁入 `Scene.cpp`
 - [x] `loom_text`：`FontAtlas` / `TextRenderer` 声明与实现拆分到 `Text.cpp`，导出宏生效；保留轻量值类型 inline

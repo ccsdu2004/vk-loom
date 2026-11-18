@@ -288,19 +288,12 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(ui_overlay ui_overlay/Main.cpp)
-    target_link_libraries(ui_overlay PRIVATE loom::loom loom::import loom::freetype)
-    loom_compile_shaders(
-        ui_overlay LOOM_UI_SHADER_DIR
-        ui_overlay/shaders/ui_solid.vert
-        ui_overlay/shaders/ui_solid.frag
-        ui_overlay/shaders/ui_texture.vert
-        ui_overlay/shaders/ui_texture.frag
-    )
-    loom_compile_shaders(
-        ui_overlay LOOM_TEXT_SHADER_DIR
-        common/shaders/text.vert
-        common/shaders/text.frag
-    )
+    target_link_libraries(
+        ui_overlay PRIVATE loom::loom loom::import loom::text loom::ui)
+
+    add_executable(ui_widgets ui_widgets/Main.cpp)
+    target_link_libraries(
+        ui_widgets PRIVATE loom::loom loom::import loom::text loom::ui)
 
     add_executable(mouse_control mouse_control/Main.cpp)
     target_link_libraries(mouse_control PRIVATE loom::loom)
@@ -860,6 +853,7 @@ if(LOOM_VULKAN_FOUND)
         text_layout
         text_sdf
         ui_overlay
+        ui_widgets
         mouse_control
         shadow_map
         pbr_material

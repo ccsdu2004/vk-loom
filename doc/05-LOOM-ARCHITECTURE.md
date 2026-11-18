@@ -175,6 +175,7 @@ loom/
     ├── 08-LOOM-LARGESCENE.md         # 规模验收样本（可编译子集）
     ├── 09-LOOM-CODING-STYLE.md       # 命名、格式与接口约束
     ├── 10-LOOM-LIBRARY-STRUCTURE.md  # 核心/辅助库拆分与依赖边界
+    ├── 11-LOOM-UI.md                 # UI 辅助库设计（基于 uwe::ui 移植）
     └── adr/
         └── README.md              # ADR-001..018 索引
 ```
@@ -223,6 +224,7 @@ loom/
 | `08-LOOM-LARGESCENE.md` | L1 / 实现者 | 规模验收样本（可编译子集；G1 ~ G6 已关闭，见 07 §13.3） |
 | `09-LOOM-CODING-STYLE.md` | 实现者 | 命名、格式、接口约束与迁移规则 |
 | `10-LOOM-LIBRARY-STRUCTURE.md` | 实现者 / 集成者 | 核心与辅助库的职责边界、依赖矩阵与构建规则 |
+| `11-LOOM-UI.md` | UI 实现者 / 集成者 | `loom_ui` 的移植设计、渲染/文本/输入/资源适配与验收 |
 | `adr/` | 实现者 | 决策及其论证 |
 
 **冻结门槛**（全部满足才可进入“纯虚头文件 + 契约测试”阶段）：
