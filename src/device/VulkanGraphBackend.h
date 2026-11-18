@@ -34,11 +34,14 @@ public:
     void transition(CommandBuffer& command_buffer, const void* token,
                     bool is_buffer, GraphResourceUsage from,
                     GraphResourceUsage to) override;
+    GraphResourceUsage lastUsage(const void* token,
+                                 bool is_buffer) const override;
 
     bool beginPass(
         CommandBuffer& command_buffer, bool swapchain, const void* color,
-        const void* depth,
-        std::span<const void*> input_attachments = {}) override;
+        const void* depth, std::span<const void*> input_attachments = {},
+        LoadOp color_load_op = LoadOp::Clear,
+        LoadOp depth_load_op = LoadOp::Clear) override;
     bool beginMultiPass(CommandBuffer& command_buffer,
                         std::span<const SubpassBeginInfo> subpasses,
                         const void* depth) override;
@@ -73,11 +76,14 @@ private:
     void destroyTextureData(TextureData& data) noexcept;
     void destroyBufferData(BufferData& data) noexcept;
     void destroyFramebuffers() noexcept;
+    void destroyMultiFramebuffers() noexcept;
     VkRenderPass getOrCreateRenderPass(VkFormat color_format,
                                        VkFormat depth_format, bool has_color,
                                        bool has_depth,
                                        const std::vector<VkFormat>&
-                                           input_formats);
+                                           input_formats,
+                                       VkAttachmentLoadOp color_load_op,
+                                       VkAttachmentLoadOp depth_load_op);
     VkFramebuffer getOrCreateFramebuffer(
         VkRenderPass render_pass, VkImageView color_view,
         VkImageView depth_view, const std::vector<VkImageView>& input_views,
@@ -89,20 +95,26 @@ private:
                              VkAccessFlags dst_access);
 
     using RenderPassKey =
-        std::tuple<VkFormat, VkFormat, bool, bool, std::vector<VkFormat>>;
+        std::tuple<VkFormat, VkFormat, bool, bool, std::vector<VkFormat>,
+                   VkAttachmentLoadOp, VkAttachmentLoadOp>;
     using FramebufferKey =
         std::tuple<VkImageView, VkImageView, VkRenderPass,
                    std::vector<VkImageView>>;
+    using MultiFramebufferKey =
+        std::tuple<VkRenderPass, std::vector<VkImageView>, uint32_t,
+                   uint32_t>;
 
     VulkanContext& context_;
     std::unordered_map<const void*, TextureData> textures_;
     std::unordered_map<const void*, BufferData> buffers_;
     std::map<RenderPassKey, VkRenderPass> render_passes_;
     std::map<FramebufferKey, VkFramebuffer> framebuffers_;
+    std::map<MultiFramebufferKey, VkFramebuffer> multi_framebuffers_;
     VkRenderPass active_render_pass_ = VK_NULL_HANDLE;
     VkRenderPass multi_subpass_render_pass_ = VK_NULL_HANDLE;
     VkFramebuffer multi_subpass_framebuffer_ = VK_NULL_HANDLE;
     uint32_t     multi_subpass_index_ = 0;
+    std::vector<std::vector<VkFormat>> multi_subpass_color_formats_;
     VkRenderPass cached_multi_render_pass_ = VK_NULL_HANDLE;
     VkFramebuffer cached_multi_framebuffer_ = VK_NULL_HANDLE;
     std::vector<const void*> cached_multi_signature_;
@@ -117,6 +129,7 @@ private:
     uint32_t current_image_ = 0;
     bool     rendering_active_ = false;
     bool     active_is_swapchain_ = false;
+    bool     active_uses_legacy_pass_ = false;
     bool     present_prepared_ = false;
 };
 

@@ -8,6 +8,7 @@
 #include <loom/RenderGraph.h>
 #include <loom/ResourceDesc.h>
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -59,6 +60,7 @@ struct MaterialGpuData {
     void* descriptor_set = nullptr;
     std::vector<MaterialSampler> samplers;
     std::vector<MaterialUniformBuffer> uniform_buffers;
+    std::shared_ptr<std::atomic<uint32_t>> uniform_slice_cursor;
     std::vector<DescriptorCacheEntry>  bound_images;
     std::vector<DescriptorCacheEntry>  bound_input_attachments;
     std::vector<DescriptorCacheEntry>  bound_storage;

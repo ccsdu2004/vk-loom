@@ -16,6 +16,11 @@
 namespace loom::detail {
 namespace {
 
+VkAttachmentLoadOp toVkLoadOp(LoadOp op) noexcept {
+    return op == LoadOp::Load ? VK_ATTACHMENT_LOAD_OP_LOAD
+                              : VK_ATTACHMENT_LOAD_OP_CLEAR;
+}
+
 VkImageLayout layoutFor(GraphResourceUsage usage,
                         VkImageAspectFlags aspect) noexcept {
     switch (usage) {
@@ -108,28 +113,13 @@ VulkanGraphBackend::~VulkanGraphBackend() {
         vkDeviceWaitIdle(context_.device());
     }
     destroyFramebuffers();
-    if (cached_multi_framebuffer_ != VK_NULL_HANDLE) {
-        vkDestroyFramebuffer(context_.device(), cached_multi_framebuffer_,
-                             nullptr);
-        cached_multi_framebuffer_ = VK_NULL_HANDLE;
-    }
+    destroyMultiFramebuffers();
     if (cached_multi_render_pass_ != VK_NULL_HANDLE) {
         vkDestroyRenderPass(context_.device(), cached_multi_render_pass_,
                             nullptr);
         cached_multi_render_pass_ = VK_NULL_HANDLE;
     }
     cached_multi_signature_.clear();
-    for (const RetiredMultiPass& retired : retired_multi_passes_) {
-        if (retired.framebuffer != VK_NULL_HANDLE) {
-            vkDestroyFramebuffer(context_.device(), retired.framebuffer,
-                                 nullptr);
-        }
-        if (retired.render_pass != VK_NULL_HANDLE) {
-            vkDestroyRenderPass(context_.device(), retired.render_pass,
-                                nullptr);
-        }
-    }
-    retired_multi_passes_.clear();
     for (auto& [token, texture] : textures_) {
         if (token != nullptr) {
             static_cast<Texture*>(const_cast<void*>(token))
@@ -161,18 +151,29 @@ void VulkanGraphBackend::destroyFramebuffers() noexcept {
     framebuffers_.clear();
 }
 
+void VulkanGraphBackend::destroyMultiFramebuffers() noexcept {
+    if (context_.device() != VK_NULL_HANDLE) {
+        for (auto& [key, framebuffer] : multi_framebuffers_) {
+            (void)key;
+            vkDestroyFramebuffer(context_.device(), framebuffer, nullptr);
+        }
+    }
+    multi_framebuffers_.clear();
+}
+
 VkRenderPass VulkanGraphBackend::getOrCreateRenderPass(
     VkFormat color_format, VkFormat depth_format, bool has_color,
-    bool has_depth, const std::vector<VkFormat>& input_formats) {
+    bool has_depth, const std::vector<VkFormat>& input_formats,
+    VkAttachmentLoadOp color_load_op, VkAttachmentLoadOp depth_load_op) {
     const RenderPassKey key{color_format, depth_format, has_color, has_depth,
-                            input_formats};
+                            input_formats, color_load_op, depth_load_op};
     auto found = render_passes_.find(key);
     if (found != render_passes_.end()) {
         return found->second;
     }
     const VkRenderPass render_pass = createLegacyRenderPass(
         context_.device(), color_format, depth_format, has_color, has_depth,
-        input_formats);
+        input_formats, color_load_op, depth_load_op);
     if (render_pass != VK_NULL_HANDLE) {
         render_passes_.emplace(key, render_pass);
     }
@@ -419,6 +420,7 @@ void VulkanGraphBackend::destroyTexture(const void* token) noexcept {
         vkDeviceWaitIdle(context_.device());
     }
     destroyFramebuffers();
+    destroyMultiFramebuffers();
     if (token != nullptr) {
         auto* texture = static_cast<Texture*>(const_cast<void*>(token));
         texture->setNativeView(nullptr);
@@ -457,9 +459,8 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
         return;
     }
 
-    // `from` is the graph-plan value for this compile. The backend keeps its
-    // own cross-frame state because the plan restarts from Undefined each time.
-    (void)from;
+    // planBarriers() seeds its state from lastUsage(), so the backend's
+    // tracked state is authoritative and stays in sync with the plan.
     const VkPipelineStageFlags destination_stage = stagesFor(to);
 
     if (is_buffer) {
@@ -498,6 +499,18 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
     data.last_usage = to;
 }
 
+GraphResourceUsage VulkanGraphBackend::lastUsage(const void* token,
+                                                 bool is_buffer) const {
+    if (is_buffer) {
+        const auto found = buffers_.find(token);
+        return found == buffers_.end() ? GraphResourceUsage::Undefined
+                                       : found->second.last_usage;
+    }
+    const auto found = textures_.find(token);
+    return found == textures_.end() ? GraphResourceUsage::Undefined
+                                    : found->second.last_usage;
+}
+
 void VulkanGraphBackend::transitionSwapchain(
     CommandBuffer& command_buffer, VkImageLayout new_layout,
     VkAccessFlags src_access, VkPipelineStageFlags src_stage,
@@ -528,7 +541,8 @@ void VulkanGraphBackend::transitionSwapchain(
 
 bool VulkanGraphBackend::beginPass(
     CommandBuffer& command_buffer, bool swapchain, const void* color,
-    const void* depth, std::span<const void*> input_attachments) {
+    const void* depth, std::span<const void*> input_attachments,
+    LoadOp color_load_op, LoadOp depth_load_op) {
     if (rendering_active_) {
         return false;
     }
@@ -615,7 +629,8 @@ bool VulkanGraphBackend::beginPass(
         const bool has_depth = depth_view != VK_NULL_HANDLE;
         const VkRenderPass render_pass = getOrCreateRenderPass(
             color_format, depth_format, has_color, has_depth,
-            input_formats);
+            input_formats, toVkLoadOp(color_load_op),
+            toVkLoadOp(depth_load_op));
         if (render_pass == VK_NULL_HANDLE) {
             return false;
         }
@@ -669,6 +684,7 @@ bool VulkanGraphBackend::beginPass(
 
         rendering_active_ = true;
         active_is_swapchain_ = swapchain;
+        active_uses_legacy_pass_ = true;
         active_render_pass_ = render_pass;
         return true;
     }
@@ -678,7 +694,7 @@ bool VulkanGraphBackend::beginPass(
         VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     color_attachment.imageView = color_view;
     color_attachment.imageLayout = color_layout;
-    color_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    color_attachment.loadOp = toVkLoadOp(color_load_op);
     color_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     color_attachment.clearValue.color = {{0.08f, 0.09f, 0.12f, 1.0f}};
 
@@ -687,7 +703,7 @@ bool VulkanGraphBackend::beginPass(
         VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     depth_attachment.imageView = depth_view;
     depth_attachment.imageLayout = depth_layout;
-    depth_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    depth_attachment.loadOp = toVkLoadOp(depth_load_op);
     depth_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     depth_attachment.clearValue.depthStencil.depth = 1.0f;
     depth_attachment.clearValue.depthStencil.stencil = 0;
@@ -728,6 +744,7 @@ bool VulkanGraphBackend::beginPass(
 
     rendering_active_ = true;
     active_is_swapchain_ = swapchain;
+    active_uses_legacy_pass_ = false;
     return true;
 }
 
@@ -756,14 +773,16 @@ bool VulkanGraphBackend::beginMultiPass(
         bool          swapchain = false;
         VkImageView   view = VK_NULL_HANDLE;
         VkFormat      format = VK_FORMAT_UNDEFINED;
+        VkAttachmentLoadOp load_op = VK_ATTACHMENT_LOAD_OP_CLEAR;
     };
     std::vector<ColorAttachment> color_attachments;
     std::unordered_map<const void*, uint32_t> color_indices;
     uint32_t swapchain_index = ~0u;
     bool swapchain_transitioned = false;
 
-    auto resolve_color = [&](const SubpassBeginInfo& info) -> uint32_t {
-        if (info.swapchain) {
+    auto resolve_color = [&](const void* token, bool swapchain,
+                             LoadOp load_op) -> uint32_t {
+        if (swapchain) {
             if (swapchain_index == ~0u) {
                 if (!swapchain_transitioned) {
                     transitionSwapchain(
@@ -778,42 +797,56 @@ bool VulkanGraphBackend::beginMultiPass(
                 attachment.swapchain = true;
                 attachment.view = context_.imageViews()[current_image_];
                 attachment.format = context_.swapchainFormat();
+                attachment.load_op = toVkLoadOp(load_op);
                 swapchain_index =
                     static_cast<uint32_t>(color_attachments.size());
                 color_attachments.push_back(attachment);
             }
             return swapchain_index;
         }
-        if (info.color == nullptr) {
+        if (token == nullptr) {
             return ~0u;
         }
-        auto existing = color_indices.find(info.color);
+        auto existing = color_indices.find(token);
         if (existing != color_indices.end()) {
             return existing->second;
         }
-        auto found = textures_.find(info.color);
+        auto found = textures_.find(token);
         if (found == textures_.end()) {
             return ~0u;
         }
         ColorAttachment attachment;
-        attachment.token = info.color;
+        attachment.token = token;
         attachment.view = found->second.view;
         attachment.format = found->second.format;
+        attachment.load_op = toVkLoadOp(load_op);
         const uint32_t index =
             static_cast<uint32_t>(color_attachments.size());
         color_attachments.push_back(attachment);
-        color_indices[info.color] = index;
+        color_indices[token] = index;
         return index;
     };
 
     std::vector<std::vector<uint32_t>> subpass_colors;
     subpass_colors.reserve(subpasses.size());
     for (const SubpassBeginInfo& info : subpasses) {
-        const uint32_t index = resolve_color(info);
-        if (index == ~0u && !info.swapchain && info.color == nullptr) {
+        std::vector<uint32_t> colors;
+        if (info.swapchain) {
+            colors.push_back(
+                resolve_color(nullptr, true, info.color_load_op));
+        }
+        for (const void* token : info.colors) {
+            const uint32_t index =
+                resolve_color(token, false, info.color_load_op);
+            if (index == ~0u) {
+                return false;
+            }
+            colors.push_back(index);
+        }
+        if (colors.empty()) {
             return false;
         }
-        subpass_colors.push_back({index});
+        subpass_colors.push_back(std::move(colors));
     }
     if (color_attachments.empty() && depth_token == nullptr) {
         return false;
@@ -897,24 +930,25 @@ bool VulkanGraphBackend::beginMultiPass(
         VkAttachmentDescription attachment{};
         attachment.format = color.format;
         attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        attachment.loadOp = color.load_op;
         attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        attachment.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         attachment.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         attachments.push_back(attachment);
     }
     if (depth_view != VK_NULL_HANDLE) {
         const bool stencil = hasStencilComponent(depth_format);
+        const VkAttachmentLoadOp depth_load =
+            toVkLoadOp(subpasses.front().depth_load_op);
         VkAttachmentDescription attachment{};
         attachment.format = depth_format;
         attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        attachment.loadOp = depth_load;
         attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         attachment.stencilLoadOp =
-            stencil ? VK_ATTACHMENT_LOAD_OP_CLEAR
-                    : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            stencil ? depth_load : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         attachment.stencilStoreOp =
             stencil ? VK_ATTACHMENT_STORE_OP_STORE
                     : VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -1032,23 +1066,38 @@ bool VulkanGraphBackend::beginMultiPass(
     }
 
     std::vector<const void*> signature;
-    signature.reserve(subpasses.size() * 4 + color_attachments.size() + 2);
+    signature.reserve(subpasses.size() * 4 + color_attachments.size() * 2 + 3);
     for (const ColorAttachment& color : color_attachments) {
         signature.push_back(reinterpret_cast<const void*>(
             static_cast<uintptr_t>(color.format) + 1));
+        signature.push_back(reinterpret_cast<const void*>(
+            static_cast<uintptr_t>(color.load_op) + 1));
     }
     for (const SubpassBeginInfo& info : subpasses) {
         signature.push_back(
             info.swapchain ? reinterpret_cast<const void*>(uintptr_t{1})
                            : nullptr);
-        signature.push_back(info.color);
+        signature.push_back(reinterpret_cast<const void*>(
+            static_cast<uintptr_t>(info.color_load_op) + 1));
+        signature.push_back(reinterpret_cast<const void*>(
+            static_cast<uintptr_t>(info.depth_load_op) + 1));
+        for (const void* color : info.colors) {
+            signature.push_back(color);
+        }
+        signature.push_back(nullptr);
         for (const void* input : info.inputs) {
             signature.push_back(input);
         }
+        signature.push_back(nullptr);
     }
     signature.push_back(depth_token);
     signature.push_back(reinterpret_cast<const void*>(
         static_cast<uintptr_t>(depth_format) + 1));
+    signature.push_back(reinterpret_cast<const void*>(
+        static_cast<uintptr_t>(depth_view != VK_NULL_HANDLE
+                                   ? subpasses.front().depth_load_op
+                                   : LoadOp::Clear) +
+        1));
 
     VkRenderPass render_pass = cached_multi_render_pass_;
     const bool reuse = render_pass != VK_NULL_HANDLE &&
@@ -1056,14 +1105,7 @@ bool VulkanGraphBackend::beginMultiPass(
     if (!reuse) {
         if (cached_multi_render_pass_ != VK_NULL_HANDLE) {
             vkDeviceWaitIdle(context_.device());
-            for (const RetiredMultiPass& retired :
-                 retired_multi_passes_) {
-                if (retired.framebuffer != VK_NULL_HANDLE) {
-                    vkDestroyFramebuffer(context_.device(),
-                                         retired.framebuffer, nullptr);
-                }
-            }
-            retired_multi_passes_.clear();
+            destroyMultiFramebuffers();
             vkDestroyRenderPass(context_.device(),
                                 cached_multi_render_pass_, nullptr);
             cached_multi_render_pass_ = VK_NULL_HANDLE;
@@ -1113,10 +1155,19 @@ bool VulkanGraphBackend::beginMultiPass(
     framebuffer_info.width = width;
     framebuffer_info.height = height;
     framebuffer_info.layers = 1;
+
+    const MultiFramebufferKey framebuffer_key{
+        render_pass, framebuffer_attachments, width, height};
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
-    if (vkCreateFramebuffer(context_.device(), &framebuffer_info, nullptr,
-                            &framebuffer) != VK_SUCCESS) {
-        return false;
+    const auto cached = multi_framebuffers_.find(framebuffer_key);
+    if (cached != multi_framebuffers_.end()) {
+        framebuffer = cached->second;
+    } else {
+        if (vkCreateFramebuffer(context_.device(), &framebuffer_info,
+                                nullptr, &framebuffer) != VK_SUCCESS) {
+            return false;
+        }
+        multi_framebuffers_.emplace(framebuffer_key, framebuffer);
     }
 
     std::vector<VkClearValue> clear_values(attachments.size());
@@ -1139,12 +1190,19 @@ bool VulkanGraphBackend::beginMultiPass(
     vkCmdBeginRenderPass(native, &begin_info, VK_SUBPASS_CONTENTS_INLINE);
 
     bool has_swapchain = false;
-    VkFormat first_format = VK_FORMAT_UNDEFINED;
     for (const ColorAttachment& color : color_attachments) {
         has_swapchain = has_swapchain || color.swapchain;
-        if (first_format == VK_FORMAT_UNDEFINED) {
-            first_format = color.format;
+    }
+
+    multi_subpass_color_formats_.clear();
+    multi_subpass_color_formats_.reserve(subpass_colors.size());
+    for (const std::vector<uint32_t>& indices : subpass_colors) {
+        std::vector<VkFormat> formats;
+        formats.reserve(indices.size());
+        for (uint32_t index : indices) {
+            formats.push_back(color_attachments[index].format);
         }
+        multi_subpass_color_formats_.push_back(std::move(formats));
     }
 
     if (auto* vk_command_buffer =
@@ -1152,7 +1210,12 @@ bool VulkanGraphBackend::beginMultiPass(
         vk_command_buffer->setRenderingActive(true);
         vk_command_buffer->setDepthAttachment(depth_view != VK_NULL_HANDLE,
                                               depth_format);
-        vk_command_buffer->setColorAttachmentFormat(first_format);
+        if (!multi_subpass_color_formats_.empty()) {
+            vk_command_buffer->setColorAttachmentFormats(
+                multi_subpass_color_formats_.front());
+        } else {
+            vk_command_buffer->setColorAttachmentFormat(VK_FORMAT_UNDEFINED);
+        }
         vk_command_buffer->setActiveRenderPass(render_pass, 0);
     }
 
@@ -1170,6 +1233,7 @@ bool VulkanGraphBackend::beginMultiPass(
 
     rendering_active_ = true;
     active_is_swapchain_ = has_swapchain;
+    active_uses_legacy_pass_ = true;
     active_render_pass_ = render_pass;
     multi_subpass_render_pass_ = render_pass;
     multi_subpass_framebuffer_ = framebuffer;
@@ -1190,6 +1254,12 @@ void VulkanGraphBackend::nextSubpass(CommandBuffer& command_buffer) {
     ++multi_subpass_index_;
     if (auto* vk_command_buffer =
             dynamic_cast<VulkanCommandBuffer*>(&command_buffer)) {
+        if (multi_subpass_index_ < multi_subpass_color_formats_.size()) {
+            vk_command_buffer->setColorAttachmentFormats(
+                multi_subpass_color_formats_[multi_subpass_index_]);
+        } else {
+            vk_command_buffer->setColorAttachmentFormat(VK_FORMAT_UNDEFINED);
+        }
         vk_command_buffer->setActiveRenderPass(multi_subpass_render_pass_,
                                                multi_subpass_index_);
     }
@@ -1203,10 +1273,10 @@ void VulkanGraphBackend::endPass(CommandBuffer& command_buffer) {
     EscapeHatch escape = command_buffer.escapeHatch();
     auto native = reinterpret_cast<VkCommandBuffer>(escape.command_buffer());
     if (native != VK_NULL_HANDLE) {
-        if (context_.supportsDynamicRendering()) {
-            context_.cmdEndRendering()(native);
-        } else {
+        if (active_uses_legacy_pass_) {
             vkCmdEndRenderPass(native);
+        } else {
+            context_.cmdEndRendering()(native);
         }
     }
     if (auto* vk_command_buffer =
@@ -1217,16 +1287,14 @@ void VulkanGraphBackend::endPass(CommandBuffer& command_buffer) {
         vk_command_buffer->setActiveRenderPass(VK_NULL_HANDLE, 0);
     }
 
-    if (multi_subpass_framebuffer_ != VK_NULL_HANDLE) {
-        retired_multi_passes_.push_back(
-            {VK_NULL_HANDLE, multi_subpass_framebuffer_, frame_counter_});
-    }
     multi_subpass_render_pass_ = VK_NULL_HANDLE;
     multi_subpass_framebuffer_ = VK_NULL_HANDLE;
     multi_subpass_index_ = 0;
+    multi_subpass_color_formats_.clear();
 
     active_render_pass_ = VK_NULL_HANDLE;
     rendering_active_ = false;
+    active_uses_legacy_pass_ = false;
     if (active_is_swapchain_) {
         transitionSwapchain(
             command_buffer, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
@@ -1289,34 +1357,21 @@ void VulkanGraphBackend::preparePresent(CommandBuffer& command_buffer,
 
 void VulkanGraphBackend::onSwapchainRecreated() {
     destroyFramebuffers();
-    if (cached_multi_framebuffer_ != VK_NULL_HANDLE) {
-        vkDestroyFramebuffer(context_.device(), cached_multi_framebuffer_,
-                             nullptr);
-        cached_multi_framebuffer_ = VK_NULL_HANDLE;
-    }
+    destroyMultiFramebuffers();
     if (cached_multi_render_pass_ != VK_NULL_HANDLE) {
         vkDestroyRenderPass(context_.device(), cached_multi_render_pass_,
                             nullptr);
         cached_multi_render_pass_ = VK_NULL_HANDLE;
     }
     cached_multi_signature_.clear();
-    for (const RetiredMultiPass& retired : retired_multi_passes_) {
-        if (retired.framebuffer != VK_NULL_HANDLE) {
-            vkDestroyFramebuffer(context_.device(), retired.framebuffer,
-                                 nullptr);
-        }
-        if (retired.render_pass != VK_NULL_HANDLE) {
-            vkDestroyRenderPass(context_.device(), retired.render_pass,
-                                nullptr);
-        }
-    }
-    retired_multi_passes_.clear();
     swapchain_layouts_.assign(context_.imageCount(),
                               VK_IMAGE_LAYOUT_UNDEFINED);
     current_image_ = 0;
     rendering_active_ = false;
     active_is_swapchain_ = false;
+    active_uses_legacy_pass_ = false;
     present_prepared_ = false;
+    multi_subpass_color_formats_.clear();
 
     struct PendingTexture {
         const void* token = nullptr;
@@ -1359,23 +1414,6 @@ void VulkanGraphBackend::onSwapchainRecreated() {
 }
 
 void VulkanGraphBackend::setFrameImage(uint32_t image_index) {
-    ++frame_counter_;
-    for (auto it = retired_multi_passes_.begin();
-         it != retired_multi_passes_.end();) {
-        if (it->frame + 2 <= frame_counter_) {
-            if (it->framebuffer != VK_NULL_HANDLE) {
-                vkDestroyFramebuffer(context_.device(), it->framebuffer,
-                                     nullptr);
-            }
-            if (it->render_pass != VK_NULL_HANDLE) {
-                vkDestroyRenderPass(context_.device(), it->render_pass,
-                                    nullptr);
-            }
-            it = retired_multi_passes_.erase(it);
-        } else {
-            ++it;
-        }
-    }
     if (image_index != current_image_) {
         current_image_ = image_index;
         present_prepared_ = false;

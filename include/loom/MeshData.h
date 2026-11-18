@@ -82,6 +82,15 @@ MeshData fromPositionsNormalsTexcoordsTangents(
     std::span<const glm::vec4> tangents);
 
 template <typename V>
+Expected<MeshData, Error> tryFromInterleaved(std::span<const V> vertices,
+                                             VertexLayout layout);
+
+template <typename V>
+Expected<MeshData, Error> tryFromInterleavedIndexed(
+    std::span<const V> vertices, std::span<const uint32_t> indices,
+    VertexLayout layout);
+
+template <typename V>
 MeshData fromInterleaved(std::span<const V> vertices, VertexLayout layout);
 
 template <typename V>
@@ -92,22 +101,29 @@ MeshData fromInterleavedIndexed(std::span<const V> vertices,
 }  // namespace mesh_data
 
 template <typename V>
-MeshData mesh_data::fromInterleaved(std::span<const V> vertices, VertexLayout layout) {
+Expected<MeshData, Error> mesh_data::tryFromInterleaved(
+    std::span<const V> vertices, VertexLayout layout) {
     static_assert(std::is_trivially_copyable_v<V>,
-                  "fromInterleaved requires a trivially copyable vertex type");
+                  "tryFromInterleaved requires a trivially copyable vertex type");
 
     MeshData result;
     result.layout = std::move(layout);
 
-    if (result.layout.stride == 0 || sizeof(V) > result.layout.stride) {
-        return {};
+    if (result.layout.stride == 0) {
+        return Error{Error::Code::InvalidMeshStride,
+                     "vertex stride is zero"};
+    }
+    if (sizeof(V) > result.layout.stride) {
+        return Error{Error::Code::InvalidMeshStride,
+                     "vertex type exceeds the declared stride"};
     }
 
     result.vertex_data.resize(vertices.size() * result.layout.stride);
 
     if (sizeof(V) == result.layout.stride) {
         if (!vertices.empty()) {
-            std::memcpy(result.vertex_data.data(), vertices.data(), result.vertex_data.size());
+            std::memcpy(result.vertex_data.data(), vertices.data(),
+                        result.vertex_data.size());
         }
     } else {
         for (std::size_t i = 0; i < vertices.size(); ++i) {
@@ -119,22 +135,41 @@ MeshData mesh_data::fromInterleaved(std::span<const V> vertices, VertexLayout la
     result.local_bounds =
         detail::computeBoundsFromVertices(result.vertex_data, result.layout);
 
-    if (!result.validate()) {
-        return {};
+    if (auto valid = result.validate(); !valid) {
+        return valid.error();
     }
     return result;
 }
 
 template <typename V>
-MeshData mesh_data::fromInterleavedIndexed(std::span<const V> vertices,
-                                           std::span<const uint32_t> indices,
-                                           VertexLayout layout) {
-    MeshData result = fromInterleaved(vertices, std::move(layout));
-    result.indices.assign(indices.begin(), indices.end());
-    if (!result.validate()) {
-        return {};
+Expected<MeshData, Error> mesh_data::tryFromInterleavedIndexed(
+    std::span<const V> vertices, std::span<const uint32_t> indices,
+    VertexLayout layout) {
+    auto result = tryFromInterleaved(vertices, std::move(layout));
+    if (!result) {
+        return result.error();
+    }
+    result->indices.assign(indices.begin(), indices.end());
+    if (auto valid = result->validate(); !valid) {
+        return valid.error();
     }
     return result;
+}
+
+template <typename V>
+MeshData mesh_data::fromInterleaved(std::span<const V> vertices,
+                                    VertexLayout layout) {
+    auto result = tryFromInterleaved(vertices, std::move(layout));
+    return result ? std::move(*result) : MeshData{};
+}
+
+template <typename V>
+MeshData mesh_data::fromInterleavedIndexed(
+    std::span<const V> vertices, std::span<const uint32_t> indices,
+    VertexLayout layout) {
+    auto result = tryFromInterleavedIndexed(vertices, indices,
+                                            std::move(layout));
+    return result ? std::move(*result) : MeshData{};
 }
 
 }  // namespace loom

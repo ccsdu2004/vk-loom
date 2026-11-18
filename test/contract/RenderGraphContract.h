@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -142,6 +143,21 @@ public:
             loom::detail::GraphResourceUsage::Undefined;
     };
 
+    struct PassBegin {
+        bool                     swapchain = false;
+        const void*              color = nullptr;
+        const void*              depth = nullptr;
+        std::vector<const void*> inputs;
+        loom::LoadOp             color_load_op = loom::LoadOp::Clear;
+        loom::LoadOp             depth_load_op = loom::LoadOp::Clear;
+    };
+
+    struct MultiPassBegin {
+        std::vector<loom::detail::SubpassBeginInfo> subpasses;
+        const void*                                 depth = nullptr;
+    };
+
+
     bool createTexture(const void* token,
                        const loom::TextureDesc&) override {
         ++textures_created;
@@ -178,12 +194,53 @@ public:
         transitions.push_back(Transition{token, buffer, from, to});
     }
 
+    loom::detail::GraphResourceUsage lastUsage(
+        const void* token, bool is_buffer) const override {
+        (void)is_buffer;
+        const auto found = last_usages.find(token);
+        return found == last_usages.end()
+                   ? loom::detail::GraphResourceUsage::Undefined
+                   : found->second;
+    }
+
+    bool beginPass(loom::CommandBuffer&, bool swapchain, const void* color,
+                   const void* depth,
+                   std::span<const void*> input_attachments,
+                   loom::LoadOp color_load_op,
+                   loom::LoadOp depth_load_op) override {
+        PassBegin begin;
+        begin.swapchain = swapchain;
+        begin.color = color;
+        begin.depth = depth;
+        begin.inputs.assign(input_attachments.begin(),
+                            input_attachments.end());
+        begin.color_load_op = color_load_op;
+        begin.depth_load_op = depth_load_op;
+        pass_begins.push_back(std::move(begin));
+        return true;
+    }
+
+    bool beginMultiPass(
+        loom::CommandBuffer&,
+        std::span<const loom::detail::SubpassBeginInfo> subpasses,
+        const void* depth) override {
+        multi_pass_begins.push_back(MultiPassBegin{
+            std::vector<loom::detail::SubpassBeginInfo>(subpasses.begin(),
+                                                        subpasses.end()),
+            depth});
+        return true;
+    }
+
     int textures_created = 0;
     int textures_destroyed = 0;
     int buffers_created = 0;
     int buffers_destroyed = 0;
     std::vector<const void*> tokens;
     std::vector<Transition> transitions;
+    std::unordered_map<const void*, loom::detail::GraphResourceUsage>
+        last_usages;
+    std::vector<PassBegin> pass_begins;
+    std::vector<MultiPassBegin> multi_pass_begins;
 };
 
 loom::RenderGraph makeGraph(CountingSubmitPolicy& policy,
@@ -533,6 +590,38 @@ TEST(RenderGraph, DepthAndBufferBarriersArePlanned) {
     EXPECT_NE(json.find("shader_read"), std::string::npos);
 }
 
+TEST(RenderGraph, PlansBarriersFromBackendLastUsage) {
+    CountingSubmitPolicy policy;
+    RecordingGraphBackend backend;
+    auto graph = makeGraph(policy, &backend);
+    NullCommandBuffer command_buffer;
+
+    loom::TextureHandle color;
+    graph.addPass("sample", [&](loom::PassBuilder& builder) {
+        color = builder.createTexture("color", loom::TextureDesc{});
+        builder.read(loom::ResourceHandle{color});
+        builder.writeSwapchain();
+    });
+    ASSERT_TRUE(color);
+
+    backend.last_usages[color.get()] =
+        loom::detail::GraphResourceUsage::ColorAttachment;
+    ASSERT_TRUE(graph.compile());
+
+    const std::string json = graph.exportJson();
+    EXPECT_NE(json.find("\"from\": \"color_attachment\""),
+              std::string::npos);
+    EXPECT_NE(json.find("\"to\": \"sampled\""), std::string::npos);
+
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+
+    ASSERT_EQ(backend.transitions.size(), 1u);
+    EXPECT_EQ(backend.transitions[0].from,
+              loom::detail::GraphResourceUsage::ColorAttachment);
+    EXPECT_EQ(backend.transitions[0].to,
+              loom::detail::GraphResourceUsage::Sampled);
+}
+
 TEST(RenderGraph, ClearInvalidatesGraph) {
     CountingSubmitPolicy policy;
     auto graph = makeGraph(policy);
@@ -568,4 +657,68 @@ TEST(RenderGraph, ForwardsIndirectDrawToSubmitPolicy) {
     EXPECT_TRUE(policy.gpu_culled);
     EXPECT_EQ(policy.indirect_stride, 20u);
     EXPECT_EQ(policy.indirect_commands.get(), &commands);
+}
+
+TEST(RenderGraph, ForwardsLoadOpsToBackend) {
+    CountingSubmitPolicy policy;
+    RecordingGraphBackend backend;
+    auto graph = makeGraph(policy, &backend);
+    NullCommandBuffer command_buffer;
+
+    graph.addPass("forward", [](loom::PassBuilder& builder) {
+        builder.createDepth("depth", loom::DepthDesc{});
+        builder.writeSwapchain();
+        builder.setLoadOp(loom::LoadOp::Load, loom::LoadOp::Load);
+    });
+    ASSERT_TRUE(graph.compile());
+
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+
+    ASSERT_EQ(backend.pass_begins.size(), 1u);
+    EXPECT_EQ(backend.pass_begins[0].color_load_op, loom::LoadOp::Load);
+    EXPECT_EQ(backend.pass_begins[0].depth_load_op, loom::LoadOp::Load);
+}
+
+TEST(RenderGraph, ForwardsSubpassColorsAndLoadOps) {
+    CountingSubmitPolicy policy;
+    RecordingGraphBackend backend;
+    auto graph = makeGraph(policy, &backend);
+    graph.setRequireSwapchain(false);
+    NullCommandBuffer command_buffer;
+
+    loom::TextureHandle gbuffer_a;
+    loom::TextureHandle gbuffer_b;
+    loom::TextureHandle gbuffer_c;
+    loom::TextureHandle depth;
+    graph.addPass("gbuffer", [&](loom::PassBuilder& builder) {
+        gbuffer_a = builder.createTexture("a", loom::TextureDesc{});
+        gbuffer_b = builder.createTexture("b", loom::TextureDesc{});
+        gbuffer_c = builder.createTexture("c", loom::TextureDesc{});
+        depth = builder.createDepth("depth", loom::DepthDesc{});
+        builder.write(loom::ResourceHandle{depth});
+
+        std::vector<loom::SubpassDesc> subpasses(2);
+        subpasses[0].colors = {gbuffer_a, gbuffer_b};
+        subpasses[0].color_load_op = loom::LoadOp::Load;
+        subpasses[0].depth_load_op = loom::LoadOp::Load;
+        subpasses[1].colors = {gbuffer_c};
+        subpasses[1].color_load_op = loom::LoadOp::Load;
+        subpasses[1].depth_load_op = loom::LoadOp::Load;
+        builder.setSubpasses(std::move(subpasses));
+    });
+    ASSERT_TRUE(graph.compile());
+
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+
+    ASSERT_EQ(backend.multi_pass_begins.size(), 1u);
+    const auto& begin = backend.multi_pass_begins[0];
+    EXPECT_EQ(begin.depth, depth.get());
+    ASSERT_EQ(begin.subpasses.size(), 2u);
+    ASSERT_EQ(begin.subpasses[0].colors.size(), 2u);
+    EXPECT_EQ(begin.subpasses[0].colors[0], gbuffer_a.get());
+    EXPECT_EQ(begin.subpasses[0].colors[1], gbuffer_b.get());
+    EXPECT_EQ(begin.subpasses[0].color_load_op, loom::LoadOp::Load);
+    EXPECT_EQ(begin.subpasses[0].depth_load_op, loom::LoadOp::Load);
+    ASSERT_EQ(begin.subpasses[1].colors.size(), 1u);
+    EXPECT_EQ(begin.subpasses[1].colors[0], gbuffer_c.get());
 }

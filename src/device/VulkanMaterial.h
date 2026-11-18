@@ -8,8 +8,8 @@
 
 namespace loom::detail {
 
-// Per-frame ring of uniform slices so every bind sees a stable copy while
-// previous draws/frames may still be in flight.
+// Ring of uniform slices so every bind sees a stable copy while previous
+// draws/frames or parallel command buffer recordings may still be in flight.
 inline constexpr uint32_t kUniformBufferSlices = 1024;
 
 class VulkanContext;

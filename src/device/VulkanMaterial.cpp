@@ -609,6 +609,8 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     }
 
     MaterialGpuData gpu;
+    gpu.uniform_slice_cursor =
+        std::make_shared<std::atomic<uint32_t>>(0);
     gpu.vertex_shader = reinterpret_cast<void*>(vertex_module);
     gpu.fragment_shader = reinterpret_cast<void*>(fragment_module);
     gpu.compute_shader = reinterpret_cast<void*>(compute_module);

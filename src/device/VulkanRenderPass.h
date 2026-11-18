@@ -13,12 +13,14 @@ inline bool hasStencilComponent(VkFormat format) noexcept {
 }
 
 // Creates a single-subpass legacy render pass compatible with the graph's
-// explicit layout transitions. Color/depth use CLEAR load + STORE store and
-// remain in attachment layouts at the end of the pass.
+// explicit layout transitions. Color/depth load ops are configurable and
+// STORE keeps attachment contents for later reads.
 inline VkRenderPass createLegacyRenderPass(
     VkDevice device, VkFormat color_format, VkFormat depth_format,
     bool has_color, bool has_depth,
-    std::span<const VkFormat> input_formats = {}) {
+    std::span<const VkFormat> input_formats = {},
+    VkAttachmentLoadOp color_load_op = VK_ATTACHMENT_LOAD_OP_CLEAR,
+    VkAttachmentLoadOp depth_load_op = VK_ATTACHMENT_LOAD_OP_CLEAR) {
     std::vector<VkAttachmentDescription> attachments;
     attachments.reserve(2 + input_formats.size());
 
@@ -29,7 +31,7 @@ inline VkRenderPass createLegacyRenderPass(
         VkAttachmentDescription& color = attachments.back();
         color.format = color_format;
         color.samples = VK_SAMPLE_COUNT_1_BIT;
-        color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        color.loadOp = color_load_op;
         color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         color.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         color.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -45,9 +47,9 @@ inline VkRenderPass createLegacyRenderPass(
         VkAttachmentDescription& depth = attachments.back();
         depth.format = depth_format;
         depth.samples = VK_SAMPLE_COUNT_1_BIT;
-        depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        depth.loadOp = depth_load_op;
         depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        depth.stencilLoadOp = stencil ? VK_ATTACHMENT_LOAD_OP_CLEAR
+        depth.stencilLoadOp = stencil ? depth_load_op
                                       : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         depth.stencilStoreOp = stencil ? VK_ATTACHMENT_STORE_OP_STORE
                                        : VK_ATTACHMENT_STORE_OP_DONT_CARE;

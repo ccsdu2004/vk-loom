@@ -983,3 +983,49 @@ TEST(SubmitPolicy, GpuDrivenFallsBackForInstancedItems) {
     ASSERT_EQ(command_buffer.draws.size(), 1u);
     EXPECT_EQ(command_buffer.draws[0].instance_count, 4u);
 }
+
+TEST(SubmitPolicy, GpuDrivenFallsBackPerInstancedItem) {
+    auto material = makeMaterialHolder(false);
+    auto instanced_material = makeInstancedMaterialHolder();
+    auto mesh = makeMeshHolder(true);
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(instanced_material);
+    ASSERT_TRUE(mesh);
+    attachDummyGpuBuffers(*mesh, true);
+
+    loom::Buffer instances("instances");
+    loom::BorrowedResource<loom::Buffer> borrowed(&instances);
+    loom::BufferHandle instance_handle(borrowed);
+    loom::Buffer commands("gpu.commands");
+    loom::BorrowedResource<loom::Buffer> borrowed_commands(&commands);
+    loom::BufferHandle command_handle(borrowed_commands);
+
+    loom::RenderItem instanced = makeItem(*instanced_material, *mesh, 2);
+    instanced.instance_buffer = instance_handle;
+    instanced.instance_count = 4;
+
+    const std::vector<loom::RenderItem> items = {
+        makeItem(*material, *mesh, 0),
+        makeItem(*material, *mesh, 1),
+        instanced,
+    };
+
+    auto policy = loom::createGpuDrivenSubmitPolicy();
+    ASSERT_TRUE(policy);
+
+    loom::detail::FrameContextState state;
+    auto frame = makeFrame(state);
+    const loom::FrameParams params;
+    RecordingCommandBuffer command_buffer;
+    loom::SubmitContext context{command_buffer, params, frame, items, {}};
+    context.indirect_commands = command_handle;
+    context.indirect_stride = 20;
+    context.gpu_culled = true;
+    policy->submit(context);
+
+    EXPECT_EQ(command_buffer.indirect_draws, 1u);
+    EXPECT_EQ(command_buffer.last_indirect_count, 2u);
+    ASSERT_EQ(command_buffer.draws.size(), 1u);
+    EXPECT_EQ(command_buffer.draws[0].instance_count, 4u);
+    EXPECT_EQ(command_buffer.instance_bind_calls, 1u);
+}

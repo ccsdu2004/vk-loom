@@ -1,0 +1,19 @@
+#version 450
+
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+
+layout(std430, binding = 1) writeonly buffer Output {
+    uint values[];
+} output_data;
+
+layout(set = 0, binding = 0) uniform Params {
+    uint value;
+} params;
+
+layout(push_constant) uniform PushConstants {
+    uint index;
+} push;
+
+void main() {
+    output_data.values[push.index] = params.value;
+}

@@ -91,3 +91,71 @@ TEST(MeshData, EmptyWhenSizeExceedsStride) {
     ASSERT_TRUE(data.vertex_data.empty());
     ASSERT_TRUE(data.layout.stride == 0);
 }
+
+TEST(MeshData, TryFromInterleavedReportsStrideError) {
+    struct Vertex {
+        float x;
+        float y;
+        float z;
+        float w;
+    };
+
+    const Vertex vertices[1] = {{0.0f, 0.0f, 0.0f, 1.0f}};
+    loom::VertexLayout layout;
+    layout.stride = 12;
+    layout.attributes = {{0, loom::VertexFormat::FLOAT3, 0}};
+
+    const auto result = loom::mesh_data::tryFromInterleaved(
+        std::span<const Vertex>(vertices, 1), layout);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMeshStride);
+}
+
+TEST(MeshData, TryFromInterleavedIndexedReportsIndexRange) {
+    struct Vertex {
+        float x;
+        float y;
+        float z;
+    };
+
+    const Vertex vertices[3] = {
+        {0.0f, -0.5f, 0.0f},
+        {0.5f, 0.5f, 0.0f},
+        {-0.5f, 0.5f, 0.0f},
+    };
+    const uint32_t indices[3] = {0, 1, 3};
+    loom::VertexLayout layout;
+    layout.stride = 12;
+    layout.attributes = {{0, loom::VertexFormat::FLOAT3, 0}};
+
+    const auto result = loom::mesh_data::tryFromInterleavedIndexed(
+        std::span<const Vertex>(vertices, 3),
+        std::span<const uint32_t>(indices, 3), layout);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMeshIndexRange);
+}
+
+TEST(MeshData, TryFromInterleavedReturnsValidMesh) {
+    struct Vertex {
+        float x;
+        float y;
+        float z;
+    };
+
+    const Vertex vertices[3] = {
+        {0.0f, -0.5f, 0.0f},
+        {0.5f, 0.5f, 0.0f},
+        {-0.5f, 0.5f, 0.0f},
+    };
+    const uint32_t indices[3] = {0, 1, 2};
+    loom::VertexLayout layout;
+    layout.stride = 12;
+    layout.attributes = {{0, loom::VertexFormat::FLOAT3, 0}};
+
+    const auto result = loom::mesh_data::tryFromInterleavedIndexed(
+        std::span<const Vertex>(vertices, 3),
+        std::span<const uint32_t>(indices, 3), layout);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->indices.size(), 3u);
+    EXPECT_TRUE(result->local_bounds.isValid());
+}

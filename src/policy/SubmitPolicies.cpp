@@ -216,9 +216,7 @@ const char* GpuDrivenSubmitPolicy::name() const noexcept {
     return "GpuDrivenSubmitPolicy";
 }
 
-bool GpuDrivenSubmitPolicy::requiresGpuDriven() const noexcept {
-    return true;
-}
+bool GpuDrivenSubmitPolicy::requiresGpuDriven() const noexcept { return true; }
 
 void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
     if (!context.gpu_culled || !context.indirect_commands ||
@@ -227,18 +225,17 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
         return;
     }
 
-    for (const RenderItem& item : context.items) {
-        if (item.instance_buffer) {
-            // Per-instance vertex streams are not encoded in the indirect
-            // command format; use the CPU path for those items.
-            fallback_.submit(context);
-            return;
-        }
-    }
-
     uint32_t command_index = 0;
     while (command_index < context.items.size()) {
         const RenderItem& item = context.items[command_index];
+        if (item.instance_buffer) {
+            // Per-instance vertex streams are not encoded in the indirect
+            // command format; fall back only for this item.
+            submitItem(context, item, per_item_transform_binding_,
+                       command_index);
+            ++command_index;
+            continue;
+        }
         const MaterialHandle material = effectiveMaterial(context, item);
         if (!material) {
             ++command_index;
@@ -267,7 +264,7 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
                     effectiveMaterial(context, next);
                 if (!next_material ||
                     next_material.get() != material.get() || !next.mesh ||
-                    next.mesh.get() != mesh) {
+                    next.mesh.get() != mesh || next.instance_buffer) {
                     break;
                 }
                 const bool next_indexed =

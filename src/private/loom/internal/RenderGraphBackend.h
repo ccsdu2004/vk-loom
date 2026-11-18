@@ -24,8 +24,10 @@ enum class GraphResourceUsage : uint8_t {
 
 struct SubpassBeginInfo {
     bool                     swapchain = false;
-    const void*              color = nullptr;
+    std::vector<const void*> colors;
     std::vector<const void*> inputs;
+    LoadOp                   color_load_op = LoadOp::Clear;
+    LoadOp                   depth_load_op = LoadOp::Clear;
 };
 
 class RenderGraphBackend {
@@ -42,14 +44,27 @@ public:
                             bool is_buffer, GraphResourceUsage from,
                             GraphResourceUsage to) = 0;
 
+    // Current tracked usage for a graph resource. planBarriers() uses this as
+    // the starting state so the exported plan matches the backend.
+    virtual GraphResourceUsage lastUsage(const void* token,
+                                         bool is_buffer) const {
+        (void)token;
+        (void)is_buffer;
+        return GraphResourceUsage::Undefined;
+    }
+
     virtual bool beginPass(CommandBuffer& command_buffer, bool swapchain,
                            const void* color, const void* depth,
-                           std::span<const void*> input_attachments = {}) {
+                           std::span<const void*> input_attachments = {},
+                           LoadOp color_load_op = LoadOp::Clear,
+                           LoadOp depth_load_op = LoadOp::Clear) {
         (void)command_buffer;
         (void)swapchain;
         (void)color;
         (void)depth;
         (void)input_attachments;
+        (void)color_load_op;
+        (void)depth_load_op;
         return false;
     }
 

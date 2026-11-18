@@ -157,8 +157,10 @@ struct RenderGraph::Impl {
 
         struct Subpass {
             bool         write_swapchain = false;
-            uint32_t     color = kInvalidResource;
+            std::vector<uint32_t> colors;
             std::vector<uint32_t> inputs;
+            LoadOp       color_load_op = LoadOp::Clear;
+            LoadOp       depth_load_op = LoadOp::Clear;
             std::function<void(CommandBuffer&, const FrameParams&)> callback;
         };
 
@@ -166,6 +168,8 @@ struct RenderGraph::Impl {
         std::vector<MaterialHandle> submit_batches;
         std::function<void(CommandBuffer&, const FrameParams&)> callback;
         std::vector<Subpass> subpasses;
+        LoadOp color_load_op = LoadOp::Clear;
+        LoadOp depth_load_op = LoadOp::Clear;
 
         bool write_swapchain = false;
         bool has_undeclared_resource = false;
@@ -370,6 +374,14 @@ struct RenderGraph::Impl {
 
         std::vector<detail::GraphResourceUsage> last_usage(
             resources.size(), detail::GraphResourceUsage::Undefined);
+        if (backend != nullptr) {
+            for (uint32_t index = 0; index < resources.size(); ++index) {
+                const ResourceRecord& resource = resources[index];
+                last_usage[index] = backend->lastUsage(
+                    resource.pointer,
+                    resource.kind == ResourceKind::Buffer);
+            }
+        }
 
         for (uint32_t pass_index : execution_order) {
             const Pass& pass = passes[pass_index];
@@ -574,10 +586,11 @@ bool RenderGraph::compile() {
         return fail("dependency cycle detected");
     }
 
-    graph.planBarriers();
     if (!graph.prepareBackendResources()) {
         return fail("resource creation failed");
     }
+
+    graph.planBarriers();
 
     graph.compiled = true;
     return true;
@@ -674,9 +687,12 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
             for (const Impl::Pass::Subpass& subpass : pass.subpasses) {
                 detail::SubpassBeginInfo info;
                 info.swapchain = subpass.write_swapchain;
-                if (subpass.color != Impl::kInvalidResource) {
-                    info.color =
-                        impl_->resources[subpass.color].pointer;
+                info.color_load_op = subpass.color_load_op;
+                info.depth_load_op = subpass.depth_load_op;
+                info.colors.reserve(subpass.colors.size());
+                for (uint32_t resource : subpass.colors) {
+                    info.colors.push_back(
+                        impl_->resources[resource].pointer);
                 }
                 info.inputs.reserve(subpass.inputs.size());
                 for (uint32_t resource : subpass.inputs) {
@@ -710,7 +726,8 @@ void RenderGraph::execute(CommandBuffer& command_buffer,
         if (impl_->backend != nullptr) {
             rendering = impl_->backend->beginPass(
                 command_buffer, pass.write_swapchain, color_attachment,
-                depth_attachment, input_attachments);
+                depth_attachment, input_attachments, pass.color_load_op,
+                pass.depth_load_op);
         }
 
         if (pass.callback) {
@@ -970,6 +987,13 @@ void PassBuilder::writeSwapchain() {
     state_->graph->passes[state_->pass_index].write_swapchain = true;
 }
 
+void PassBuilder::setLoadOp(LoadOp color_load_op, LoadOp depth_load_op) {
+    RenderGraph::Impl::Pass& pass =
+        state_->graph->passes[state_->pass_index];
+    pass.color_load_op = color_load_op;
+    pass.depth_load_op = depth_load_op;
+}
+
 void PassBuilder::setSubpasses(std::vector<SubpassDesc> subpasses) {
     RenderGraph::Impl::Pass& pass =
         state_->graph->passes[state_->pass_index];
@@ -978,15 +1002,28 @@ void PassBuilder::setSubpasses(std::vector<SubpassDesc> subpasses) {
     for (SubpassDesc& desc : subpasses) {
         RenderGraph::Impl::Pass::Subpass subpass;
         subpass.write_swapchain = desc.write_swapchain;
+        subpass.color_load_op = desc.color_load_op;
+        subpass.depth_load_op = desc.depth_load_op;
         subpass.callback = std::move(desc.callback);
         if (desc.write_swapchain) {
             pass.write_swapchain = true;
         }
-        if (desc.color) {
+        std::vector<TextureHandle> color_list = std::move(desc.colors);
+        if (color_list.empty() && desc.color) {
+            color_list.push_back(desc.color);
+        }
+        for (const TextureHandle& color : color_list) {
+            if (!color) {
+                continue;
+            }
             state_->graph->recordAccess(
-                state_->pass_index, ResourceHandle{desc.color},
+                state_->pass_index, ResourceHandle{color},
                 &RenderGraph::Impl::Pass::writes, nullptr);
-            subpass.color = state_->graph->resolve(ResourceHandle{desc.color});
+            const uint32_t id =
+                state_->graph->resolve(ResourceHandle{color});
+            if (id != RenderGraph::Impl::kInvalidResource) {
+                subpass.colors.push_back(id);
+            }
         }
         for (const TextureHandle& input : desc.inputs) {
             if (!input) {

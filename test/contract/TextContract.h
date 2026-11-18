@@ -12,3 +12,15 @@ TEST(ExtensionLibraries, TextLayoutAndUtf8) {
     EXPECT_EQ(codepoints.size(), 4u);
     EXPECT_EQ(codepoints.front(), static_cast<uint32_t>('L'));
 }
+
+TEST(ExtensionLibraries, TextUsesExportedSymbols) {
+    loom::text::FontAtlas atlas;
+    EXPECT_EQ(atlas.width(), 0u);
+    EXPECT_EQ(atlas.height(), 0u);
+    EXPECT_TRUE(atlas.pixels().empty());
+    EXPECT_EQ(atlas.glyph(16, 'A'), nullptr);
+    EXPECT_EQ(atlas.metrics(16), nullptr);
+
+    loom::text::TextRenderer renderer;
+    (void)renderer;
+}

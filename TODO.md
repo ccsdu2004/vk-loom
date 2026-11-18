@@ -262,15 +262,26 @@
 
 待处理：
 
-- [ ] 多线程录制仍共享 material 的 uniform slice；需要 per-recorder descriptor / uniform state
-- [ ] multi-pass framebuffer 按 swapchain image / signature 缓存，避免每帧创建
-- [ ] `MeshData::fromInterleaved*` 失败原因不可见，考虑返回 `Expected`
+- [x] 多线程录制仍共享 material 的 uniform slice；需要 per-recorder descriptor / uniform state
+- [x] multi-pass framebuffer 按 swapchain image / signature 缓存，避免每帧创建
+- [x] `MeshData::fromInterleaved*` 失败原因不可见，考虑返回 `Expected`
 - [x] `beginMultiPass` render pass signature 加入 color / depth format
 - [x] `VulkanComputePipeline` push constant size 可配置
-- [ ] `beginPass` / `SubpassDesc` 支持 load op（保留 attachment 内容）
-- [ ] `beginMultiPass` 多 color attachment / MRT
-- [ ] `GpuDrivenSubmitPolicy` 按 item 回退 instance buffer，而不是整帧回退
-- [ ] 统一 `RenderGraph::planBarriers` 与 backend `last_usage` 状态
+- [x] `beginPass` / `SubpassDesc` 支持 load op（保留 attachment 内容）
+- [x] `beginMultiPass` 多 color attachment / MRT
+- [x] `GpuDrivenSubmitPolicy` 按 item 回退 instance buffer，而不是整帧回退
+- [x] 统一 `RenderGraph::planBarriers` 与 backend `last_usage` 状态
+
+### 8. 辅助库 ABI 与地球（2026-11-17）
+
+- [x] `loom_scene` 使用 pimpl 隐藏 EnTT，实现迁入 `Scene.cpp`
+- [x] `loom_text`：`FontAtlas` / `TextRenderer` 声明与实现拆分到 `Text.cpp`，导出宏生效；保留轻量值类型 inline
+- [x] `loom_input` / `loom_anim` / `loom_effex`：非模板自由函数迁入 `.cpp`，补导出符号测试
+- [x] `loom_manipulator`：`Manipulator` / `rayFromScreen` / `applyDelta` 实现迁入 `.cpp`
+- [x] `loom_world`：`HeightField` 非模板方法、`buildTerrainChunk`、`World` 实现迁入 `.cpp`
+- [x] `loom_world`：增加 cube-sphere 地球/地形生成与 tessellation-friendly 分块接口
+- [x] `earth`：用 `loom_world` cube-sphere 替换普通 UV 球体，并集成 `loom_manipulator` 旋转/缩放
+- [x] 为 `manipulator_demo` 增加 world / cube-sphere 选择示例，并更新 README
 
 ## 阻塞项
 

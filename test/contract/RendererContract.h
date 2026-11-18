@@ -911,6 +911,154 @@ TEST(Renderer, MultiSubpassReadsPreviousSubpassOutput) {
     EXPECT_GT(static_cast<int>((*pixels)[center + 0]), 5);
 }
 
+TEST(Renderer, LoadOpPreservesAttachmentContents) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer load op",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+
+    loom::TextureHandle color;
+    loom::TextureHandle depth;
+    renderer.graph().clear();
+    renderer.graph().addPass("fill", [&](loom::PassBuilder& builder) {
+        color = builder.createTexture(
+            "color", loom::TextureDesc{
+                         .format = loom::TextureFormat::RGBA8_UNORM,
+                         .width = 64,
+                         .height = 64,
+                     });
+        depth = builder.createDepth("depth", loom::DepthDesc{
+                                                  .width = 64,
+                                                  .height = 64,
+                                              });
+        builder.write(loom::ResourceHandle{color});
+        builder.write(loom::ResourceHandle{depth});
+        builder.setCallback(
+            [&](loom::CommandBuffer& command_buffer,
+                const loom::FrameParams&) {
+                command_buffer.bindVertexBuffer(
+                    0, mesh->get()->vertexBuffer());
+                command_buffer.bindMaterial(material->view(),
+                                            mesh->get()->vertexLayout());
+                command_buffer.draw(3);
+            });
+    });
+    renderer.graph().addPass("preserve", [&](loom::PassBuilder& builder) {
+        builder.readWrite(loom::ResourceHandle{color});
+        builder.readWrite(loom::ResourceHandle{depth});
+        builder.setLoadOp(loom::LoadOp::Load, loom::LoadOp::Load);
+    });
+    renderer.graph().addPass("present", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{color});
+        builder.writeSwapchain();
+    });
+
+    ASSERT_TRUE(color);
+    ASSERT_TRUE(depth);
+
+    renderer.beginFrame();
+    renderer.endFrame();
+
+    auto pixels = renderer.readTexture(color);
+    ASSERT_TRUE(pixels);
+    const size_t center = (32u * 64u + 32u) * 4u;
+    EXPECT_GT(static_cast<int>((*pixels)[center + 0]), 200);
+    EXPECT_LT(static_cast<int>((*pixels)[center + 2]), 120);
+}
+
+TEST(Renderer, MultiColorAttachmentsWriteEachOutput) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer mrt",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("mrt.frag.spv"),
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+
+    loom::TextureHandle color;
+    loom::TextureHandle aux;
+    renderer.graph().clear();
+    renderer.graph().addPass("gbuffer", [&](loom::PassBuilder& builder) {
+        color = builder.createTexture(
+            "color", loom::TextureDesc{
+                         .format = loom::TextureFormat::RGBA8_UNORM,
+                         .width = 64,
+                         .height = 64,
+                     });
+        aux = builder.createTexture(
+            "aux", loom::TextureDesc{
+                       .format = loom::TextureFormat::RGBA8_UNORM,
+                       .width = 64,
+                       .height = 64,
+                   });
+        std::vector<loom::SubpassDesc> subpasses(1);
+        subpasses[0].colors = {color, aux};
+        subpasses[0].callback =
+            [&](loom::CommandBuffer& command_buffer,
+                const loom::FrameParams&) {
+                command_buffer.bindVertexBuffer(
+                    0, mesh->get()->vertexBuffer());
+                command_buffer.bindMaterial(material->view(),
+                                            mesh->get()->vertexLayout());
+                command_buffer.draw(3);
+            };
+        builder.setSubpasses(std::move(subpasses));
+    });
+    renderer.graph().addPass("present", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{color});
+        builder.writeSwapchain();
+    });
+
+    ASSERT_TRUE(color);
+    ASSERT_TRUE(aux);
+
+    for (int frame = 0; frame < 3; ++frame) {
+        renderer.beginFrame();
+        renderer.endFrame();
+    }
+
+    auto color_pixels = renderer.readTexture(color);
+    auto aux_pixels = renderer.readTexture(aux);
+    ASSERT_TRUE(color_pixels);
+    ASSERT_TRUE(aux_pixels);
+    const size_t center = (32u * 64u + 32u) * 4u;
+    EXPECT_GT(static_cast<int>((*color_pixels)[center + 0]), 200);
+    EXPECT_GT(static_cast<int>((*color_pixels)[center + 1]), 90);
+    EXPECT_GT(static_cast<int>((*aux_pixels)[center + 2]), 200);
+    EXPECT_LT(static_cast<int>((*aux_pixels)[center + 0]), 100);
+}
+
 TEST(Renderer, UploadsSingleChannelTexture) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer single channel texture",
@@ -1198,6 +1346,93 @@ TEST(Renderer, RecordsCommandBuffersOnWorkerThreads) {
     EXPECT_EQ(*static_cast<const uint32_t*>(
                   (*std::get<0>(second))->mappedData()),
               0xBBBBu);
+}
+
+TEST(Renderer, SharedMaterialUsesPerRecorderUniformSlices) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer uniform slices",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto output_result = renderer.createBuffer(loom::BufferDesc{
+        .size_bytes = 2 * sizeof(uint32_t),
+        .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+    });
+    ASSERT_TRUE(output_result);
+    auto output = std::move(output_result);
+
+    auto material_result = renderer.createMaterial(loom::MaterialDesc{
+        .compute_shader = testShader("uniform_value.comp.spv"),
+        .uniform_buffers = {{0, static_cast<uint32_t>(sizeof(uint32_t))}},
+        .storage_buffers = {{1}},
+        .push_constants = {{0, static_cast<uint32_t>(sizeof(uint32_t))}},
+    });
+    ASSERT_TRUE(material_result);
+    auto material = std::move(material_result);
+    ASSERT_TRUE(material->get()->setStorage(1, output->view()));
+
+    auto commands_a = renderer.createRecordedCommands();
+    auto commands_b = renderer.createRecordedCommands();
+    ASSERT_TRUE(commands_a);
+    ASSERT_TRUE(commands_b);
+
+    const auto record = [&](uint32_t value, uint32_t index,
+                            loom::RecordedCommandsHandle commands)
+        -> loom::Expected<void, loom::Error> {
+        const std::span<const uint32_t> value_span(&value, 1);
+        if (auto set = material->get()->setUniform(
+                0, std::as_bytes(value_span));
+            !set) {
+            return set.error();
+        }
+        const std::span<const uint32_t> index_span(&index, 1);
+        if (auto set = material->get()->setPushConstants(
+                std::as_bytes(index_span));
+            !set) {
+            return set.error();
+        }
+        return renderer.recordCommands(
+            commands,
+            [&](loom::CommandBuffer& command_buffer,
+                const loom::FrameParams&) {
+                command_buffer.bindComputeMaterial(material->view());
+                command_buffer.dispatch(1, 1, 1);
+            });
+    };
+
+    ASSERT_TRUE(record(0xAAAAu, 0, commands_a->view()));
+    ASSERT_TRUE(record(0xBBBBu, 1, commands_b->view()));
+
+    renderer.graph().clear();
+    renderer.graph().addPass("secondary", [&](loom::PassBuilder& builder) {
+        builder.setCallback(
+            [&](loom::CommandBuffer& command_buffer,
+                const loom::FrameParams&) {
+                command_buffer.executeCommands(commands_a->view());
+                command_buffer.executeCommands(commands_b->view());
+            });
+    });
+    renderer.graph().addPass("present", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+    });
+
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+
+    const auto* values =
+        static_cast<const uint32_t*>((*output)->mappedData());
+    ASSERT_NE(values, nullptr);
+    EXPECT_EQ(values[0], 0xAAAAu);
+    EXPECT_EQ(values[1], 0xBBBBu);
 }
 
 TEST(Renderer, CustomBlendStateRunsFrames) {

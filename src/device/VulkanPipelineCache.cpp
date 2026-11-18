@@ -90,8 +90,9 @@ uint64_t VulkanPipelineCache::hashLayout(const VertexLayout& layout) noexcept {
 
 VkPipeline VulkanPipelineCache::createPipeline(
     const MaterialGpuData& material, const VertexLayout& layout,
-    bool has_depth, VkFormat depth_format, VkFormat color_format,
-    VkRenderPass render_pass, uint32_t subpass_index) {
+    bool has_depth, VkFormat depth_format,
+    std::span<const VkFormat> color_formats, VkRenderPass render_pass,
+    uint32_t subpass_index) {
     const VkDevice device = context_.device();
 
     std::vector<VkPipelineShaderStageCreateInfo> stages;
@@ -227,48 +228,53 @@ VkPipeline VulkanPipelineCache::createPipeline(
         depth_stencil.depthCompareOp = VK_COMPARE_OP_LESS;
     }
 
-    VkPipelineColorBlendAttachmentState color_attachment{};
+    VkPipelineColorBlendAttachmentState blend_attachment{};
     if (material.custom_blend) {
-        color_attachment.blendEnable =
+        blend_attachment.blendEnable =
             material.blend_enable ? VK_TRUE : VK_FALSE;
-        color_attachment.srcColorBlendFactor = toVulkanBlendFactor(
+        blend_attachment.srcColorBlendFactor = toVulkanBlendFactor(
             static_cast<BlendFactor>(material.blend_src_color));
-        color_attachment.dstColorBlendFactor = toVulkanBlendFactor(
+        blend_attachment.dstColorBlendFactor = toVulkanBlendFactor(
             static_cast<BlendFactor>(material.blend_dst_color));
-        color_attachment.colorBlendOp = toVulkanBlendOp(
+        blend_attachment.colorBlendOp = toVulkanBlendOp(
             static_cast<BlendOp>(material.blend_color_op));
-        color_attachment.srcAlphaBlendFactor = toVulkanBlendFactor(
+        blend_attachment.srcAlphaBlendFactor = toVulkanBlendFactor(
             static_cast<BlendFactor>(material.blend_src_alpha));
-        color_attachment.dstAlphaBlendFactor = toVulkanBlendFactor(
+        blend_attachment.dstAlphaBlendFactor = toVulkanBlendFactor(
             static_cast<BlendFactor>(material.blend_dst_alpha));
-        color_attachment.alphaBlendOp = toVulkanBlendOp(
+        blend_attachment.alphaBlendOp = toVulkanBlendOp(
             static_cast<BlendOp>(material.blend_alpha_op));
     } else {
         const BlendMode blend_mode =
             static_cast<BlendMode>(material.blend_mode);
-        color_attachment.blendEnable =
+        blend_attachment.blendEnable =
             blend_mode == BlendMode::Opaque ? VK_FALSE : VK_TRUE;
-        color_attachment.srcColorBlendFactor =
+        blend_attachment.srcColorBlendFactor =
             blendFactor(blend_mode, false);
-        color_attachment.dstColorBlendFactor =
+        blend_attachment.dstColorBlendFactor =
             blendFactor(blend_mode, true);
-        color_attachment.colorBlendOp = VK_BLEND_OP_ADD;
-        color_attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-        color_attachment.dstAlphaBlendFactor =
+        blend_attachment.colorBlendOp = VK_BLEND_OP_ADD;
+        blend_attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        blend_attachment.dstAlphaBlendFactor =
             blend_mode == BlendMode::Additive
                 ? VK_BLEND_FACTOR_ONE
                 : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-        color_attachment.alphaBlendOp = VK_BLEND_OP_ADD;
+        blend_attachment.alphaBlendOp = VK_BLEND_OP_ADD;
     }
-    color_attachment.colorWriteMask =
+    blend_attachment.colorWriteMask =
         VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
         VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
 
+    std::vector<VkPipelineColorBlendAttachmentState> color_attachments(
+        color_formats.size(), blend_attachment);
     VkPipelineColorBlendStateCreateInfo color_blend{};
     color_blend.sType =
         VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    color_blend.attachmentCount = 1;
-    color_blend.pAttachments = &color_attachment;
+    color_blend.attachmentCount =
+        static_cast<uint32_t>(color_attachments.size());
+    color_blend.pAttachments = color_attachments.empty()
+                                   ? nullptr
+                                   : color_attachments.data();
 
     const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT,
                                              VK_DYNAMIC_STATE_SCISSOR,
@@ -284,11 +290,13 @@ VkPipeline VulkanPipelineCache::createPipeline(
         input_formats.push_back(toVulkanFormat(format));
     }
 
-    const bool has_color = color_format != VK_FORMAT_UNDEFINED;
+    const bool has_color = !color_formats.empty();
     VkPipelineRenderingCreateInfo rendering{};
     rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    rendering.colorAttachmentCount = has_color ? 1u : 0u;
-    rendering.pColorAttachmentFormats = has_color ? &color_format : nullptr;
+    rendering.colorAttachmentCount =
+        static_cast<uint32_t>(color_formats.size());
+    rendering.pColorAttachmentFormats =
+        has_color ? color_formats.data() : nullptr;
     rendering.depthAttachmentFormat =
         has_depth ? depth_format : VK_FORMAT_UNDEFINED;
 
@@ -316,6 +324,12 @@ VkPipeline VulkanPipelineCache::createPipeline(
         }
         create_info.pNext = &rendering;
     } else {
+        if (color_formats.size() > 1) {
+            return VK_NULL_HANDLE;
+        }
+        const VkFormat color_format =
+            color_formats.empty() ? VK_FORMAT_UNDEFINED
+                                  : color_formats.front();
         create_info.renderPass = getOrCreateRenderPass(
             color_format, depth_format, has_color, has_depth, input_formats);
         if (create_info.renderPass == VK_NULL_HANDLE) {
@@ -400,8 +414,9 @@ VkRenderPass VulkanPipelineCache::getOrCreateRenderPass(
 
 VkPipeline VulkanPipelineCache::getOrCreate(
     const MaterialGpuData& material, const VertexLayout& layout,
-    bool has_depth, VkFormat depth_format, VkFormat color_format,
-    VkRenderPass render_pass, uint32_t subpass_index) {
+    bool has_depth, VkFormat depth_format,
+    std::span<const VkFormat> color_formats, VkRenderPass render_pass,
+    uint32_t subpass_index) {
     if (context_.device() == VK_NULL_HANDLE ||
         material.vertex_shader == nullptr ||
         material.fragment_shader == nullptr ||
@@ -411,8 +426,10 @@ VkPipeline VulkanPipelineCache::getOrCreate(
 
     std::lock_guard<std::mutex> lock(mutex_);
     const PipelineKey key{&material, hashLayout(layout), has_depth,
-                          depth_format, color_format, render_pass,
-                          subpass_index};
+                          depth_format,
+                          std::vector<VkFormat>(color_formats.begin(),
+                                                color_formats.end()),
+                          render_pass, subpass_index};
     auto found = pipelines_.find(key);
     if (found != pipelines_.end()) {
         return found->second;
@@ -420,7 +437,7 @@ VkPipeline VulkanPipelineCache::getOrCreate(
 
     VkPipeline pipeline =
         createPipeline(material, layout, has_depth, depth_format,
-                       color_format, render_pass, subpass_index);
+                       color_formats, render_pass, subpass_index);
     if (pipeline != VK_NULL_HANDLE) {
         pipelines_.emplace(key, pipeline);
     }

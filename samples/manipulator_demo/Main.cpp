@@ -3,6 +3,7 @@
 #include <loom_ext/input/Input.h>
 #include <loom_ext/manipulator/Manipulator.h>
 #include <loom_ext/scene/Scene.h>
+#include <loom_ext/world/Terrain.h>
 
 #include <CLI/CLI.hpp>
 
@@ -11,6 +12,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <cmath>
 #include <cstdio>
 #include <span>
 #include <string>
@@ -28,9 +30,13 @@ struct DrawnEntity {
 
 int main(int argc, char** argv) {
     int frames = 0;
+    std::string world_kind = "cube";
     CLI::App app{"Loom manipulator_demo sample"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
+    app.add_option("--world", world_kind,
+                   "Subject: cube, terrain or sphere (cube-sphere)")
+        ->check(CLI::IsMember({"cube", "terrain", "sphere"}));
     CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
@@ -55,7 +61,8 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto cube_result = renderer.createMesh(loom::builtin::meshes::cube());
+    auto cube_result =
+        renderer.createMesh(loom::builtin::meshes::makeCube());
     if (!cube_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      cube_result.error().message.c_str());
@@ -88,34 +95,89 @@ int main(int argc, char** argv) {
 
     loom::scene::Scene scene;
 
-    const auto ground = scene.create();
-    loom::scene::Transform ground_transform;
-    ground_transform.translation = glm::dvec3(0.0, -1.0, 0.0);
-    ground_transform.scale = glm::dvec3(20.0, 0.1, 20.0);
-    scene.setTransform(ground, ground_transform);
-    loom::MaterialOwner ground_material =
-        create_material(glm::vec4(0.24f, 0.26f, 0.30f, 1.0f));
+    loom::MaterialOwner ground_material;
+    if (world_kind == "cube") {
+        ground_material = create_material(glm::vec4(0.24f, 0.26f, 0.30f, 1.0f));
+    }
     loom::MaterialOwner subject_material =
         create_material(glm::vec4(0.95f, 0.52f, 0.22f, 1.0f));
-    if (!ground_material || !subject_material) {
+    if (!subject_material ||
+        (world_kind == "cube" && !ground_material)) {
         return 1;
     }
 
-    loom::scene::MeshRenderer ground_mesh;
-    ground_mesh.mesh = cube.view();
-    ground_mesh.material = ground_material.view();
-    ground_mesh.local_bounds = cube.get()->localBounds();
-    scene.setMeshRenderer(ground, ground_mesh);
+    if (world_kind == "cube") {
+        const auto ground = scene.create();
+        loom::scene::Transform ground_transform;
+        ground_transform.translation = glm::dvec3(0.0, -1.0, 0.0);
+        ground_transform.scale = glm::dvec3(20.0, 0.1, 20.0);
+        scene.setTransform(ground, ground_transform);
+        loom::scene::MeshRenderer ground_mesh;
+        ground_mesh.mesh = cube.view();
+        ground_mesh.material = ground_material.view();
+        ground_mesh.local_bounds = cube.get()->localBounds();
+        scene.setMeshRenderer(ground, ground_mesh);
+    }
+
+    loom::MeshOwner subject_mesh_owner;
+    if (world_kind == "terrain") {
+        const auto field = loom::world::HeightField::generate(
+            glm::dvec3(-8.0, 0.0, -8.0), 0.5, 33, 33,
+            [](double x, double z) {
+                return 0.55 * std::sin(x * 0.55) * std::cos(z * 0.45) +
+                       0.3 * std::sin(x * 0.2 + z * 0.3);
+            });
+        auto built = renderer.createMesh(loom::world::buildTerrainChunk(
+            field,
+            loom::world::TerrainChunkDesc{
+                .start_x = 0,
+                .start_z = 0,
+                .segments_x = 32,
+                .segments_z = 32,
+                .skirt_depth = 0.25,
+            },
+            glm::dvec3(0.0)));
+        if (!built) {
+            std::fprintf(stderr, "createMesh (terrain) failed: %s\n",
+                         built.error().message.c_str());
+            return 1;
+        }
+        subject_mesh_owner = std::move(*built);
+    } else if (world_kind == "sphere") {
+        const loom::world::SphereHeightFunction height =
+            [](const glm::dvec3& direction) {
+                return 0.06 * std::sin(direction.x * 6.0) +
+                       0.04 * std::cos(direction.y * 8.0) +
+                       0.03 * std::sin(direction.z * 7.0);
+            };
+        auto built = renderer.createMesh(loom::world::buildCubeSphere(
+            loom::world::CubeSphereDesc{
+                .segments = 24,
+                .radius = 2.0,
+                .height_scale = 0.12,
+            },
+            height));
+        if (!built) {
+            std::fprintf(stderr, "createMesh (sphere) failed: %s\n",
+                         built.error().message.c_str());
+            return 1;
+        }
+        subject_mesh_owner = std::move(*built);
+    }
 
     const auto subject = scene.create();
     loom::scene::Transform subject_transform;
-    subject_transform.translation = glm::dvec3(0.0, 0.0, 0.0);
-    subject_transform.scale = glm::dvec3(1.5);
+    subject_transform.translation = glm::dvec3(0.0);
+    subject_transform.scale = glm::dvec3(
+        world_kind == "cube" ? 1.5 : 1.0);
     scene.setTransform(subject, subject_transform);
     loom::scene::MeshRenderer subject_mesh;
-    subject_mesh.mesh = cube.view();
+    subject_mesh.mesh = subject_mesh_owner ? subject_mesh_owner.view()
+                                           : cube.view();
     subject_mesh.material = subject_material.view();
-    subject_mesh.local_bounds = cube.get()->localBounds();
+    subject_mesh.local_bounds = subject_mesh_owner
+                                    ? subject_mesh_owner.get()->localBounds()
+                                    : cube.get()->localBounds();
     scene.setMeshRenderer(subject, subject_mesh);
 
     loom::input::ActionMap actions;
@@ -128,20 +190,24 @@ int main(int argc, char** argv) {
     loom::manipulator::Manipulator manipulator;
     loom::scene::Transform drag_start;
     bool dragging = false;
+    const double handle_size = world_kind == "sphere" ? 3.0 : 2.0;
+    const float camera_distance = world_kind == "sphere" ? 9.0f : 8.0f;
 
     loom::Camera camera;
     camera.setPerspective(
         45.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
         100.0f);
-    camera.lookAt(glm::vec3(0.0f, 3.0f, 8.0f), glm::vec3(0.0f, 0.0f, 0.0f),
+    camera.lookAt(glm::vec3(0.0f, 3.0f, camera_distance),
+                  glm::vec3(0.0f, 0.0f, 0.0f),
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
     loom::samples::SampleHud hud;
     std::string hud_error;
+    const std::string hud_test =
+        "Test: 1-5 switch modes; drag the " + world_kind + " subject";
     if (!hud.initialize(
-            renderer, "Manipulator",
-            "Test: 1-5 switch modes; drag the orange cube",
+            renderer, "Manipulator", hud_test,
             LOOM_TEXT_SHADER_DIR, hud_error)) {
         std::fprintf(stderr, "SampleHud::initialize failed: %s\n",
                      hud_error.c_str());
@@ -209,7 +275,8 @@ int main(int argc, char** argv) {
                 if (const loom::scene::Transform* transform =
                         scene.transform(subject)) {
                     drag_start = *transform;
-                    dragging = manipulator.begin(ray, drag_start, 2.0);
+                    dragging = manipulator.begin(ray, drag_start,
+                                                 handle_size);
                 }
             } else if (mouse.left.down && dragging) {
                 const auto delta = manipulator.update(ray);
@@ -228,8 +295,8 @@ int main(int argc, char** argv) {
                 static_cast<float>(window.width()) / window.height(), 0.1f,
                 100.0f);
             camera.lookAt(
-                glm::vec3(std::sin(orbit) * 8.0f, 3.0f,
-                          std::cos(orbit) * 8.0f),
+                glm::vec3(std::sin(orbit) * camera_distance, 3.0f,
+                          std::cos(orbit) * camera_distance),
                 glm::vec3(0.0f, 0.0f, 0.0f),
                 glm::vec3(0.0f, 1.0f, 0.0f));
             scene.updateWorldTransforms();

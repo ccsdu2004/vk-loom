@@ -15,9 +15,20 @@ namespace detail {
 struct PassBuilderState;
 }
 
+enum class LoadOp : uint8_t {
+    Clear,
+    Load,
+};
+
 struct SubpassDesc {
-    // Color attachment written by this subpass. Empty means none.
-    TextureHandle color;
+    // Color attachment written by this subpass. `colors` takes precedence
+    // and may list multiple attachments for MRT. When `write_swapchain` is
+    // true, the swapchain is attachment 0.
+    TextureHandle              color;
+    std::vector<TextureHandle> colors;
+    // Applies when this subpass first references a color/depth attachment.
+    LoadOp color_load_op = LoadOp::Clear;
+    LoadOp depth_load_op = LoadOp::Clear;
     // Subpass input attachments, in subpassInput order.
     std::vector<TextureHandle> inputs;
     // When true this subpass writes the swapchain (the pass's color is
@@ -40,6 +51,9 @@ public:
     void inputAttachment(ResourceHandle resource);
 
     void writeSwapchain();
+    // Load operation for the pass color/depth attachments. Load preserves the
+    // previous contents instead of clearing them.
+    void setLoadOp(LoadOp color_load_op, LoadOp depth_load_op = LoadOp::Clear);
     // Declares a multi-subpass legacy render pass. The graph pass executes
     // each subpass callback in order inside one render pass instance.
     void setSubpasses(std::vector<SubpassDesc> subpasses);

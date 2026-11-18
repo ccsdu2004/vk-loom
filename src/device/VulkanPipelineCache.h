@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <span>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -26,7 +27,8 @@ public:
 
     VkPipeline getOrCreate(const MaterialGpuData& material,
                            const VertexLayout& layout, bool has_depth,
-                           VkFormat depth_format, VkFormat color_format,
+                           VkFormat depth_format,
+                           std::span<const VkFormat> color_formats,
                            VkRenderPass render_pass = VK_NULL_HANDLE,
                            uint32_t subpass_index = 0);
     VkPipeline getOrCreateCompute(void* shader_module,
@@ -37,7 +39,8 @@ private:
     static uint64_t hashLayout(const VertexLayout& layout) noexcept;
     VkPipeline createPipeline(const MaterialGpuData& material,
                               const VertexLayout& layout, bool has_depth,
-                              VkFormat depth_format, VkFormat color_format,
+                              VkFormat depth_format,
+                              std::span<const VkFormat> color_formats,
                               VkRenderPass render_pass,
                               uint32_t subpass_index);
     VkPipeline createComputePipeline(void* shader_module,
@@ -49,8 +52,8 @@ private:
                                            input_formats);
 
     using PipelineKey =
-        std::tuple<const void*, uint64_t, bool, VkFormat, VkFormat,
-                   VkRenderPass, uint32_t>;
+        std::tuple<const void*, uint64_t, bool, VkFormat,
+                   std::vector<VkFormat>, VkRenderPass, uint32_t>;
     using ComputePipelineKey = std::tuple<const void*, const void*>;
     using RenderPassKey =
         std::tuple<VkFormat, VkFormat, bool, bool, std::vector<VkFormat>>;

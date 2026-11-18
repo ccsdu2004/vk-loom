@@ -14,22 +14,18 @@ namespace loom::world {
 
 class LOOM_WORLD_API World {
 public:
-    void setHeightField(HeightField field) {
-        height_field_ = std::move(field);
-    }
+    void setHeightField(HeightField field);
 
-    const HeightField& heightField() const noexcept { return height_field_; }
+    const HeightField& heightField() const noexcept;
 
-    scene::Scene& scene() noexcept { return scene_; }
-    const scene::Scene& scene() const noexcept { return scene_; }
+    scene::Scene& scene() noexcept;
+    const scene::Scene& scene() const noexcept;
 
     void extractRenderItems(std::vector<RenderItem>& out,
-                            const glm::dvec3& origin) const {
-        scene_.extractRenderItems(out, origin);
-    }
+                            const glm::dvec3& origin) const;
 
 private:
-    HeightField height_field_;
+    HeightField  height_field_;
     scene::Scene scene_;
 };
 

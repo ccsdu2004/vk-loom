@@ -6,6 +6,7 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace loom::detail {
@@ -66,7 +67,13 @@ public:
         depth_format_ = format;
     }
     void setColorAttachmentFormat(VkFormat format) noexcept {
-        color_attachment_format_ = format;
+        color_attachment_formats_.clear();
+        if (format != VK_FORMAT_UNDEFINED) {
+            color_attachment_formats_.push_back(format);
+        }
+    }
+    void setColorAttachmentFormats(std::span<const VkFormat> formats) {
+        color_attachment_formats_.assign(formats.begin(), formats.end());
     }
     void setActiveRenderPass(VkRenderPass render_pass,
                              uint32_t subpass_index) noexcept {
@@ -92,12 +99,11 @@ private:
     bool                 pipeline_bound_ = false;
     bool                 compute_pipeline_bound_ = false;
     bool                 rendering_active_ = false;
-    uint32_t             uniform_slice_ = 0;
     VkQueryPool          active_query_pool_ = VK_NULL_HANDLE;
     uint32_t             active_query_index_ = 0;
     bool                 depth_attachment_ = false;
     VkFormat             depth_format_ = VK_FORMAT_UNDEFINED;
-    VkFormat             color_attachment_format_ = VK_FORMAT_UNDEFINED;
+    std::vector<VkFormat> color_attachment_formats_;
     VkRenderPass         active_render_pass_ = VK_NULL_HANDLE;
     uint32_t             active_subpass_ = 0;
 };

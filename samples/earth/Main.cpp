@@ -1,6 +1,7 @@
 #include <loom/Loom.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/manipulator/Manipulator.h>
 #include <loom_ext/scene/Scene.h>
+#include <loom_ext/world/Terrain.h>
 
 #include <CLI/CLI.hpp>
 
@@ -108,13 +109,11 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    loom::builtin::meshes::PrimitiveOptions sphere_options;
-    sphere_options.type = loom::builtin::meshes::PrimitiveType::Sphere;
-    sphere_options.radius = 1.5f;
-    sphere_options.segments = 96;
-    sphere_options.rings = 48;
+    loom::world::CubeSphereDesc sphere_desc;
+    sphere_desc.segments = 48;
+    sphere_desc.radius = 1.5;
     auto mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(sphere_options));
+        loom::world::buildCubeSphere(sphere_desc));
     if (!mesh_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      mesh_result.error().message.c_str());
@@ -155,6 +154,18 @@ int main(int argc, char** argv) {
     renderer_component.local_bounds = mesh.get()->localBounds();
     scene.setMeshRenderer(earth, renderer_component);
 
+    loom::scene::Transform earth_transform;
+    earth_transform.rotation = glm::angleAxis(
+        0.35, glm::dvec3(1.0, 0.0, 0.0));
+    scene.setTransform(earth, earth_transform);
+    scene.updateWorldTransforms();
+
+    loom::manipulator::Manipulator manipulator;
+    loom::scene::Transform drag_start = earth_transform;
+    loom::manipulator::Kind drag_kind = loom::manipulator::Kind::Rotate;
+    bool dragging = false;
+    double last_time = 0.0;
+
     loom::Camera camera;
     camera.setPerspective(
         45.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
@@ -167,7 +178,7 @@ int main(int argc, char** argv) {
     std::string hud_error;
     if (!hud.initialize(
             renderer, "Earth",
-            "Test: procedural globe texture, lighting and slow rotation",
+            "Test: cube-sphere globe; drag to rotate, right-drag to scale",
             LOOM_TEXT_SHADER_DIR, hud_error)) {
         std::fprintf(stderr, "SampleHud::initialize failed: %s\n",
                      hud_error.c_str());
@@ -207,13 +218,49 @@ int main(int argc, char** argv) {
         window, renderer, frames,
         [&](const loom::FrameContext& context) {
             const float time = context.frameParams().time_seconds;
-            loom::scene::Transform transform;
-            transform.translation = glm::dvec3(0.0);
-            transform.rotation = glm::normalize(
-                glm::angleAxis(static_cast<double>(time) * 0.18,
-                               glm::dvec3(0.0, 1.0, 0.0)) *
-                glm::angleAxis(0.35, glm::dvec3(1.0, 0.0, 0.0)));
-            scene.setTransform(earth, transform);
+            const double delta_time =
+                static_cast<double>(time) - last_time;
+            last_time = time;
+
+            const loom::MouseState& mouse = window.mouseState();
+            const glm::dvec2 screen(mouse.x, mouse.y);
+            const glm::dvec2 viewport(window.width(), window.height());
+            const auto ray = loom::manipulator::rayFromScreen(
+                camera, screen, viewport);
+            if (dragging) {
+                const bool held =
+                    (drag_kind == loom::manipulator::Kind::Rotate &&
+                     mouse.left.down) ||
+                    (drag_kind == loom::manipulator::Kind::UniformScale &&
+                     mouse.right.down);
+                if (held) {
+                    const auto delta = manipulator.update(ray);
+                    loom::scene::Transform updated = drag_start;
+                    loom::manipulator::applyDelta(updated, delta);
+                    earth_transform = updated;
+                } else {
+                    manipulator.end();
+                    dragging = false;
+                }
+            } else if (mouse.left.pressed) {
+                drag_kind = loom::manipulator::Kind::Rotate;
+                manipulator.setKind(drag_kind);
+                drag_start = earth_transform;
+                dragging = manipulator.begin(ray, drag_start, 3.0);
+            } else if (mouse.right.pressed) {
+                drag_kind = loom::manipulator::Kind::UniformScale;
+                manipulator.setKind(drag_kind);
+                drag_start = earth_transform;
+                dragging = manipulator.begin(ray, drag_start, 3.0);
+            }
+
+            if (!dragging && delta_time > 0.0) {
+                earth_transform.rotation = glm::normalize(
+                    glm::angleAxis(delta_time * 0.18,
+                                   glm::dvec3(0.0, 1.0, 0.0)) *
+                    earth_transform.rotation);
+            }
+            scene.setTransform(earth, earth_transform);
             scene.updateWorldTransforms();
 
             const float orbit = 0.12f * std::sin(time * 0.15f);

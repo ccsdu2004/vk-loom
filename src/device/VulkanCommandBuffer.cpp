@@ -23,6 +23,15 @@ namespace {
 
 std::mutex g_material_bind_mutex;
 
+uint32_t allocateUniformSlice(const MaterialGpuData& gpu) {
+    if (gpu.uniform_buffers.empty() || !gpu.uniform_slice_cursor) {
+        return 0;
+    }
+    return gpu.uniform_slice_cursor->fetch_add(
+               1, std::memory_order_relaxed) %
+           kUniformBufferSlices;
+}
+
 bool descriptorChanged(std::vector<DescriptorCacheEntry>& cache,
                        uint32_t binding, const void* value) {
     for (DescriptorCacheEntry& entry : cache) {
@@ -318,7 +327,7 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     auto& mutable_gpu = const_cast<MaterialGpuData&>(gpu);
     const VkPipeline pipeline = pipeline_cache_->getOrCreate(
         gpu, layout, depth_attachment_, depth_format_,
-        color_attachment_format_, active_render_pass_, active_subpass_);
+        color_attachment_formats_, active_render_pass_, active_subpass_);
     if (pipeline == VK_NULL_HANDLE) {
         return;
     }
@@ -328,10 +337,7 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     vkCmdSetLineWidth(command_buffer_,
                       gpu.line_width <= 0.0f ? 1.0f : gpu.line_width);
 
-    const uint32_t uniform_slice =
-        gpu.uniform_buffers.empty()
-            ? 0u
-            : (uniform_slice_++ % kUniformBufferSlices);
+    const uint32_t uniform_slice = allocateUniformSlice(gpu);
     uploadUniforms(gpu, bindings, uniform_slice);
     const std::vector<uint32_t> dynamic_offsets =
         dynamicUniformOffsets(gpu, uniform_slice);
@@ -590,10 +596,7 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     vkCmdBindPipeline(command_buffer_, VK_PIPELINE_BIND_POINT_COMPUTE,
                       pipeline);
 
-    const uint32_t uniform_slice =
-        gpu.uniform_buffers.empty()
-            ? 0u
-            : (uniform_slice_++ % kUniformBufferSlices);
+    const uint32_t uniform_slice = allocateUniformSlice(gpu);
     uploadUniforms(gpu, bindings, uniform_slice);
     const std::vector<uint32_t> dynamic_offsets =
         dynamicUniformOffsets(gpu, uniform_slice);
