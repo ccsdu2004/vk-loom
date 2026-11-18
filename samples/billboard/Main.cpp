@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
                     0, draw_mesh.vertexBuffer());
                 command_buffer.bindIndexBuffer(draw_mesh.indexBuffer());
                 command_buffer.bindInstanceBuffer(
-                    instance_buffer->view());
+                    loom::kInstanceVertexBinding, instance_buffer->view());
                 command_buffer.bindMaterial(material.view(),
                                             draw_mesh.vertexLayout());
                 command_buffer.drawIndexed(

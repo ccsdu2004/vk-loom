@@ -77,8 +77,10 @@ bool setup(loom::Renderer& renderer, Recorded& recorded, uint32_t value) {
         recorded.commands.view(),
         [&recorded](loom::CommandBuffer& command_buffer,
                     const loom::FrameParams&) {
-            command_buffer.bindComputeMaterial(recorded.material.view());
-            command_buffer.dispatch(1, 1, 1);
+            if (auto* compute = command_buffer.computeCommands()) {
+                compute->bindComputeMaterial(recorded.material.view());
+                compute->dispatch(1, 1, 1);
+            }
         });
     if (!recorded_ok) {
         std::fprintf(stderr, "recordCommands failed: %s\n",
@@ -130,8 +132,10 @@ int main(int argc, char** argv) {
     renderer.graph().addPass("secondary_compute", [&](loom::PassBuilder& builder) {
         builder.setCallback([&](loom::CommandBuffer& command_buffer,
                                 const loom::FrameParams&) {
-            command_buffer.executeCommands(first.commands.view());
-            command_buffer.executeCommands(second.commands.view());
+            if (auto* secondary = command_buffer.secondaryCommands()) {
+                secondary->executeCommands(first.commands.view());
+                secondary->executeCommands(second.commands.view());
+            }
         });
     });
     renderer.graph().addPass("present", [](loom::PassBuilder& builder) {

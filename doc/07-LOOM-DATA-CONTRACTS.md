@@ -576,6 +576,25 @@ struct PushConstantRangeDesc {
     uint32_t size;
 };
 
+enum class CompareOp : uint8_t {
+    Never, Less, Equal, LessOrEqual, Greater, NotEqual, GreaterOrEqual, Always,
+};
+
+enum class StencilOp : uint8_t {
+    Keep, Zero, Replace, IncrementClamp, DecrementClamp, Invert,
+    IncrementWrap, DecrementWrap,
+};
+
+struct StencilState {
+    bool      enable = true;
+    CompareOp compare = CompareOp::Always;
+    StencilOp fail = StencilOp::Keep;
+    StencilOp pass = StencilOp::Keep;
+    StencilOp depth_fail = StencilOp::Keep;
+    uint8_t   read_mask = 0xFF;
+    uint8_t   write_mask = 0xFF;
+};
+
 struct MaterialDesc {
     // 必填 [ADR-001]
     std::string vertex_shader;
@@ -602,6 +621,7 @@ struct MaterialDesc {
     bool      requires_depth = false;      // 仅提示 Simple / Compatible / LargeScene 的默认 forward pass；自定义图以 createDepth 为准
     bool      depth_test     = true;       // 仅 requires_depth=true 时生效
     bool      depth_write    = true;       // 仅 requires_depth=true 时生效
+    std::optional<StencilState> stencil;    // 需要 pass 的 depth/stencil 附件；reference 由 CommandBuffer 动态设置
     BlendMode blend_mode     = BlendMode::Opaque;
     CullMode  cull_mode      = CullMode::Back;
     uint32_t  patch_control_points = 3;    // 仅细分管线使用
@@ -945,43 +965,78 @@ struct Rect2D {
 };
 
 // 抽象接口：后端实现定义在 src/，契约测试使用 recording fake。
+inline constexpr uint32_t kInstanceVertexBinding = 1;
+
+class ComputeCommands {
+public:
+    virtual ~ComputeCommands() = default;
+    virtual void bindComputeMaterial(MaterialHandle) = 0;
+    virtual void dispatch(uint32_t group_count_x, uint32_t group_count_y = 1,
+                          uint32_t group_count_z = 1) = 0;
+};
+
+class IndirectDrawCommands {
+public:
+    virtual ~IndirectDrawCommands() = default;
+    virtual void drawIndexedIndirect(BufferHandle, uint64_t offset,
+                                     uint32_t draw_count,
+                                     uint32_t stride) = 0;
+    virtual void drawIndirect(BufferHandle, uint64_t offset,
+                              uint32_t draw_count, uint32_t stride) = 0;
+};
+
+class QueryCommands {
+public:
+    virtual ~QueryCommands() = default;
+    virtual void resetQueryPool(QueryPoolHandle, uint32_t first = 0,
+                                uint32_t count = 0) = 0;
+    virtual void beginQuery(QueryPoolHandle, uint32_t index) = 0;
+    virtual void endQuery(QueryPoolHandle) = 0;
+};
+
+class SecondaryCommands {
+public:
+    virtual ~SecondaryCommands() = default;
+    virtual void executeCommands(RecordedCommandsHandle) = 0;
+};
+
 class CommandBuffer {
 public:
     virtual ~CommandBuffer() = default;
 
-    // 顶点 / 索引 / 材质绑定；bindMaterial 同时绑定 pipeline 与 descriptor set（ADR-017）
-    virtual void bindVertexBuffer(uint32_t binding, BufferHandle, uint64_t offset = 0) = 0;
+    virtual void bindVertexBuffer(uint32_t binding, BufferHandle,
+                                  uint64_t offset = 0) = 0;
     virtual void bindIndexBuffer(BufferHandle, uint64_t offset = 0) = 0;
+    virtual void bindInstanceBuffer(uint32_t binding, BufferHandle,
+                                    uint64_t offset = 0) = 0;
     virtual void bindMaterial(MaterialHandle) = 0;
-
-    // 使用 mesh 布局选择 / 校验 pipeline（ADR-021）；默认转发到上面的重载
     virtual void bindMaterial(MaterialHandle, const VertexLayout& layout);
 
-    // 计算：绑定 compute 材质并调度；不需要活动的 render pass
-    virtual void bindComputeMaterial(MaterialHandle);
-    virtual void dispatch(uint32_t group_count_x, uint32_t group_count_y = 1,
-                          uint32_t group_count_z = 1);
-
-    // 绘制
     virtual void draw(uint32_t vertex_count, uint32_t instance_count = 1,
                       uint32_t first_vertex = 0,
                       uint32_t first_instance = 0) = 0;
     virtual void drawIndexed(uint32_t index_count, uint32_t instance_count = 1,
-                             uint32_t first_index = 0, int32_t vertex_offset = 0,
+                             uint32_t first_index = 0,
+                             int32_t vertex_offset = 0,
                              uint32_t first_instance = 0) = 0;
 
-    // 动态状态
     virtual void setViewport(const Viewport&) = 0;
+    virtual void setViewports(std::span<const Viewport>) = 0;
     virtual void setScissor(const Rect2D&) = 0;
+    virtual void setScissors(std::span<const Rect2D>) = 0;
+    virtual void setStencilReference(uint32_t reference) = 0;
 
-    // 调试
     virtual void debugMarkerBegin(const char* name, glm::vec4 color) = 0;
     virtual void debugMarkerEnd() = 0;
-
-    // 逃生舱：需要原生 Vulkan 时通过 escapeHatch() 获取
     virtual EscapeHatch escapeHatch() noexcept = 0;
 
-    // 明确不暴露 VkCommandBuffer
+    // Optional capabilities; nullptr means unsupported (ADR-025).
+    virtual ComputeCommands* computeCommands() noexcept { return nullptr; }
+    virtual IndirectDrawCommands* indirectDrawCommands() noexcept {
+        return nullptr;
+    }
+    virtual QueryCommands* queryCommands() noexcept { return nullptr; }
+    virtual SecondaryCommands* secondaryCommands() noexcept { return nullptr; }
 };
 
 // 定义在 include/loom/EscapeHatch.h；Native* 均为 opaque 句柄，不引入 vulkan.h

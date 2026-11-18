@@ -71,6 +71,13 @@ public:
         (void)offset;
     }
 
+    void bindInstanceBuffer(uint32_t binding, loom::BufferHandle buffer,
+                            uint64_t offset) override {
+        (void)binding;
+        (void)buffer;
+        (void)offset;
+    }
+
     void bindMaterial(loom::MaterialHandle material) override {
         (void)material;
     }
@@ -97,7 +104,16 @@ public:
         (void)viewport;
     }
 
+    void setViewports(std::span<const loom::Viewport> viewports) override {
+        (void)viewports;
+    }
+
     void setScissor(const loom::Rect2D& scissor) override { (void)scissor; }
+    void setStencilReference(uint32_t) override {}
+
+    void setScissors(std::span<const loom::Rect2D> scissors) override {
+        (void)scissors;
+    }
 
     void debugMarkerBegin(const char* name, glm::vec4 color) override {
         (void)name;

@@ -143,9 +143,10 @@ int main(int argc, char** argv) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                command_buffer.bindComputeMaterial(
-                    compute_material.view());
-                command_buffer.dispatch(32, 32, 1);
+                if (auto* compute = command_buffer.computeCommands()) {
+                    compute->bindComputeMaterial(compute_material.view());
+                    compute->dispatch(32, 32, 1);
+                }
             });
     });
     (void)compute_material.get()->setStorage(0, compute_output);

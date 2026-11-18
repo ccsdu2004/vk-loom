@@ -139,7 +139,8 @@ struct DrawRecord {
     uint32_t        first_instance = 0;
 };
 
-class RecordingCommandBuffer final : public loom::CommandBuffer {
+class RecordingCommandBuffer final : public loom::CommandBuffer,
+                                     public loom::IndirectDrawCommands {
 public:
     void bindVertexBuffer(uint32_t binding, loom::BufferHandle buffer,
                           uint64_t offset) override {
@@ -155,8 +156,9 @@ public:
         ++index_bind_calls;
     }
 
-    void bindInstanceBuffer(loom::BufferHandle buffer,
+    void bindInstanceBuffer(uint32_t binding, loom::BufferHandle buffer,
                             uint64_t offset) override {
+        (void)binding;
         (void)buffer;
         (void)offset;
         ++instance_bind_calls;
@@ -210,7 +212,16 @@ public:
         (void)viewport;
     }
 
+    void setViewports(std::span<const loom::Viewport> viewports) override {
+        (void)viewports;
+    }
+
     void setScissor(const loom::Rect2D& scissor) override { (void)scissor; }
+    void setStencilReference(uint32_t) override {}
+
+    void setScissors(std::span<const loom::Rect2D> scissors) override {
+        (void)scissors;
+    }
 
     void debugMarkerBegin(const char* name, glm::vec4 color) override {
         (void)name;
@@ -220,6 +231,10 @@ public:
     void debugMarkerEnd() override {}
 
     loom::EscapeHatch escapeHatch() noexcept override { return {}; }
+
+    loom::IndirectDrawCommands* indirectDrawCommands() noexcept override {
+        return this;
+    }
 
     std::vector<DrawRecord>   draws;
     std::vector<loom::Material*> bind_calls;

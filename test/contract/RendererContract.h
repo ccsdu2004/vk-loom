@@ -31,6 +31,20 @@
 
 namespace {
 
+inline loom::ComputeCommands& computeOf(loom::CommandBuffer& command_buffer) {
+    return *command_buffer.computeCommands();
+}
+
+inline loom::QueryCommands& queriesOf(loom::CommandBuffer& command_buffer) {
+    return *command_buffer.queryCommands();
+}
+
+inline loom::SecondaryCommands& secondaryOf(
+    loom::CommandBuffer& command_buffer) {
+    return *command_buffer.secondaryCommands();
+}
+
+
 loom::Window requireWindow(loom::WindowDesc desc) {
     auto result = loom::Window::create(std::move(desc));
     if (!result) {
@@ -522,18 +536,18 @@ TEST(Renderer, OcclusionQueryReadback) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                command_buffer.beginQuery(pool->view(), 0);
+                queriesOf(command_buffer).beginQuery(pool->view(), 0);
                 command_buffer.bindVertexBuffer(
                     0, mesh->get()->vertexBuffer());
                 command_buffer.bindMaterial(material->view(),
                                             mesh->get()->vertexLayout());
                 command_buffer.draw(3);
-                command_buffer.endQuery(pool->view());
+                queriesOf(command_buffer).endQuery(pool->view());
             });
     });
 
     loom::FrameContext context = renderer.beginFrame();
-    context.commandBuffer().resetQueryPool(pool->view());
+    queriesOf(context.commandBuffer()).resetQueryPool(pool->view());
     renderer.endFrame();
 
     auto values = renderer.readQueryPool(pool->view());
@@ -1223,8 +1237,8 @@ TEST(Renderer, RecordedCommandsExecuteComputeWork) {
         commands->view(),
         [&material](loom::CommandBuffer& command_buffer,
                     const loom::FrameParams&) {
-            command_buffer.bindComputeMaterial(material->view());
-            command_buffer.dispatch(1, 1, 1);
+            computeOf(command_buffer).bindComputeMaterial(material->view());
+            computeOf(command_buffer).dispatch(1, 1, 1);
         });
     ASSERT_TRUE(recorded);
 
@@ -1233,7 +1247,7 @@ TEST(Renderer, RecordedCommandsExecuteComputeWork) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                command_buffer.executeCommands(commands->view());
+                secondaryOf(command_buffer).executeCommands(commands->view());
             });
     });
     renderer.graph().addPass("present", [](loom::PassBuilder& builder) {
@@ -1307,8 +1321,8 @@ TEST(Renderer, RecordsCommandBuffersOnWorkerThreads) {
             commands->view(),
             [&material](loom::CommandBuffer& command_buffer,
                         const loom::FrameParams&) {
-                command_buffer.bindComputeMaterial(material->view());
-                command_buffer.dispatch(1, 1, 1);
+                computeOf(command_buffer).bindComputeMaterial(material->view());
+                computeOf(command_buffer).dispatch(1, 1, 1);
             });
     };
 
@@ -1326,9 +1340,9 @@ TEST(Renderer, RecordsCommandBuffersOnWorkerThreads) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                command_buffer.executeCommands(
+                secondaryOf(command_buffer).executeCommands(
                     std::get<2>(first)->view());
-                command_buffer.executeCommands(
+                secondaryOf(command_buffer).executeCommands(
                     std::get<2>(second)->view());
             });
     });
@@ -1403,8 +1417,8 @@ TEST(Renderer, SharedMaterialUsesPerRecorderUniformSlices) {
             commands,
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                command_buffer.bindComputeMaterial(material->view());
-                command_buffer.dispatch(1, 1, 1);
+                computeOf(command_buffer).bindComputeMaterial(material->view());
+                computeOf(command_buffer).dispatch(1, 1, 1);
             });
     };
 
@@ -1416,8 +1430,8 @@ TEST(Renderer, SharedMaterialUsesPerRecorderUniformSlices) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                command_buffer.executeCommands(commands_a->view());
-                command_buffer.executeCommands(commands_b->view());
+                secondaryOf(command_buffer).executeCommands(commands_a->view());
+                secondaryOf(command_buffer).executeCommands(commands_b->view());
             });
     });
     renderer.graph().addPass("present", [](loom::PassBuilder& builder) {
@@ -2431,8 +2445,8 @@ TEST(Renderer, ComputePassWritesStorageBuffer) {
         builder.readWrite(loom::ResourceHandle{output});
         builder.setCallback([&material](loom::CommandBuffer& command_buffer,
                                         const loom::FrameParams&) {
-            command_buffer.bindComputeMaterial(material->view());
-            command_buffer.dispatch(1, 1, 1);
+            computeOf(command_buffer).bindComputeMaterial(material->view());
+            computeOf(command_buffer).dispatch(1, 1, 1);
         });
     });
     renderer.graph().addPass("present", [](loom::PassBuilder& builder) {

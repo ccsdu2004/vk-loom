@@ -14,7 +14,11 @@ namespace loom::detail {
 class VulkanPipelineCache;
 struct MaterialGpuData;
 
-class VulkanCommandBuffer final : public CommandBuffer {
+class VulkanCommandBuffer final : public CommandBuffer,
+                                  public ComputeCommands,
+                                  public IndirectDrawCommands,
+                                  public QueryCommands,
+                                  public SecondaryCommands {
 public:
     VulkanCommandBuffer(
         VkCommandBuffer command_buffer, VkDevice device,
@@ -24,6 +28,8 @@ public:
     void bindVertexBuffer(uint32_t binding, BufferHandle buffer,
                           uint64_t offset = 0) override;
     void bindIndexBuffer(BufferHandle buffer, uint64_t offset = 0) override;
+    void bindInstanceBuffer(uint32_t binding, BufferHandle buffer,
+                            uint64_t offset = 0) override;
 
     void bindMaterial(MaterialHandle material) override;
     void bindMaterial(MaterialHandle material,
@@ -38,12 +44,10 @@ public:
     void drawIndexed(uint32_t index_count, uint32_t instance_count = 1,
                      uint32_t first_index = 0, int32_t vertex_offset = 0,
                      uint32_t first_instance = 0) override;
-    void drawIndexedIndirect(BufferHandle buffer, uint64_t offset = 0,
-                             uint32_t draw_count = 1,
-                             uint32_t stride = 20) override;
-    void drawIndirect(BufferHandle buffer, uint64_t offset = 0,
-                      uint32_t draw_count = 1,
-                      uint32_t stride = 16) override;
+    void drawIndexedIndirect(BufferHandle buffer, uint64_t offset,
+                             uint32_t draw_count, uint32_t stride) override;
+    void drawIndirect(BufferHandle buffer, uint64_t offset,
+                      uint32_t draw_count, uint32_t stride) override;
     void executeCommands(RecordedCommandsHandle commands) override;
 
     void resetQueryPool(QueryPoolHandle pool, uint32_t first = 0,
@@ -54,12 +58,20 @@ public:
     void setViewport(const Viewport& viewport) override;
     void setViewports(std::span<const Viewport> viewports) override;
     void setScissor(const Rect2D& scissor) override;
+    void setStencilReference(uint32_t reference) override;
     void setScissors(std::span<const Rect2D> scissors) override;
 
     void debugMarkerBegin(const char* name, glm::vec4 color) override;
     void debugMarkerEnd() override;
 
     EscapeHatch escapeHatch() noexcept override;
+
+    ComputeCommands* computeCommands() noexcept override { return this; }
+    IndirectDrawCommands* indirectDrawCommands() noexcept override {
+        return this;
+    }
+    QueryCommands* queryCommands() noexcept override { return this; }
+    SecondaryCommands* secondaryCommands() noexcept override { return this; }
 
     void setRenderingActive(bool active) noexcept { rendering_active_ = active; }
     void setDepthAttachment(bool present, VkFormat format) noexcept {

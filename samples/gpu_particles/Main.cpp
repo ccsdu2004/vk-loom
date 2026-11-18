@@ -138,8 +138,10 @@ int main(int argc, char** argv) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                command_buffer.bindComputeMaterial(compute_material.view());
-                command_buffer.dispatch((kParticleCount + 63) / 64, 1, 1);
+                if (auto* compute = command_buffer.computeCommands()) {
+                    compute->bindComputeMaterial(compute_material.view());
+                    compute->dispatch((kParticleCount + 63) / 64, 1, 1);
+                }
             });
     });
     renderer.graph().addPass("particles", [&](loom::PassBuilder& builder) {
@@ -158,7 +160,10 @@ int main(int argc, char** argv) {
                 command_buffer.bindIndexBuffer(draw_mesh.indexBuffer());
                 command_buffer.bindMaterial(particle_material.view(),
                                             draw_mesh.vertexLayout());
-                command_buffer.drawIndexedIndirect(indirect_buffer);
+                if (auto* indirect =
+                        command_buffer.indirectDrawCommands()) {
+                    indirect->drawIndexedIndirect(indirect_buffer, 0, 1, 20);
+                }
                 hud.draw(command_buffer);
             });
     });

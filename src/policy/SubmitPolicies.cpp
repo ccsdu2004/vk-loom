@@ -100,7 +100,8 @@ void submitItem(const SubmitContext& context, const RenderItem& item,
     const bool storage_transforms = usesTransformStorage(material);
     bindMesh(context.command_buffer, item);
     if (item.instance_buffer) {
-        context.command_buffer.bindInstanceBuffer(item.instance_buffer);
+        context.command_buffer.bindInstanceBuffer(
+            kInstanceVertexBinding, item.instance_buffer);
     }
     if (!storage_transforms) {
         writeWorldTransform(material, per_item_transform_binding,
@@ -219,8 +220,10 @@ const char* GpuDrivenSubmitPolicy::name() const noexcept {
 bool GpuDrivenSubmitPolicy::requiresGpuDriven() const noexcept { return true; }
 
 void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
-    if (!context.gpu_culled || !context.indirect_commands ||
-        context.indirect_stride < 20) {
+    IndirectDrawCommands* indirect =
+        context.command_buffer.indirectDrawCommands();
+    if (indirect == nullptr || !context.gpu_culled ||
+        !context.indirect_commands || context.indirect_stride < 20) {
         fallback_.submit(context);
         return;
     }
@@ -292,13 +295,12 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
         const uint64_t command_offset =
             static_cast<uint64_t>(command_index) * context.indirect_stride;
         if (indexed) {
-            context.command_buffer.drawIndexedIndirect(
-                context.indirect_commands, command_offset, run_length,
-                context.indirect_stride);
+            indirect->drawIndexedIndirect(context.indirect_commands,
+                                          command_offset, run_length,
+                                          context.indirect_stride);
         } else if (mesh != nullptr) {
-            context.command_buffer.drawIndirect(
-                context.indirect_commands, command_offset, run_length,
-                context.indirect_stride);
+            indirect->drawIndirect(context.indirect_commands, command_offset,
+                                   run_length, context.indirect_stride);
         }
         command_index += run_length;
     }

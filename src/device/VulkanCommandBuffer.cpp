@@ -131,6 +131,12 @@ void VulkanCommandBuffer::bindVertexBuffer(uint32_t binding,
                            &vk_offset);
 }
 
+void VulkanCommandBuffer::bindInstanceBuffer(uint32_t binding,
+                                             BufferHandle buffer,
+                                             uint64_t offset) {
+    bindVertexBuffer(binding, buffer, offset);
+}
+
 void VulkanCommandBuffer::bindIndexBuffer(BufferHandle buffer,
                                           uint64_t offset) {
     if (command_buffer_ == VK_NULL_HANDLE || !buffer) {
@@ -897,6 +903,13 @@ void VulkanCommandBuffer::setScissor(const Rect2D& scissor) {
     vkCmdSetScissor(command_buffer_, 0, 1, &vk_scissor);
 }
 
+void VulkanCommandBuffer::setStencilReference(uint32_t reference) {
+    if (command_buffer_ == VK_NULL_HANDLE) {
+        return;
+    }
+    vkCmdSetStencilReference(command_buffer_, VK_STENCIL_FACE_FRONT_AND_BACK,
+                             reference);
+}
 void VulkanCommandBuffer::setScissors(
     std::span<const Rect2D> scissors) {
     if (command_buffer_ == VK_NULL_HANDLE || scissors.empty()) {

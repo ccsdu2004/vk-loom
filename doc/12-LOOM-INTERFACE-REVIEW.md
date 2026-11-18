@@ -457,7 +457,8 @@
 | 1C internal 头可见性 | 已完成 | `ExternalSemaphore.h` 移至 `include/loom/ExternalSemaphore.h`；其余 internal 头移至 `src/private/loom/internal/`；`loom`、tests、`secondary_commands` 使用私有 include 路径 |
 | 7.2 Renderer 资源/纹理服务 | 已完成 | 新增 `src/device/RendererResourceService` 与 `src/device/TextureService`；`Renderer` 公开方法保持签名并委托；`GpuResourceLifetime` 抽到共享内部头 |
 | 7.3 策略能力查询与生命周期 | 已完成 | `LifetimePolicy::isAutomatic()`、`SubmitPolicy::requiresGpuDriven()`、`CullPolicy::requiresGpuBackend()` 替代 `validateProfile` 中的 `name()` 字符串判定；`ResourceManager` 退休资源时通过 `LifetimePolicy::acquire` / `retire` 路由；`beginFrame` / `endFrame` 拆分为准备、录制、提交、收尾阶段；8 个 `set*Policy` 走统一 `replacePolicy` 流程 |
+| 7.4 CommandBuffer 能力接口 | 已完成 | 核心 `CommandBuffer` 保持纯虚；compute / indirect / query / secondary 拆为可选能力接口；删除静默空实现与默认 stride；`bindInstanceBuffer` 显式 binding；见 ADR-025 |
 
-验证结果：Release 全量构建通过；非显示契约 207/207 通过；`Renderer` 的资源/纹理/网格重点契约 9/9 通过；`doc_check` 0 error / 0 warning。`Renderer` 的 `SimpleProfileRunsFrames` / `FenceArrayProfileRunsFrames` / `SwitchSyncPolicyTimelineToFenceArray` 通过。
+验证结果：Release 全量构建通过；非显示契约 210/210 通过；`Renderer` 的 compute / query / secondary / texture / material 重点契约 9/9 通过；`doc_check` 0 error / 0 warning。`Renderer` 的 `SimpleProfileRunsFrames` / `FenceArrayProfileRunsFrames` / `SwitchSyncPolicyTimelineToFenceArray` 通过。
 
-后续仍按 §7 的顺序推进：完成 §7.3 的帧循环拆分与 `LifetimePolicy` 收敛，再处理 §7.4 的 `CommandBuffer` 与 `RenderGraph` 执行器。
+后续进入 §7.5：按 `text` / `input` / `scene` / `world` / `manipulator` / `import` 的顺序处理辅助库的职责拆分。

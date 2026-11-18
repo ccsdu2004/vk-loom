@@ -226,7 +226,7 @@
 - [x] `mouse_control`：鼠标拖拽旋转 cube、右键复位、滚轮缩放；`Window::mouseState()` 契约
 - [ ] `fullscreen_dpi`：全屏、DPI 缩放、resize / minimize 压力
 - [x] `multi_window`：按需求跳过（本轮不处理）
-- [ ] `pipeline_cache`：pipeline cache 持久化、统计与失效
+- [x] `pipeline_cache`：pipeline cache 持久化、统计与失效
 - [ ] `render_diagnostics`：debug marker、pipeline statistics、GPU 错误诊断
 - [x] `sample_smoke`：所有示例 `--frames 1` 注册为 CTest（label `requires_display;samples`）
 - [ ] `golden_image`：关键示例确定性渲染 + golden image 对比
@@ -301,9 +301,14 @@
 - [x] P3：`UiInput::pollWindowEvents`（鼠标移动/按键/滚轮 → `UiEvent`）
 - [x] P3：ui_widgets 使用 UIPanel + 可拖动面板 + 鼠标事件
 - [x] P3：UIButtonStyle / UITextButton / UiSignal；ui_widgets 增加按钮与点击计数
-- [ ] P4：UIComboBox / UITabWidget / UIRichLabel / UIContextMenu
+- - [x] P4：UIComboBox / UITabWidget / UIRichLabel / UIContextMenu
+- [x] P5：UiTheme XML（tinyxml2）加载/保存/应用；data/ui/theme.xml 示例
+- [x] P5：MaterialDesc stencil + CommandBuffer::setStencilReference + pipeline stencil state
+- [x] P5：UiRenderTarget 圆角 stencil 裁剪（pushClipRounded），UI pass 使用 D24S8 深度/模板附件
+- [x] P5：ui_widgets 加载主题、stencil 圆角裁剪演示
+- [ ] P5：IME/组合输入
 - [ ] P4：字符输入、LineEdit/ComboBox、Toast、stencil/圆角裁剪
-- [ ] P5：主题 XML（tinyxml2）、DPI/resize、golden image
+- [ ] P5：DPI/resize、golden image
 
 ### 9. 辅助库 ABI 与地球（2026-11-17）
 
@@ -315,6 +320,22 @@
 - [x] `loom_world`：增加 cube-sphere 地球/地形生成与 tessellation-friendly 分块接口
 - [x] `earth`：用 `loom_world` cube-sphere 替换普通 UV 球体，并集成 `loom_manipulator` 旋转/缩放
 - [x] 为 `manipulator_demo` 增加 world / cube-sphere 选择示例，并更新 README
+
+### 10. 接口评审后续（2026-11-18）
+
+- [x] ADR-025：`CommandBuffer` 能力拆分与显式失败（Accepted）
+- [x] `CommandBuffer` 核心方法纯虚化；compute / indirect / query / secondary 拆为可选能力接口
+- [x] 删除静默空实现与 indirect 默认 stride；`bindInstanceBuffer` 显式传入 binding
+- [x] `SubmitPolicy` 在 indirect 能力为空时回退 CPU 路径；samples / test fakes 已迁移
+- [x] 补充 `CommandBuffer` 能力为空 / 非空的独立契约测试（当前由 Renderer / SubmitPolicy 覆盖）
+- [x] §7.4 RenderGraph 后续：提取 `GraphValidator` / `PassExecutor` / `GraphDiagnostics`
+- [ ] §7.5 `text`：拆 `TextLayout` / `TextMeshBuilder`，修复 `FontAtlas::load` 重复调用
+- [ ] §7.5 `input`：拆 `ActionMap` 与 `ActionEvaluator`，引入 `InputSnapshot`
+- [ ] §7.5 `scene`：变换传播 / `RenderItem` 提取系统化，`setParent` 增加环检测
+- [ ] §7.5 `world`：按 `HeightField` / `TerrainMesh` / `CubeSphere` 拆头
+- [ ] §7.5 `manipulator`：拆 `HitTester` / `DragController`
+- [ ] §7.5 `import`：拆 `Gltf` 多头；导入错误域与核心 `Error` 分离
+- [ ] 提交 ADR-025 与 §7.4 / §7.5 相关改动（当前工作区未提交）
 
 ## 阻塞项
 

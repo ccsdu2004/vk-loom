@@ -99,8 +99,10 @@ int main(int argc, char** argv) {
         builder.setCallback(
             [&compute_material](loom::CommandBuffer& command_buffer,
                                 const loom::FrameParams&) {
-                command_buffer.bindComputeMaterial(compute_material.view());
-                command_buffer.dispatch(1, 1, 1);
+                if (auto* compute = command_buffer.computeCommands()) {
+                    compute->bindComputeMaterial(compute_material.view());
+                    compute->dispatch(1, 1, 1);
+                }
             });
     });
     renderer.graph().addPass("forward", [](loom::PassBuilder& builder) {
