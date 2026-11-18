@@ -152,7 +152,7 @@ auto renderer = loom::Renderer::create(window, std::move(profile));
 - 内置策略的具体类定义在 `src/policy/`，使用者不能按具体类型 `make_unique`；需要参数时由对应工厂重载接收。
 - 自定义策略实现对应纯虚接口后用 `std::make_unique` 注入；不接受 `std::shared_ptr`，避免所有权歧义。
 - 策略实例**不可跨 `Renderer` 复用**：`Profile` 的所有权转移给 `Renderer`。
-- 每个策略接口必须提供 `const char* name() const noexcept`，用于日志、`exportJson()` 与兼容性错误信息。
+- 每个策略接口必须提供 `const char* name() const noexcept`，用于日志、`exportJson()` 与兼容性错误信息；组合校验必须读取能力查询（`supportsExternalInjection()` / `isAutomatic()` / `requiresGpuDriven()` / `requiresGpuBackend()`），不得按 `name()` 字符串分支。
 
 ------
 

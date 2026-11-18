@@ -20,6 +20,9 @@ public:
 
     virtual const char* name() const noexcept = 0;
 
+    // True when the policy manages retire points automatically.
+    virtual bool isAutomatic() const noexcept { return false; }
+
     // Returns a token that stays valid until retire().
     virtual Expected<LifetimeToken, Error> acquire() = 0;
 

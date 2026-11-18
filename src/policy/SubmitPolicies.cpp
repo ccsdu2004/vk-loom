@@ -155,6 +155,7 @@ public:
 
     const char* name() const noexcept override;
     void submit(const SubmitContext& context) override;
+    bool requiresGpuDriven() const noexcept override;
 
 private:
     uint32_t             per_item_transform_binding_;
@@ -213,6 +214,10 @@ void CpuSortedSubmitPolicy::submit(const SubmitContext& context) {
 
 const char* GpuDrivenSubmitPolicy::name() const noexcept {
     return "GpuDrivenSubmitPolicy";
+}
+
+bool GpuDrivenSubmitPolicy::requiresGpuDriven() const noexcept {
+    return true;
 }
 
 void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {

@@ -1424,6 +1424,7 @@ public:
     virtual ~SubmitPolicy() = default;
     virtual void submit(const SubmitContext&) = 0;
     virtual const char* name() const noexcept = 0;
+    virtual bool requiresGpuDriven() const noexcept { return false; }
 };
 
 // 具体实现定义在 src/policy/SubmitPolicies.cpp（ADR-020）
@@ -1688,6 +1689,7 @@ public:
     virtual ~LifetimePolicy() = default;
 
     virtual const char* name() const noexcept = 0;
+    virtual bool isAutomatic() const noexcept { return false; }
 
     // acquire 返回的 token 在 retire 之前有效；token 由策略生成，保证唯一
     virtual Expected<LifetimeToken, Error> acquire() = 0;
@@ -1716,7 +1718,7 @@ std::unique_ptr<LifetimePolicy> createRefCountLifetimePolicy();
 } // namespace loom
 ```
 
-`acquire` / `retire` 的 token 由策略生成；对未知或已 retire 的 token 调用 `retire` 返回 `InvalidLifetimeToken`。自动与手动策略共用 token 跟踪机制，区别是 retire 时机：前者由框架（Renderer 的依赖分析）决定，后者由使用者显式调用。`RefCountLifetimePolicy` 实现 `retain` / `release`：`acquire` 创建 count=1 的 token，最后一个 `release` 才把 deleter 推入 `DeletionQueue`；`retire` 等价于释放一个引用。图形资源目前尚未接入共享路径，因此该策略暂不用于 `Texture` / `Buffer`。
+`acquire` / `retire` 的 token 由策略生成；对未知或已 retire 的 token 调用 `retire` 返回 `InvalidLifetimeToken`。自动与手动策略共用 token 跟踪机制，区别是 retire 时机：前者由框架（Renderer 的依赖分析）决定，后者由使用者显式调用。`RefCountLifetimePolicy` 实现 `retain` / `release`：`acquire` 创建 count=1 的 token，最后一个 `release` 才把 deleter 推入 `DeletionQueue`；`retire` 等价于释放一个引用。`ResourceManager` 现在在资源退休时通过 `LifetimePolicy::acquire` / `retire` 路由；`RefCountLifetimePolicy` 的单次 retire 已接入，但 `retain` / `release` 的共享引用语义仍不用于 `Texture` / `Buffer`。
 
 `CullPolicy` 的已冻结版本：
 
@@ -1734,6 +1736,8 @@ public:
                       const FrameContext& frame,
                       const FrameParams& params,
                       std::vector<uint32_t>& visible_indices) = 0;
+
+    virtual bool requiresGpuBackend() const noexcept { return false; }
 };
 
 // 具体实现定义在 src/policy/CullPolicies.cpp

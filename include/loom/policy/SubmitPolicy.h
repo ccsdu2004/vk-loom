@@ -38,6 +38,9 @@ public:
 
     virtual void submit(const SubmitContext& context) = 0;
     virtual const char* name() const noexcept = 0;
+
+    // True when the policy consumes GPU-driven indirect commands.
+    virtual bool requiresGpuDriven() const noexcept { return false; }
 };
 
 // Sorts by pipeline then sort_key. The binding receives world_transform.

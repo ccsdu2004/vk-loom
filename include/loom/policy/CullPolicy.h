@@ -38,6 +38,9 @@ public:
         (void)result;
         return false;
     }
+
+    // True when the policy needs the GPU-driven culling backend.
+    virtual bool requiresGpuBackend() const noexcept { return false; }
 };
 
 std::unique_ptr<CullPolicy> createNoneCullPolicy();
