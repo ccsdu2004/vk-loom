@@ -4,6 +4,8 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
+#include <vector>
 #include <string>
 
 namespace loom {
@@ -15,6 +17,12 @@ struct WindowDesc {
     uint32_t    width = 1280;
     uint32_t    height = 720;
     bool        resizable = true;
+    bool        fullscreen = false;
+};
+
+struct DpiScale {
+    float x = 1.0f;
+    float y = 1.0f;
 };
 
 struct KeyState {
@@ -108,6 +116,15 @@ public:
     // refreshes the framebuffer size reported by width()/height().
     void setSize(uint32_t width, uint32_t height);
 
+    // Fullscreen uses the primary monitor. Disabling restores the previous
+    // windowed position and size.
+    void setFullscreen(bool fullscreen);
+    bool fullscreen() const noexcept;
+
+    // Window content scale (DPI). Refreshed by pollEvents().
+    DpiScale contentScale() const noexcept;
+    bool minimized() const noexcept;
+
     // Framebuffer size in pixels; suitable for swapchain extent.
     uint32_t width() const noexcept;
     uint32_t height() const noexcept;
@@ -120,6 +137,10 @@ public:
     // Keyboard state accumulated since the latest pollEvents(). pressed /
     // released are transient; down persists.
     KeyState keyState(Key key) const noexcept;
+
+    // UTF-32 code points committed by the platform text input (including
+    // IME commits) since the latest pollEvents().
+    std::span<const char32_t> textInput() const noexcept;
 
     NativeWindowHandle nativeHandle() const noexcept;
 

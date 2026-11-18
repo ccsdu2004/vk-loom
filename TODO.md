@@ -306,7 +306,7 @@
 - [x] P5：MaterialDesc stencil + CommandBuffer::setStencilReference + pipeline stencil state
 - [x] P5：UiRenderTarget 圆角 stencil 裁剪（pushClipRounded），UI pass 使用 D24S8 深度/模板附件
 - [x] P5：ui_widgets 加载主题、stencil 圆角裁剪演示
-- [ ] P5：IME/组合输入
+- [x] P5：Window 文本输入（GLFW char callback，UTF-32 textInput）+ UiInput TextEntered，支持基础 IME 提交
 - [ ] P4：字符输入、LineEdit/ComboBox、Toast、stencil/圆角裁剪
 - [ ] P5：DPI/resize、golden image
 

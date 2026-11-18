@@ -50,6 +50,22 @@ struct Window::Impl {
     uint32_t    height_ = 0;
     MouseState  mouse_;
     std::array<KeyState, 512> keys_{};
+    DpiScale    content_scale_{};
+    int         windowed_x_ = 0;
+    int         windowed_y_ = 0;
+    int         windowed_width_ = 1280;
+    int         windowed_height_ = 720;
+
+    void refreshContentScale() noexcept {
+        if (handle_ == nullptr) {
+            return;
+        }
+        float x = 1.0f;
+        float y = 1.0f;
+        glfwGetWindowContentScale(handle_, &x, &y);
+        content_scale_ = DpiScale{x > 0.0f ? x : 1.0f, y > 0.0f ? y : 1.0f};
+    }
+    std::vector<char32_t> text_input_;
 
     void resetTransient() noexcept {
         mouse_.delta_x = 0.0;
@@ -66,6 +82,7 @@ struct Window::Impl {
             key.pressed = false;
             key.released = false;
         }
+        text_input_.clear();
     }
 
     ~Impl() {
@@ -105,6 +122,19 @@ Expected<Window, Error> Window::create(WindowDesc desc) {
         releaseGlfw();
         return error;
     }
+
+    glfwGetWindowPos(impl->handle_, &impl->windowed_x_, &impl->windowed_y_);
+    glfwGetWindowSize(impl->handle_, &impl->windowed_width_,
+                      &impl->windowed_height_);
+    if (desc.fullscreen) {
+        if (GLFWmonitor* monitor = glfwGetPrimaryMonitor()) {
+            if (const GLFWvidmode* mode = glfwGetVideoMode(monitor)) {
+                glfwSetWindowMonitor(impl->handle_, monitor, 0, 0, mode->width,
+                                     mode->height, GLFW_DONT_CARE);
+            }
+        }
+    }
+    impl->refreshContentScale();
 
     int framebuffer_width = 0;
     int framebuffer_height = 0;
@@ -196,6 +226,14 @@ Expected<Window, Error> Window::create(WindowDesc desc) {
             }
         });
 
+    glfwSetCharCallback(impl->handle_,
+        [](GLFWwindow* glfw_window, unsigned int codepoint) {
+            auto* impl = static_cast<Impl*>(glfwGetWindowUserPointer(glfw_window));
+            if (impl != nullptr) {
+                impl->text_input_.push_back(static_cast<char32_t>(codepoint));
+            }
+        });
+
     glfwSetScrollCallback(
         impl->handle_, [](GLFWwindow* glfw_window, double xoffset,
                           double yoffset) {
@@ -226,6 +264,7 @@ void Window::pollEvents() {
     if (impl_ != nullptr && impl_->handle_ != nullptr) {
         impl_->resetTransient();
         glfwPollEvents();
+        impl_->refreshContentScale();
     }
 }
 
@@ -243,6 +282,54 @@ void Window::setSize(uint32_t width, uint32_t height) {
     }
 }
 
+void Window::setFullscreen(bool enabled) {
+    if (impl_ == nullptr || impl_->handle_ == nullptr) {
+        return;
+    }
+    const bool current = this->fullscreen();
+    if (current == enabled) {
+        return;
+    }
+    if (enabled) {
+        glfwGetWindowPos(impl_->handle_, &impl_->windowed_x_,
+                         &impl_->windowed_y_);
+        glfwGetWindowSize(impl_->handle_, &impl_->windowed_width_,
+                          &impl_->windowed_height_);
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* mode =
+            monitor != nullptr ? glfwGetVideoMode(monitor) : nullptr;
+        if (monitor == nullptr || mode == nullptr) {
+            return;
+        }
+        glfwSetWindowMonitor(impl_->handle_, monitor, 0, 0, mode->width,
+                             mode->height, GLFW_DONT_CARE);
+    } else {
+        glfwSetWindowMonitor(impl_->handle_, nullptr, impl_->windowed_x_,
+                             impl_->windowed_y_, impl_->windowed_width_,
+                             impl_->windowed_height_, GLFW_DONT_CARE);
+    }
+    impl_->refreshContentScale();
+    int width = 0;
+    int height = 0;
+    glfwGetFramebufferSize(impl_->handle_, &width, &height);
+    impl_->updateSize(width > 0 ? static_cast<uint32_t>(width) : 0u,
+                      height > 0 ? static_cast<uint32_t>(height) : 0u);
+}
+
+bool Window::fullscreen() const noexcept {
+    return impl_ != nullptr && impl_->handle_ != nullptr &&
+           glfwGetWindowMonitor(impl_->handle_) != nullptr;
+}
+
+DpiScale Window::contentScale() const noexcept {
+    return impl_ != nullptr ? impl_->content_scale_ : DpiScale{};
+}
+
+bool Window::minimized() const noexcept {
+    return impl_ != nullptr && impl_->handle_ != nullptr &&
+           glfwGetWindowAttrib(impl_->handle_, GLFW_ICONIFIED) == GLFW_TRUE;
+}
+
 uint32_t Window::width() const noexcept {
     return impl_ != nullptr ? impl_->width_ : 0;
 }
@@ -254,6 +341,12 @@ uint32_t Window::height() const noexcept {
 const MouseState& Window::mouseState() const noexcept {
     static const MouseState empty{};
     return impl_ != nullptr ? impl_->mouse_ : empty;
+}
+
+std::span<const char32_t> Window::textInput() const noexcept {
+    return impl_ != nullptr
+               ? std::span<const char32_t>(impl_->text_input_)
+               : std::span<const char32_t>{};
 }
 
 KeyState Window::keyState(Key key) const noexcept {

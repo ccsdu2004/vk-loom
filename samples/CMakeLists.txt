@@ -220,6 +220,34 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(render_diagnostics render_diagnostics/Main.cpp)
+    target_link_libraries(
+        render_diagnostics PRIVATE loom::loom loom::text)
+    loom_compile_shaders(
+        render_diagnostics LOOM_DIAGNOSTICS_SHADER_DIR
+        render_diagnostics/shaders/debug.vert
+        render_diagnostics/shaders/debug.frag
+    )
+    loom_compile_shaders(
+        render_diagnostics LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
+    add_executable(fullscreen_dpi fullscreen_dpi/Main.cpp)
+    target_link_libraries(
+        fullscreen_dpi PRIVATE loom::loom loom::text)
+    loom_compile_shaders(
+        fullscreen_dpi LOOM_FULLSCREEN_SHADER_DIR
+        pipeline_cache/shaders/object.vert
+        pipeline_cache/shaders/object.frag
+    )
+    loom_compile_shaders(
+        fullscreen_dpi LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(input_attachment input_attachment/Main.cpp)
     target_link_libraries(input_attachment PRIVATE loom::loom loom::import)
     loom_compile_shaders(
@@ -874,6 +902,8 @@ if(LOOM_VULKAN_FOUND)
         multi_subpass
         deferred_lighting
         pipeline_cache
+        render_diagnostics
+        fullscreen_dpi
         input_attachment
         secondary_commands
         texel_buffer

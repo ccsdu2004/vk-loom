@@ -67,6 +67,7 @@
 | `deferred_lighting` | G-buffer MRT（albedo / normal / world position）+ 全屏延迟光照与移动点光 | `SubpassDesc::colors`、MRT pass、`RGBA16_FLOAT` G-buffer、全屏采样、`SampleHud` | 几何与光照在独立 pass；G-buffer 是普通图纹理 |
 | `pipeline_cache` | `VkPipelineCache` 持久化：首次运行写缓存，后续启动加载并统计 pipeline 数量 / 字节数 | `Renderer::loadPipelineCache` / `savePipelineCache`、`pipelineCount` / `pipelineCacheSize`、`--cache` | 缓存是运行期工具状态；失败时回退为新缓存 |
 | `render_diagnostics` | debug marker + pipeline statistics + pass timing 诊断 | `CommandBuffer::debugMarkerBegin/End`、`QueryCommands`、`gpuPassTimings` | 诊断信息与渲染分离；不支持时降级输出 |
+| `fullscreen_dpi` | ?????DPI content scale?resize/minimize ???? | `Window::setFullscreen` / `contentScale` / `minimized`?F11/R ??? | ??????????????? framebuffer ?? |
 | `shadow_map` | 方向光 shadow map + 3x3 PCF | 多 pass `RenderGraph`、depth-only pass、`submitItems(override_material)`、depth texture 采样 | 阴影是独立 pass；光照 pass 只消费 shadow texture |
 | `cascaded_shadow` | 3 级联阴影：视锥切片 ortho 矩阵、逐级 shadow map、3x3 PCF | `RenderGraph` 多 depth pass、`submitItems(override_material)`、级联 split uniform、`SampleHud` | 级联是相机/光源数据；阴影 map 与采样留在 pass / shader |
 | `pbr_material` | metallic-roughness PBR：不同金属度 / 粗糙度球体 | Cook-Torrance GGX、逐材质 base/metallic/roughness、ACES tonemap | 材质参数是数据；光照与 BRDF 在 shader 内 |
@@ -158,6 +159,7 @@ build\samples\Debug\mouse_control.exe --frames 3
 build\samples\Debug\deferred_lighting.exe --frames 3
 build\samples\Debug\pipeline_cache.exe --frames 3
 build\samples\Debug\render_diagnostics.exe --frames 3
+build\samples\Debug\fullscreen_dpi.exe --frames 3
 build\samples\Debug\shadow_map.exe --frames 3
 build\samples\Debug\cascaded_shadow.exe --frames 3
 build\samples\Debug\pbr_material.exe --frames 3
