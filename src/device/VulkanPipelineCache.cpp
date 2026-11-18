@@ -6,6 +6,8 @@
 #include "VulkanRenderPass.h"
 
 #include <cstring>
+#include <fstream>
+#include <vector>
 
 namespace loom::detail {
 namespace {
@@ -29,6 +31,33 @@ VkBlendFactor blendFactor(BlendMode mode, bool destination) noexcept {
     return VK_BLEND_FACTOR_ONE;
 }
 
+VkCompareOp stencilCompare(uint32_t value) noexcept {
+    switch (static_cast<CompareOp>(value)) {
+        case CompareOp::Never:         return VK_COMPARE_OP_NEVER;
+        case CompareOp::Less:          return VK_COMPARE_OP_LESS;
+        case CompareOp::Equal:         return VK_COMPARE_OP_EQUAL;
+        case CompareOp::LessOrEqual:   return VK_COMPARE_OP_LESS_OR_EQUAL;
+        case CompareOp::Greater:       return VK_COMPARE_OP_GREATER;
+        case CompareOp::NotEqual:      return VK_COMPARE_OP_NOT_EQUAL;
+        case CompareOp::GreaterOrEqual:return VK_COMPARE_OP_GREATER_OR_EQUAL;
+        case CompareOp::Always:        return VK_COMPARE_OP_ALWAYS;
+    }
+    return VK_COMPARE_OP_ALWAYS;
+}
+
+VkStencilOp stencilOp(uint32_t value) noexcept {
+    switch (static_cast<StencilOp>(value)) {
+        case StencilOp::Keep:           return VK_STENCIL_OP_KEEP;
+        case StencilOp::Zero:           return VK_STENCIL_OP_ZERO;
+        case StencilOp::Replace:        return VK_STENCIL_OP_REPLACE;
+        case StencilOp::IncrementClamp: return VK_STENCIL_OP_INCREMENT_AND_CLAMP;
+        case StencilOp::DecrementClamp: return VK_STENCIL_OP_DECREMENT_AND_CLAMP;
+        case StencilOp::Invert:         return VK_STENCIL_OP_INVERT;
+        case StencilOp::IncrementWrap:  return VK_STENCIL_OP_INCREMENT_AND_WRAP;
+        case StencilOp::DecrementWrap:  return VK_STENCIL_OP_DECREMENT_AND_WRAP;
+    }
+    return VK_STENCIL_OP_KEEP;
+}
 VkShaderModule toModule(void* handle) noexcept {
     return reinterpret_cast<VkShaderModule>(handle);
 }
@@ -227,6 +256,22 @@ VkPipeline VulkanPipelineCache::createPipeline(
             material.depth_write ? VK_TRUE : VK_FALSE;
         depth_stencil.depthCompareOp = VK_COMPARE_OP_LESS;
     }
+    if (material.stencil_enable) {
+        depth_stencil.stencilTestEnable = VK_TRUE;
+        const auto make_state = [&]() {
+            VkStencilOpState state{};
+            state.failOp = stencilOp(material.stencil_fail);
+            state.passOp = stencilOp(material.stencil_pass);
+            state.depthFailOp = stencilOp(material.stencil_depth_fail);
+            state.compareOp = stencilCompare(material.stencil_compare);
+            state.compareMask = material.stencil_read_mask;
+            state.writeMask = material.stencil_write_mask;
+            state.reference = 0;
+            return state;
+        };
+        depth_stencil.front = make_state();
+        depth_stencil.back = make_state();
+    }
 
     VkPipelineColorBlendAttachmentState blend_attachment{};
     if (material.custom_blend) {
@@ -278,10 +323,11 @@ VkPipeline VulkanPipelineCache::createPipeline(
 
     const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT,
                                              VK_DYNAMIC_STATE_SCISSOR,
-                                             VK_DYNAMIC_STATE_LINE_WIDTH};
+                                             VK_DYNAMIC_STATE_LINE_WIDTH,
+                                             VK_DYNAMIC_STATE_STENCIL_REFERENCE};
     VkPipelineDynamicStateCreateInfo dynamic{};
     dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic.dynamicStateCount = 3;
+    dynamic.dynamicStateCount = 4;
     dynamic.pDynamicStates = dynamic_states;
 
     std::vector<VkFormat> input_formats;
@@ -459,6 +505,139 @@ void VulkanPipelineCache::removeMaterial(const void* material_key) {
             ++it;
         }
     }
+}
+
+size_t VulkanPipelineCache::pipelineCount() const noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return pipelines_.size() + compute_pipelines_.size();
+}
+
+size_t VulkanPipelineCache::cacheSize() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (context_.device() == VK_NULL_HANDLE || cache_ == VK_NULL_HANDLE) {
+        return 0;
+    }
+    size_t size = 0;
+    if (vkGetPipelineCacheData(context_.device(), cache_, &size, nullptr) !=
+        VK_SUCCESS) {
+        return 0;
+    }
+    return size;
+}
+
+namespace {
+
+constexpr uint32_t kPipelineCacheMagic = 0x4C504331u;  // "LPC1"
+constexpr uint32_t kPipelineCacheVersion = 1;
+
+struct PipelineCacheFileHeader {
+    uint32_t magic = kPipelineCacheMagic;
+    uint32_t version = kPipelineCacheVersion;
+    uint64_t size = 0;
+};
+
+}  // namespace
+
+Expected<void, Error> VulkanPipelineCache::saveToFile(
+    const std::string& path) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const VkDevice device = context_.device();
+    if (device == VK_NULL_HANDLE || cache_ == VK_NULL_HANDLE) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "pipeline cache is not available"};
+    }
+
+    size_t size = 0;
+    if (vkGetPipelineCacheData(device, cache_, &size, nullptr) != VK_SUCCESS ||
+        size == 0) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "vkGetPipelineCacheData failed"};
+    }
+    std::vector<char> data(size);
+    if (vkGetPipelineCacheData(device, cache_, &size, data.data()) !=
+        VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "vkGetPipelineCacheData failed"};
+    }
+
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "cannot open pipeline cache file for writing: " + path};
+    }
+    PipelineCacheFileHeader header;
+    header.size = size;
+    output.write(reinterpret_cast<const char*>(&header), sizeof(header));
+    output.write(data.data(), static_cast<std::streamsize>(size));
+    if (!output) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "cannot write pipeline cache file: " + path};
+    }
+    return {};
+}
+
+Expected<void, Error> VulkanPipelineCache::loadFromFile(
+    const std::string& path) {
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "cannot open pipeline cache file: " + path};
+    }
+    const std::streamsize file_size = input.tellg();
+    if (file_size <= static_cast<std::streamsize>(
+                         sizeof(PipelineCacheFileHeader))) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "pipeline cache file is invalid: " + path};
+    }
+
+    input.seekg(0, std::ios::beg);
+    PipelineCacheFileHeader header;
+    input.read(reinterpret_cast<char*>(&header), sizeof(header));
+    if (!input || header.magic != kPipelineCacheMagic ||
+        header.version != kPipelineCacheVersion || header.size == 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "pipeline cache file header is invalid: " + path};
+    }
+    const std::streamsize expected =
+        static_cast<std::streamsize>(sizeof(header)) +
+        static_cast<std::streamsize>(header.size);
+    if (file_size != expected) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "pipeline cache file size does not match header: " +
+                         path};
+    }
+
+    std::vector<char> data(static_cast<size_t>(header.size));
+    input.read(data.data(), static_cast<std::streamsize>(header.size));
+    if (!input) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "cannot read pipeline cache file: " + path};
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    const VkDevice device = context_.device();
+    if (device == VK_NULL_HANDLE) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "device is not available"};
+    }
+
+    VkPipelineCacheCreateInfo create_info{};
+    create_info.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+    create_info.initialDataSize = data.size();
+    create_info.pInitialData = data.data();
+
+    VkPipelineCache loaded = VK_NULL_HANDLE;
+    if (vkCreatePipelineCache(device, &create_info, nullptr, &loaded) !=
+        VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "vkCreatePipelineCache failed for file: " + path};
+    }
+
+    if (cache_ != VK_NULL_HANDLE) {
+        vkDestroyPipelineCache(device, cache_, nullptr);
+    }
+    cache_ = loaded;
+    return {};
 }
 
 }  // namespace loom::detail

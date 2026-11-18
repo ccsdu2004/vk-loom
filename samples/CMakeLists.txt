@@ -206,6 +206,20 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(pipeline_cache pipeline_cache/Main.cpp)
+    target_link_libraries(
+        pipeline_cache PRIVATE loom::loom loom::text)
+    loom_compile_shaders(
+        pipeline_cache LOOM_PIPELINE_CACHE_SHADER_DIR
+        pipeline_cache/shaders/object.vert
+        pipeline_cache/shaders/object.frag
+    )
+    loom_compile_shaders(
+        pipeline_cache LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(input_attachment input_attachment/Main.cpp)
     target_link_libraries(input_attachment PRIVATE loom::loom loom::import)
     loom_compile_shaders(
@@ -859,6 +873,7 @@ if(LOOM_VULKAN_FOUND)
         custom_sampler
         multi_subpass
         deferred_lighting
+        pipeline_cache
         input_attachment
         secondary_commands
         texel_buffer

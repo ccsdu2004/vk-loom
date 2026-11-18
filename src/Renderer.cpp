@@ -1080,6 +1080,38 @@ std::span<const GpuPassTiming> Renderer::gpuPassTimings() const noexcept {
     return impl_->pass_timings;
 }
 
+Expected<void, Error> Renderer::loadPipelineCache(
+    const std::string& path) {
+    if (impl_ == nullptr || impl_->pipeline_cache == nullptr) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::loadPipelineCache: renderer is empty"};
+    }
+    return impl_->pipeline_cache->loadFromFile(path);
+}
+
+Expected<void, Error> Renderer::savePipelineCache(
+    const std::string& path) const {
+    if (impl_ == nullptr || impl_->pipeline_cache == nullptr) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::savePipelineCache: renderer is empty"};
+    }
+    return impl_->pipeline_cache->saveToFile(path);
+}
+
+size_t Renderer::pipelineCount() const {
+    if (impl_ == nullptr || impl_->pipeline_cache == nullptr) {
+        return 0;
+    }
+    return impl_->pipeline_cache->pipelineCount();
+}
+
+size_t Renderer::pipelineCacheSize() const {
+    if (impl_ == nullptr || impl_->pipeline_cache == nullptr) {
+        return 0;
+    }
+    return impl_->pipeline_cache->cacheSize();
+}
+
 void Renderer::draw(MeshHandle mesh, MaterialHandle material) {
     draw(mesh, material, glm::mat4(1.0f));
 }

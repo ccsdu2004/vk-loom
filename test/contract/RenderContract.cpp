@@ -2,3 +2,4 @@
 #include "MaterialDescContract.h"
 #include "MeshContract.h"
 #include "RenderItemContract.h"
+#include "CommandBufferContract.h"

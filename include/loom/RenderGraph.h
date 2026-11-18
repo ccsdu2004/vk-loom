@@ -15,6 +15,9 @@ namespace loom {
 namespace detail {
 struct PassBuilderState;
 class ResourceFactory;
+class GraphValidator;
+class PassExecutor;
+class GraphDiagnostics;
 }  // namespace detail
 
 class RenderGraph {
@@ -65,6 +68,9 @@ private:
     friend class PassBuilder;
     friend class detail::ResourceFactory;
     friend struct detail::PassBuilderState;
+    friend class detail::GraphValidator;
+    friend class detail::PassExecutor;
+    friend class detail::GraphDiagnostics;
 
     struct Impl;
 

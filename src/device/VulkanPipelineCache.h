@@ -9,6 +9,7 @@
 #include <map>
 #include <mutex>
 #include <span>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -34,6 +35,11 @@ public:
     VkPipeline getOrCreateCompute(void* shader_module,
                                   void* pipeline_layout);
     void removeMaterial(const void* material_key);
+
+    Expected<void, Error> loadFromFile(const std::string& path);
+    Expected<void, Error> saveToFile(const std::string& path) const;
+    size_t pipelineCount() const noexcept;
+    size_t cacheSize() const;
 
 private:
     static uint64_t hashLayout(const VertexLayout& layout) noexcept;
@@ -63,7 +69,7 @@ private:
     std::map<ComputePipelineKey, VkPipeline> compute_pipelines_;
     std::map<RenderPassKey, VkRenderPass> render_passes_;
     VkPipelineCache cache_ = VK_NULL_HANDLE;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
 };
 
 }  // namespace loom::detail

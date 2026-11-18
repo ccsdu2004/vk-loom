@@ -151,6 +151,15 @@ public:
     // Per-pass GPU timings from the most recently completed frame.
     std::span<const GpuPassTiming> gpuPassTimings() const noexcept;
 
+    // Pipeline cache persistence. Loading replaces the in-memory cache; an
+    // invalid or missing file returns an error and keeps the current cache.
+    Expected<void, Error> loadPipelineCache(const std::string& path);
+    Expected<void, Error> savePipelineCache(const std::string& path) const;
+    // Number of distinct graphics + compute pipelines created so far.
+    size_t pipelineCount() const;
+    // Size of the serialized Vulkan pipeline cache in bytes (0 if empty).
+    size_t pipelineCacheSize() const;
+
 private:
     struct Impl;
 

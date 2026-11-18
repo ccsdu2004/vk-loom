@@ -1,0 +1,124 @@
+#include <loom/internal/GraphInternal.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <set>
+#include <vector>
+
+namespace loom::detail {
+
+bool GraphValidator::validate(RenderGraph::Impl& graph) {
+    graph.compiled = false;
+    graph.execution_order.clear();
+    for (RenderGraph::Impl::Pass& pass : graph.passes) {
+        pass.dependencies.clear();
+        pass.dependents.clear();
+    }
+
+    auto fail = [&graph](const std::string& message) {
+        std::fprintf(stderr, "loom: RenderGraph::compile: %s\n", message.c_str());
+        graph.compiled = false;
+        return false;
+    };
+
+    uint32_t swapchain_pass = RenderGraph::Impl::kInvalidResource;
+    for (uint32_t index = 0; index < graph.passes.size(); ++index) {
+        const RenderGraph::Impl::Pass& pass = graph.passes[index];
+        if (pass.has_undeclared_resource) {
+            return fail("pass '" + pass.name +
+                        "' references a resource that belongs to no graph");
+        }
+        if (pass.write_swapchain) {
+            if (swapchain_pass != RenderGraph::Impl::kInvalidResource) {
+                return fail("more than one pass calls writeSwapchain()");
+            }
+            swapchain_pass = index;
+        }
+    }
+
+    if (swapchain_pass == RenderGraph::Impl::kInvalidResource && graph.require_swapchain) {
+        return fail("no pass calls writeSwapchain()");
+    }
+
+    std::vector<std::set<uint32_t>> edges(graph.passes.size());
+    std::vector<uint32_t> indegree(graph.passes.size(), 0);
+
+    for (uint32_t resource = 0; resource < graph.resources.size(); ++resource) {
+        std::vector<uint32_t> writers;
+        std::vector<uint32_t> readers;
+        for (uint32_t pass_index = 0; pass_index < graph.passes.size();
+             ++pass_index) {
+            const RenderGraph::Impl::Pass& pass = graph.passes[pass_index];
+            const bool writes =
+                std::find(pass.writes.begin(), pass.writes.end(), resource) !=
+                    pass.writes.end() ||
+                std::find(pass.read_writes.begin(), pass.read_writes.end(),
+                          resource) != pass.read_writes.end();
+            const bool reads =
+                std::find(pass.reads.begin(), pass.reads.end(), resource) !=
+                    pass.reads.end() ||
+                std::find(pass.read_writes.begin(), pass.read_writes.end(),
+                          resource) != pass.read_writes.end();
+            if (writes) {
+                writers.push_back(pass_index);
+            }
+            if (reads) {
+                readers.push_back(pass_index);
+            }
+        }
+
+        for (uint32_t writer : writers) {
+            for (uint32_t reader : readers) {
+                if (writer == reader) {
+                    continue;
+                }
+                if (edges[writer].insert(reader).second) {
+                    ++indegree[reader];
+                }
+            }
+        }
+    }
+
+    for (uint32_t pass_index = 0; pass_index < graph.passes.size();
+         ++pass_index) {
+        for (uint32_t dependent : edges[pass_index]) {
+            graph.passes[pass_index].dependents.push_back(dependent);
+            graph.passes[dependent].dependencies.push_back(pass_index);
+        }
+    }
+
+    std::set<uint32_t> ready;
+    for (uint32_t pass_index = 0; pass_index < graph.passes.size();
+         ++pass_index) {
+        if (indegree[pass_index] == 0) {
+            ready.insert(pass_index);
+        }
+    }
+
+    while (!ready.empty()) {
+        const uint32_t pass_index = *ready.begin();
+        ready.erase(ready.begin());
+        graph.execution_order.push_back(pass_index);
+
+        for (uint32_t dependent : edges[pass_index]) {
+            if (--indegree[dependent] == 0) {
+                ready.insert(dependent);
+            }
+        }
+    }
+
+    if (graph.execution_order.size() != graph.passes.size()) {
+        return fail("dependency cycle detected");
+    }
+
+    if (!graph.prepareBackendResources()) {
+        return fail("resource creation failed");
+    }
+
+    graph.planBarriers();
+
+    graph.compiled = true;
+    return true;
+}
+
+}  // namespace loom::detail

@@ -26,6 +26,9 @@ add_library(loom ${LOOM_LIBRARY_TYPE}
     policy/PresentPolicies.cpp
     Profile.cpp
     RenderGraph.cpp
+    graph/GraphDiagnostics.cpp
+    graph/GraphValidator.cpp
+    graph/PassExecutor.cpp
 )
 
 if(LOOM_VULKAN_FOUND)
