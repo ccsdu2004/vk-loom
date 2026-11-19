@@ -347,7 +347,7 @@
 - [x] device 创建同时请求 graphics / present / transfer 队列并暴露 `transferQueue()` / `transferQueueFamily()` / `supportsDedicatedTransfer()`
 - [x] 新增 transfer 专用 command pool 与 submission 路径（fence / timeline 同步、复用等待）
 - [x] `Renderer` 暴露异步上传接口（staging buffer + transfer commands + 提交 token）
-- [x] `async_transfer` 示例：后台上传缓冲区，图形队列同时渲染（纹理异步路径留待扩展）
+- [x] `async_transfer` 示例：后台上传缓冲区与纹理，图形队列同时渲染
 - [x] 契约测试：独立 transfer queue 路径、回退路径、提交失败恢复
 
 #### 11.2 `async_compute`
@@ -372,7 +372,7 @@
 
 - [x] 确定性 headless 渲染场景（固定相机、固定时间、固定资源）
 - [x] 基准图像资产与容差比较工具（像素差异、最大误差、失败输出）
-- [x] CTest 集成：关键示例的 golden image 测试
+- [x] CTest 集成：`headless_offscreen` / `async_transfer` / `descriptor_indexing` 的 golden image 测试
 - [x] 平台/驱动差异处理（容差、可选跳过、参考图更新流程）
 
 ## 阻塞项

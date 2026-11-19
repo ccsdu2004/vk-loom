@@ -2610,3 +2610,35 @@ TEST(Renderer, DescriptorIndexingCapabilityCanBeDisabled) {
     });
     ASSERT_TRUE(material);
 }
+TEST(Renderer, AsyncTextureUploadCompletes) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    std::vector<std::byte> pixels(4 * 4 * 4);
+    for (std::size_t i = 0; i < pixels.size(); i += 4) {
+        pixels[i + 0] = std::byte{0x20};
+        pixels[i + 1] = std::byte{0x80};
+        pixels[i + 2] = std::byte{0xE0};
+        pixels[i + 3] = std::byte{0xFF};
+    }
+
+    auto uploaded = renderer.uploadTextureAsync(
+        loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 4,
+                          .height = 4},
+        std::span<const std::byte>(pixels));
+    ASSERT_TRUE(uploaded);
+    ASSERT_TRUE(uploaded->texture);
+    EXPECT_NE(uploaded->token, 0u);
+    ASSERT_TRUE(renderer.waitAsyncUpload(uploaded->token));
+
+    auto readback = renderer.readTexture(uploaded->texture.view());
+    ASSERT_TRUE(readback);
+    ASSERT_EQ(readback->size(), pixels.size());
+    EXPECT_EQ(std::memcmp(readback->data(), pixels.data(), pixels.size()), 0);
+}

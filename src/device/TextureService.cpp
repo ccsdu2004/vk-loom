@@ -7,6 +7,7 @@
 #include <loom/internal/Texture.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <utility>
@@ -104,6 +105,80 @@ Expected<TextureOwner, Error> TextureService::createTexture(
 
     auto texture = std::make_unique<Texture>("uploaded_texture");
     texture->setDesc(resolved);
+    return adoptTexture(context_, resource_manager_, std::move(texture),
+                        *image, view);
+}
+
+Expected<TextureOwner, Error> TextureService::createTextureAsync(
+    const TextureDesc& desc, std::span<const std::byte> pixels,
+    uint64_t& token) {
+    token = 0;
+    if (desc.width == 0 || desc.height == 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::uploadTextureAsync: invalid texture extent"};
+    }
+
+    TextureDesc resolved = desc;
+    resolved.mip_levels = std::max(1u, desc.mip_levels);
+    resolved.array_layers = std::max(1u, desc.array_layers);
+
+    const uint64_t expected_bytes =
+        static_cast<uint64_t>(resolved.width) * resolved.height *
+        detail::textureFormatBytes(resolved.format) * resolved.array_layers;
+    if (pixels.size() != expected_bytes) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::uploadTextureAsync: pixel data size does not "
+                     "match the texture descriptor"};
+    }
+
+    const VkFormat format = detail::toVulkanFormat(resolved.format);
+    const VkImageUsageFlags usage =
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    std::array<uint32_t, 2> families{
+        context_->graphicsQueueFamily(), context_->transferQueueFamily()};
+    std::span<const uint32_t> sharing(families);
+    if (families[0] == families[1]) {
+        sharing = std::span<const uint32_t>(families.data(), 1);
+    }
+    auto image = context_->createImage(
+        resolved.width, resolved.height, 1, resolved.mip_levels,
+        resolved.array_layers, format, usage, sharing);
+    if (!image) {
+        return image.error();
+    }
+
+    auto token_result = context_->uploadImageAsync(
+        *image, resolved.width, resolved.height, pixels,
+        resolved.array_layers, resolved.mip_levels);
+    if (!token_result) {
+        context_->destroyImage(*image);
+        return token_result.error();
+    }
+
+    VkImageViewCreateInfo view_info{};
+    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view_info.image = image->image;
+    view_info.viewType = resolved.array_layers > 1
+                             ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                             : VK_IMAGE_VIEW_TYPE_2D;
+    view_info.format = format;
+    view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    view_info.subresourceRange.levelCount = resolved.mip_levels;
+    view_info.subresourceRange.layerCount = resolved.array_layers;
+
+    VkImageView view = VK_NULL_HANDLE;
+    if (vkCreateImageView(context_->device(), &view_info, nullptr, &view) !=
+        VK_SUCCESS) {
+        (void)context_->waitAsync(*token_result);
+        context_->destroyImage(*image);
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::uploadTextureAsync: vkCreateImageView failed"};
+    }
+
+    auto texture = std::make_unique<Texture>("uploaded_texture_async");
+    texture->setDesc(resolved);
+    token = *token_result;
     return adoptTexture(context_, resource_manager_, std::move(texture),
                         *image, view);
 }

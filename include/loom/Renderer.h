@@ -38,6 +38,11 @@ struct AsyncBufferUpload {
     uint64_t    token = 0;
 };
 
+struct AsyncTextureUpload {
+    TextureOwner texture;
+    uint64_t     token = 0;
+};
+
 namespace detail {
 class GpuDrivenBackend;
 std::shared_ptr<GpuDrivenBackend> rendererGpuDrivenBackend(Renderer& renderer);
@@ -99,6 +104,10 @@ public:
     // transfer queue (or graphics when no dedicated queue exists).
     Expected<AsyncBufferUpload, Error> uploadBufferAsync(
         const BufferDesc& desc, std::span<const std::byte> data);
+    // Asynchronously uploads base-level pixels; mip levels are generated on the
+    // transfer queue. Wait on the token before sampling.
+    Expected<AsyncTextureUpload, Error> uploadTextureAsync(
+        const TextureDesc& desc, std::span<const std::byte> pixels);
     Expected<void, Error> waitAsyncUpload(uint64_t token);
     void pollAsyncUploads();
 

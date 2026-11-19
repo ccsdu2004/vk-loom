@@ -15,9 +15,11 @@
 int main(int argc, char** argv) {
     int frames = 2;
     uint32_t size = 256;
+    std::string output;
     CLI::App app{"Loom async_transfer sample"};
     app.add_option("--frames", frames, "Frames to render while uploads settle");
     app.add_option("--size", size, "Offscreen square size");
+    app.add_option("--output", output, "Optional PPM output path");
     CLI11_PARSE(app, argc, argv);
 
     auto renderer_result =
@@ -44,8 +46,30 @@ int main(int argc, char** argv) {
         vertex_bytes);
     if (!vertex_upload) {
         std::fprintf(stderr, "uploadBufferAsync failed: %s\n",
-                     vertex_upload.error().message
-                         .c_str());
+                     vertex_upload.error().message.c_str());
+        return 1;
+    }
+
+    std::vector<std::byte> texture_pixels(4 * 4 * 4);
+    for (std::size_t y = 0; y < 4; ++y) {
+        for (std::size_t x = 0; x < 4; ++x) {
+            const std::size_t index = (y * 4 + x) * 4;
+            texture_pixels[index + 0] =
+                static_cast<std::byte>(32 + x * 56);
+            texture_pixels[index + 1] =
+                static_cast<std::byte>(64 + y * 48);
+            texture_pixels[index + 2] = std::byte{0xC0};
+            texture_pixels[index + 3] = std::byte{0xFF};
+        }
+    }
+    auto texture_upload = renderer.uploadTextureAsync(
+        loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 4,
+                          .height = 4},
+        std::span<const std::byte>(texture_pixels));
+    if (!texture_upload) {
+        std::fprintf(stderr, "uploadTextureAsync failed: %s\n",
+                     texture_upload.error().message.c_str());
         return 1;
     }
 
@@ -60,13 +84,19 @@ int main(int argc, char** argv) {
                      waited.error().message.c_str());
         return 1;
     }
-
+    if (auto waited = renderer.waitAsyncUpload(texture_upload->token);
+        !waited) {
+        std::fprintf(stderr, "waitAsyncUpload failed: %s\n",
+                     waited.error().message.c_str());
+        return 1;
+    }
 
     auto material_result = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader =
             std::string(LOOM_ASYNC_TRANSFER_SHADER_DIR) + "/triangle.vert.spv",
         .fragment_shader =
             std::string(LOOM_ASYNC_TRANSFER_SHADER_DIR) + "/triangle.frag.spv",
+        .image_views = {{0}},
         .cull_mode = loom::CullMode::None,
     });
     if (!material_result) {
@@ -75,6 +105,12 @@ int main(int argc, char** argv) {
         return 1;
     }
     auto material = std::move(*material_result);
+    if (auto bound = material.get()->setTexture(0, texture_upload->texture.view());
+        !bound) {
+        std::fprintf(stderr, "setTexture failed: %s\n",
+                     bound.error().message.c_str());
+        return 1;
+    }
 
     loom::TextureHandle offscreen;
     renderer.graph().clear();
@@ -129,7 +165,16 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    std::printf("async_transfer: uploaded %zu vertex bytes\n",
-                vertex_bytes.size());
+    if (!output.empty()) {
+        if (auto saved = renderer.saveTexture(offscreen, output); !saved) {
+            std::fprintf(stderr, "saveTexture failed: %s\n",
+                         saved.error().message.c_str());
+            return 1;
+        }
+    }
+
+    std::printf(
+        "async_transfer: uploaded %zu vertex bytes and a 4x4 texture\n",
+        vertex_bytes.size());
     return 0;
 }

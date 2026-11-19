@@ -32,5 +32,5 @@ command buffer 中录制并提交到 graphics queue。示例无法展示后台�
 ## 后果
 
 - 上传/计算可以脱离主帧提交；调用方负责在读取结果前等待 token。
-- 当前 `uploadBufferAsync` 覆盖 buffer；纹理异步上传复用同一提交基础设施，
-  后续可直接扩展。
+- `uploadBufferAsync` / `uploadTextureAsync` 复用同一提交基础设施；异步纹理
+  包含 mip 生成并以 concurrent sharing 创建，避免跨队列所有权转移。

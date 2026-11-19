@@ -1030,6 +1030,21 @@ Expected<AsyncBufferUpload, Error> Renderer::uploadBufferAsync(
     return AsyncBufferUpload{std::move(*buffer), token};
 }
 
+Expected<AsyncTextureUpload, Error> Renderer::uploadTextureAsync(
+    const TextureDesc& desc, std::span<const std::byte> pixels) {
+    if (impl_ == nullptr || impl_->texture_service == nullptr) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::uploadTextureAsync: renderer is empty"};
+    }
+    uint64_t token = 0;
+    auto texture =
+        impl_->texture_service->createTextureAsync(desc, pixels, token);
+    if (!texture) {
+        return texture.error();
+    }
+    return AsyncTextureUpload{std::move(*texture), token};
+}
+
 Expected<void, Error> Renderer::waitAsyncUpload(uint64_t token) {
     if (impl_ == nullptr || impl_->context == nullptr) {
         return Error{Error::Code::VulkanCreationFailed,

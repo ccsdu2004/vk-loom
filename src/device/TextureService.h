@@ -29,6 +29,9 @@ public:
 
     Expected<TextureOwner, Error> createTexture(
         const TextureDesc& desc, std::span<const std::byte> pixels);
+    Expected<TextureOwner, Error> createTextureAsync(
+        const TextureDesc& desc, std::span<const std::byte> pixels,
+        uint64_t& token);
     Expected<TextureOwner, Error> copyTexture(TextureHandle source);
     Expected<void, Error> blitTexture(TextureHandle source,
                                       TextureHandle destination);

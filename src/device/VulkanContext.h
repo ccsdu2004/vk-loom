@@ -195,12 +195,17 @@ public:
     Expected<ImageAllocation, Error> createImage(
         uint32_t width, uint32_t height, uint32_t depth,
         uint32_t mip_levels, uint32_t array_layers, VkFormat format,
-        VkImageUsageFlags usage);
+        VkImageUsageFlags usage,
+        std::span<const uint32_t> concurrent_families = {});
     Expected<void, Error> uploadImage(ImageAllocation& image, uint32_t width,
                                       uint32_t height,
                                       std::span<const std::byte> pixels,
                                       uint32_t array_layers = 1,
                                       uint32_t mip_levels = 1);
+    Expected<uint64_t, Error> uploadImageAsync(
+        ImageAllocation& image, uint32_t width, uint32_t height,
+        std::span<const std::byte> pixels, uint32_t array_layers = 1,
+        uint32_t mip_levels = 1);
     // Records and synchronously submits one one-time command buffer.
     Expected<void, Error> immediateSubmit(
         const std::function<void(VkCommandBuffer)>& record);
@@ -229,6 +234,11 @@ private:
     Expected<void, Error> createSurface(void* native_window);
     Expected<void, Error> pickPhysicalDevice();
     Expected<void, Error> createDevice();
+    void recordImageUpload(VkCommandBuffer command_buffer,
+                           const ImageAllocation& image, VkBuffer staging,
+                           uint32_t width, uint32_t height,
+                           uint64_t layer_size, uint32_t layers,
+                           uint32_t levels);
     Expected<void, Error> createSwapchain(uint32_t width, uint32_t height);
     Expected<void, Error> createCommandResources();
     Expected<void, Error> createSyncResources();

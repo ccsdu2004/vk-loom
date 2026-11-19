@@ -1149,7 +1149,8 @@ void VulkanContext::destroyBuffer(BufferAllocation& allocation) noexcept {
 
 Expected<ImageAllocation, Error> VulkanContext::createImage(
     uint32_t width, uint32_t height, uint32_t depth, uint32_t mip_levels,
-    uint32_t array_layers, VkFormat format, VkImageUsageFlags usage) {
+    uint32_t array_layers, VkFormat format, VkImageUsageFlags usage,
+    std::span<const uint32_t> concurrent_families) {
     if (device_ == VK_NULL_HANDLE || width == 0 || height == 0) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::createImage: invalid device or extent"};
@@ -1191,7 +1192,14 @@ Expected<ImageAllocation, Error> VulkanContext::createImage(
     image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     image_info.usage = usage;
     image_info.samples = VK_SAMPLE_COUNT_1_BIT;
-    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    if (concurrent_families.size() > 1) {
+        image_info.sharingMode = VK_SHARING_MODE_CONCURRENT;
+        image_info.queueFamilyIndexCount =
+            static_cast<uint32_t>(concurrent_families.size());
+        image_info.pQueueFamilyIndices = concurrent_families.data();
+    } else {
+        image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    }
 
     ImageAllocation allocation;
 #if defined(LOOM_VMA_FOUND)
@@ -1333,93 +1341,8 @@ Expected<void, Error> VulkanContext::uploadImage(
     result = vkBeginCommandBuffer(command_buffer, &begin_info);
 
     if (result == VK_SUCCESS) {
-        VkImageMemoryBarrier barrier = imageMemoryBarrier(
-            image.image, VK_IMAGE_LAYOUT_UNDEFINED,
-            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
-            VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 0,
-            levels, 0, layers);
-        vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
-                             nullptr, 1, &barrier);
-
-        std::vector<VkBufferImageCopy> regions;
-        regions.reserve(layers);
-        for (uint32_t layer = 0; layer < layers; ++layer) {
-            VkBufferImageCopy region{};
-            region.bufferOffset = layer * layer_size;
-            region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            region.imageSubresource.mipLevel = 0;
-            region.imageSubresource.baseArrayLayer = layer;
-            region.imageSubresource.layerCount = 1;
-            region.imageExtent = {width, height, 1};
-            regions.push_back(region);
-        }
-        vkCmdCopyBufferToImage(command_buffer, staging->buffer, image.image,
-                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                               static_cast<uint32_t>(regions.size()),
-                               regions.data());
-
-        for (uint32_t level = 1; level < levels; ++level) {
-            VkImageMemoryBarrier source_barrier = barrier;
-            source_barrier.subresourceRange.baseMipLevel = level - 1;
-            source_barrier.subresourceRange.levelCount = 1;
-            source_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-            source_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            source_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-            source_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-            vkCmdPipelineBarrier(
-                command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                &source_barrier);
-
-            VkImageBlit blit{};
-            blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            blit.srcSubresource.mipLevel = level - 1;
-            blit.srcSubresource.baseArrayLayer = 0;
-            blit.srcSubresource.layerCount = layers;
-            blit.srcOffsets[1] = {
-                static_cast<int32_t>(std::max(1u, width >> (level - 1))),
-                static_cast<int32_t>(std::max(1u, height >> (level - 1))), 1};
-            blit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            blit.dstSubresource.mipLevel = level;
-            blit.dstSubresource.baseArrayLayer = 0;
-            blit.dstSubresource.layerCount = layers;
-            blit.dstOffsets[1] = {
-                static_cast<int32_t>(std::max(1u, width >> level)),
-                static_cast<int32_t>(std::max(1u, height >> level)), 1};
-            vkCmdBlitImage(command_buffer, image.image,
-                           VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image.image,
-                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
-                           VK_FILTER_LINEAR);
-        }
-
-        if (levels > 1) {
-            VkImageMemoryBarrier read_barrier = barrier;
-            read_barrier.subresourceRange.baseMipLevel = 0;
-            read_barrier.subresourceRange.levelCount = levels - 1;
-            read_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            read_barrier.newLayout =
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            read_barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-            read_barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-            vkCmdPipelineBarrier(
-                command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0,
-                nullptr, 1, &read_barrier);
-        }
-
-        VkImageMemoryBarrier last_barrier = barrier;
-        last_barrier.subresourceRange.baseMipLevel = levels - 1;
-        last_barrier.subresourceRange.levelCount = 1;
-        last_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        last_barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        last_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        last_barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        vkCmdPipelineBarrier(
-            command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
-            1, &last_barrier);
-
+        recordImageUpload(command_buffer, image, staging->buffer, width,
+                          height, layer_size, layers, levels);
         result = vkEndCommandBuffer(command_buffer);
     }
 
@@ -1445,6 +1368,142 @@ Expected<void, Error> VulkanContext::uploadImage(
         return vulkanError("VulkanContext::uploadImage", result);
     }
     return {};
+}
+
+void VulkanContext::recordImageUpload(VkCommandBuffer command_buffer,
+                                      const ImageAllocation& image,
+                                      VkBuffer staging, uint32_t width,
+                                      uint32_t height, uint64_t layer_size,
+                                      uint32_t layers, uint32_t levels) {
+    VkImageMemoryBarrier barrier = imageMemoryBarrier(
+        image.image, VK_IMAGE_LAYOUT_UNDEFINED,
+        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
+        VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0,
+        layers);
+    vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                         nullptr, 1, &barrier);
+
+    std::vector<VkBufferImageCopy> regions;
+    regions.reserve(layers);
+    for (uint32_t layer = 0; layer < layers; ++layer) {
+        VkBufferImageCopy region{};
+        region.bufferOffset = layer * layer_size;
+        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        region.imageSubresource.mipLevel = 0;
+        region.imageSubresource.baseArrayLayer = layer;
+        region.imageSubresource.layerCount = 1;
+        region.imageExtent = {width, height, 1};
+        regions.push_back(region);
+    }
+    vkCmdCopyBufferToImage(command_buffer, staging, image.image,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                           static_cast<uint32_t>(regions.size()),
+                           regions.data());
+
+    for (uint32_t level = 1; level < levels; ++level) {
+        VkImageMemoryBarrier source_barrier = barrier;
+        source_barrier.subresourceRange.baseMipLevel = level - 1;
+        source_barrier.subresourceRange.levelCount = 1;
+        source_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        source_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        source_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        source_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                             nullptr, 1, &source_barrier);
+
+        VkImageBlit blit{};
+        blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        blit.srcSubresource.mipLevel = level - 1;
+        blit.srcSubresource.baseArrayLayer = 0;
+        blit.srcSubresource.layerCount = layers;
+        blit.srcOffsets[1] = {
+            static_cast<int32_t>(std::max(1u, width >> (level - 1))),
+            static_cast<int32_t>(std::max(1u, height >> (level - 1))), 1};
+        blit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        blit.dstSubresource.mipLevel = level;
+        blit.dstSubresource.baseArrayLayer = 0;
+        blit.dstSubresource.layerCount = layers;
+        blit.dstOffsets[1] = {
+            static_cast<int32_t>(std::max(1u, width >> level)),
+            static_cast<int32_t>(std::max(1u, height >> level)), 1};
+        vkCmdBlitImage(command_buffer, image.image,
+                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image.image,
+                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                       VK_FILTER_LINEAR);
+    }
+
+    if (levels > 1) {
+        VkImageMemoryBarrier read_barrier = barrier;
+        read_barrier.subresourceRange.baseMipLevel = 0;
+        read_barrier.subresourceRange.levelCount = levels - 1;
+        read_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        read_barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        read_barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        read_barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
+        vkCmdPipelineBarrier(
+            command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr,
+            1, &read_barrier);
+    }
+
+    VkImageMemoryBarrier last_barrier = barrier;
+    last_barrier.subresourceRange.baseMipLevel = levels - 1;
+    last_barrier.subresourceRange.levelCount = 1;
+    last_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    last_barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    last_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    last_barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
+    vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr,
+                         0, nullptr, 1, &last_barrier);
+}
+
+Expected<uint64_t, Error> VulkanContext::uploadImageAsync(
+    ImageAllocation& image, uint32_t width, uint32_t height,
+    std::span<const std::byte> pixels, uint32_t array_layers,
+    uint32_t mip_levels) {
+    const uint32_t layers = array_layers == 0 ? 1 : array_layers;
+    const uint32_t levels = mip_levels == 0 ? 1 : mip_levels;
+    if (device_ == VK_NULL_HANDLE || image.image == VK_NULL_HANDLE ||
+        width == 0 || height == 0 || pixels.empty()) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "VulkanContext::uploadImageAsync: invalid upload request"};
+    }
+    const uint64_t texels =
+        static_cast<uint64_t>(width) * height * layers;
+    if (pixels.size() % texels != 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "VulkanContext::uploadImageAsync: pixel data does not "
+                     "match the extent and layer count"};
+    }
+    const uint64_t layer_size =
+        static_cast<uint64_t>(width) * height * (pixels.size() / texels);
+
+    auto staging = createMappedBuffer(pixels.size(),
+                                      VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    if (!staging) {
+        return staging.error();
+    }
+    std::memcpy(staging->mapped, pixels.data(), pixels.size());
+
+    std::vector<BufferAllocation> retained;
+    retained.push_back(*staging);
+    const ImageAllocation target = image;
+    const BufferAllocation source = *staging;
+    auto token = submitAsync(
+        AsyncQueue::Transfer,
+        [this, target, source, width, height, layer_size, layers,
+         levels](VkCommandBuffer command_buffer) {
+            recordImageUpload(command_buffer, target, source.buffer, width,
+                              height, layer_size, layers, levels);
+        },
+        std::move(retained));
+    if (!token) {
+        return token.error();
+    }
+    return token;
 }
 
 Expected<void, Error> VulkanContext::immediateSubmit(

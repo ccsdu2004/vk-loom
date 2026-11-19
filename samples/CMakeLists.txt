@@ -983,22 +983,27 @@ endif()
 
 # Golden-image test: deterministic headless render compared with tolerance.
 find_package(Python3 COMPONENTS Interpreter QUIET)
-if(Python3_FOUND AND TARGET headless_offscreen)
-    add_test(
-        NAME golden_headless_offscreen
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
-            --sample $<TARGET_FILE:headless_offscreen>
-            --reference
-                ${CMAKE_CURRENT_SOURCE_DIR}/../test/assets/golden/headless_triangle.ppm
-            --actual
-                ${CMAKE_CURRENT_BINARY_DIR}/golden/headless_triangle.ppm
-            --size 64
-    )
-    set_tests_properties(
-        golden_headless_offscreen
-        PROPERTIES LABELS "golden;samples"
-    )
+if(Python3_FOUND)
+    foreach(golden_sample IN ITEMS headless_offscreen async_transfer
+                                   descriptor_indexing)
+        if(TARGET ${golden_sample})
+            add_test(
+                NAME golden_${golden_sample}
+                COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
+                    --sample $<TARGET_FILE:${golden_sample}>
+                    --reference
+                        ${CMAKE_CURRENT_SOURCE_DIR}/../test/assets/golden/${golden_sample}.ppm
+                    --actual
+                        ${CMAKE_CURRENT_BINARY_DIR}/golden/${golden_sample}.ppm
+                    --size 64
+            )
+            set_tests_properties(
+                golden_${golden_sample}
+                PROPERTIES LABELS "golden;samples"
+            )
+        endif()
+    endforeach()
 endif()
 
 foreach(sample_target IN LISTS loom_sample_targets)

@@ -1,5 +1,4 @@
 #include <loom/Loom.h>
-#include <loom/builtin/Meshes.h>
 
 #include <CLI/CLI.hpp>
 
@@ -36,9 +35,11 @@ loom::TextureOwner makeSolid(loom::Renderer& renderer, glm::u8vec4 color) {
 int main(int argc, char** argv) {
     uint32_t size = 128;
     int frames = 1;
+    std::string output;
     CLI::App app{"Loom descriptor_indexing sample"};
     app.add_option("--frames", frames, "Frames to render");
     app.add_option("--size", size, "Offscreen square size");
+    app.add_option("--output", output, "Optional PPM output path");
     CLI11_PARSE(app, argc, argv);
 
     auto renderer_result =
@@ -94,7 +95,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const loom::MeshData layout_source = loom::builtin::meshes::triangle();
+    const loom::VertexLayout empty_layout{};
 
     loom::TextureHandle offscreen;
     renderer.graph().clear();
@@ -108,8 +109,7 @@ int main(int argc, char** argv) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                command_buffer.bindMaterial(material.view(),
-                                            layout_source.layout);
+                command_buffer.bindMaterial(material.view(), empty_layout);
                 command_buffer.draw(3);
             });
     });
@@ -154,6 +154,14 @@ int main(int argc, char** argv) {
                      "sampled (red=%d green=%d)\n",
                      saw_red, saw_green);
         return 1;
+    }
+
+    if (!output.empty()) {
+        if (auto saved = renderer.saveTexture(offscreen, output); !saved) {
+            std::fprintf(stderr, "saveTexture failed: %s\n",
+                         saved.error().message.c_str());
+            return 1;
+        }
     }
 
     std::printf("descriptor_indexing: sampled runtime array with %zu entries\n",
