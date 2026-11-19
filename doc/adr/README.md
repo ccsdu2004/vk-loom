@@ -29,7 +29,7 @@
 | ADR-021 | Mesh 暴露布局与 buffer 视图，SubmitPolicy 绑定网格 | Accepted | Mesh::vertexLayout / vertexBuffer / indexBuffer；layout-aware bindMaterial；见 ADR-021-mesh-buffer-layout-binding.md |
 | ADR-022 | GPU-driven 剔除与 indirect 提交 | Accepted | compute 写逐 item indirect 命令；索引/非索引共用 5-uint 槽位；无 compute 时回退 CPU；见 ADR-022-gpu-driven-culling.md |
 | ADR-023 | Texture / Buffer 保持单所有者 | Accepted | 图拥有资源；RefCount 策略保留但暂不接入图形资源；见 ADR-023-single-owner-texture-buffer.md |
-| ADR-024 | 文字渲染采用 FreeType 运行时图集 | Accepted | 普通位图 + SDF；MSDF 离线管线暂缓；见 ADR-024-text-rendering-freetype.md |
+| ADR-024 | 文字渲染采用 FreeType 运行时图集 | Accepted | 普通位图 + SDF；不采用 MSDF 离线管线；见 ADR-024-text-rendering-freetype.md |
 | ADR-025 | CommandBuffer 能力拆分与显式失败 | Accepted | 核心录制接口保持纯虚；compute / indirect / query / secondary 通过可选能力接口暴露；删除静默空实现与默认 stride；见 ADR-025-command-buffer-capabilities.md |
 | ADR-026 | 异步 transfer / compute 队列 | Accepted | 探测独立队列并回退 graphics；`submitAsync` + token 管理 staging/fence；见 ADR-026-async-queues.md |
 | ADR-027 | Descriptor indexing 与 runtime sampler array | Accepted | runtime array + partially bound + 能力门控；不支持时回退单 descriptor；见 ADR-027-descriptor-indexing.md |

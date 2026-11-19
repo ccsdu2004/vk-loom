@@ -2184,4 +2184,4 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | D20 | ADR-021：`Mesh` 暴露 `vertexLayout` / `vertexBuffer` / `indexBuffer`；`CommandBuffer` 增加 layout-aware `bindMaterial`；`SubmitPolicy` 在材质前绑定 mesh buffer | §3.3、§4.5、§10、adr/README |
 | D21 | ADR-022：GPU-driven 剔除写入逐 item indirect 命令；索引/非索引共用 5-uint 槽位；无 compute 时回退 CPU | §2.6、§3.1、§4.5、§14、adr/README |
 | D22 | ADR-023：`Texture` / `Buffer` 保持单所有者；`RefCountLifetimePolicy` 保留但暂不接入图形资源 | §3.3、§9、§14、adr/README |
-| D23 | ADR-024：文字渲染采用 FreeType 运行时字形图集（位图 + SDF）；MSDF 离线管线暂缓 | §1.7 后说明、adr/README、TODO |
+| D23 | ADR-024：文字渲染采用 FreeType 运行时字形图集（位图 + SDF）；不采用 MSDF 离线管线 | §1.7 后说明、adr/README、TODO |

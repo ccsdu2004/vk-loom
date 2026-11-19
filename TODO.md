@@ -180,7 +180,6 @@
 - [x] `text_sdf`：FreeType SDF 字形、清晰缩放、填充与轮廓（`GlyphRenderMode::Sdf`）
 - [x] `text_layout`：UTF-8 自动换行、左 / 中 / 右对齐，多文本块共享字形图集与 draw range
 - [x] `text_3d`：世界空间文字与 billboard 文字，手工生成 3D 顶点网格
-- [ ] MSDF 离线字体（可选）：`msdf-atlas-gen` JSON + PNG、线性 RGBA 图集与 `importMsdfFont`；当前先用 FreeType runtime SDF
 - [x] `ui_overlay`：2D 半透明面板、背景图、图标按钮与 FreeType 文字叠加
 - [x] `debug_hud`：FPS / GPU 时间 / pass 时间 / draw / instance / pipeline 统计 HUD（复用 `FreeTypeText` + `runFrameLoop`）
 
