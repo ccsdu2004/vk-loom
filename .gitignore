@@ -54,3 +54,7 @@ compile_commands.json
 # IDE
 /.vs/
 CMakeUserPresets.json
+
+# Python caches
+__pycache__/
+*.pyc
