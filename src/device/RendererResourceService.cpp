@@ -11,6 +11,7 @@
 #include <loom/internal/ResourceFactory.h>
 #include <loom/internal/ResourceManager.h>
 
+#include <array>
 #include <cstring>
 #include <functional>
 #include <utility>
@@ -167,6 +168,100 @@ Expected<BufferOwner, Error> RendererResourceService::createBuffer(
         }
     });
 
+    return resource_manager_->adopt(buffer.release());
+}
+
+Expected<BufferOwner, Error> RendererResourceService::uploadBufferAsync(
+    const BufferDesc& desc, std::span<const std::byte> data,
+    uint64_t& token) {
+    token = 0;
+    if (desc.size_bytes == 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::uploadBufferAsync: buffer size is zero"};
+    }
+    if (data.size() > desc.size_bytes) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "Renderer::uploadBufferAsync: initial data exceeds the "
+                     "buffer size"};
+    }
+
+    const VkBufferUsageFlags usage =
+        (desc.usage_flags == 0
+             ? VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
+             : static_cast<VkBufferUsageFlags>(desc.usage_flags)) |
+        VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+
+    std::array<uint32_t, 2> families{
+        context_->graphicsQueueFamily(), context_->transferQueueFamily()};
+    std::span<const uint32_t> sharing(families);
+    if (families[0] == families[1]) {
+        sharing = std::span<const uint32_t>(families.data(), 1);
+    }
+
+    auto destination = context_->createBuffer(
+        desc.size_bytes, usage,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, sharing);
+    if (!destination) {
+        return destination.error();
+    }
+
+    uint64_t submitted_token = 0;
+    if (!data.empty()) {
+        auto staging = context_->createMappedBuffer(
+            data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        if (!staging) {
+            context_->destroyBuffer(*destination);
+            return staging.error();
+        }
+        std::memcpy(staging->mapped, data.data(), data.size());
+
+        std::vector<BufferAllocation> staging_list;
+        staging_list.push_back(*staging);
+        const BufferAllocation source = *staging;
+        const BufferAllocation target = *destination;
+        auto submitted = context_->submitAsync(
+            VulkanContext::AsyncQueue::Transfer,
+            [source, target, size = data.size()](VkCommandBuffer command_buffer) {
+                VkBufferCopy copy{};
+                copy.size = static_cast<VkDeviceSize>(size);
+                vkCmdCopyBuffer(command_buffer, source.buffer, target.buffer, 1,
+                                &copy);
+                VkBufferMemoryBarrier barrier{};
+                barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+                barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
+                barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                barrier.buffer = target.buffer;
+                barrier.offset = 0;
+                barrier.size = VK_WHOLE_SIZE;
+                vkCmdPipelineBarrier(
+                    command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                    VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 1,
+                    &barrier, 0, nullptr);
+            },
+            std::move(staging_list));
+        if (!submitted) {
+            context_->destroyBuffer(*destination);
+            return submitted.error();
+        }
+        submitted_token = *submitted;
+    }
+
+    auto buffer = std::make_unique<Buffer>("uploaded_buffer_async");
+    buffer->setNativeHandle(reinterpret_cast<void*>(destination->buffer));
+    buffer->setNativeMemory(reinterpret_cast<void*>(destination->memory));
+    buffer->setSizeBytes(destination->size);
+
+    BufferAllocation stored = *destination;
+    std::weak_ptr<VulkanContext> weak_context = context_;
+    buffer->setDestroy([weak_context, stored]() mutable {
+        if (auto context = weak_context.lock()) {
+            (void)context->waitIdle();
+            context->destroyBuffer(stored);
+        }
+    });
+    token = submitted_token;
     return resource_manager_->adopt(buffer.release());
 }
 

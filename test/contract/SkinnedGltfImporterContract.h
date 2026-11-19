@@ -21,7 +21,7 @@ std::string skinnedAsset(const char* name) {
 TEST(SkinnedGltfImporter, MissingFileReturnsNotFound) {
     auto result = loom::importSkinnedGLTF(skinnedAsset("missing_skinned.glb"));
     ASSERT_FALSE(result);
-    EXPECT_EQ(result.error().code, loom::Error::Code::MeshFileNotFound);
+    EXPECT_EQ(result.error().code, loom::ImportErrorCode::FileNotFound);
 }
 
 TEST(SkinnedGltfImporter, ImportsJointsAndAnimation) {

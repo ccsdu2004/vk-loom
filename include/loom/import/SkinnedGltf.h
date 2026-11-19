@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loom/Error.h>
+#include <loom/import/ImportError.h>
 #include <loom/MeshData.h>
 #include <loom/import/Image.h>
 
@@ -55,6 +55,6 @@ struct SkinnedGltfData {
     bool                                 has_base_color_texture = false;
 };
 
-Expected<SkinnedGltfData, Error> importSkinnedGLTF(const std::string& path);
+Expected<SkinnedGltfData, ImportError> importSkinnedGLTF(const std::string& path);
 
 }  // namespace loom

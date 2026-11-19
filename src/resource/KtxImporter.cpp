@@ -18,18 +18,19 @@ constexpr ktx_uint32_t kGlRgba8 = 0x8058;
 constexpr ktx_uint32_t kGlSrgb8 = 0x8C41;
 constexpr ktx_uint32_t kGlSrgb8Alpha8 = 0x8C43;
 
-Expected<TextureImage, Error> fail(Error::Code code, const std::string& text) {
-    return Error{code, text};
+Expected<TextureImage, ImportError> fail(ImportErrorCode code,
+                                         const std::string& text) {
+    return ImportError{code, text};
 }
 
 }  // namespace
 
-Expected<TextureImage, Error> importKTX(const std::string& path) {
+Expected<TextureImage, ImportError> importKTX(const std::string& path) {
     ktxTexture* texture = nullptr;
     const KTX_error_code created = ktxTexture_CreateFromNamedFile(
         path.c_str(), KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT, &texture);
     if (created != KTX_SUCCESS || texture == nullptr) {
-        return fail(Error::Code::TextureFileNotFound,
+        return fail(ImportErrorCode::FileNotFound,
                     "importKTX: cannot load '" + path + "': " +
                         ktxErrorString(created));
     }
@@ -44,15 +45,15 @@ Expected<TextureImage, Error> importKTX(const std::string& path) {
     } release{texture};
 
     if (texture->isCompressed) {
-        return fail(Error::Code::TextureImportFailed,
+        return fail(ImportErrorCode::ParseFailed,
                     "importKTX: compressed textures are not supported");
     }
     if (texture->numDimensions != 2) {
-        return fail(Error::Code::TextureImportFailed,
+        return fail(ImportErrorCode::ParseFailed,
                     "importKTX: only 2D textures are supported");
     }
     if (texture->isCubemap || texture->baseDepth > 1) {
-        return fail(Error::Code::TextureImportFailed,
+        return fail(ImportErrorCode::ParseFailed,
                     "importKTX: cubemaps and 3D textures are not supported");
     }
 
@@ -71,21 +72,21 @@ Expected<TextureImage, Error> importKTX(const std::string& path) {
         format = TextureFormat::RGBA8_SRGB;
         expand_rgb = true;
     } else {
-        return fail(Error::Code::TextureImportFailed,
+        return fail(ImportErrorCode::ParseFailed,
                     "importKTX: unsupported format (only RGB8/RGBA8 are "
                     "supported)");
     }
     if (texture->glType != kGlUnsignedByte) {
-        return fail(Error::Code::TextureImportFailed,
+        return fail(ImportErrorCode::ParseFailed,
                     "importKTX: only 8-bit unsigned integer textures are "
                     "supported");
     }
     if (!expand_rgb && base != kGlRgba) {
-        return fail(Error::Code::TextureImportFailed,
+        return fail(ImportErrorCode::ParseFailed,
                     "importKTX: RGBA textures must declare GL_RGBA");
     }
     if (expand_rgb && base != kGlRgb) {
-        return fail(Error::Code::TextureImportFailed,
+        return fail(ImportErrorCode::ParseFailed,
                     "importKTX: RGB textures must declare GL_RGB");
     }
 
@@ -94,7 +95,7 @@ Expected<TextureImage, Error> importKTX(const std::string& path) {
     const uint32_t layers =
         texture->isArray ? std::max(1u, texture->numLayers) : 1u;
     if (width == 0 || height == 0) {
-        return fail(Error::Code::TextureImportFailed,
+        return fail(ImportErrorCode::ParseFailed,
                     "importKTX: texture has zero extent");
     }
 
@@ -111,7 +112,7 @@ Expected<TextureImage, Error> importKTX(const std::string& path) {
     const ktx_size_t expected_size = static_cast<ktx_size_t>(width) *
                                      height * source_channels;
     if (image_size < expected_size) {
-        return fail(Error::Code::TextureImportFailed,
+        return fail(ImportErrorCode::ParseFailed,
                     "importKTX: base level data is truncated");
     }
 
@@ -121,7 +122,7 @@ Expected<TextureImage, Error> importKTX(const std::string& path) {
             texture, 0, layer, 0, &offset);
         if (located != KTX_SUCCESS ||
             offset + expected_size > texture->dataSize) {
-            return fail(Error::Code::TextureImportFailed,
+            return fail(ImportErrorCode::ParseFailed,
                         "importKTX: cannot locate base level image data");
         }
 

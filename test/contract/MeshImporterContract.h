@@ -21,7 +21,7 @@ std::string testAsset(const char* name) {
 TEST(MeshImporter, MissingFileReturnsNotFound) {
     auto result = loom::importObj(testAsset("missing.obj"));
     ASSERT_FALSE(result);
-    EXPECT_EQ(result.error().code, loom::Error::Code::MeshFileNotFound);
+    EXPECT_EQ(result.error().code, loom::ImportErrorCode::FileNotFound);
 }
 
 TEST(MeshImporter, ImportsTriangulatedQuad) {
@@ -71,5 +71,5 @@ TEST(MeshImporter, RejectsPolygonsWhenTriangulationDisabled) {
 
     auto result = loom::importObj(testAsset("quad.obj"), options);
     ASSERT_FALSE(result);
-    EXPECT_EQ(result.error().code, loom::Error::Code::MeshImportFailed);
+    EXPECT_EQ(result.error().code, loom::ImportErrorCode::ParseFailed);
 }

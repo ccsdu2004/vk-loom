@@ -9,7 +9,7 @@
 
 namespace loom {
 
-Expected<TextureImage, Error> importTexture(const std::string& path) {
+Expected<TextureImage, ImportError> importTexture(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
         return Error{Error::Code::TextureFileNotFound,

@@ -1,0 +1,36 @@
+# ADR-026: 异步 transfer / compute 队列
+
+| 项 | 内容 |
+| --- | --- |
+| 状态 | Accepted（2026-11-19） |
+| 决策 | 探测独立 transfer / compute 队列并回退 graphics；`submitAsync` 用 token 管理 staging / fence |
+| 影响 | `VulkanContext`、`Renderer`、`DeviceCapabilities`、samples、`RendererContract` |
+
+## 上下文
+
+`VulkanContext` 只请求 graphics / present 队列，所有上传和 compute 都在主帧
+command buffer 中录制并提交到 graphics queue。示例无法展示后台上传或 compute
+与图形重叠，也无法验证设备是否提供独立队列。
+
+## 决策
+
+- 设备选择阶段探测独立 compute family（`COMPUTE` 且无 `GRAPHICS`）与独立
+  transfer family（`TRANSFER` 且无 `GRAPHICS` / `COMPUTE`）。
+- 创建 device 时按唯一 family 请求队列，并暴露
+  `computeQueue()` / `transferQueue()`、family 与 `supportsDedicated*()`；
+  没有独立 family 时回退 graphics queue。
+- `VulkanContext::submitAsync` 使用独立的 transfer / compute command pool 与
+  fence 提交录制回调，保留 staging buffer 直到 token 等待/轮询完成。
+- `Renderer::uploadBufferAsync` 用 staging → device-local 传输并返回
+  `AsyncBufferUpload{ buffer, token }`；`Renderer::enqueueAsyncCompute` 将
+  `CommandBuffer` 计算录制提交到 compute queue。
+- 异步上传目标 buffer 以 concurrent sharing 创建（graphics + transfer），
+  避免跨 family 的额外所有权转移屏障。
+- 能力通过 `DeviceCapabilities::dedicated_compute_queue` /
+  `dedicated_transfer_queue` 暴露；示例与契约测试在无独立队列时走回退路径。
+
+## 后果
+
+- 上传/计算可以脱离主帧提交；调用方负责在读取结果前等待 token。
+- 当前 `uploadBufferAsync` 覆盖 buffer；纹理异步上传复用同一提交基础设施，
+  后续可直接扩展。

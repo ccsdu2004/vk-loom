@@ -24,12 +24,13 @@
   - UIButtonStyle / UITextButton / UiSignal：点击、右键、按下信号；按钮文字由 UiText 绘制。
 - **仍待补齐的 P3/P4**：
   - `ui_overlay` 的面板仍直接调用 `UiRenderTarget`（未改成 `UIPanel`）。
-  - 剩余工作：IME/组合输入、DPI/resize、golden image。。
+  - Window::textInput() 暴露 GLFW char callback 的 UTF-32 码点（含 IME 提交）；UiInput 优先使用平台文本事件，UILineEdit 支持 Unicode 输入。
+  - DPI/resize：`UiInput` 按 `Window::contentScale()` 将光标映射到 framebuffer 像素；`ui_overlay` 每帧读取最新尺寸。
   - `UIManager::showToast` 已接入 `UIToast`（淡入/停留/淡出）；错误/警告颜色已支持。
   - `UILayout::processEvent` 对普通容器不消费事件，面板在 P3 覆盖。
   - `UIManager` 对多数 `WidgetType` 使用基础 `UIWidgetStyle`；专属 style 随控件移植（Picture 已接入）。
-  - stencil/圆角裁剪仍后置；当前使用 scissor 矩形裁剪。
-- **测试**：`ui_contract` 40 项通过；`sample_ui_overlay`、`sample_ui_widgets` 通过。
+  - stencil 圆角裁剪已接入 `UiRenderTarget::pushClipRounded`；无 stencil 时回退 scissor。
+- **测试**：`ui_contract` 40 项通过；`sample_ui_overlay`、`sample_ui_widgets` 通过；关键 headless 示例接入 golden image。
 
 ------
 

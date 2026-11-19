@@ -21,7 +21,7 @@ std::string imageAsset(const char* name) {
 TEST(ImageImporter, MissingFileReturnsNotFound) {
     auto result = loom::importTexture(imageAsset("missing.ppm"));
     ASSERT_FALSE(result);
-    EXPECT_EQ(result.error().code, loom::Error::Code::TextureFileNotFound);
+    EXPECT_EQ(result.error().code, loom::ImportErrorCode::FileNotFound);
 }
 
 TEST(ImageImporter, ImportsPpmAsRgba8) {

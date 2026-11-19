@@ -30,6 +30,14 @@ namespace loom {
 class Window;
 class Renderer;
 
+// Asynchronous device-local upload. The resource is immediately usable by the
+// caller only after waitAsyncUpload(token) succeeds; pollAsyncUploads()
+// reclaims completed transfers without blocking.
+struct AsyncBufferUpload {
+    BufferOwner buffer;
+    uint64_t    token = 0;
+};
+
 namespace detail {
 class GpuDrivenBackend;
 std::shared_ptr<GpuDrivenBackend> rendererGpuDrivenBackend(Renderer& renderer);
@@ -86,6 +94,20 @@ public:
     Expected<void, Error> updateBuffer(BufferHandle buffer,
                                        std::span<const std::byte> data,
                                        uint64_t offset = 0);
+
+    // Uploads to a device-local buffer through a staging copy submitted on the
+    // transfer queue (or graphics when no dedicated queue exists).
+    Expected<AsyncBufferUpload, Error> uploadBufferAsync(
+        const BufferDesc& desc, std::span<const std::byte> data);
+    Expected<void, Error> waitAsyncUpload(uint64_t token);
+    void pollAsyncUploads();
+
+    // Records and submits compute commands on the compute queue (falling back
+    // to graphics). The callback receives a command buffer supporting the
+    // compute capability. Use waitAsyncCompute() before reading outputs.
+    Expected<uint64_t, Error> enqueueAsyncCompute(
+        const std::function<void(CommandBuffer&)>& record);
+    Expected<void, Error> waitAsyncCompute(uint64_t token);
 
     // Creates a reusable secondary command buffer. Recording is thread-safe
     // as long as recording does not mutate shared Material state.

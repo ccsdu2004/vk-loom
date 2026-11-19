@@ -51,6 +51,21 @@ struct MeshRenderer {
     uint64_t       sort_key = 0;
 };
 
+class Scene;
+
+// Stateless systems operating on a Scene. Kept separate from Scene so callers
+// can schedule transform propagation and render extraction explicitly.
+class LOOM_SCENE_API TransformSystem {
+public:
+    static void update(Scene& scene);
+};
+
+class LOOM_SCENE_API RenderItemSystem {
+public:
+    static void extract(const Scene& scene, std::vector<RenderItem>& out,
+                        const glm::dvec3& origin);
+};
+
 class LOOM_SCENE_API Scene {
 public:
     Scene();

@@ -158,7 +158,7 @@ Expected<void, Error> Material::setTexture(uint32_t binding,
                      "Material::setTexture: binding is not declared in "
                      "MaterialDesc::image_views"};
     }
-    if (image->descriptor_count > 1) {
+    if (image->descriptor_count > 1 || image->runtime_array) {
         return Error{Error::Code::InvalidMaterialBinding,
                      "Material::setTexture: binding declares multiple "
                      "descriptors; use setTextures"};
@@ -195,7 +195,13 @@ Expected<void, Error> Material::setTextures(
     }
     const uint32_t declared =
         image->descriptor_count == 0 ? 1 : image->descriptor_count;
-    if (textures.size() != declared) {
+    if (image->runtime_array) {
+        if (textures.size() > image->max_descriptors) {
+            return Error{Error::Code::InvalidMaterialBinding,
+                         "Material::setTextures: texture count exceeds "
+                         "ImageViewDesc::max_descriptors"};
+        }
+    } else if (textures.size() != declared) {
         return Error{Error::Code::InvalidMaterialBinding,
                      "Material::setTextures: texture count does not match "
                      "ImageViewDesc::descriptor_count"};

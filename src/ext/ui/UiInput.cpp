@@ -5,15 +5,19 @@
 namespace loom::ui {
 namespace {
 
-Vec2i toPixel(const loom::MouseState& mouse) {
-    return {static_cast<int>(std::lround(mouse.x)),
-            static_cast<int>(std::lround(mouse.y))};
+Vec2i toPixel(const loom::Window& window, const loom::MouseState& mouse) {
+    // GLFW cursor positions are in window coordinates; UI widgets live in
+    // framebuffer pixels. Scale so hit-testing stays correct on high-DPI
+    // displays.
+    const loom::DpiScale scale = window.contentScale();
+    return {static_cast<int>(std::lround(mouse.x * scale.x)),
+            static_cast<int>(std::lround(mouse.y * scale.y))};
 }
 
-void addButtonEvents(std::vector<Event>& events, const loom::MouseState& mouse,
-                     Mouse::Button button,
+void addButtonEvents(std::vector<Event>& events, const loom::Window& window,
+                     const loom::MouseState& mouse, Mouse::Button button,
                      const loom::MouseButtonState& state) {
-    const Vec2i position = toPixel(mouse);
+    const Vec2i position = toPixel(window, mouse);
     if (state.pressed) {
         Event event;
         event.kind = Event::Kind::MouseButtonPressed;
@@ -35,7 +39,7 @@ void addButtonEvents(std::vector<Event>& events, const loom::MouseState& mouse,
 std::vector<Event> pollWindowEvents(const loom::Window& window) {
     std::vector<Event> events;
     const loom::MouseState& mouse = window.mouseState();
-    const Vec2i position = toPixel(mouse);
+    const Vec2i position = toPixel(window, mouse);
 
     if (mouse.delta_x != 0.0 || mouse.delta_y != 0.0) {
         Event event;
@@ -44,16 +48,10 @@ std::vector<Event> pollWindowEvents(const loom::Window& window) {
         events.push_back(event);
     }
 
-    addButtonEvents(events, mouse, Mouse::Button::Left, mouse.left);
-    addButtonEvents(events, mouse, Mouse::Button::Right, mouse.right);
-    addButtonEvents(events, mouse, Mouse::Button::Middle, mouse.middle);
+    addButtonEvents(events, window, mouse, Mouse::Button::Left, mouse.left);
+    addButtonEvents(events, window, mouse, Mouse::Button::Right, mouse.right);
+    addButtonEvents(events, window, mouse, Mouse::Button::Middle, mouse.middle);
 
-    const bool shift = window.keyState(loom::Key::LeftShift).down ||
-                       window.keyState(loom::Key::RightShift).down;
-    const bool ctrl = window.keyState(loom::Key::LeftControl).down ||
-                      window.keyState(loom::Key::RightControl).down;
-    const bool alt = window.keyState(loom::Key::LeftAlt).down ||
-                     window.keyState(loom::Key::RightAlt).down;
     for (int code = 32; code <= 348; ++code) {
         const auto key = static_cast<loom::Key>(code);
         if (!window.keyState(key).pressed) {
@@ -63,38 +61,14 @@ std::vector<Event> pollWindowEvents(const loom::Window& window) {
         key_event.kind = Event::Kind::KeyPressed;
         key_event.key_pressed.code = static_cast<std::uint16_t>(code);
         events.push_back(key_event);
-
-        std::uint32_t codepoint = 0;
-        if (key >= loom::Key::A && key <= loom::Key::Z) {
-            codepoint = static_cast<std::uint32_t>(key);
-            codepoint += shift ? 0 : ('a' - 'A');
-        } else if (key >= loom::Key::Num0 && key <= loom::Key::Num9) {
-            codepoint = static_cast<std::uint32_t>(key);
-        } else {
-            switch (key) {
-                case loom::Key::Space:       codepoint = ' ';  break;
-                case loom::Key::Apostrophe:  codepoint = '\''; break;
-                case loom::Key::Comma:       codepoint = ',';  break;
-                case loom::Key::Minus:       codepoint = '-';  break;
-                case loom::Key::Period:      codepoint = '.';  break;
-                case loom::Key::Slash:       codepoint = '/';  break;
-                case loom::Key::Semicolon:   codepoint = ';';  break;
-                case loom::Key::Equal:       codepoint = '=';  break;
-                case loom::Key::LeftBracket: codepoint = '[';  break;
-                case loom::Key::Backslash:   codepoint = '\\'; break;
-                case loom::Key::RightBracket:codepoint = ']';  break;
-                case loom::Key::Grave:       codepoint = '`';  break;
-                default: break;
-            }
-        }
-        if (codepoint != 0 && !ctrl && !alt) {
-            Event text_event;
-            text_event.kind = Event::Kind::TextEntered;
-            text_event.text_entered.unicode = codepoint;
-            events.push_back(text_event);
-        }
     }
 
+    for (char32_t codepoint : window.textInput()) {
+        Event text_event;
+        text_event.kind = Event::Kind::TextEntered;
+        text_event.text_entered.unicode = static_cast<std::uint32_t>(codepoint);
+        events.push_back(text_event);
+    }
     if (mouse.scroll_y != 0.0 || mouse.scroll_x != 0.0) {
         Event event;
         event.kind = Event::Kind::MouseWheelScrolled;

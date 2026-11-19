@@ -43,6 +43,9 @@ public:
     Expected<MaterialOwner, Error> createMaterial(MaterialDesc desc);
     Expected<BufferOwner, Error> createBuffer(
         const BufferDesc& desc, std::span<const std::byte> data);
+    Expected<BufferOwner, Error> uploadBufferAsync(
+        const BufferDesc& desc, std::span<const std::byte> data,
+        uint64_t& token);
     Expected<void, Error> updateBuffer(BufferHandle buffer,
                                        std::span<const std::byte> data,
                                        uint64_t offset);

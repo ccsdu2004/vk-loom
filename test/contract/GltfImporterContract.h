@@ -21,7 +21,7 @@ std::string gltfTestAsset(const char* name) {
 TEST(GltfImporter, MissingFileReturnsNotFound) {
     auto result = loom::importGLTF(gltfTestAsset("missing.glb"));
     ASSERT_FALSE(result);
-    EXPECT_EQ(result.error().code, loom::Error::Code::MeshFileNotFound);
+    EXPECT_EQ(result.error().code, loom::ImportErrorCode::FileNotFound);
 }
 
 TEST(GltfImporter, ImportsTriangle) {

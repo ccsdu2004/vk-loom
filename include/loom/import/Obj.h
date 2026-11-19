@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loom/Error.h>
+#include <loom/import/ImportError.h>
 #include <loom/MeshData.h>
 
 #include <string>
@@ -22,7 +22,7 @@ struct ObjImportOptions {
 // texture-coordinate attribute (location 2) when `import_texcoords` is set.
 // Vertices without normals receive a default +Z normal; callers can bake or
 // compute normals afterwards. Materials are not imported.
-Expected<MeshData, Error> importObj(
+Expected<MeshData, ImportError> importObj(
     const std::string& path, const ObjImportOptions& options = {});
 
 }  // namespace loom

@@ -872,6 +872,29 @@ if(LOOM_VULKAN_FOUND)
         headless_offscreen/shaders/triangle.vert
         headless_offscreen/shaders/triangle.frag
     )
+
+    add_executable(async_transfer async_transfer/Main.cpp)
+    target_link_libraries(async_transfer PRIVATE loom::loom Vulkan::Vulkan)
+    loom_compile_shaders(
+        async_transfer LOOM_ASYNC_TRANSFER_SHADER_DIR
+        async_transfer/shaders/triangle.vert
+        async_transfer/shaders/triangle.frag
+    )
+
+    add_executable(async_compute async_compute/Main.cpp)
+    target_link_libraries(async_compute PRIVATE loom::loom Vulkan::Vulkan)
+    loom_compile_shaders(
+        async_compute LOOM_ASYNC_COMPUTE_SHADER_DIR
+        async_compute/shaders/fill.comp
+    )
+
+    add_executable(descriptor_indexing descriptor_indexing/Main.cpp)
+    target_link_libraries(descriptor_indexing PRIVATE loom::loom)
+    loom_compile_shaders(
+        descriptor_indexing LOOM_DESCRIPTOR_INDEXING_SHADER_DIR
+        descriptor_indexing/shaders/fullscreen.vert
+        descriptor_indexing/shaders/indexed.frag
+    )
 endif()
 
 # Smoke tests: every sample must survive one frame. Window creation makes
@@ -952,6 +975,29 @@ if(LOOM_VULKAN_FOUND)
         morph_target
         multiview
         headless_offscreen
+        async_transfer
+        async_compute
+        descriptor_indexing
+    )
+endif()
+
+# Golden-image test: deterministic headless render compared with tolerance.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND AND TARGET headless_offscreen)
+    add_test(
+        NAME golden_headless_offscreen
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
+            --sample $<TARGET_FILE:headless_offscreen>
+            --reference
+                ${CMAKE_CURRENT_SOURCE_DIR}/../test/assets/golden/headless_triangle.ppm
+            --actual
+                ${CMAKE_CURRENT_BINARY_DIR}/golden/headless_triangle.ppm
+            --size 64
+    )
+    set_tests_properties(
+        golden_headless_offscreen
+        PROPERTIES LABELS "golden;samples"
     )
 endif()
 
@@ -961,7 +1007,10 @@ foreach(sample_target IN LISTS loom_sample_targets)
             NAME sample_${sample_target}
             COMMAND $<TARGET_FILE:${sample_target}> --frames 1
         )
-        if(sample_target STREQUAL "headless_offscreen")
+        if(sample_target STREQUAL "headless_offscreen" OR
+           sample_target STREQUAL "async_transfer" OR
+           sample_target STREQUAL "async_compute" OR
+           sample_target STREQUAL "descriptor_indexing")
             set_tests_properties(
                 sample_${sample_target}
                 PROPERTIES LABELS "samples"

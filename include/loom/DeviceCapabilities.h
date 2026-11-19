@@ -25,6 +25,10 @@ struct DeviceCapabilities {
     bool sampler_anisotropy = false;
     bool push_descriptor = false;
     bool subpass_input = false;
+    bool descriptor_indexing = false;
+    bool runtime_descriptor_array = false;
+    bool dedicated_compute_queue = false;
+    bool dedicated_transfer_queue = false;
 
     uint32_t max_viewports = 1;
     uint32_t max_color_attachments = 1;

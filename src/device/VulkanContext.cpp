@@ -180,6 +180,27 @@ void VulkanContext::destroy() noexcept {
     }
     in_flight_.clear();
 
+    for (AsyncJob& job : async_jobs_) {
+        if (job.fence != VK_NULL_HANDLE) {
+            vkDestroyFence(device_, job.fence, nullptr);
+        }
+        if (job.command_buffer != VK_NULL_HANDLE) {
+            vkFreeCommandBuffers(device_, job.pool, 1, &job.command_buffer);
+        }
+        for (BufferAllocation& buffer : job.retained) {
+            destroyBuffer(buffer);
+        }
+    }
+    async_jobs_.clear();
+    if (async_transfer_pool_ != VK_NULL_HANDLE) {
+        vkDestroyCommandPool(device_, async_transfer_pool_, nullptr);
+        async_transfer_pool_ = VK_NULL_HANDLE;
+    }
+    if (async_compute_pool_ != VK_NULL_HANDLE) {
+        vkDestroyCommandPool(device_, async_compute_pool_, nullptr);
+        async_compute_pool_ = VK_NULL_HANDLE;
+    }
+
     if (upload_fence_ != VK_NULL_HANDLE) {
         vkDestroyFence(device_, upload_fence_, nullptr);
         upload_fence_ = VK_NULL_HANDLE;
@@ -385,8 +406,12 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
     VkPhysicalDevice best_device = VK_NULL_HANDLE;
     uint32_t best_graphics = 0;
     uint32_t best_present = 0;
+    uint32_t best_compute_family = 0;
+    uint32_t best_transfer_family = 0;
     bool best_compute = false;
     bool best_timestamps = false;
+    bool best_dedicated_compute = false;
+    bool best_dedicated_transfer = false;
     int best_score = -1;
 
     for (VkPhysicalDevice device : devices) {
@@ -437,6 +462,33 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
         }
         const bool timestamp_capable =
             families[graphics_family].timestampValidBits > 0;
+
+        int compute_family = -1;
+        int transfer_family = -1;
+        for (uint32_t index = 0; index < family_count; ++index) {
+            const VkQueueFlags flags = families[index].queueFlags;
+            if (compute_family < 0 &&
+                (flags & VK_QUEUE_COMPUTE_BIT) != 0 &&
+                (flags & VK_QUEUE_GRAPHICS_BIT) == 0) {
+                compute_family = static_cast<int>(index);
+            }
+            if (transfer_family < 0 &&
+                (flags & VK_QUEUE_TRANSFER_BIT) != 0 &&
+                (flags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) ==
+                    0) {
+                transfer_family = static_cast<int>(index);
+            }
+        }
+        const bool dedicated_compute =
+            compute_family >= 0 && compute_family != graphics_family;
+        const bool dedicated_transfer =
+            transfer_family >= 0 && transfer_family != graphics_family;
+        if (compute_family < 0) {
+            compute_family = graphics_family;
+        }
+        if (transfer_family < 0) {
+            transfer_family = graphics_family;
+        }
 
         if (headless_) {
             present_family = graphics_family;
@@ -496,6 +548,10 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
             best_present = static_cast<uint32_t>(present_family);
             best_compute = compute_capable;
             best_timestamps = timestamp_capable;
+            best_compute_family = static_cast<uint32_t>(compute_family);
+            best_transfer_family = static_cast<uint32_t>(transfer_family);
+            best_dedicated_compute = dedicated_compute;
+            best_dedicated_transfer = dedicated_transfer;
         }
     }
 
@@ -508,28 +564,35 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
     physical_device_ = best_device;
     graphics_family_ = best_graphics;
     present_family_ = best_present;
+    compute_family_ = best_compute_family;
+    transfer_family_ = best_transfer_family;
     compute_capable_ = best_compute;
     timestamp_supported_ = best_timestamps;
+    dedicated_compute_ = best_dedicated_compute;
+    dedicated_transfer_ = best_dedicated_transfer;
     return {};
 }
 
 Expected<void, Error> VulkanContext::createDevice() {
     const float priority = 1.0f;
-    std::array<VkDeviceQueueCreateInfo, 2> queue_infos{};
-    uint32_t queue_info_count = 1;
-
-    queue_infos[0].sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-    queue_infos[0].queueFamilyIndex = graphics_family_;
-    queue_infos[0].queueCount = 1;
-    queue_infos[0].pQueuePriorities = &priority;
-
-    if (present_family_ != graphics_family_) {
-        queue_infos[1].sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-        queue_infos[1].queueFamilyIndex = present_family_;
-        queue_infos[1].queueCount = 1;
-        queue_infos[1].pQueuePriorities = &priority;
-        queue_info_count = 2;
-    }
+    std::array<VkDeviceQueueCreateInfo, 4> queue_infos{};
+    uint32_t queue_info_count = 0;
+    const auto add_family = [&](uint32_t family) {
+        for (uint32_t index = 0; index < queue_info_count; ++index) {
+            if (queue_infos[index].queueFamilyIndex == family) {
+                return;
+            }
+        }
+        VkDeviceQueueCreateInfo& info = queue_infos[queue_info_count++];
+        info.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+        info.queueFamilyIndex = family;
+        info.queueCount = 1;
+        info.pQueuePriorities = &priority;
+    };
+    add_family(graphics_family_);
+    add_family(present_family_);
+    add_family(compute_family_);
+    add_family(transfer_family_);
 
     uint32_t extension_count = 0;
     vkEnumerateDeviceExtensionProperties(physical_device_, nullptr,
@@ -574,10 +637,15 @@ Expected<void, Error> VulkanContext::createDevice() {
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES;
     dynamic_rendering_features.pNext = &timeline_features;
 
+    VkPhysicalDeviceDescriptorIndexingFeatures descriptor_indexing_features{};
+    descriptor_indexing_features.sType =
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
+    descriptor_indexing_features.pNext = &dynamic_rendering_features;
+
     VkPhysicalDeviceShaderDrawParametersFeatures shader_draw_features{};
     shader_draw_features.sType =
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES;
-    shader_draw_features.pNext = &dynamic_rendering_features;
+    shader_draw_features.pNext = &descriptor_indexing_features;
 
     VkPhysicalDeviceFeatures2 features{};
     features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
@@ -594,6 +662,22 @@ Expected<void, Error> VulkanContext::createDevice() {
     occlusion_query_precise_ =
         features.features.occlusionQueryPrecise == VK_TRUE;
     sampler_anisotropy_ = features.features.samplerAnisotropy == VK_TRUE;
+
+    if (std::getenv("LOOM_DISABLE_DESCRIPTOR_INDEXING") != nullptr) {
+        descriptor_indexing_features.runtimeDescriptorArray = VK_FALSE;
+        descriptor_indexing_features.descriptorBindingPartiallyBound =
+            VK_FALSE;
+        descriptor_indexing_features.shaderSampledImageArrayNonUniformIndexing =
+            VK_FALSE;
+    }
+    runtime_descriptor_array_ =
+        descriptor_indexing_features.runtimeDescriptorArray == VK_TRUE &&
+        descriptor_indexing_features.descriptorBindingPartiallyBound ==
+            VK_TRUE;
+    descriptor_indexing_ =
+        runtime_descriptor_array_ &&
+        descriptor_indexing_features
+                .shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
 
     if (std::getenv("LOOM_DISABLE_MULTI_DRAW_INDIRECT") != nullptr) {
         features.features.multiDrawIndirect = VK_FALSE;
@@ -667,6 +751,35 @@ Expected<void, Error> VulkanContext::createDevice() {
 
     vkGetDeviceQueue(device_, graphics_family_, 0, &graphics_queue_);
     vkGetDeviceQueue(device_, present_family_, 0, &present_queue_);
+    compute_queue_ = compute_family_ == graphics_family_
+                         ? graphics_queue_
+                         : VK_NULL_HANDLE;
+    if (compute_queue_ == VK_NULL_HANDLE) {
+        vkGetDeviceQueue(device_, compute_family_, 0, &compute_queue_);
+    }
+    transfer_queue_ = transfer_family_ == graphics_family_
+                          ? graphics_queue_
+                          : VK_NULL_HANDLE;
+    if (transfer_queue_ == VK_NULL_HANDLE) {
+        vkGetDeviceQueue(device_, transfer_family_, 0, &transfer_queue_);
+    }
+
+    const auto create_async_pool = [&](uint32_t family,
+                                       VkCommandPool& pool) -> bool {
+        VkCommandPoolCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+        info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT |
+                     VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+        info.queueFamilyIndex = family;
+        return vkCreateCommandPool(device_, &info, nullptr, &pool) ==
+               VK_SUCCESS;
+    };
+    if (!create_async_pool(transfer_family_, async_transfer_pool_)) {
+        async_transfer_pool_ = VK_NULL_HANDLE;
+    }
+    if (!create_async_pool(compute_family_, async_compute_pool_)) {
+        async_compute_pool_ = VK_NULL_HANDLE;
+    }
 
     if (dynamic_rendering_) {
         begin_rendering_ = reinterpret_cast<PFN_vkCmdBeginRenderingKHR>(
@@ -742,7 +855,8 @@ uint32_t VulkanContext::findMemoryType(
 
 Expected<BufferAllocation, Error> VulkanContext::createBuffer(
     uint64_t size, VkBufferUsageFlags usage,
-    VkMemoryPropertyFlags memory_properties) {
+    VkMemoryPropertyFlags memory_properties,
+    std::span<const uint32_t> concurrent_families) {
     if (device_ == VK_NULL_HANDLE || size == 0) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::createBuffer: invalid device or size"};
@@ -755,7 +869,14 @@ Expected<BufferAllocation, Error> VulkanContext::createBuffer(
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     buffer_info.size = static_cast<VkDeviceSize>(size);
     buffer_info.usage = usage;
-    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    if (concurrent_families.size() > 1) {
+        buffer_info.sharingMode = VK_SHARING_MODE_CONCURRENT;
+        buffer_info.queueFamilyIndexCount =
+            static_cast<uint32_t>(concurrent_families.size());
+        buffer_info.pQueueFamilyIndices = concurrent_families.data();
+    } else {
+        buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    }
 
     if (allocator_ != nullptr && allocator_->supportsGpuAllocation()) {
         AllocationRequest request;
@@ -1382,6 +1503,127 @@ Expected<void, Error> VulkanContext::immediateSubmit(
         return vulkanError("VulkanContext::immediateSubmit", result);
     }
     return {};
+}
+
+Expected<uint64_t, Error> VulkanContext::submitAsync(
+    AsyncQueue queue_kind, const std::function<void(VkCommandBuffer)>& record,
+    std::vector<BufferAllocation> retained) {
+    if (device_ == VK_NULL_HANDLE) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::submitAsync: device is not ready"};
+    }
+
+    VkQueue queue = queue_kind == AsyncQueue::Transfer ? transfer_queue_
+                                                       : compute_queue_;
+    VkCommandPool pool = queue_kind == AsyncQueue::Transfer
+                             ? async_transfer_pool_
+                             : async_compute_pool_;
+    if (queue == VK_NULL_HANDLE || pool == VK_NULL_HANDLE) {
+        // A command pool must belong to the queue family it is submitted to.
+        queue = graphics_queue_;
+        pool = upload_pool_;
+    }
+    if (queue == VK_NULL_HANDLE || pool == VK_NULL_HANDLE) {
+        for (BufferAllocation& buffer : retained) {
+            destroyBuffer(buffer);
+        }
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::submitAsync: no queue or command pool"};
+    }
+
+    VkFenceCreateInfo fence_info{};
+    fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    VkFence fence = VK_NULL_HANDLE;
+    VkResult result = vkCreateFence(device_, &fence_info, nullptr, &fence);
+    if (result != VK_SUCCESS) {
+        for (BufferAllocation& buffer : retained) {
+            destroyBuffer(buffer);
+        }
+        return vulkanError("vkCreateFence", result);
+    }
+
+    VkCommandBufferAllocateInfo allocate_info{};
+    allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    allocate_info.commandPool = pool;
+    allocate_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    allocate_info.commandBufferCount = 1;
+    VkCommandBuffer command_buffer = VK_NULL_HANDLE;
+    result = vkAllocateCommandBuffers(device_, &allocate_info, &command_buffer);
+    if (result == VK_SUCCESS) {
+        VkCommandBufferBeginInfo begin_info{};
+        begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        result = vkBeginCommandBuffer(command_buffer, &begin_info);
+    }
+    if (result == VK_SUCCESS) {
+        record(command_buffer);
+        result = vkEndCommandBuffer(command_buffer);
+    }
+    if (result == VK_SUCCESS) {
+        VkSubmitInfo submit_info{};
+        submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submit_info.commandBufferCount = 1;
+        submit_info.pCommandBuffers = &command_buffer;
+        result = vkQueueSubmit(queue, 1, &submit_info, fence);
+    }
+    if (result != VK_SUCCESS) {
+        if (command_buffer != VK_NULL_HANDLE) {
+            vkFreeCommandBuffers(device_, pool, 1, &command_buffer);
+        }
+        vkDestroyFence(device_, fence, nullptr);
+        for (BufferAllocation& buffer : retained) {
+            destroyBuffer(buffer);
+        }
+        return vulkanError("VulkanContext::submitAsync", result);
+    }
+
+    AsyncJob job;
+    job.id = next_async_id_++;
+    job.pool = pool;
+    job.command_buffer = command_buffer;
+    job.fence = fence;
+    job.retained = std::move(retained);
+    async_jobs_.push_back(std::move(job));
+    return async_jobs_.back().id;
+}
+
+Expected<void, Error> VulkanContext::waitAsync(uint64_t token) {
+    for (auto it = async_jobs_.begin(); it != async_jobs_.end(); ++it) {
+        if (it->id != token) {
+            continue;
+        }
+        const VkResult result = vkWaitForFences(
+            device_, 1, &it->fence, VK_TRUE,
+            std::numeric_limits<uint64_t>::max());
+        if (result != VK_SUCCESS) {
+            return vulkanError("vkWaitForFences", result);
+        }
+        vkDestroyFence(device_, it->fence, nullptr);
+        vkFreeCommandBuffers(device_, it->pool, 1, &it->command_buffer);
+        for (BufferAllocation& buffer : it->retained) {
+            destroyBuffer(buffer);
+        }
+        async_jobs_.erase(it);
+        return {};
+    }
+    return Error{Error::Code::InvalidLifetimeToken,
+                 "VulkanContext::waitAsync: unknown token"};
+}
+
+void VulkanContext::pollAsync() {
+    for (auto it = async_jobs_.begin(); it != async_jobs_.end();) {
+        const VkResult status = vkGetFenceStatus(device_, it->fence);
+        if (status != VK_SUCCESS) {
+            ++it;
+            continue;
+        }
+        vkDestroyFence(device_, it->fence, nullptr);
+        vkFreeCommandBuffers(device_, it->pool, 1, &it->command_buffer);
+        for (BufferAllocation& buffer : it->retained) {
+            destroyBuffer(buffer);
+        }
+        it = async_jobs_.erase(it);
+    }
 }
 
 Expected<void, Error> VulkanContext::waitIdle() {

@@ -9,179 +9,6 @@
 #include <utility>
 
 namespace loom::text {
-namespace {
-
-struct LineInfo {
-    const TextLine*       line = nullptr;
-    std::vector<uint32_t> codepoints;
-    const FontMetrics*    metrics = nullptr;
-    float                 text_width = 0.0f;
-};
-
-glm::vec2 toNdc(float x, float y, uint32_t width, uint32_t height) {
-    return glm::vec2(2.0f * x / width - 1.0f, 2.0f * y / height - 1.0f);
-}
-
-void appendTexturedQuad(std::vector<TextVertex>& vertices,
-                        const glm::vec2& p0, const glm::vec2& p1,
-                        const glm::vec2& p2, const glm::vec2& p3,
-                        const glm::vec2& uv0, const glm::vec2& uv1,
-                        const glm::vec4& color) {
-    vertices.push_back({p0, {uv0.x, uv0.y}, color});
-    vertices.push_back({p1, {uv1.x, uv0.y}, color});
-    vertices.push_back({p2, {uv1.x, uv1.y}, color});
-    vertices.push_back({p0, {uv0.x, uv0.y}, color});
-    vertices.push_back({p2, {uv1.x, uv1.y}, color});
-    vertices.push_back({p3, {uv0.x, uv1.y}, color});
-}
-
-void appendQuad(std::vector<TextVertex>& vertices, float x0, float y0,
-                float x1, float y1, const glm::vec2& uv0,
-                const glm::vec2& uv1, const glm::vec4& color,
-                uint32_t width, uint32_t height) {
-    appendTexturedQuad(vertices, toNdc(x0, y0, width, height),
-                       toNdc(x1, y0, width, height),
-                       toNdc(x1, y1, width, height),
-                       toNdc(x0, y1, width, height), uv0, uv1, color);
-}
-
-void buildTextVertices(const FontAtlas& atlas,
-                       std::span<const TextLine> lines, uint32_t width,
-                       uint32_t height, std::vector<TextVertex>& vertices,
-                       const TextLayoutOptions& layout) {
-    vertices.clear();
-    if (width == 0 || height == 0) {
-        return;
-    }
-
-    std::vector<LineInfo> infos;
-    float total_height = 0.0f;
-    float max_width = 0.0f;
-    const float line_gap = layout.line_gap;
-
-    for (const TextLine& line : lines) {
-        const FontMetrics* metrics = atlas.metrics(line.style.size);
-        if (metrics == nullptr) {
-            continue;
-        }
-        LineInfo info;
-        info.line = &line;
-        info.codepoints = decodeUtf8(line.text);
-        info.metrics = metrics;
-        for (uint32_t codepoint : info.codepoints) {
-            if (const Glyph* glyph = atlas.glyph(line.style.size, codepoint)) {
-                info.text_width += static_cast<float>(glyph->advance);
-            }
-        }
-        total_height += static_cast<float>(metrics->line_height);
-        max_width = std::max(max_width, info.text_width);
-        infos.push_back(std::move(info));
-    }
-    if (infos.empty()) {
-        return;
-    }
-    total_height += line_gap * static_cast<float>(infos.size() - 1);
-
-    float block_left = layout.x;
-    switch (layout.align) {
-        case TextLayoutOptions::Align::Center:
-            block_left = (static_cast<float>(width) - max_width) * 0.5f;
-            break;
-        case TextLayoutOptions::Align::Left:
-            block_left = layout.x;
-            break;
-        case TextLayoutOptions::Align::Right:
-            block_left = static_cast<float>(width) - max_width - layout.x;
-            break;
-    }
-    const float block_top = layout.center_vertically
-                                ? (static_cast<float>(height) - total_height) *
-                                      0.5f
-                                : layout.y;
-    if (layout.background) {
-        appendQuad(vertices, block_left - layout.padding,
-                   block_top - layout.padding,
-                   block_left + max_width + layout.padding,
-                   block_top + total_height + layout.padding,
-                   atlas.solidUv(), atlas.solidUv(),
-                   layout.background_color, width, height);
-    }
-
-    float line_top = block_top;
-    for (const LineInfo& info : infos) {
-        const TextStyle& style = info.line->style;
-        const FontMetrics& metrics = *info.metrics;
-        const float baseline =
-            line_top + static_cast<float>(metrics.ascender);
-        float line_start_x = layout.x;
-        switch (layout.align) {
-            case TextLayoutOptions::Align::Center:
-                line_start_x =
-                    (static_cast<float>(width) - info.text_width) * 0.5f;
-                break;
-            case TextLayoutOptions::Align::Left:
-                line_start_x = layout.x;
-                break;
-            case TextLayoutOptions::Align::Right:
-                line_start_x =
-                    static_cast<float>(width) - info.text_width - layout.x;
-                break;
-        }
-        float pen_x = line_start_x;
-
-        const float bold_offset =
-            style.bold ? std::max(0.7f, style.size * 0.018f) : 0.0f;
-        const float italic_shear = style.italic ? 0.22f : 0.0f;
-
-        const auto emitGlyph = [&](const Glyph& glyph, float dx, float dy) {
-            const float x0 = pen_x + static_cast<float>(glyph.bearing_x) + dx;
-            const float y0 =
-                baseline - static_cast<float>(glyph.bearing_y) + dy;
-            const float x1 = x0 + static_cast<float>(glyph.width);
-            const float y1 = y0 + static_cast<float>(glyph.height);
-            const float top_shift = (baseline - y0) * italic_shear;
-            const float bottom_shift = (baseline - y1) * italic_shear;
-            appendTexturedQuad(
-                vertices, toNdc(x0 + top_shift, y0, width, height),
-                toNdc(x1 + top_shift, y0, width, height),
-                toNdc(x1 + bottom_shift, y1, width, height),
-                toNdc(x0 + bottom_shift, y1, width, height), glyph.uv0,
-                glyph.uv1, style.color);
-        };
-
-        for (uint32_t codepoint : info.codepoints) {
-            const Glyph* glyph = atlas.glyph(style.size, codepoint);
-            if (glyph == nullptr) {
-                continue;
-            }
-            if (glyph->width > 0 && glyph->height > 0) {
-                emitGlyph(*glyph, 0.0f, 0.0f);
-                if (style.bold) {
-                    emitGlyph(*glyph, bold_offset, 0.0f);
-                }
-            }
-            pen_x += static_cast<float>(glyph->advance);
-        }
-
-        const float thickness = std::max(1.0f, style.size / 16.0f);
-        if (style.underline) {
-            const float y = baseline + std::max(1.0f, style.size * 0.08f);
-            appendQuad(vertices, line_start_x, y, pen_x, y + thickness,
-                       atlas.solidUv(), atlas.solidUv(), style.color, width,
-                       height);
-        }
-        if (style.strikethrough) {
-            const float y = baseline - style.size * 0.32f;
-            appendQuad(vertices, line_start_x, y, pen_x, y + thickness,
-                       atlas.solidUv(), atlas.solidUv(), style.color, width,
-                       height);
-        }
-
-        line_top += static_cast<float>(metrics.line_height) + line_gap;
-    }
-}
-
-}  // namespace
 
 std::vector<uint32_t> decodeUtf8(std::string_view text) {
     std::vector<uint32_t> codepoints;
@@ -224,13 +51,26 @@ std::vector<uint32_t> decodeUtf8(std::string_view text) {
 }
 
 struct FontAtlas::Impl {
-    ~Impl() {
+    ~Impl() { reset(); }
+
+    void reset() {
         if (face != nullptr) {
             FT_Done_Face(face);
+            face = nullptr;
         }
         if (library != nullptr) {
             FT_Done_FreeType(library);
+            library = nullptr;
         }
+        atlas_width = 0;
+        atlas_height = 0;
+        pen_x = 2;
+        pen_y = 2;
+        row_height = 0;
+        solid_uv = glm::vec2(0.0f);
+        pixels.clear();
+        metrics.clear();
+        glyphs.clear();
     }
 
     bool addGlyph(int size, uint32_t codepoint, std::string& error);
@@ -328,6 +168,7 @@ FontAtlas& FontAtlas::operator=(FontAtlas&&) noexcept = default;
 bool FontAtlas::load(const std::string& path, std::span<const int> sizes,
                      std::string_view sample_text, std::string& error,
                      GlyphRenderMode render_mode, bool preload_ascii) {
+    impl_->reset();
     impl_->render_mode = render_mode;
     if (FT_Init_FreeType(&impl_->library) != 0) {
         error = "FreeType: failed to initialize";
@@ -512,7 +353,10 @@ bool TextRenderer::update(loom::Renderer& renderer,
         return false;
     }
     std::vector<TextVertex> vertices;
-    buildTextVertices(*impl_->atlas, lines, width, height, vertices, layout);
+    const TextLayoutResult resolved =
+        TextLayout::build(*impl_->atlas, lines, width, height, layout);
+    TextMeshBuilder::build(*impl_->atlas, resolved, layout, width, height,
+                           vertices);
     std::vector<DrawRange> ranges;
     if (!vertices.empty()) {
         ranges.push_back({0, static_cast<uint32_t>(vertices.size())});
@@ -532,8 +376,10 @@ bool TextRenderer::updateBlocks(loom::Renderer& renderer,
     std::vector<DrawRange> ranges;
     for (const TextBlock& block : blocks) {
         std::vector<TextVertex> block_vertices;
-        buildTextVertices(*impl_->atlas, block.lines, width, height,
-                          block_vertices, block.layout);
+        const TextLayoutResult resolved = TextLayout::build(
+            *impl_->atlas, block.lines, width, height, block.layout);
+        TextMeshBuilder::build(*impl_->atlas, resolved, block.layout, width,
+                               height, block_vertices);
         if (block_vertices.empty()) {
             continue;
         }

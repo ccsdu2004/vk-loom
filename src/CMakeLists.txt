@@ -101,7 +101,10 @@ target_link_libraries(
 )
 
 if(LOOM_BUILD_INPUT)
-    add_library(loom_input ${LOOM_LIBRARY_TYPE} ext/input/Input.cpp)
+    add_library(loom_input ${LOOM_LIBRARY_TYPE}
+        ext/input/Input.cpp
+        ext/input/InputSnapshot.cpp
+        ext/input/ActionEvaluator.cpp)
     if(LOOM_BUILD_SHARED_LIBS)
         target_compile_definitions(loom_input PRIVATE LOOM_INPUT_EXPORTS)
     endif()
@@ -134,7 +137,9 @@ if(LOOM_BUILD_SCENE)
 endif()
 
 if(LOOM_BUILD_TEXT)
-    add_library(loom_text ${LOOM_LIBRARY_TYPE} ext/text/Text.cpp)
+    add_library(loom_text ${LOOM_LIBRARY_TYPE}
+        ext/text/Text.cpp
+        ext/text/TextLayout.cpp)
     if(LOOM_BUILD_SHARED_LIBS)
         target_compile_definitions(loom_text PRIVATE LOOM_TEXT_EXPORTS)
     endif()
@@ -168,7 +173,9 @@ endif()
 
 if(LOOM_BUILD_MANIPULATOR)
     add_library(loom_manipulator ${LOOM_LIBRARY_TYPE}
-        ext/manipulator/Manipulator.cpp)
+        ext/manipulator/Manipulator.cpp
+        ext/manipulator/HitTester.cpp
+        ext/manipulator/DragController.cpp)
     if(LOOM_BUILD_SHARED_LIBS)
         target_compile_definitions(loom_manipulator
             PRIVATE LOOM_MANIPULATOR_EXPORTS)

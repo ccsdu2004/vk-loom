@@ -19,7 +19,7 @@ inline Expected<TextureOwner, Error> loadTexture(
     Renderer& renderer, const std::string& path) {
     auto image = importTexture(path);
     if (!image) {
-        return image.error();
+        return image.error().toError();
     }
     return renderer.createTexture(
         image->desc, std::span<const std::byte>(image->pixels));

@@ -21,7 +21,7 @@ std::string ktxAsset(const char* name) {
 TEST(KtxImporter, MissingFileReturnsNotFound) {
     auto result = loom::importKTX(ktxAsset("missing.ktx"));
     ASSERT_FALSE(result);
-    EXPECT_EQ(result.error().code, loom::Error::Code::TextureFileNotFound);
+    EXPECT_EQ(result.error().code, loom::ImportErrorCode::FileNotFound);
 }
 
 TEST(KtxImporter, ImportsRgba8ArrayWithMipCount) {

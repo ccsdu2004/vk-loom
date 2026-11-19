@@ -49,6 +49,9 @@
 - [x] GPU-driven compute 基础设施：storage / indirect buffer 使用 `BufferDesc::usage_flags` 创建，host-visible 时暴露 mapped 指针
 - [x] Compute pipeline：`VulkanPipelineCache` 支持 compute shader，`VulkanComputePipeline` 负责 descriptor layout / set、push constant 与 dispatch
 - [x] `GpuCullPolicy` 通过 compute 写入可见索引 / 逐 item indirect 命令；`GpuDrivenSubmitPolicy` 走 `vkCmdDrawIndexedIndirect`；无 compute 或后端未就绪时保留 CPU fallback
+- [x] 独立 transfer / compute queue family 探测与队列请求；`Renderer::uploadBufferAsync` / `enqueueAsyncCompute` 提供异步提交 token
+- [x] `VK_EXT_descriptor_indexing` 能力门控、runtime sampler array 与 `DeviceCapabilities::descriptor_indexing`
+- [x] golden image 确定性 headless 渲染、PPM 容差比较工具与 CTest 集成
 
 ## 下一步
 
@@ -156,7 +159,7 @@
 - [x] wireframe（fillModeNonSolid）示例（`samples/wireframe`）；multi-viewport 接口已暴露
 - [x] instancing 示例（`samples/instancing`）
 
-### 6. 示例扩充到 64 个（当前 66 / 目标 64；含 6.7 替换候选）
+### 6. 示例扩充到 64 个（当前 69 / 目标 64；含 6.7 替换候选）
 
 > 现有示例覆盖基础管线、纹理、多 pass、GPU-driven、glTF 与天空盒。以下按能力域补齐到 64 个；每条先作为可运行需求说明，核心 API 缺口在实现时再补 ADR。
 
@@ -220,16 +223,16 @@
 
 #### 6.7 补充缺口（替换候选，不机械增加 64 目标）
 
-- [ ] `async_compute`：compute 与图形重叠，timeline semaphore / 多队列提交
-- [ ] `async_transfer`：独立 transfer queue、staging 上传与 fence / timeline 同步
-- [ ] `descriptor_indexing`：bindless / descriptor indexing，能力门控与回退
+- [x] `async_compute`：compute 与图形重叠，timeline semaphore / 多队列提交
+- [x] `async_transfer`：独立 transfer queue、staging 上传与 fence / timeline 同步（当前示例覆盖 buffer 上传）
+- [x] `descriptor_indexing`：bindless / descriptor indexing，能力门控与回退
 - [x] `mouse_control`：鼠标拖拽旋转 cube、右键复位、滚轮缩放；`Window::mouseState()` 契约
-- [ ] `fullscreen_dpi`：全屏、DPI 缩放、resize / minimize 压力
+- [x] `fullscreen_dpi`：全屏、DPI 缩放、resize / minimize 压力
 - [x] `multi_window`：按需求跳过（本轮不处理）
 - [x] `pipeline_cache`：pipeline cache 持久化、统计与失效
 - [x] `render_diagnostics`：debug marker、pipeline statistics、GPU 错误诊断
 - [x] `sample_smoke`：所有示例 `--frames 1` 注册为 CTest（label `requires_display;samples`）
-- [ ] `golden_image`：关键示例确定性渲染 + golden image 对比
+- [x] `golden_image`：关键示例确定性渲染 + golden image 对比
 
 > 实施时优先用这些条目替换 6.1–6.6 中重复度高或价值较低的场景，最终保持在 64 个左右；`sample_smoke` / `golden_image` 属于测试基础设施，不计入示例数。
 
@@ -301,14 +304,14 @@
 - [x] P3：`UiInput::pollWindowEvents`（鼠标移动/按键/滚轮 → `UiEvent`）
 - [x] P3：ui_widgets 使用 UIPanel + 可拖动面板 + 鼠标事件
 - [x] P3：UIButtonStyle / UITextButton / UiSignal；ui_widgets 增加按钮与点击计数
-- - [x] P4：UIComboBox / UITabWidget / UIRichLabel / UIContextMenu
+- [x] P4：UIComboBox / UITabWidget / UIRichLabel / UIContextMenu
 - [x] P5：UiTheme XML（tinyxml2）加载/保存/应用；data/ui/theme.xml 示例
 - [x] P5：MaterialDesc stencil + CommandBuffer::setStencilReference + pipeline stencil state
 - [x] P5：UiRenderTarget 圆角 stencil 裁剪（pushClipRounded），UI pass 使用 D24S8 深度/模板附件
 - [x] P5：ui_widgets 加载主题、stencil 圆角裁剪演示
 - [x] P5：Window 文本输入（GLFW char callback，UTF-32 textInput）+ UiInput TextEntered，支持基础 IME 提交
-- [ ] P4：字符输入、LineEdit/ComboBox、Toast、stencil/圆角裁剪
-- [ ] P5：DPI/resize、golden image
+- [x] P4：字符输入、LineEdit/ComboBox、Toast、stencil/圆角裁剪
+- [x] P5：DPI/resize（UiInput 按 contentScale 映射到 framebuffer；ui_overlay 跟随 resize）、golden image
 
 ### 9. 辅助库 ABI 与地球（2026-11-17）
 
@@ -329,13 +332,49 @@
 - [x] `SubmitPolicy` 在 indirect 能力为空时回退 CPU 路径；samples / test fakes 已迁移
 - [x] 补充 `CommandBuffer` 能力为空 / 非空的独立契约测试（当前由 Renderer / SubmitPolicy 覆盖）
 - [x] §7.4 RenderGraph 后续：提取 `GraphValidator` / `PassExecutor` / `GraphDiagnostics`
-- [ ] §7.5 `text`：拆 `TextLayout` / `TextMeshBuilder`，修复 `FontAtlas::load` 重复调用
-- [ ] §7.5 `input`：拆 `ActionMap` 与 `ActionEvaluator`，引入 `InputSnapshot`
-- [ ] §7.5 `scene`：变换传播 / `RenderItem` 提取系统化，`setParent` 增加环检测
-- [ ] §7.5 `world`：按 `HeightField` / `TerrainMesh` / `CubeSphere` 拆头
-- [ ] §7.5 `manipulator`：拆 `HitTester` / `DragController`
-- [ ] §7.5 `import`：拆 `Gltf` 多头；导入错误域与核心 `Error` 分离
-- [ ] 提交 ADR-025 与 §7.4 / §7.5 相关改动（当前工作区未提交）
+- [x] §7.5 `text`：拆 `TextLayout` / `TextMeshBuilder`，修复 `FontAtlas::load` 重复调用
+- [x] §7.5 `input`：拆 `ActionMap` 与 `ActionEvaluator`，引入 `InputSnapshot`
+- [x] §7.5 `scene`：变换传播 / `RenderItem` 提取系统化，`setParent` 增加环检测
+- [x] §7.5 `world`：按 `HeightField` / `TerrainMesh` / `CubeSphere` 拆头
+- [x] §7.5 `manipulator`：拆 `HitTester` / `DragController`
+- [x] §7.5 `import`：拆 `Gltf` 多头；导入错误域与核心 `Error` 分离
+- [x] 提交 ADR-025 与 §7.4 / §7.5 相关改动
+
+### 11. 剩余核心能力（待继续）
+
+#### 11.1 `async_transfer`
+
+- [x] `VulkanContext` 探测独立 transfer queue family；无独立队列时回退 graphics queue
+- [x] device 创建同时请求 graphics / present / transfer 队列并暴露 `transferQueue()` / `transferQueueFamily()` / `supportsDedicatedTransfer()`
+- [x] 新增 transfer 专用 command pool 与 submission 路径（fence / timeline 同步、复用等待）
+- [x] `Renderer` 暴露异步上传接口（staging buffer + transfer commands + 提交 token）
+- [x] `async_transfer` 示例：后台上传缓冲区，图形队列同时渲染（纹理异步路径留待扩展）
+- [x] 契约测试：独立 transfer queue 路径、回退路径、提交失败恢复
+
+#### 11.2 `async_compute`
+
+- [x] `VulkanContext` 探测 compute queue family；无独立队列时回退 graphics queue
+- [x] 暴露 `computeQueue()` / `computeQueueFamily()` / `supportsDedicatedCompute()`
+- [x] `Renderer` 支持 compute 提交与图形提交跨队列 semaphore / timeline 同步
+- [x] `RenderGraph` / 提交策略支持异步 compute pass 与图形重叠
+- [x] `async_compute` 示例：compute 更新数据，图形 pass 消费，并展示重叠耗时
+- [x] 契约测试：独立 compute queue、跨队列同步、回退路径
+
+#### 11.3 `descriptor_indexing`
+
+- [x] 启用 `VK_EXT_descriptor_indexing` feature（`runtimeDescriptorArray`、`descriptorBindingPartiallyBound`、`shaderSampledImageArrayNonUniformIndexing` 等）并做能力门控
+- [x] `DeviceCapabilities::descriptor_indexing` 暴露支持情况
+- [x] `MaterialDesc` / descriptor layout 支持 runtime descriptor array 或 bindless 纹理表
+- [x] 回退路径：不支持时使用固定 descriptor array / 逐材质绑定
+- [x] `descriptor_indexing` 示例：非均匀索引纹理数组
+- [x] 契约测试：能力门控、绑定与回退
+
+#### 11.4 `golden_image`
+
+- [x] 确定性 headless 渲染场景（固定相机、固定时间、固定资源）
+- [x] 基准图像资产与容差比较工具（像素差异、最大误差、失败输出）
+- [x] CTest 集成：关键示例的 golden image 测试
+- [x] 平台/驱动差异处理（容差、可选跳过、参考图更新流程）
 
 ## 阻塞项
 

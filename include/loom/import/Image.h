@@ -1,6 +1,6 @@
 #pragma once
 
-#include <loom/Error.h>
+#include <loom/import/ImportError.h>
 #include <loom/ResourceDesc.h>
 
 #include <cstddef>
@@ -16,6 +16,6 @@ struct TextureImage {
 
 // Loads an image file (PNG/JPG/BMP/PPM/...) into RGBA8 pixels suitable for
 // Renderer::createTexture(). The output format is RGBA8_SRGB.
-Expected<TextureImage, Error> importTexture(const std::string& path);
+Expected<TextureImage, ImportError> importTexture(const std::string& path);
 
 }  // namespace loom

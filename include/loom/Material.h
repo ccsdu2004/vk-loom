@@ -132,6 +132,11 @@ struct ImageViewDesc {
     // the shader declares a fixed-size sampler array.
     uint32_t    descriptor_count = 1;
     SamplerDesc sampler{};
+    // When true and descriptor indexing is supported, the binding is declared
+    // as a runtime sampler array with `max_descriptors` elements. Unsupported
+    // devices fall back to a single descriptor.
+    bool        runtime_array = false;
+    uint32_t    max_descriptors = 256;
 };
 
 struct InputAttachmentDesc {

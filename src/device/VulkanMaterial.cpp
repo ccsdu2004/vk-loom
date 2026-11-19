@@ -344,15 +344,28 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         binding.stageFlags = descriptor_stages;
         bindings.push_back(binding);
     }
+    bool has_runtime_array = false;
+    std::vector<VkDescriptorBindingFlags> binding_flags;
+    binding_flags.reserve(bindings.size() + desc.image_views.size());
+    binding_flags.resize(bindings.size(), 0);
     for (const ImageViewDesc& image : desc.image_views) {
         VkDescriptorSetLayoutBinding binding{};
         binding.binding = image.binding;
         binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        binding.descriptorCount =
-            image.descriptor_count == 0 ? 1 : image.descriptor_count;
+        const bool runtime =
+            image.runtime_array && context.supportsRuntimeDescriptorArray();
+        if (runtime) {
+            has_runtime_array = true;
+            binding.descriptorCount = std::max(1u, image.max_descriptors);
+        } else {
+            binding.descriptorCount =
+                image.descriptor_count == 0 ? 1 : image.descriptor_count;
+        }
         binding.stageFlags =
             descriptor_stages;
         bindings.push_back(binding);
+        binding_flags.push_back(
+            runtime ? VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT : 0);
     }
     for (const InputAttachmentDesc& input : desc.input_attachments) {
         VkDescriptorSetLayoutBinding binding{};
@@ -368,6 +381,15 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     if (use_push_descriptors) {
         layout_info.flags =
             VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    }
+    VkDescriptorSetLayoutBindingFlagsCreateInfo binding_flags_info{};
+    if (has_runtime_array) {
+        binding_flags_info.sType =
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
+        binding_flags_info.bindingCount =
+            static_cast<uint32_t>(binding_flags.size());
+        binding_flags_info.pBindingFlags = binding_flags.data();
+        layout_info.pNext = &binding_flags_info;
     }
     layout_info.bindingCount = static_cast<uint32_t>(bindings.size());
     layout_info.pBindings = bindings.empty() ? nullptr : bindings.data();

@@ -348,7 +348,7 @@ Expected<MeshBuildData, Error> buildMeshData(
 
 }  // namespace
 
-Expected<MeshData, Error> importGLTF(const std::string& path,
+Expected<MeshData, ImportError> importGLTF(const std::string& path,
                                      const GltfImportOptions& options) {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
@@ -508,7 +508,7 @@ Expected<MeshData, Error> importGLTF(const std::string& path,
 }
 
 
-Expected<SkinnedGltfData, Error> importSkinnedGLTF(const std::string& path) {
+Expected<SkinnedGltfData, ImportError> importSkinnedGLTF(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
         return Error{Error::Code::MeshFileNotFound,
@@ -1374,7 +1374,7 @@ Expected<GltfImage, Error> decodeImage(const tinygltf::Model& model,
 
 }  // namespace
 
-Expected<GltfSceneData, Error> importGltfScene(const std::string& path) {
+Expected<GltfSceneData, ImportError> importGltfScene(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
         return Error{Error::Code::MeshFileNotFound,
@@ -1555,7 +1555,7 @@ Expected<GltfSceneData, Error> importGltfScene(const std::string& path) {
 }
 
 
-Expected<GltfSceneGraphData, Error> importGltfSceneGraph(
+Expected<GltfSceneGraphData, ImportError> importGltfSceneGraph(
     const std::string& path) {
     auto scene_result = importGltfScene(path);
     if (!scene_result) {

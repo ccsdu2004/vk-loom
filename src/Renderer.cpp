@@ -98,6 +98,14 @@ DeviceCapabilities makeCapabilities(const detail::VulkanContext& context) {
     capabilities.sampler_anisotropy = context.supportsSamplerAnisotropy();
     capabilities.push_descriptor = context.supportsPushDescriptors();
     capabilities.subpass_input = !context.supportsDynamicRendering();
+    capabilities.descriptor_indexing =
+        context.supportsDescriptorIndexing();
+    capabilities.runtime_descriptor_array =
+        context.supportsRuntimeDescriptorArray();
+    capabilities.dedicated_compute_queue =
+        context.supportsDedicatedCompute();
+    capabilities.dedicated_transfer_queue =
+        context.supportsDedicatedTransfer();
     capabilities.max_viewports = context.maxViewports();
     capabilities.max_color_attachments = context.maxColorAttachments();
     capabilities.max_sampler_anisotropy = context.maxSamplerAnisotropy();
@@ -1006,6 +1014,66 @@ Expected<void, Error> Renderer::updateBuffer(BufferHandle buffer,
                      "Renderer::updateBuffer: buffer is empty"};
     }
     return impl_->resource_service->updateBuffer(buffer, data, offset);
+}
+
+Expected<AsyncBufferUpload, Error> Renderer::uploadBufferAsync(
+    const BufferDesc& desc, std::span<const std::byte> data) {
+    if (impl_ == nullptr || impl_->resource_service == nullptr) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::uploadBufferAsync: renderer is empty"};
+    }
+    uint64_t token = 0;
+    auto buffer = impl_->resource_service->uploadBufferAsync(desc, data, token);
+    if (!buffer) {
+        return buffer.error();
+    }
+    return AsyncBufferUpload{std::move(*buffer), token};
+}
+
+Expected<void, Error> Renderer::waitAsyncUpload(uint64_t token) {
+    if (impl_ == nullptr || impl_->context == nullptr) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::waitAsyncUpload: renderer is empty"};
+    }
+    if (token == 0) {
+        return {};
+    }
+    return impl_->context->waitAsync(token);
+}
+
+void Renderer::pollAsyncUploads() {
+    if (impl_ != nullptr && impl_->context != nullptr) {
+        impl_->context->pollAsync();
+    }
+}
+
+Expected<uint64_t, Error> Renderer::enqueueAsyncCompute(
+    const std::function<void(CommandBuffer&)>& record) {
+    if (impl_ == nullptr || impl_->context == nullptr || impl_->pipeline_cache == nullptr) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::enqueueAsyncCompute: renderer is empty"};
+    }
+    detail::VulkanContext* context = impl_->context.get();
+    detail::VulkanPipelineCache* cache = impl_->pipeline_cache.get();
+    return context->submitAsync(
+        detail::VulkanContext::AsyncQueue::Compute,
+        [record, context, cache](VkCommandBuffer command_buffer) {
+            detail::VulkanCommandBuffer wrapper(
+                command_buffer, context->device(), cache,
+                context->cmdPushDescriptorSet());
+            record(wrapper);
+        });
+}
+
+Expected<void, Error> Renderer::waitAsyncCompute(uint64_t token) {
+    if (impl_ == nullptr || impl_->context == nullptr) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::waitAsyncCompute: renderer is empty"};
+    }
+    if (token == 0) {
+        return {};
+    }
+    return impl_->context->waitAsync(token);
 }
 
 Expected<RecordedCommandsOwner, Error> Renderer::createRecordedCommands() {

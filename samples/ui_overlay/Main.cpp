@@ -122,8 +122,6 @@ int main(int argc, char** argv) {
     }
     ui_manager.setTextRenderer(&ui_text);
 
-    const uint32_t window_width = window.width();
-    const uint32_t window_height = window.height();
     const float icon_size = 72.0f;
     const float icon_y = 430.0f;
     const float icon_x[3] = {390.0f, 540.0f, 690.0f};
@@ -177,12 +175,14 @@ int main(int argc, char** argv) {
                 const loom::FrameParams&) {
                 using loom::ui::Color;
 
-                ui.begin(window_width, window_height);
+                const uint32_t width = window.width();
+                const uint32_t height = window.height();
+                ui.begin(width, height);
 
                 ui.drawTexture(
                     {{0.0f, 0.0f},
-                     {static_cast<float>(window_width),
-                      static_cast<float>(window_height)}},
+                     {static_cast<float>(width),
+                      static_cast<float>(height)}},
                     background_texture.view(), {{0.0f, 0.0f}, {1.0f, 1.0f}},
                     Color{97, 107, 128, 255});
 

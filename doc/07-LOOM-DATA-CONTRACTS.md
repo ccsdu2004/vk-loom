@@ -834,6 +834,8 @@ public:
     uint32_t width() const noexcept;
     uint32_t height() const noexcept;
     const MouseState& mouseState() const noexcept;
+    KeyState keyState(Key key) const noexcept;
+    std::span<const char32_t> textInput() const noexcept;
 
     NativeWindowHandle nativeHandle() const noexcept;   // opaque
 };

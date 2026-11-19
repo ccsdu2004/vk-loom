@@ -53,7 +53,7 @@ struct VertexKeyHash {
 
 }  // namespace
 
-Expected<MeshData, Error> importObj(const std::string& path,
+Expected<MeshData, ImportError> importObj(const std::string& path,
                                     const ObjImportOptions& options) {
     std::ifstream file(path, std::ios::binary);
     if (!file) {

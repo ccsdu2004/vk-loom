@@ -21,7 +21,7 @@ std::string graphAsset(const char* name) {
 TEST(GltfSceneGraphImporter, MissingFileReturnsNotFound) {
     auto result = loom::importGltfSceneGraph(graphAsset("missing.glb"));
     ASSERT_FALSE(result);
-    EXPECT_EQ(result.error().code, loom::Error::Code::MeshFileNotFound);
+    EXPECT_EQ(result.error().code, loom::ImportErrorCode::FileNotFound);
 }
 
 TEST(GltfSceneGraphImporter, PreservesNodeHierarchyAndLocalTransforms) {

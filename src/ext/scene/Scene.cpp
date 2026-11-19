@@ -46,6 +46,23 @@ struct Scene::Impl {
         return world;
     }
 
+    bool isAncestor(entt::entity candidate, entt::entity node) const {
+        entt::entity current = node;
+        const std::size_t limit = registry.view<Parent>().size() + 1;
+        for (std::size_t guard = 0; guard <= limit; ++guard) {
+            if (current == candidate) {
+                return true;
+            }
+            const Parent* parent = registry.try_get<Parent>(current);
+            if (parent == nullptr ||
+                !registry.valid(toEntt(parent->entity))) {
+                return false;
+            }
+            current = toEntt(parent->entity);
+        }
+        return true;  // existing cycle: refuse to create another edge
+    }
+
     static BoundingBox transformBounds(const BoundingBox& bounds,
                                        const glm::dmat4& world) {
         if (!bounds.isValid()) {
@@ -103,6 +120,9 @@ void Scene::setParent(Entity entity, Entity parent_entity) {
     if (parent_entity == kInvalidEntity) {
         impl_->registry.remove<Parent>(toEntt(entity));
     } else {
+        if (impl_->isAncestor(toEntt(entity), toEntt(parent_entity))) {
+            return;
+        }
         impl_->registry.emplace_or_replace<Parent>(
             toEntt(entity), Parent{parent_entity});
     }
@@ -180,6 +200,16 @@ void Scene::extractRenderItems(std::vector<RenderItem>& out,
         item.sort_key = renderer.sort_key;
         out.push_back(item);
     }
+}
+
+void TransformSystem::update(Scene& scene) {
+    scene.updateWorldTransforms();
+}
+
+void RenderItemSystem::extract(const Scene& scene,
+                               std::vector<RenderItem>& out,
+                               const glm::dvec3& origin) {
+    scene.extractRenderItems(out, origin);
 }
 
 }  // namespace loom::scene

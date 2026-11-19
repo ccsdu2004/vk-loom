@@ -28,50 +28,23 @@ std::size_t ActionMap::actionCount() const noexcept {
     return actions_.size();
 }
 
-ActionState ActionMap::state(std::string_view name,
-                             const Window& window) const noexcept {
-    const Action* action = find(name);
-    if (action == nullptr) {
-        return ActionState::Inactive;
-    }
-    bool held = false;
-    bool released = false;
-    for (const ActionBinding& binding : action->bindings) {
-        const bool down = binding.key_binding
-                              ? window.keyState(binding.key).down
-                              : mouseButtonState(window, binding.button).down;
-        const bool pressed = binding.key_binding
-                                 ? window.keyState(binding.key).pressed
-                                 : mouseButtonState(window, binding.button)
-                                       .pressed;
-        const bool was_released =
-            binding.key_binding
-                ? window.keyState(binding.key).released
-                : mouseButtonState(window, binding.button).released;
-        if (pressed) {
-            return ActionState::Pressed;
+const Action* ActionMap::find(std::string_view name) const noexcept {
+    for (const Action& action : actions_) {
+        if (action.name == name) {
+            return &action;
         }
-        held = held || down;
-        released = released || was_released;
     }
-    if (held) {
-        return ActionState::Held;
-    }
-    return released ? ActionState::Released : ActionState::Inactive;
+    return nullptr;
 }
 
-MouseButtonState ActionMap::mouseButtonState(const Window& window,
-                                             MouseButton button) noexcept {
-    const MouseState& mouse = window.mouseState();
-    switch (button) {
-        case MouseButton::Left:
-            return mouse.left;
-        case MouseButton::Right:
-            return mouse.right;
-        case MouseButton::Middle:
-            return mouse.middle;
-    }
-    return {};
+ActionState ActionMap::state(std::string_view name,
+                             const Window& window) const noexcept {
+    return state(name, InputSnapshot::capture(window));
+}
+
+ActionState ActionMap::state(std::string_view name,
+                             const InputSnapshot& snapshot) const noexcept {
+    return ActionEvaluator(*this).state(name, snapshot);
 }
 
 Action& ActionMap::findOrCreate(std::string_view name) {
@@ -83,15 +56,6 @@ Action& ActionMap::findOrCreate(std::string_view name) {
 
 Action* ActionMap::find(std::string_view name) noexcept {
     for (Action& action : actions_) {
-        if (action.name == name) {
-            return &action;
-        }
-    }
-    return nullptr;
-}
-
-const Action* ActionMap::find(std::string_view name) const noexcept {
-    for (const Action& action : actions_) {
         if (action.name == name) {
             return &action;
         }

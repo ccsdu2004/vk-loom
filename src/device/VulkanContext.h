@@ -59,7 +59,17 @@ public:
     VkSurfaceKHR surface() const noexcept { return surface_; }
     VkQueue graphicsQueue() const noexcept { return graphics_queue_; }
     VkQueue presentQueue() const noexcept { return present_queue_; }
+    VkQueue computeQueue() const noexcept { return compute_queue_; }
+    VkQueue transferQueue() const noexcept { return transfer_queue_; }
     uint32_t graphicsQueueFamily() const noexcept { return graphics_family_; }
+    uint32_t computeQueueFamily() const noexcept { return compute_family_; }
+    uint32_t transferQueueFamily() const noexcept { return transfer_family_; }
+    bool supportsDedicatedCompute() const noexcept {
+        return dedicated_compute_;
+    }
+    bool supportsDedicatedTransfer() const noexcept {
+        return dedicated_transfer_;
+    }
     VkFormat swapchainFormat() const noexcept { return swapchain_format_; }
     VkExtent2D extent() const noexcept { return extent_; }
     VkSwapchainKHR swapchain() const noexcept { return swapchain_; }
@@ -110,6 +120,12 @@ public:
     }
     bool supportsPushDescriptors() const noexcept {
         return push_descriptor_;
+    }
+    bool supportsDescriptorIndexing() const noexcept {
+        return descriptor_indexing_;
+    }
+    bool supportsRuntimeDescriptorArray() const noexcept {
+        return runtime_descriptor_array_;
     }
     uint32_t maxViewports() const noexcept { return max_viewports_; }
     uint32_t maxColorAttachments() const noexcept {
@@ -172,7 +188,8 @@ public:
         uint64_t size, VkBufferUsageFlags usage);
     Expected<BufferAllocation, Error> createBuffer(
         uint64_t size, VkBufferUsageFlags usage,
-        VkMemoryPropertyFlags memory_properties);
+        VkMemoryPropertyFlags memory_properties,
+        std::span<const uint32_t> concurrent_families = {});
     void destroyBuffer(BufferAllocation& allocation) noexcept;
 
     Expected<ImageAllocation, Error> createImage(
@@ -189,6 +206,16 @@ public:
         const std::function<void(VkCommandBuffer)>& record);
     void destroyImage(ImageAllocation& allocation) noexcept;
     Expected<void, Error> waitIdle();
+
+    // Submits a recorded command buffer to a dedicated transfer / compute
+    // queue (falling back to graphics). Retained buffers stay alive until the
+    // returned token is waited on.
+    enum class AsyncQueue { Transfer, Compute };
+    Expected<uint64_t, Error> submitAsync(
+        AsyncQueue queue, const std::function<void(VkCommandBuffer)>& record,
+        std::vector<BufferAllocation> retained = {});
+    Expected<void, Error> waitAsync(uint64_t token);
+    void pollAsync();
 
 private:
     struct PolicyAllocation {
@@ -220,8 +247,26 @@ private:
     VkDevice         device_ = VK_NULL_HANDLE;
     VkQueue          graphics_queue_ = VK_NULL_HANDLE;
     VkQueue          present_queue_ = VK_NULL_HANDLE;
+    VkQueue          compute_queue_ = VK_NULL_HANDLE;
+    VkQueue          transfer_queue_ = VK_NULL_HANDLE;
     uint32_t         graphics_family_ = 0;
     uint32_t         present_family_ = 0;
+    uint32_t         compute_family_ = 0;
+    uint32_t         transfer_family_ = 0;
+    bool             dedicated_compute_ = false;
+    bool             dedicated_transfer_ = false;
+
+    struct AsyncJob {
+        uint64_t                    id = 0;
+        VkCommandPool               pool = VK_NULL_HANDLE;
+        VkCommandBuffer             command_buffer = VK_NULL_HANDLE;
+        VkFence                     fence = VK_NULL_HANDLE;
+        std::vector<BufferAllocation> retained;
+    };
+    std::vector<AsyncJob> async_jobs_;
+    uint64_t              next_async_id_ = 1;
+    VkCommandPool         async_transfer_pool_ = VK_NULL_HANDLE;
+    VkCommandPool         async_compute_pool_ = VK_NULL_HANDLE;
 
     VkSwapchainKHR           swapchain_ = VK_NULL_HANDLE;
     VkFormat                 swapchain_format_ = VK_FORMAT_UNDEFINED;
@@ -264,6 +309,8 @@ private:
     bool        occlusion_query_precise_ = false;
     bool        sampler_anisotropy_ = false;
     bool        push_descriptor_ = false;
+    bool        descriptor_indexing_ = false;
+    bool        runtime_descriptor_array_ = false;
     PFN_vkCmdPushDescriptorSetKHR push_descriptor_set_ = nullptr;
     uint32_t    max_viewports_ = 1;
     uint32_t    max_color_attachments_ = 1;

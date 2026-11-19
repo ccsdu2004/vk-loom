@@ -2520,3 +2520,93 @@ TEST(Renderer, GraphStorageAndIndirectBuffersAreMapped) {
     EXPECT_EQ(*static_cast<const uint32_t*>(storage.get()->mappedData()),
               pattern);
 }
+
+TEST(Renderer, AsyncBufferUploadCompletes) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    const uint32_t values[4] = {1u, 2u, 3u, 4u};
+    auto uploaded = renderer.uploadBufferAsync(
+        loom::BufferDesc{
+            .size_bytes = sizeof(values),
+            .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+        },
+        std::as_bytes(std::span<const uint32_t>(values)));
+    ASSERT_TRUE(uploaded);
+    ASSERT_TRUE(uploaded->buffer);
+    EXPECT_NE(uploaded->token, 0u);
+
+    EXPECT_TRUE(renderer.waitAsyncUpload(uploaded->token));
+    renderer.pollAsyncUploads();
+}
+
+TEST(Renderer, AsyncComputeSubmissionCompletes) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    if (!renderer.capabilities().compute) {
+        GTEST_SKIP() << "compute is not supported";
+    }
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .compute_shader = testShader("write_value.comp.spv"),
+        .storage_buffers = {{0}},
+        .push_constants = {{0, sizeof(uint32_t)}},
+    });
+    ASSERT_TRUE(material);
+
+    const uint32_t value = 0x0BADF00Du;
+    ASSERT_TRUE(material->get()->setPushConstants(std::span<const std::byte>(
+        reinterpret_cast<const std::byte*>(&value), sizeof(value))));
+
+    auto output = renderer.createBuffer(loom::BufferDesc{
+        .size_bytes = 16,
+        .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+    });
+    ASSERT_TRUE(output);
+    ASSERT_TRUE(material->get()->setStorage(0, output->view()));
+
+    auto token = renderer.enqueueAsyncCompute(
+        [&](loom::CommandBuffer& command_buffer) {
+            computeOf(command_buffer).bindComputeMaterial(material->view());
+            computeOf(command_buffer).dispatch(1, 1, 1);
+        });
+    ASSERT_TRUE(token);
+    EXPECT_TRUE(renderer.waitAsyncCompute(*token));
+
+    const uint32_t written =
+        *static_cast<const uint32_t*>(output->get()->mappedData());
+    EXPECT_EQ(written, value);
+}
+
+TEST(Renderer, DescriptorIndexingCapabilityCanBeDisabled) {
+    ScopedEnvVar disable("LOOM_DISABLE_DESCRIPTOR_INDEXING", "1");
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    EXPECT_FALSE(renderer.capabilities().runtime_descriptor_array);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .image_views = {{.binding = 0,
+                         .descriptor_count = 1,
+                         .sampler = {},
+                         .runtime_array = true,
+                         .max_descriptors = 8}},
+    });
+    ASSERT_TRUE(material);
+}
