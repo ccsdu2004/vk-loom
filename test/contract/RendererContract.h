@@ -2642,3 +2642,54 @@ TEST(Renderer, AsyncTextureUploadCompletes) {
     ASSERT_EQ(readback->size(), pixels.size());
     EXPECT_EQ(std::memcmp(readback->data(), pixels.data(), pixels.size()), 0);
 }
+TEST(Renderer, GraphAsyncComputePassWritesStorageBuffer) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    if (!renderer.capabilities().compute) {
+        GTEST_SKIP() << "compute is not supported";
+    }
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .compute_shader = testShader("write_value.comp.spv"),
+        .storage_buffers = {{0}},
+        .push_constants = {{0, sizeof(uint32_t)}},
+    });
+    ASSERT_TRUE(material);
+    const uint32_t value = 0x13572468u;
+    ASSERT_TRUE(material->get()->setPushConstants(std::span<const std::byte>(
+        reinterpret_cast<const std::byte*>(&value), sizeof(value))));
+
+    loom::BufferHandle output;
+    renderer.graph().clear();
+    renderer.graph().addPass("async_compute", [&](loom::PassBuilder& builder) {
+        output = builder.createBuffer(
+            "async_output",
+            loom::BufferDesc{
+                .size_bytes = 16,
+                .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+            });
+        builder.readWrite(loom::ResourceHandle{output});
+        builder.setComputeQueue();
+        builder.setCallback([&material](loom::CommandBuffer& command_buffer,
+                                        const loom::FrameParams&) {
+            computeOf(command_buffer).bindComputeMaterial(material->view());
+            computeOf(command_buffer).dispatch(1, 1, 1);
+        });
+    });
+
+    ASSERT_TRUE(output);
+    ASSERT_TRUE(material->get()->setStorage(0, output));
+
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+
+    ASSERT_TRUE(output.get()->mappedData() != nullptr);
+    EXPECT_EQ(*static_cast<const uint32_t*>(output.get()->mappedData()),
+              value);
+}

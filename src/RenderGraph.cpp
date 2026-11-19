@@ -133,6 +133,12 @@ void RenderGraph::setSubmitCapabilities(bool multi_draw_indirect,
         draw_indirect_first_instance;
 }
 
+void RenderGraph::setAsyncSubmitter(AsyncSubmitter submitter) {
+    if (impl_ != nullptr) {
+        impl_->async_submitter = std::move(submitter);
+    }
+}
+
 void RenderGraph::setPassTimingCallback(PassTimingCallback callback) {
     if (impl_ != nullptr) {
         impl_->pass_timing = std::move(callback);
@@ -208,6 +214,10 @@ void PassBuilder::setLoadOp(LoadOp color_load_op, LoadOp depth_load_op) {
         state_->graph->passes[state_->pass_index];
     pass.color_load_op = color_load_op;
     pass.depth_load_op = depth_load_op;
+}
+
+void PassBuilder::setComputeQueue() {
+    state_->graph->passes[state_->pass_index].compute_queue = true;
 }
 
 void PassBuilder::setSubpasses(std::vector<SubpassDesc> subpasses) {

@@ -111,6 +111,7 @@ struct RenderGraph::Impl {
         LoadOp depth_load_op = LoadOp::Clear;
 
         bool write_swapchain = false;
+        bool compute_queue = false;
         bool has_undeclared_resource = false;
     };
 
@@ -130,6 +131,7 @@ struct RenderGraph::Impl {
     bool                  indirect_enabled = false;
     BufferHandle          item_transforms;
     RenderGraph::PassTimingCallback pass_timing;
+    RenderGraph::AsyncSubmitter    async_submitter;
     bool                  supports_multi_draw_indirect = true;
     bool                  supports_draw_indirect_first_instance = true;
     bool                  compiled = false;

@@ -145,6 +145,16 @@ struct Renderer::Impl {
         if (context != nullptr) {
             (void)context->waitIdle();
         }
+        for (auto& waits : async_waits) {
+            for (const AsyncWait& wait : waits) {
+                if (context != nullptr) {
+                    (void)context->waitAsync(wait.token);
+                    vkDestroySemaphore(context->device(), wait.semaphore,
+                                       nullptr);
+                }
+            }
+            waits.clear();
+        }
         if (resource_manager != nullptr) {
             resource_manager->deletionQueue().process(
                 std::numeric_limits<uint64_t>::max());
@@ -306,6 +316,15 @@ struct Renderer::Impl {
             frame_sync_valid[slot] = false;
         }
 
+        for (const AsyncWait& wait : async_waits[slot]) {
+            if (context != nullptr) {
+                (void)context->waitAsync(wait.token);
+                vkDestroySemaphore(context->device(), wait.semaphore,
+                                   nullptr);
+            }
+        }
+        async_waits[slot].clear();
+
         if (command_pool_valid[slot]) {
             auto reset = profile.command_pool->reset(command_pool_tokens[slot],
                                                      retire_value);
@@ -368,6 +387,42 @@ struct Renderer::Impl {
             readPassTimings(slot);
             pass_timing_valid[slot] = false;
         }
+    }
+
+    void installAsyncSubmitter() {
+        graph.setAsyncSubmitter(
+            [this](const std::function<void(CommandBuffer&)>& record)
+                -> Expected<void, Error> {
+                if (context == nullptr || pipeline_cache == nullptr) {
+                    return Error{Error::Code::VulkanCreationFailed,
+                                 "Renderer: async submitter is not ready"};
+                }
+                VkSemaphoreCreateInfo semaphore_info{};
+                semaphore_info.sType =
+                    VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+                VkSemaphore semaphore = VK_NULL_HANDLE;
+                if (vkCreateSemaphore(context->device(), &semaphore_info,
+                                      nullptr, &semaphore) != VK_SUCCESS) {
+                    return Error{Error::Code::VulkanCreationFailed,
+                                 "Renderer: vkCreateSemaphore failed"};
+                }
+                auto token = context->submitAsync(
+                    detail::VulkanContext::AsyncQueue::Compute,
+                    [this, record](VkCommandBuffer command_buffer) {
+                        detail::VulkanCommandBuffer wrapper(
+                            command_buffer, context->device(),
+                            pipeline_cache.get(),
+                            context->cmdPushDescriptorSet());
+                        record(wrapper);
+                    },
+                    {}, semaphore);
+                if (!token) {
+                    vkDestroySemaphore(context->device(), semaphore, nullptr);
+                    return token.error();
+                }
+                async_waits[slot].push_back({semaphore, *token});
+                return {};
+            });
     }
 
     void createFrameSync() {
@@ -576,9 +631,15 @@ struct Renderer::Impl {
             }
         }
 
+        std::vector<VkSemaphore> extra_waits;
+        extra_waits.reserve(async_waits[slot].size());
+        for (const AsyncWait& wait : async_waits[slot]) {
+            extra_waits.push_back(wait.semaphore);
+        }
+
         auto submitted = context->endFrame(slot, image_index, signal_timeline,
                                            signal_value, signal_fence,
-                                           command_buffer);
+                                           command_buffer, extra_waits);
         if (!submitted) {
             std::fprintf(stderr, "loom: Renderer::endFrame: %s\n",
                          submitted.error().message.c_str());
@@ -696,6 +757,13 @@ struct Renderer::Impl {
     std::array<bool, detail::VulkanContext::kMaxFramesInFlight>
         command_pool_valid{};
 
+    struct AsyncWait {
+        VkSemaphore semaphore = VK_NULL_HANDLE;
+        uint64_t    token = 0;
+    };
+    std::array<std::vector<AsyncWait>,
+               detail::VulkanContext::kMaxFramesInFlight> async_waits;
+
     std::chrono::steady_clock::time_point start_time;
     uint32_t frame_index = 0;
     uint64_t retire_value = 0;
@@ -812,6 +880,7 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     impl->graph.setSubmitCapabilities(impl->context->supportsMultiDrawIndirect(),
                                       impl->context
                                           ->supportsDrawIndirectFirstInstance());
+    impl->installAsyncSubmitter();
     addDefaultForwardPass(impl->graph);
     if (!impl->graph.compile()) {
         return Error{Error::Code::VulkanCreationFailed,
@@ -924,6 +993,7 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
         impl->context->supportsMultiDrawIndirect(),
         impl->context->supportsDrawIndirectFirstInstance());
     impl->graph.setRequireSwapchain(false);
+    impl->installAsyncSubmitter();
 
     return Renderer(std::move(impl));
 }

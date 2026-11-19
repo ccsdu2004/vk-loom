@@ -27,7 +27,10 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
     for (uint32_t pass_index : graph.execution_order) {
         RenderGraph::Impl::Pass& pass = graph.passes[pass_index];
 
-        if (graph.backend != nullptr) {
+        const auto applyBarriers = [&](CommandBuffer& target) {
+            if (graph.backend == nullptr) {
+                return;
+            }
             for (const RenderGraph::Impl::Barrier& barrier : graph.barriers) {
                 if (barrier.pass != pass_index) {
                     continue;
@@ -35,11 +38,11 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
                 const RenderGraph::Impl::ResourceRecord& resource =
                     graph.resources[barrier.resource];
                 graph.backend->transition(
-                    command_buffer, resource.pointer,
+                    target, resource.pointer,
                     resource.kind == RenderGraph::Impl::ResourceKind::Buffer,
                     barrier.before, barrier.after);
             }
-        }
+        };
 
         const void* color_attachment = nullptr;
         const void* depth_attachment = nullptr;
@@ -82,6 +85,31 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
             pass_params.projection_matrix = pass.camera->projection();
             pass_params.camera_position = pass.camera->position();
         }
+
+        if (pass.compute_queue && graph.async_submitter) {
+            if (graph.pass_timing) {
+                graph.pass_timing(pass_index, pass.name, true);
+            }
+            const auto submitted = graph.async_submitter(
+                [&](CommandBuffer& async_buffer) {
+                    applyBarriers(async_buffer);
+                    if (pass.callback) {
+                        pass.callback(async_buffer, pass_params);
+                    }
+                });
+            if (!submitted) {
+                std::fprintf(stderr,
+                             "loom: RenderGraph: async pass '%s' failed: %s\n",
+                             pass.name.c_str(),
+                             submitted.error().message.c_str());
+            }
+            if (graph.pass_timing) {
+                graph.pass_timing(pass_index, pass.name, false);
+            }
+            continue;
+        }
+
+        applyBarriers(command_buffer);
 
         if (graph.pass_timing) {
             graph.pass_timing(pass_index, pass.name, true);

@@ -57,6 +57,10 @@ public:
     // Declares a multi-subpass legacy render pass. The graph pass executes
     // each subpass callback in order inside one render pass instance.
     void setSubpasses(std::vector<SubpassDesc> subpasses);
+    // Records this pass on the compute queue instead of the graphics command
+    // buffer. The callback should only issue compute work; the renderer waits
+    // for it before the graphics submission executes.
+    void setComputeQueue();
     void submitItems(MaterialHandle override_material = {});
     void setCamera(const Camera& camera);
     void setCallback(

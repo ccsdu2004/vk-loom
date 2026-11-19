@@ -69,28 +69,28 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const int count = dispatches > 0 ? dispatches : 1;
-    for (int index = 0; index < count; ++index) {
-        auto token = renderer.enqueueAsyncCompute(
-            [&](loom::CommandBuffer& command_buffer) {
+    renderer.graph().clear();
+    renderer.graph().addPass("async_compute", [&](loom::PassBuilder& builder) {
+        builder.setComputeQueue();
+        builder.setCallback(
+            [&](loom::CommandBuffer& command_buffer,
+                const loom::FrameParams&) {
                 loom::ComputeCommands& compute =
                     *command_buffer.computeCommands();
                 compute.bindComputeMaterial(material.view());
                 compute.dispatch((kElementCount + 63) / 64);
             });
-        if (!token) {
-            std::fprintf(stderr, "enqueueAsyncCompute failed: %s\n",
-                         token.error().message.c_str());
-            return 1;
-        }
-        if (auto waited = renderer.waitAsyncCompute(*token); !waited) {
-            std::fprintf(stderr, "waitAsyncCompute failed: %s\n",
-                         waited.error().message.c_str());
-            return 1;
-        }
+    });
+
+    const int count = dispatches > 0 ? dispatches : 1;
+    for (int index = 0; index < count; ++index) {
+        renderer.beginFrame();
+        renderer.endFrame();
     }
 
-    std::printf("async_compute: dispatched %d compute pass(es), %u elements\n",
-                count, kElementCount);
+    loom::detail::rendererWaitIdle(renderer);
+    std::printf(
+        "async_compute: %d graph compute pass(es), %u elements\n", count,
+        kElementCount);
     return 0;
 }

@@ -24,6 +24,9 @@ command buffer 中录制并提交到 graphics queue。示例无法展示后台�
 - `Renderer::uploadBufferAsync` 用 staging → device-local 传输并返回
   `AsyncBufferUpload{ buffer, token }`；`Renderer::enqueueAsyncCompute` 将
   `CommandBuffer` 计算录制提交到 compute queue。
+- `PassBuilder::setComputeQueue()` 标记的 RenderGraph pass 通过
+  `AsyncSubmitter` 在 compute queue 单独录制；graphics 提交等待该 pass 的
+  binary semaphore，因此 compute 与图形可以重叠且结果顺序正确。
 - 异步上传目标 buffer 以 concurrent sharing 创建（graphics + transfer），
   避免跨 family 的额外所有权转移屏障。
 - 能力通过 `DeviceCapabilities::dedicated_compute_queue` /

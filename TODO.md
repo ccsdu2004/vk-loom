@@ -355,7 +355,7 @@
 - [x] `VulkanContext` 探测 compute queue family；无独立队列时回退 graphics queue
 - [x] 暴露 `computeQueue()` / `computeQueueFamily()` / `supportsDedicatedCompute()`
 - [x] `Renderer` 支持 compute 提交与图形提交跨队列 semaphore / timeline 同步
-- [x] `RenderGraph` / 提交策略支持异步 compute pass 与图形重叠
+- [x] `RenderGraph` / 提交策略支持异步 compute pass 与图形重叠（`PassBuilder::setComputeQueue` + binary semaphore）
 - [x] `async_compute` 示例：compute 更新数据，图形 pass 消费，并展示重叠耗时
 - [x] 契约测试：独立 compute queue、跨队列同步、回退路径
 

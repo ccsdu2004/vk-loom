@@ -1566,7 +1566,8 @@ Expected<void, Error> VulkanContext::immediateSubmit(
 
 Expected<uint64_t, Error> VulkanContext::submitAsync(
     AsyncQueue queue_kind, const std::function<void(VkCommandBuffer)>& record,
-    std::vector<BufferAllocation> retained) {
+    std::vector<BufferAllocation> retained,
+    VkSemaphore signal_semaphore) {
     if (device_ == VK_NULL_HANDLE) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::submitAsync: device is not ready"};
@@ -1623,6 +1624,10 @@ Expected<uint64_t, Error> VulkanContext::submitAsync(
         submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
         submit_info.commandBufferCount = 1;
         submit_info.pCommandBuffers = &command_buffer;
+        if (signal_semaphore != VK_NULL_HANDLE) {
+            submit_info.signalSemaphoreCount = 1;
+            submit_info.pSignalSemaphores = &signal_semaphore;
+        }
         result = vkQueueSubmit(queue, 1, &submit_info, fence);
     }
     if (result != VK_SUCCESS) {
@@ -2136,7 +2141,8 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
 Expected<void, Error> VulkanContext::endFrame(
     uint32_t slot, uint32_t image_index, VkSemaphore signal_timeline,
     uint64_t signal_value, VkFence signal_fence,
-    VkCommandBuffer command_buffer) {
+    VkCommandBuffer command_buffer,
+    std::span<const VkSemaphore> extra_waits) {
     if (slot >= kMaxFramesInFlight ||
         (!headless_ && image_index >= images_.size())) {
         return Error{Error::Code::VulkanCreationFailed,
@@ -2159,8 +2165,17 @@ Expected<void, Error> VulkanContext::endFrame(
     }
 
     if (headless_) {
+        std::vector<VkPipelineStageFlags> headless_wait_stages(
+            extra_waits.size(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+        std::vector<uint64_t> headless_wait_values(extra_waits.size(), 0);
         VkSubmitInfo submit_info{};
         submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        if (!extra_waits.empty()) {
+            submit_info.waitSemaphoreCount =
+                static_cast<uint32_t>(extra_waits.size());
+            submit_info.pWaitSemaphores = extra_waits.data();
+            submit_info.pWaitDstStageMask = headless_wait_stages.data();
+        }
         submit_info.commandBufferCount = 1;
         submit_info.pCommandBuffers = &active_command_buffer;
         if (signal_timeline != VK_NULL_HANDLE) {
@@ -2173,6 +2188,11 @@ Expected<void, Error> VulkanContext::endFrame(
             const uint64_t signal_values[1] = {signal_value};
             timeline_info.sType =
                 VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
+            timeline_info.waitSemaphoreValueCount =
+                static_cast<uint32_t>(headless_wait_values.size());
+            timeline_info.pWaitSemaphoreValues =
+                headless_wait_values.empty() ? nullptr
+                                             : headless_wait_values.data();
             timeline_info.signalSemaphoreValueCount = 1;
             timeline_info.pSignalSemaphoreValues = signal_values;
             submit_info.pNext = &timeline_info;
@@ -2190,18 +2210,28 @@ Expected<void, Error> VulkanContext::endFrame(
         return {};
     }
 
-    const VkPipelineStageFlags wait_stage =
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkSemaphore wait_semaphore = image_available_[slot];
+    std::vector<VkSemaphore> wait_semaphores;
+    std::vector<VkPipelineStageFlags> wait_stages;
+    wait_semaphores.reserve(1 + extra_waits.size());
+    wait_stages.reserve(1 + extra_waits.size());
+    wait_semaphores.push_back(image_available_[slot]);
+    wait_stages.push_back(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    for (VkSemaphore semaphore : extra_waits) {
+        wait_semaphores.push_back(semaphore);
+        wait_stages.push_back(VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    }
+    std::vector<uint64_t> wait_values(wait_semaphores.size(), 0);
+
     VkSemaphore signal_semaphores[2] = {render_finished_[image_index],
                                         signal_timeline};
     const uint32_t signal_count = signal_timeline != VK_NULL_HANDLE ? 2u : 1u;
 
     VkSubmitInfo submit_info{};
     submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit_info.waitSemaphoreCount = 1;
-    submit_info.pWaitSemaphores = &wait_semaphore;
-    submit_info.pWaitDstStageMask = &wait_stage;
+    submit_info.waitSemaphoreCount =
+        static_cast<uint32_t>(wait_semaphores.size());
+    submit_info.pWaitSemaphores = wait_semaphores.data();
+    submit_info.pWaitDstStageMask = wait_stages.data();
     submit_info.commandBufferCount = 1;
     submit_info.pCommandBuffers = &active_command_buffer;
     submit_info.signalSemaphoreCount = signal_count;
@@ -2209,12 +2239,12 @@ Expected<void, Error> VulkanContext::endFrame(
 
     VkTimelineSemaphoreSubmitInfo timeline_info{};
     if (signal_timeline != VK_NULL_HANDLE && signal_value != 0) {
-        const uint64_t wait_value = 0;
         const uint64_t signal_values[2] = {0, signal_value};
         timeline_info.sType =
             VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
-        timeline_info.waitSemaphoreValueCount = 1;
-        timeline_info.pWaitSemaphoreValues = &wait_value;
+        timeline_info.waitSemaphoreValueCount =
+            static_cast<uint32_t>(wait_values.size());
+        timeline_info.pWaitSemaphoreValues = wait_values.data();
         timeline_info.signalSemaphoreValueCount = signal_count;
         timeline_info.pSignalSemaphoreValues = signal_values;
         submit_info.pNext = &timeline_info;

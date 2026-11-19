@@ -180,7 +180,8 @@ public:
         VkSemaphore signal_timeline = VK_NULL_HANDLE,
         uint64_t signal_value = 0,
         VkFence signal_fence = VK_NULL_HANDLE,
-        VkCommandBuffer command_buffer = VK_NULL_HANDLE);
+        VkCommandBuffer command_buffer = VK_NULL_HANDLE,
+        std::span<const VkSemaphore> extra_waits = {});
 
     Expected<BufferAllocation, Error> uploadBuffer(
         std::span<const std::byte> data, VkBufferUsageFlags usage);
@@ -218,7 +219,8 @@ public:
     enum class AsyncQueue { Transfer, Compute };
     Expected<uint64_t, Error> submitAsync(
         AsyncQueue queue, const std::function<void(VkCommandBuffer)>& record,
-        std::vector<BufferAllocation> retained = {});
+        std::vector<BufferAllocation> retained = {},
+        VkSemaphore signal_semaphore = VK_NULL_HANDLE);
     Expected<void, Error> waitAsync(uint64_t token);
     void pollAsync();
 

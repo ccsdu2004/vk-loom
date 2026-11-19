@@ -1,5 +1,6 @@
 #pragma once
 
+#include <loom/Error.h>
 #include <loom/FrameContext.h>
 #include <loom/PassBuilder.h>
 #include <loom/RenderItem.h>
@@ -50,6 +51,11 @@ public:
     // Device capabilities forwarded to SubmitContext for GPU-driven gating.
     void setSubmitCapabilities(bool multi_draw_indirect,
                                bool draw_indirect_first_instance);
+
+    // Internal hook used by Renderer for passes marked compute_queue.
+    using AsyncSubmitter = std::function<Expected<void, Error>(
+        const std::function<void(CommandBuffer&)>& record)>;
+    void setAsyncSubmitter(AsyncSubmitter submitter);
 
     // Invoked immediately before and after each pass executes.
     using PassTimingCallback =
