@@ -145,13 +145,19 @@ struct Renderer::Impl {
         if (context != nullptr) {
             (void)context->waitIdle();
         }
+        const auto destroy_wait = [&](const AsyncWait& wait) {
+            if (context != nullptr) {
+                (void)context->waitAsync(wait.token);
+                vkDestroySemaphore(context->device(), wait.semaphore, nullptr);
+            }
+        };
+        for (const AsyncWait& wait : pending_upload_waits) {
+            destroy_wait(wait);
+        }
+        pending_upload_waits.clear();
         for (auto& waits : async_waits) {
             for (const AsyncWait& wait : waits) {
-                if (context != nullptr) {
-                    (void)context->waitAsync(wait.token);
-                    vkDestroySemaphore(context->device(), wait.semaphore,
-                                       nullptr);
-                }
+                destroy_wait(wait);
             }
             waits.clear();
         }
@@ -324,6 +330,9 @@ struct Renderer::Impl {
             }
         }
         async_waits[slot].clear();
+        if (context != nullptr) {
+            context->pollAsync();
+        }
 
         if (command_pool_valid[slot]) {
             auto reset = profile.command_pool->reset(command_pool_tokens[slot],
@@ -632,8 +641,12 @@ struct Renderer::Impl {
         }
 
         std::vector<VkSemaphore> extra_waits;
-        extra_waits.reserve(async_waits[slot].size());
+        extra_waits.reserve(async_waits[slot].size() +
+                            pending_upload_waits.size());
         for (const AsyncWait& wait : async_waits[slot]) {
+            extra_waits.push_back(wait.semaphore);
+        }
+        for (const AsyncWait& wait : pending_upload_waits) {
             extra_waits.push_back(wait.semaphore);
         }
 
@@ -658,6 +671,10 @@ struct Renderer::Impl {
                 profile.command_pool->markSubmitted(command_pool_tokens[slot],
                                                     retire_value);
             }
+            for (AsyncWait& wait : pending_upload_waits) {
+                async_waits[slot].push_back(wait);
+            }
+            pending_upload_waits.clear();
         }
         frame_begun = false;
     }
@@ -763,6 +780,8 @@ struct Renderer::Impl {
     };
     std::array<std::vector<AsyncWait>,
                detail::VulkanContext::kMaxFramesInFlight> async_waits;
+    // Upload semaphores that have not yet been consumed by a graphics submit.
+    std::vector<AsyncWait> pending_upload_waits;
 
     std::chrono::steady_clock::time_point start_time;
     uint32_t frame_index = 0;
@@ -1088,29 +1107,60 @@ Expected<void, Error> Renderer::updateBuffer(BufferHandle buffer,
 
 Expected<AsyncBufferUpload, Error> Renderer::uploadBufferAsync(
     const BufferDesc& desc, std::span<const std::byte> data) {
-    if (impl_ == nullptr || impl_->resource_service == nullptr) {
+    if (impl_ == nullptr || impl_->resource_service == nullptr ||
+        impl_->context == nullptr) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::uploadBufferAsync: renderer is empty"};
     }
+    VkSemaphoreCreateInfo semaphore_info{};
+    semaphore_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    VkSemaphore semaphore = VK_NULL_HANDLE;
+    if (vkCreateSemaphore(impl_->context->device(), &semaphore_info, nullptr,
+                          &semaphore) != VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::uploadBufferAsync: vkCreateSemaphore failed"};
+    }
     uint64_t token = 0;
-    auto buffer = impl_->resource_service->uploadBufferAsync(desc, data, token);
+    auto buffer = impl_->resource_service->uploadBufferAsync(
+        desc, data, token, semaphore);
     if (!buffer) {
+        vkDestroySemaphore(impl_->context->device(), semaphore, nullptr);
         return buffer.error();
+    }
+    if (token != 0) {
+        impl_->pending_upload_waits.push_back({semaphore, token});
+    } else {
+        vkDestroySemaphore(impl_->context->device(), semaphore, nullptr);
     }
     return AsyncBufferUpload{std::move(*buffer), token};
 }
 
 Expected<AsyncTextureUpload, Error> Renderer::uploadTextureAsync(
     const TextureDesc& desc, std::span<const std::byte> pixels) {
-    if (impl_ == nullptr || impl_->texture_service == nullptr) {
+    if (impl_ == nullptr || impl_->texture_service == nullptr ||
+        impl_->context == nullptr) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::uploadTextureAsync: renderer is empty"};
     }
+    VkSemaphoreCreateInfo semaphore_info{};
+    semaphore_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    VkSemaphore semaphore = VK_NULL_HANDLE;
+    if (vkCreateSemaphore(impl_->context->device(), &semaphore_info, nullptr,
+                          &semaphore) != VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::uploadTextureAsync: vkCreateSemaphore failed"};
+    }
     uint64_t token = 0;
-    auto texture =
-        impl_->texture_service->createTextureAsync(desc, pixels, token);
+    auto texture = impl_->texture_service->createTextureAsync(
+        desc, pixels, token, semaphore);
     if (!texture) {
+        vkDestroySemaphore(impl_->context->device(), semaphore, nullptr);
         return texture.error();
+    }
+    if (token != 0) {
+        impl_->pending_upload_waits.push_back({semaphore, token});
+    } else {
+        vkDestroySemaphore(impl_->context->device(), semaphore, nullptr);
     }
     return AsyncTextureUpload{std::move(*texture), token};
 }
@@ -1123,7 +1173,13 @@ Expected<void, Error> Renderer::waitAsyncUpload(uint64_t token) {
     if (token == 0) {
         return {};
     }
-    return impl_->context->waitAsync(token);
+    auto waited = impl_->context->waitAsync(token);
+    if (!waited &&
+        waited.error().code == Error::Code::InvalidLifetimeToken) {
+        // pollAsyncUploads() already reclaimed the completed job.
+        return {};
+    }
+    return waited;
 }
 
 void Renderer::pollAsyncUploads() {
@@ -1158,7 +1214,12 @@ Expected<void, Error> Renderer::waitAsyncCompute(uint64_t token) {
     if (token == 0) {
         return {};
     }
-    return impl_->context->waitAsync(token);
+    auto waited = impl_->context->waitAsync(token);
+    if (!waited &&
+        waited.error().code == Error::Code::InvalidLifetimeToken) {
+        return {};
+    }
+    return waited;
 }
 
 Expected<RecordedCommandsOwner, Error> Renderer::createRecordedCommands() {

@@ -206,7 +206,8 @@ public:
     Expected<uint64_t, Error> uploadImageAsync(
         ImageAllocation& image, uint32_t width, uint32_t height,
         std::span<const std::byte> pixels, uint32_t array_layers = 1,
-        uint32_t mip_levels = 1);
+        uint32_t mip_levels = 1,
+        VkSemaphore signal_semaphore = VK_NULL_HANDLE);
     // Records and synchronously submits one one-time command buffer.
     Expected<void, Error> immediateSubmit(
         const std::function<void(VkCommandBuffer)>& record);

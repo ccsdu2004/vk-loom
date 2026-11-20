@@ -31,7 +31,7 @@ public:
         const TextureDesc& desc, std::span<const std::byte> pixels);
     Expected<TextureOwner, Error> createTextureAsync(
         const TextureDesc& desc, std::span<const std::byte> pixels,
-        uint64_t& token);
+        uint64_t& token, void* signal_semaphore = nullptr);
     Expected<TextureOwner, Error> copyTexture(TextureHandle source);
     Expected<void, Error> blitTexture(TextureHandle source,
                                       TextureHandle destination);

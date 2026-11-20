@@ -480,13 +480,15 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
             }
         }
         const bool dedicated_compute =
-            compute_family >= 0 && compute_family != graphics_family;
+            compute_family >= 0 && compute_family != graphics_family &&
+            std::getenv("LOOM_DISABLE_DEDICATED_COMPUTE_QUEUE") == nullptr;
         const bool dedicated_transfer =
-            transfer_family >= 0 && transfer_family != graphics_family;
-        if (compute_family < 0) {
+            transfer_family >= 0 && transfer_family != graphics_family &&
+            std::getenv("LOOM_DISABLE_DEDICATED_TRANSFER_QUEUE") == nullptr;
+        if (compute_family < 0 || !dedicated_compute) {
             compute_family = graphics_family;
         }
-        if (transfer_family < 0) {
+        if (transfer_family < 0 || !dedicated_transfer) {
             transfer_family = graphics_family;
         }
 
@@ -1467,7 +1469,7 @@ void VulkanContext::recordImageUpload(VkCommandBuffer command_buffer,
 Expected<uint64_t, Error> VulkanContext::uploadImageAsync(
     ImageAllocation& image, uint32_t width, uint32_t height,
     std::span<const std::byte> pixels, uint32_t array_layers,
-    uint32_t mip_levels) {
+    uint32_t mip_levels, VkSemaphore signal_semaphore) {
     const uint32_t layers = array_layers == 0 ? 1 : array_layers;
     const uint32_t levels = mip_levels == 0 ? 1 : mip_levels;
     if (device_ == VK_NULL_HANDLE || image.image == VK_NULL_HANDLE ||
@@ -1503,7 +1505,7 @@ Expected<uint64_t, Error> VulkanContext::uploadImageAsync(
             recordImageUpload(command_buffer, target, source.buffer, width,
                               height, layer_size, layers, levels);
         },
-        std::move(retained));
+        std::move(retained), signal_semaphore);
     if (!token) {
         return token.error();
     }

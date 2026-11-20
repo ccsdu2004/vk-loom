@@ -114,7 +114,7 @@ Expected<TextureOwner, Error> TextureService::createTexture(
 
 Expected<TextureOwner, Error> TextureService::createTextureAsync(
     const TextureDesc& desc, std::span<const std::byte> pixels,
-    uint64_t& token) {
+    uint64_t& token, void* signal_semaphore) {
     token = 0;
     if (desc.width == 0 || desc.height == 0) {
         return Error{Error::Code::InvalidAllocationRequest,
@@ -156,7 +156,8 @@ Expected<TextureOwner, Error> TextureService::createTextureAsync(
 
     auto token_result = context_->uploadImageAsync(
         *image, resolved.width, resolved.height, pixels,
-        resolved.array_layers, resolved.mip_levels);
+        resolved.array_layers, resolved.mip_levels,
+        reinterpret_cast<VkSemaphore>(signal_semaphore));
     if (!token_result) {
         context_->destroyImage(*image);
         return token_result.error();

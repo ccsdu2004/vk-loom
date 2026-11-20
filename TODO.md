@@ -123,6 +123,7 @@
 - [x] `multiDrawIndirect` / `drawIndirectFirstInstance` 能力门控：compute 按能力写 `firstInstance`，不合批 / storage transform 回退 CPU；可用 `LOOM_DISABLE_MULTI_DRAW_INDIRECT` / `LOOM_DISABLE_DRAW_INDIRECT_FIRST_INSTANCE` 验证
 - [x] `shaderDrawParameters` / `gl_DrawID` 能力查询，为后续按 draw 索引取数据预留（设备创建时启用 feature，`Renderer::capabilities()` 暴露；`LOOM_DISABLE_SHADER_DRAW_PARAMETERS` 可验证回退）
 - [x] 设备 feature 查询面扩展（fillModeNonSolid、multiViewport、pipelineStatisticsQuery 等；`DeviceCapabilities` 同时暴露口径/限制）
+- [x] 回退开关矩阵：descriptor indexing / push descriptor / multi draw indirect / dedicated compute & transfer queues 的 `LOOM_DISABLE_*` 契约测试
 
 #### 5.2 纹理与采样
 
@@ -347,6 +348,8 @@
 - [x] device 创建同时请求 graphics / present / transfer 队列并暴露 `transferQueue()` / `transferQueueFamily()` / `supportsDedicatedTransfer()`
 - [x] 新增 transfer 专用 command pool 与 submission 路径（fence / timeline 同步、复用等待）
 - [x] `AllocatorPolicy` / VMA 路径支持 concurrent sharing，避免独立队列上传时的所有权转移
+- [x] 异步上传 signal binary semaphore，下一次 graphics 提交作为 extra wait 建立跨队列 memory dependency
+- [x] `LOOM_DISABLE_DEDICATED_TRANSFER_QUEUE` / `..._COMPUTE_QUEUE` 回退开关与契约测试
 - [x] `Renderer` 暴露异步上传接口（staging buffer + transfer commands + 提交 token）
 - [x] `async_transfer` 示例：后台上传缓冲区与纹理，图形队列同时渲染
 - [x] 契约测试：独立 transfer queue 路径、回退路径、提交失败恢复

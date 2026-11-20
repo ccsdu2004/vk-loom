@@ -2542,6 +2542,8 @@ TEST(Renderer, AsyncBufferUploadCompletes) {
     EXPECT_NE(uploaded->token, 0u);
 
     EXPECT_TRUE(renderer.waitAsyncUpload(uploaded->token));
+    renderer.beginFrame();
+    renderer.endFrame();
     renderer.pollAsyncUploads();
 }
 
@@ -2636,6 +2638,9 @@ TEST(Renderer, AsyncTextureUploadCompletes) {
     ASSERT_TRUE(uploaded->texture);
     EXPECT_NE(uploaded->token, 0u);
     ASSERT_TRUE(renderer.waitAsyncUpload(uploaded->token));
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
 
     auto readback = renderer.readTexture(uploaded->texture.view());
     ASSERT_TRUE(readback);
@@ -2857,4 +2862,81 @@ TEST(Renderer, MaterialSupportsPerElementSamplers) {
     const loom::TextureHandle textures[2] = {first->view(), second->view()};
     EXPECT_TRUE(material->get()->setTextures(
         0, std::span<const loom::TextureHandle>(textures)));
+}
+TEST(Renderer, DedicatedQueuesFallBackWhenDisabled) {
+    ScopedEnvVar disable_transfer("LOOM_DISABLE_DEDICATED_TRANSFER_QUEUE",
+                                  "1");
+    ScopedEnvVar disable_compute("LOOM_DISABLE_DEDICATED_COMPUTE_QUEUE",
+                                 "1");
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    EXPECT_FALSE(renderer.capabilities().dedicated_transfer_queue);
+    EXPECT_FALSE(renderer.capabilities().dedicated_compute_queue);
+
+    const uint32_t values[2] = {4u, 2u};
+    auto uploaded = renderer.uploadBufferAsync(
+        loom::BufferDesc{
+            .size_bytes = sizeof(values),
+            .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+        },
+        std::as_bytes(std::span<const uint32_t>(values)));
+    ASSERT_TRUE(uploaded);
+    EXPECT_TRUE(renderer.waitAsyncUpload(uploaded->token));
+
+    if (renderer.capabilities().compute) {
+        auto material = renderer.createMaterial(loom::MaterialDesc{
+            .compute_shader = testShader("write_value.comp.spv"),
+            .storage_buffers = {{0}},
+            .push_constants = {{0, sizeof(uint32_t)}},
+        });
+        ASSERT_TRUE(material);
+        auto output = renderer.createBuffer(loom::BufferDesc{
+            .size_bytes = 16,
+            .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+        });
+        ASSERT_TRUE(output);
+        ASSERT_TRUE(material->get()->setStorage(0, output->view()));
+        auto token = renderer.enqueueAsyncCompute(
+            [&](loom::CommandBuffer& command_buffer) {
+                computeOf(command_buffer).bindComputeMaterial(
+                    material->view());
+                computeOf(command_buffer).dispatch(1, 1, 1);
+            });
+        ASSERT_TRUE(token);
+        EXPECT_TRUE(renderer.waitAsyncCompute(*token));
+    }
+}
+
+TEST(Renderer, FeatureGatesCanBeDisabled) {
+    ScopedEnvVar disable_indexing("LOOM_DISABLE_DESCRIPTOR_INDEXING", "1");
+    ScopedEnvVar disable_push("LOOM_DISABLE_PUSH_DESCRIPTOR", "1");
+    ScopedEnvVar disable_multi("LOOM_DISABLE_MULTI_DRAW_INDIRECT", "1");
+    ScopedEnvVar disable_first(
+        "LOOM_DISABLE_DRAW_INDIRECT_FIRST_INSTANCE", "1");
+
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    const loom::DeviceCapabilities& capabilities = renderer.capabilities();
+    EXPECT_FALSE(capabilities.descriptor_indexing);
+    EXPECT_FALSE(capabilities.runtime_descriptor_array);
+    EXPECT_FALSE(capabilities.push_descriptor);
+    EXPECT_FALSE(capabilities.multi_draw_indirect);
+    EXPECT_FALSE(capabilities.draw_indirect_first_instance);
+
+    auto push_material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .push_descriptors = true,
+    });
+    EXPECT_FALSE(push_material);
 }

@@ -173,7 +173,7 @@ Expected<BufferOwner, Error> RendererResourceService::createBuffer(
 
 Expected<BufferOwner, Error> RendererResourceService::uploadBufferAsync(
     const BufferDesc& desc, std::span<const std::byte> data,
-    uint64_t& token) {
+    uint64_t& token, void* signal_semaphore) {
     token = 0;
     if (desc.size_bytes == 0) {
         return Error{Error::Code::InvalidAllocationRequest,
@@ -240,7 +240,8 @@ Expected<BufferOwner, Error> RendererResourceService::uploadBufferAsync(
                     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 1,
                     &barrier, 0, nullptr);
             },
-            std::move(staging_list));
+            std::move(staging_list),
+            reinterpret_cast<VkSemaphore>(signal_semaphore));
         if (!submitted) {
             context_->destroyBuffer(*destination);
             return submitted.error();

@@ -30,6 +30,11 @@ command buffer 中录制并提交到 graphics queue。示例无法展示后台�
 - 异步上传目标 buffer / image 以 concurrent sharing 创建（graphics +
   transfer），避免跨 family 的额外所有权转移屏障；`AllocatorPolicy` 的
   VMA 实现同样读取 `concurrent_families`，保证 policy allocator 路径一致。
+- 每次异步上传同时 signal 一个 binary semaphore；下一次 graphics 提交把它
+  作为 extra wait，建立设备侧跨队列 memory dependency，不再只依赖 CPU
+  fence 等待。上传完成后的 semaphore 在帧槽复用时回收。
+- `LOOM_DISABLE_DEDICATED_TRANSFER_QUEUE` / `LOOM_DISABLE_DEDICATED_COMPUTE_QUEUE`
+  可强制回退到 graphics queue，用于验证 fallback 路径。
 - 能力通过 `DeviceCapabilities::dedicated_compute_queue` /
   `dedicated_transfer_queue` 暴露；示例与契约测试在无独立队列时走回退路径。
 
