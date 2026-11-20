@@ -41,6 +41,12 @@ if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
         ui_contract PRIVATE
         LOOM_UI_TEST_FONT_DIR="${CMAKE_SOURCE_DIR}/data/fonts")
     gtest_discover_tests(ui_contract)
+    add_test(NAME ui_contract_legacy COMMAND ui_contract)
+    set_tests_properties(
+        ui_contract_legacy
+        PROPERTIES
+        ENVIRONMENT "LOOM_FORCE_LEGACY_RENDER_PASS=1"
+        LABELS "legacy;requires_display")
 endif()
 
 if(LOOM_BUILD_INPUT AND LOOM_BUILD_ANIM AND LOOM_BUILD_SCENE)
@@ -118,6 +124,12 @@ if(LOOM_VULKAN_FOUND)
     # Requires a windowing session and a Vulkan device; skip with
     # `ctest -LE requires_display`.
     gtest_discover_tests(renderer_contract PROPERTIES LABELS "requires_display")
+    add_test(NAME renderer_contract_legacy COMMAND renderer_contract)
+    set_tests_properties(
+        renderer_contract_legacy
+        PROPERTIES
+        ENVIRONMENT "LOOM_FORCE_LEGACY_RENDER_PASS=1"
+        LABELS "legacy;requires_display")
 endif()
 
 if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)

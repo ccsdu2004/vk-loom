@@ -2901,6 +2901,11 @@ TEST(Renderer, DedicatedQueuesFallBackWhenDisabled) {
         });
         ASSERT_TRUE(output);
         ASSERT_TRUE(material->get()->setStorage(0, output->view()));
+        const uint32_t push_value = 1u;
+        ASSERT_TRUE(material->get()->setPushConstants(
+            std::span<const std::byte>(
+                reinterpret_cast<const std::byte*>(&push_value),
+                sizeof(push_value))));
         auto token = renderer.enqueueAsyncCompute(
             [&](loom::CommandBuffer& command_buffer) {
                 computeOf(command_buffer).bindComputeMaterial(

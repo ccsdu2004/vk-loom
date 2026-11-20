@@ -124,6 +124,7 @@
 - [x] `shaderDrawParameters` / `gl_DrawID` 能力查询，为后续按 draw 索引取数据预留（设备创建时启用 feature，`Renderer::capabilities()` 暴露；`LOOM_DISABLE_SHADER_DRAW_PARAMETERS` 可验证回退）
 - [x] 设备 feature 查询面扩展（fillModeNonSolid、multiViewport、pipelineStatisticsQuery 等；`DeviceCapabilities` 同时暴露口径/限制）
 - [x] 回退开关矩阵：descriptor indexing / push descriptor / multi draw indirect / dedicated compute & transfer queues 的 `LOOM_DISABLE_*` 契约测试
+- [x] LegacyRenderPass 全量契约矩阵：`renderer_contract_legacy` / `ui_contract_legacy`（`LOOM_FORCE_LEGACY_RENDER_PASS=1`）
 
 #### 5.2 纹理与采样
 
