@@ -568,7 +568,21 @@ struct StorageBufferDesc {
 };
 
 struct ImageViewDesc {
-    uint32_t binding;
+    uint32_t    binding;
+    uint32_t    descriptor_count = 1;
+    SamplerDesc sampler{};
+    // 可选：数组元素独立 sampler；缺失时回退 sampler
+    std::vector<SamplerDesc> element_samplers;
+    // descriptor indexing 可用时声明 runtime array
+    bool        runtime_array = false;
+    uint32_t    max_descriptors = 256;
+};
+
+struct StorageImageDesc {
+    uint32_t      binding = 0;
+    TextureFormat format = TextureFormat::RGBA8_UNORM;
+    bool          runtime_array = false;
+    uint32_t      max_descriptors = 256;
 };
 
 struct PushConstantRangeDesc {
@@ -612,6 +626,8 @@ struct MaterialDesc {
     std::vector<UniformBufferDesc>     uniform_buffers;
     std::vector<StorageBufferDesc>     storage_buffers;
     std::vector<ImageViewDesc>         image_views;
+    // storage image binding；纹理需 TextureDesc::storage_image=true
+    std::vector<StorageImageDesc>      storage_images;
     std::vector<PushConstantRangeDesc> push_constants;
 
     // 可选：接收逐 item world transform 的 storage binding；-1 关闭
@@ -641,7 +657,9 @@ struct MaterialDesc {
 - `compute_shader` 非空时为 compute 材质，此时不得声明 `vertex_shader` / `fragment_shader` / 几何 / 细分阶段，否则返回 `InvalidMaterialBinding`。compute 材质通过 `CommandBuffer::bindComputeMaterial` + `dispatch` 使用。
 - **`vertex_shader` / `fragment_shader` 是路径引用，不是 shader 代码本身**。框架按路径去重缓存 `VkShaderModule`；两个 `MaterialDesc` 引用同一路径时，共享同一个模块。`Material` 不拥有 shader 模块的所有权。
 - **框架不解析 SPIR-V reflection** [ADR-003]：descriptor 绑定完全依赖 `MaterialDesc` 的显式声明。shader 里用了某个 binding 但 `MaterialDesc` 未声明，运行时验证层会报错，**框架不做补全**。
-- `uniform_buffers` / `storage_buffers` / `image_views` 声明的是"**需要的 binding**"，具体数据通过 `Material::setUniform` / `Material::setStorage` / `Material::setTexture` 提供（见 §3.3，ADR-005）。
+- `uniform_buffers` / `storage_buffers` / `image_views` / `storage_images` 声明的是"**需要的 binding**"，具体数据通过 `Material::setUniform` / `Material::setStorage` / `Material::setTexture` / `Material::setStorageImage` 提供（见 §3.3，ADR-005）。
+- `ImageViewDesc::runtime_array` 与 `StorageImageDesc::runtime_array` 需要 `DeviceCapabilities::runtime_descriptor_array`；不支持时按单 descriptor 回退。`element_samplers` 按元素选择 sampler，超出长度回退到 `sampler`。
+- `TextureDesc::storage_image=true` 为纹理添加 `VK_IMAGE_USAGE_STORAGE_BIT`；storage image 在 graph 中应通过 `PassBuilder::writeStorage()` 声明写访问。
 - **depth 归属 [ADR-006]**：深度附件由 `RenderGraph` 的 pass 通过 `PassBuilder::createDepth` 拥有。`MaterialDesc::requires_depth` **只影响** `Simple` / `Compatible` / `LargeScene` 注入的默认 forward pass；一旦使用者 `graph().clear()` 并自定义 pass，该字段被忽略，不得据此隐式创建附件。`Expert` 不注入默认 pass，必须显式 `addPass`。
 - **字段变更纪律**：后续新增管线状态字段（如 stencil、多边形模式）时，必须带默认值，且走 ADR。**不允许删除已有字段**。
 
@@ -1367,6 +1385,19 @@ public:
     Expected<TextureOwner, Error>  create_texture(
         const TextureDesc&, std::span<const std::byte> pixels);
 
+    // 异步上传：submit 后返回 token，下一次 graphics 提交等待其 semaphore
+    Expected<AsyncBufferUpload, Error> upload_buffer_async(
+        const BufferDesc&, std::span<const std::byte>);
+    Expected<AsyncTextureUpload, Error> upload_texture_async(
+        const TextureDesc&, std::span<const std::byte>);
+    Expected<void, Error> wait_async_upload(uint64_t token);
+    void poll_async_uploads();
+
+    // 独立 compute queue 提交；compute pass 也可通过 PassBuilder::set_compute_queue
+    Expected<uint64_t, Error> enqueue_async_compute(
+        const std::function<void(CommandBuffer&)>&);
+    Expected<void, Error> wait_async_compute(uint64_t token);
+
     // 相机注册
     void set_camera(Camera*);   // nullptr 表示取消注册
 
@@ -1520,6 +1551,11 @@ public:
     void read(ResourceHandle);
     void write(ResourceHandle);
     void readWrite(ResourceHandle);
+    // compute 写 storage buffer / storage image；产生 GENERAL + compute 屏障
+    void writeStorage(ResourceHandle);
+
+    // 将本 pass 回调录制到 compute queue（异步计算，ADR-026）
+    void setComputeQueue();
 
     // 输出声明：本 pass 写入当前帧 swapchain 图像，并成为图的呈现源（ADR-014）
     void writeSwapchain();

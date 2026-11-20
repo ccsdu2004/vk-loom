@@ -377,7 +377,7 @@
 
 - [x] 确定性 headless 渲染场景（固定相机、固定时间、固定资源）
 - [x] 基准图像资产与容差比较工具（像素差异、最大误差、失败输出）
-- [x] CTest 集成：`headless_offscreen` / `async_transfer` / `descriptor_indexing` 的 golden image 测试
+- [x] CTest 集成：`headless_offscreen` / `async_transfer` / `descriptor_indexing` / `ui_golden` 的 golden image 测试
 - [x] 平台/驱动差异处理（容差、可选跳过、参考图更新流程）
 
 ## 阻塞项

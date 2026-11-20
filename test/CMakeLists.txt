@@ -119,3 +119,31 @@ if(LOOM_VULKAN_FOUND)
     # `ctest -LE requires_display`.
     gtest_discover_tests(renderer_contract PROPERTIES LABELS "requires_display")
 endif()
+
+if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
+    add_executable(ui_golden golden/UiGolden.cpp)
+    target_link_libraries(ui_golden PRIVATE loom::ui loom::loom loom::cli11)
+    target_compile_definitions(
+        ui_golden PRIVATE
+        LOOM_UI_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/src/shaders/loom_ui"
+    )
+
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_FOUND)
+        add_test(
+            NAME golden_ui_golden
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
+                --sample $<TARGET_FILE:ui_golden>
+                --reference
+                    ${CMAKE_CURRENT_SOURCE_DIR}/assets/golden/ui_golden.ppm
+                --actual
+                    ${CMAKE_CURRENT_BINARY_DIR}/golden/ui_golden.ppm
+                --size 64
+        )
+        set_tests_properties(
+            golden_ui_golden
+            PROPERTIES LABELS "golden;ui"
+        )
+    endif()
+endif()
