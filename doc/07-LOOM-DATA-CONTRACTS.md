@@ -658,7 +658,7 @@ struct MaterialDesc {
 - **`vertex_shader` / `fragment_shader` 是路径引用，不是 shader 代码本身**。框架按路径去重缓存 `VkShaderModule`；两个 `MaterialDesc` 引用同一路径时，共享同一个模块。`Material` 不拥有 shader 模块的所有权。
 - **框架不解析 SPIR-V reflection** [ADR-003]：descriptor 绑定完全依赖 `MaterialDesc` 的显式声明。shader 里用了某个 binding 但 `MaterialDesc` 未声明，运行时验证层会报错，**框架不做补全**。
 - `uniform_buffers` / `storage_buffers` / `image_views` / `storage_images` 声明的是"**需要的 binding**"，具体数据通过 `Material::setUniform` / `Material::setStorage` / `Material::setTexture` / `Material::setStorageImage` 提供（见 §3.3，ADR-005）。
-- `ImageViewDesc::runtime_array` 与 `StorageImageDesc::runtime_array` 需要 `DeviceCapabilities::runtime_descriptor_array`；不支持时按单 descriptor 回退。`element_samplers` 按元素选择 sampler，超出长度回退到 `sampler`。
+- `ImageViewDesc::runtime_array` 与 `StorageImageDesc::runtime_array` 需要 `DeviceCapabilities::runtime_descriptor_array`；不支持时按单 descriptor 回退。`element_samplers` 按元素选择 sampler，超出长度回退到 `sampler`。支持时 runtime array 使用 UPDATE_AFTER_BIND；`Renderer::updateMaterialSamplers` 可在帧外替换逐元素 sampler。
 - `TextureDesc::storage_image=true` 为纹理添加 `VK_IMAGE_USAGE_STORAGE_BIT`；storage image 在 graph 中应通过 `PassBuilder::writeStorage()` 声明写访问。
 - **depth 归属 [ADR-006]**：深度附件由 `RenderGraph` 的 pass 通过 `PassBuilder::createDepth` 拥有。`MaterialDesc::requires_depth` **只影响** `Simple` / `Compatible` / `LargeScene` 注入的默认 forward pass；一旦使用者 `graph().clear()` 并自定义 pass，该字段被忽略，不得据此隐式创建附件。`Expert` 不注入默认 pass，必须显式 `addPass`。
 - **字段变更纪律**：后续新增管线状态字段（如 stencil、多边形模式）时，必须带默认值，且走 ADR。**不允许删除已有字段**。
@@ -1397,6 +1397,10 @@ public:
     Expected<uint64_t, Error> enqueue_async_compute(
         const std::function<void(CommandBuffer&)>&);
     Expected<void, Error> wait_async_compute(uint64_t token);
+
+    // 帧外替换 image view 的逐元素 sampler（内部等待设备后销毁旧 sampler）
+    Expected<void, Error> update_material_samplers(
+        MaterialHandle, uint32_t binding, std::span<const SamplerDesc>);
 
     // 相机注册
     void set_camera(Camera*);   // nullptr 表示取消注册

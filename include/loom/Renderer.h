@@ -118,6 +118,13 @@ public:
         const std::function<void(CommandBuffer&)>& record);
     Expected<void, Error> waitAsyncCompute(uint64_t token);
 
+    // Replaces the per-element samplers of an image view binding at runtime.
+    // Must be called outside a frame; waits for the device before destroying
+    // the previous samplers.
+    Expected<void, Error> updateMaterialSamplers(
+        MaterialHandle material, uint32_t binding,
+        std::span<const SamplerDesc> samplers);
+
     // Creates a reusable secondary command buffer. Recording is thread-safe
     // as long as recording does not mutate shared Material state.
     Expected<RecordedCommandsOwner, Error> createRecordedCommands();

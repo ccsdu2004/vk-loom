@@ -228,10 +228,11 @@ bool VulkanCommandBuffer::pushDescriptors(
                     VkDescriptorImageInfo info{};
                     info.sampler = sampler;
                     if (sampler_entry != nullptr &&
+                        sampler_entry->element_samplers &&
                         texture_index <
-                            sampler_entry->element_samplers.size()) {
+                            sampler_entry->element_samplers->size()) {
                         info.sampler = reinterpret_cast<VkSampler>(
-                            sampler_entry->element_samplers[texture_index]);
+                            (*sampler_entry->element_samplers)[texture_index]);
                     }
                     info.imageView = reinterpret_cast<VkImageView>(
                         texture.get()->nativeView());
@@ -466,9 +467,11 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
                 VkDescriptorImageInfo info{};
                 info.sampler = sampler;
                 if (sampler_entry != nullptr &&
-                    texture_index < sampler_entry->element_samplers.size()) {
+                    sampler_entry->element_samplers &&
+                    texture_index <
+                        sampler_entry->element_samplers->size()) {
                     info.sampler = reinterpret_cast<VkSampler>(
-                        sampler_entry->element_samplers[texture_index]);
+                        (*sampler_entry->element_samplers)[texture_index]);
                 }
                 info.imageView = reinterpret_cast<VkImageView>(
                     texture.get()->nativeView());
@@ -742,9 +745,10 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
                 VkDescriptorImageInfo info{};
                 info.sampler = sampler;
                 if (sampler_entry != nullptr &&
-                    element < sampler_entry->element_samplers.size()) {
+                    sampler_entry->element_samplers &&
+                    element < sampler_entry->element_samplers->size()) {
                     info.sampler = reinterpret_cast<VkSampler>(
-                        sampler_entry->element_samplers[element]);
+                        (*sampler_entry->element_samplers)[element]);
                 }
                 info.imageView = reinterpret_cast<VkImageView>(
                     texture.get()->nativeView());

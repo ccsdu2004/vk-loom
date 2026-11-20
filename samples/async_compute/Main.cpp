@@ -4,6 +4,7 @@
 
 #include <CLI/CLI.hpp>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -14,9 +15,12 @@
 
 int main(int argc, char** argv) {
     int dispatches = 4;
+    bool benchmark = false;
     CLI::App app{"Loom async_compute sample"};
     app.add_option("--frames", dispatches,
                    "Number of asynchronous compute dispatches");
+    app.add_flag("--benchmark", benchmark,
+                 "Compare compute-queue and graphics-queue submission");
     CLI11_PARSE(app, argc, argv);
 
     auto renderer_result =
@@ -69,28 +73,45 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    renderer.graph().clear();
-    renderer.graph().addPass("async_compute", [&](loom::PassBuilder& builder) {
-        builder.setComputeQueue();
-        builder.setCallback(
-            [&](loom::CommandBuffer& command_buffer,
-                const loom::FrameParams&) {
-                loom::ComputeCommands& compute =
-                    *command_buffer.computeCommands();
-                compute.bindComputeMaterial(material.view());
-                compute.dispatch((kElementCount + 63) / 64);
-            });
-    });
-
     const int count = dispatches > 0 ? dispatches : 1;
-    for (int index = 0; index < count; ++index) {
-        renderer.beginFrame();
-        renderer.endFrame();
-    }
+    const auto run = [&](bool async) {
+        renderer.graph().clear();
+        renderer.graph().addPass(
+            "async_compute", [&](loom::PassBuilder& builder) {
+                if (async) {
+                    builder.setComputeQueue();
+                }
+                builder.setCallback(
+                    [&](loom::CommandBuffer& command_buffer,
+                        const loom::FrameParams&) {
+                        loom::ComputeCommands& compute =
+                            *command_buffer.computeCommands();
+                        compute.bindComputeMaterial(material.view());
+                        compute.dispatch((kElementCount + 63) / 64);
+                    });
+            });
+        const auto start = std::chrono::steady_clock::now();
+        for (int index = 0; index < count; ++index) {
+            renderer.beginFrame();
+            renderer.endFrame();
+        }
+        loom::detail::rendererWaitIdle(renderer);
+        const auto end = std::chrono::steady_clock::now();
+        return std::chrono::duration<double, std::milli>(end - start).count();
+    };
 
-    loom::detail::rendererWaitIdle(renderer);
-    std::printf(
-        "async_compute: %d graph compute pass(es), %u elements\n", count,
-        kElementCount);
+    if (benchmark) {
+        const double graphics_ms = run(false);
+        const double compute_ms = run(true);
+        std::printf(
+            "async_compute benchmark: graphics=%.3f ms, compute=%.3f ms "
+            "(%d frames, %u elements)\n",
+            graphics_ms, compute_ms, count, kElementCount);
+    } else {
+        (void)run(true);
+        std::printf(
+            "async_compute: %d graph compute pass(es), %u elements\n", count,
+            kElementCount);
+    }
     return 0;
 }

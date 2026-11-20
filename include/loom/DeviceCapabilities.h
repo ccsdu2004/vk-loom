@@ -27,6 +27,7 @@ struct DeviceCapabilities {
     bool subpass_input = false;
     bool descriptor_indexing = false;
     bool runtime_descriptor_array = false;
+    bool descriptor_indexing_update_after_bind = false;
     bool dedicated_compute_queue = false;
     bool dedicated_transfer_queue = false;
 

@@ -2945,3 +2945,55 @@ TEST(Renderer, FeatureGatesCanBeDisabled) {
     });
     EXPECT_FALSE(push_material);
 }
+TEST(Renderer, UpdatesMaterialElementSamplersAtRuntime) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    std::vector<std::byte> pixels(4);
+    auto first = renderer.createTexture(
+        loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 1,
+                          .height = 1},
+        std::span<const std::byte>(pixels));
+    auto second = renderer.createTexture(
+        loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 1,
+                          .height = 1},
+        std::span<const std::byte>(pixels));
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(second);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .image_views = {{.binding = 0,
+                         .descriptor_count = 2,
+                         .sampler = {},
+                         .element_samplers = {
+                             loom::SamplerDesc{},
+                             loom::SamplerDesc{}}}},
+    });
+    ASSERT_TRUE(material);
+    const loom::TextureHandle textures[2] = {first->view(), second->view()};
+    ASSERT_TRUE(material->get()->setTextures(
+        0, std::span<const loom::TextureHandle>(textures)));
+    EXPECT_EQ(material->get()->samplerCapacity(0), 2u);
+
+    const loom::SamplerDesc replacements[2] = {
+        loom::SamplerDesc{.mag_filter = loom::FilterMode::Nearest,
+                          .min_filter = loom::FilterMode::Nearest},
+        loom::SamplerDesc{.mag_filter = loom::FilterMode::Linear,
+                          .min_filter = loom::FilterMode::Linear},
+    };
+    EXPECT_TRUE(renderer.updateMaterialSamplers(
+        material->view(), 0,
+        std::span<const loom::SamplerDesc>(replacements)));
+    EXPECT_FALSE(renderer.updateMaterialSamplers(
+        material->view(), 7,
+        std::span<const loom::SamplerDesc>(replacements)));
+}

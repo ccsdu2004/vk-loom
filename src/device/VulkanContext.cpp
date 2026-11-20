@@ -671,6 +671,10 @@ Expected<void, Error> VulkanContext::createDevice() {
             VK_FALSE;
         descriptor_indexing_features.shaderSampledImageArrayNonUniformIndexing =
             VK_FALSE;
+        descriptor_indexing_features
+            .descriptorBindingSampledImageUpdateAfterBind = VK_FALSE;
+        descriptor_indexing_features
+            .descriptorBindingStorageImageUpdateAfterBind = VK_FALSE;
     }
     runtime_descriptor_array_ =
         descriptor_indexing_features.runtimeDescriptorArray == VK_TRUE &&
@@ -680,6 +684,11 @@ Expected<void, Error> VulkanContext::createDevice() {
         runtime_descriptor_array_ &&
         descriptor_indexing_features
                 .shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
+    update_after_bind_ =
+        descriptor_indexing_features
+                .descriptorBindingSampledImageUpdateAfterBind == VK_TRUE &&
+        descriptor_indexing_features
+                .descriptorBindingStorageImageUpdateAfterBind == VK_TRUE;
 
     if (std::getenv("LOOM_DISABLE_MULTI_DRAW_INDIRECT") != nullptr) {
         features.features.multiDrawIndirect = VK_FALSE;

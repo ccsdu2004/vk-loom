@@ -124,6 +124,13 @@ struct ExtraShaderModules {
 
 }  // namespace
 
+void* createVulkanSampler(VulkanContext& context, const SamplerDesc& desc) {
+    return reinterpret_cast<void*>(
+        createSampler(context.device(), desc,
+                      context.supportsSamplerAnisotropy(),
+                      context.maxSamplerAnisotropy()));
+}
+
 Expected<MaterialGpuData, Error> createVulkanMaterial(
     VulkanContext& context, const MaterialDesc& desc,
     std::weak_ptr<VulkanContext> lifetime) {
@@ -345,6 +352,9 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         bindings.push_back(binding);
     }
     bool has_runtime_array = false;
+    bool has_update_after_bind = false;
+    const bool update_after_bind_supported =
+        context.supportsDescriptorUpdateAfterBind();
     std::vector<VkDescriptorBindingFlags> binding_flags;
     binding_flags.reserve(bindings.size() + desc.image_views.size());
     binding_flags.resize(bindings.size(), 0);
@@ -364,8 +374,13 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         binding.stageFlags =
             descriptor_stages;
         bindings.push_back(binding);
-        binding_flags.push_back(
-            runtime ? VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT : 0);
+        VkDescriptorBindingFlags flags =
+            runtime ? VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT : 0;
+        if (runtime && update_after_bind_supported) {
+            flags |= VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+            has_update_after_bind = true;
+        }
+        binding_flags.push_back(flags);
     }
     for (const StorageImageDesc& image : desc.storage_images) {
         VkDescriptorSetLayoutBinding binding{};
@@ -381,8 +396,13 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         }
         binding.stageFlags = descriptor_stages;
         bindings.push_back(binding);
-        binding_flags.push_back(
-            runtime ? VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT : 0);
+        VkDescriptorBindingFlags flags =
+            runtime ? VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT : 0;
+        if (runtime && update_after_bind_supported) {
+            flags |= VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+            has_update_after_bind = true;
+        }
+        binding_flags.push_back(flags);
     }
     for (const InputAttachmentDesc& input : desc.input_attachments) {
         VkDescriptorSetLayoutBinding binding{};
@@ -398,6 +418,10 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     if (use_push_descriptors) {
         layout_info.flags =
             VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    }
+    if (has_update_after_bind) {
+        layout_info.flags |=
+            VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
     }
     VkDescriptorSetLayoutBindingFlagsCreateInfo binding_flags_info{};
     if (has_runtime_array) {
@@ -554,6 +578,10 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
 
         VkDescriptorPoolCreateInfo pool_info{};
         pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        if (has_update_after_bind) {
+            pool_info.flags =
+                VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
+        }
         pool_info.maxSets = 1;
         pool_info.poolSizeCount = static_cast<uint32_t>(pool_sizes.size());
         pool_info.pPoolSizes = pool_sizes.data();
@@ -634,11 +662,13 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                     device, reinterpret_cast<VkSampler>(created.sampler),
                     nullptr);
             }
-            for (void* element : created.element_samplers) {
-                if (element != nullptr) {
-                    vkDestroySampler(device,
-                                     reinterpret_cast<VkSampler>(element),
-                                     nullptr);
+            if (created.element_samplers) {
+                for (void* element : *created.element_samplers) {
+                    if (element != nullptr) {
+                        vkDestroySampler(
+                            device, reinterpret_cast<VkSampler>(element),
+                            nullptr);
+                    }
                 }
             }
         }
@@ -651,9 +681,11 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         MaterialSampler entry;
         entry.binding = image.binding;
         entry.sampler = reinterpret_cast<void*>(sampler);
+        entry.element_samplers =
+            std::make_shared<std::vector<void*>>();
         bool failed = sampler == VK_NULL_HANDLE;
         if (!failed) {
-            entry.element_samplers.reserve(image.element_samplers.size());
+            entry.element_samplers->reserve(image.element_samplers.size());
             for (const SamplerDesc& element : image.element_samplers) {
                 const VkSampler created =
                     createSampler(device, element,
@@ -663,7 +695,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                     failed = true;
                     break;
                 }
-                entry.element_samplers.push_back(
+                entry.element_samplers->push_back(
                     reinterpret_cast<void*>(created));
             }
         }
@@ -673,7 +705,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                                  reinterpret_cast<VkSampler>(entry.sampler),
                                  nullptr);
             }
-            for (void* element : entry.element_samplers) {
+            for (void* element : *entry.element_samplers) {
                 vkDestroySampler(device,
                                  reinterpret_cast<VkSampler>(element),
                                  nullptr);
@@ -812,11 +844,13 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                     device, reinterpret_cast<VkSampler>(sampler.sampler),
                     nullptr);
             }
-            for (void* element : sampler.element_samplers) {
-                if (element != nullptr) {
-                    vkDestroySampler(device,
-                                     reinterpret_cast<VkSampler>(element),
-                                     nullptr);
+            if (sampler.element_samplers) {
+                for (void* element : *sampler.element_samplers) {
+                    if (element != nullptr) {
+                        vkDestroySampler(
+                            device, reinterpret_cast<VkSampler>(element),
+                            nullptr);
+                    }
                 }
             }
         }

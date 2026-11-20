@@ -127,6 +127,9 @@ public:
     bool supportsRuntimeDescriptorArray() const noexcept {
         return runtime_descriptor_array_;
     }
+    bool supportsDescriptorUpdateAfterBind() const noexcept {
+        return update_after_bind_;
+    }
     uint32_t maxViewports() const noexcept { return max_viewports_; }
     uint32_t maxColorAttachments() const noexcept {
         return max_color_attachments_;
@@ -324,6 +327,7 @@ private:
     bool        push_descriptor_ = false;
     bool        descriptor_indexing_ = false;
     bool        runtime_descriptor_array_ = false;
+    bool        update_after_bind_ = false;
     PFN_vkCmdPushDescriptorSetKHR push_descriptor_set_ = nullptr;
     uint32_t    max_viewports_ = 1;
     uint32_t    max_color_attachments_ = 1;

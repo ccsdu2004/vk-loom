@@ -14,6 +14,7 @@
 #include "device/VulkanCommandBuffer.h"
 #include "device/VulkanContext.h"
 #include "device/VulkanGraphBackend.h"
+#include "device/VulkanMaterial.h"
 #include "device/VulkanGpuDriven.h"
 #include "device/VulkanPipelineCache.h"
 #include "policy/CommandPoolPoliciesInternal.h"
@@ -102,6 +103,8 @@ DeviceCapabilities makeCapabilities(const detail::VulkanContext& context) {
         context.supportsDescriptorIndexing();
     capabilities.runtime_descriptor_array =
         context.supportsRuntimeDescriptorArray();
+    capabilities.descriptor_indexing_update_after_bind =
+        context.supportsDescriptorUpdateAfterBind();
     capabilities.dedicated_compute_queue =
         context.supportsDedicatedCompute();
     capabilities.dedicated_transfer_queue =
@@ -1103,6 +1106,72 @@ Expected<void, Error> Renderer::updateBuffer(BufferHandle buffer,
                      "Renderer::updateBuffer: buffer is empty"};
     }
     return impl_->resource_service->updateBuffer(buffer, data, offset);
+}
+
+Expected<void, Error> Renderer::updateMaterialSamplers(
+    MaterialHandle material, uint32_t binding,
+    std::span<const SamplerDesc> samplers) {
+    if (impl_ == nullptr || impl_->context == nullptr || !material) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Renderer::updateMaterialSamplers: invalid material"};
+    }
+    if (impl_->frame_begun) {
+        return Error{Error::Code::PolicyChangeMidFrame,
+                     "Renderer::updateMaterialSamplers: call outside a frame"};
+    }
+    const uint32_t capacity = material.get()->samplerCapacity(binding);
+    if (capacity == 0) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Renderer::updateMaterialSamplers: binding is not an "
+                     "image view"};
+    }
+    if (samplers.size() > capacity) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Renderer::updateMaterialSamplers: sampler count exceeds "
+                     "the binding capacity"};
+    }
+
+    auto& gpu = detail::ResourceFactory::materialGpuData(*material.get());
+    detail::MaterialSampler* entry = nullptr;
+    for (detail::MaterialSampler& candidate : gpu.samplers) {
+        if (candidate.binding == binding) {
+            entry = &candidate;
+            break;
+        }
+    }
+    if (entry == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Renderer::updateMaterialSamplers: binding is not "
+                     "initialized"};
+    }
+
+    std::vector<void*> created;
+    created.reserve(samplers.size());
+    for (const SamplerDesc& desc : samplers) {
+        void* sampler = detail::createVulkanSampler(*impl_->context, desc);
+        if (sampler == nullptr) {
+            for (void* existing : created) {
+                vkDestroySampler(impl_->context->device(),
+                                 reinterpret_cast<VkSampler>(existing),
+                                 nullptr);
+            }
+            return Error{Error::Code::VulkanCreationFailed,
+                         "Renderer::updateMaterialSamplers: vkCreateSampler "
+                         "failed"};
+        }
+        created.push_back(sampler);
+    }
+
+    if (!entry->element_samplers) {
+        entry->element_samplers = std::make_shared<std::vector<void*>>();
+    }
+    (void)impl_->context->waitIdle();
+    for (void* existing : *entry->element_samplers) {
+        vkDestroySampler(impl_->context->device(),
+                         reinterpret_cast<VkSampler>(existing), nullptr);
+    }
+    entry->element_samplers->assign(created.begin(), created.end());
+    return {};
 }
 
 Expected<AsyncBufferUpload, Error> Renderer::uploadBufferAsync(

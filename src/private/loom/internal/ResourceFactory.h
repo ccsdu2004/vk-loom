@@ -45,7 +45,7 @@ struct DescriptorCacheEntry {
 struct MaterialSampler {
     uint32_t binding = 0;
     void*    sampler = nullptr;
-    std::vector<void*> element_samplers;
+    std::shared_ptr<std::vector<void*>> element_samplers;
 };
 
 struct MaterialGpuData {

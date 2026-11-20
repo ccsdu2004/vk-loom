@@ -18,4 +18,8 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     VulkanContext& context, const MaterialDesc& desc,
     std::weak_ptr<VulkanContext> lifetime);
 
+// Creates a standalone VkSampler (returned as void*) for runtime sampler
+// updates. Returns nullptr on failure.
+void* createVulkanSampler(VulkanContext& context, const SamplerDesc& desc);
+
 }  // namespace loom::detail

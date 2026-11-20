@@ -30,6 +30,10 @@
   支持固定/运行数组；`TextureDesc::storage_image` 为用户纹理添加
   `VK_IMAGE_USAGE_STORAGE_BIT`。graph 的 `writeStorage()` 产生
   GENERAL / compute 屏障。
+- runtime array 在支持时附加 UPDATE_AFTER_BIND binding/pool 标志；
+  `DeviceCapabilities::descriptor_indexing_update_after_bind` 暴露能力。
+- `Renderer::updateMaterialSamplers()` 在帧外替换逐元素 sampler，等待设备后
+  销毁旧 sampler；`Material::samplerCapacity()` 给出上限。
 - `Material::setTextures` / `setStorageImages` 允许元素数不超过
   `max_descriptors`；未写入槽位保持 partially bound。
 - 不支持时按单 descriptor 回退，`setTextures` 仍按固定数组规则校验。

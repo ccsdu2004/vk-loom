@@ -478,6 +478,21 @@ std::span<const Material::Binding> Material::bindings() const noexcept {
     return std::span<const Binding>(impl_->bindings.data(), impl_->bindings.size());
 }
 
+uint32_t Material::samplerCapacity(uint32_t binding) const noexcept {
+    if (impl_ == nullptr) {
+        return 0;
+    }
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    const ImageViewDesc* image = impl_->findImage(binding);
+    if (image == nullptr) {
+        return 0;
+    }
+    if (image->runtime_array) {
+        return image->max_descriptors;
+    }
+    return image->descriptor_count == 0 ? 1 : image->descriptor_count;
+}
+
 std::vector<Material::BindingSnapshot> Material::bindingSnapshot() const {
     std::vector<BindingSnapshot> snapshot;
     if (impl_ == nullptr) {

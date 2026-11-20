@@ -282,6 +282,9 @@ public:
     // Storage binding that receives per-item world transforms, or -1.
     int32_t itemTransformBinding() const noexcept;
 
+    // Maximum number of element samplers/textures for a declared image view.
+    uint32_t samplerCapacity(uint32_t binding) const noexcept;
+
     struct Binding {
         uint32_t                       binding;
         ResourceHandle                 resource;

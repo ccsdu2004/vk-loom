@@ -370,6 +370,8 @@
 - [x] `DeviceCapabilities::descriptor_indexing` 暴露支持情况
 - [x] `MaterialDesc` / descriptor layout 支持 runtime descriptor array 或 bindless 纹理表
 - [x] 逐元素 sampler（`ImageViewDesc::element_samplers`）与 storage image runtime array（`MaterialDesc::storage_images`）
+- [x] UPDATE_AFTER_BIND layout/pool 能力门控与运行时 `Renderer::updateMaterialSamplers`
+- [x] `async_compute --benchmark`：对比 graphics / compute queue 提交耗时
 - [x] 回退路径：不支持时使用固定 descriptor array / 逐材质绑定
 - [x] `descriptor_indexing` 示例：非均匀索引纹理数组
 - [x] 契约测试：能力门控、绑定与回退

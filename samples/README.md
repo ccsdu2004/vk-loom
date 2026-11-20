@@ -86,7 +86,7 @@
 | `multi_subpass` | 单个 render pass 内的多个 subpass | `PassBuilder::setSubpasses`、`SubpassDesc`、上一 subpass 输出作为 input attachment | 多 subpass 共享 render pass/framebuffer；subpass 依赖由后端生成 |
 | `skybox` | 6 面天空盒：6 层 2D 数组 + 方向到面映射 | `importTexture`、`sampler2DArray`、pass callback、`FrameParams` | 没有 cubemap 核心 API 时，用 6 层数组和 shader 映射表达天空盒 |
 | `async_transfer` | 独立 transfer queue 异步上传 vertex buffer + 纹理，图形队列继续渲染 | `Renderer::uploadBufferAsync` / `uploadTextureAsync`、`waitAsyncUpload`、`DeviceCapabilities::dedicated_transfer_queue` | 上传与渲染解耦；token 只承诺传输完成，资源布局由下一次 graphics 提交同步 |
-| `async_compute` | `PassBuilder::setComputeQueue` 将 compute pass 提交到独立 compute queue | `PassBuilder::setComputeQueue`、`RenderGraph` async pass、binary semaphore 跨队列等待 | compute 与图形提交分离；graph 只声明依赖，队列与同步由 Renderer 负责 |
+| `async_compute` | `PassBuilder::setComputeQueue` 将 compute pass 提交到独立 compute queue；`--benchmark` 对比 graphics / compute 提交耗时 | `PassBuilder::setComputeQueue`、`RenderGraph` async pass、binary semaphore 跨队列等待 | compute 与图形提交分离；graph 只声明依赖，队列与同步由 Renderer 负责 |
 | `descriptor_indexing` | runtime sampler array + 非均匀索引 + 逐元素 sampler | `ImageViewDesc::runtime_array` / `element_samplers`、`DeviceCapabilities::runtime_descriptor_array` | descriptor 能力显式门控；不支持时回退固定数组 |
 
 使用 `importObj` / `importGLTF` / `importTexture` / `importKTX` 的示例需要
