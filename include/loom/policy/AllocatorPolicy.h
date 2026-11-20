@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace loom {
 
@@ -17,6 +18,8 @@ struct ImageAllocationDesc {
     uint32_t array_layers = 1;
     uint32_t format = 0;  // VkFormat
     uint32_t usage = 0;   // VkImageUsageFlags
+    // More than one entry requests VK_SHARING_MODE_CONCURRENT.
+    std::vector<uint32_t> concurrent_families;
 };
 
 struct AllocationRequest {
@@ -25,6 +28,8 @@ struct AllocationRequest {
     uint64_t alignment = 1;
     uint32_t usage_flags = 0;        // VkBufferUsageFlags
     uint32_t memory_properties = 0;  // VkMemoryPropertyFlags
+    // More than one entry requests VK_SHARING_MODE_CONCURRENT.
+    std::vector<uint32_t> concurrent_families;
     ImageAllocationDesc image;
 };
 

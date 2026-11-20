@@ -90,6 +90,7 @@ struct RenderGraph::Impl {
         std::vector<uint32_t> reads;
         std::vector<uint32_t> writes;
         std::vector<uint32_t> read_writes;
+        std::vector<uint32_t> storage_writes;
         std::vector<uint32_t> input_attachments;
         std::vector<uint32_t> dependencies;
         std::vector<uint32_t> dependents;
@@ -229,7 +230,10 @@ struct RenderGraph::Impl {
                 std::find(pass.writes.begin(), pass.writes.end(), resource) !=
                     pass.writes.end() ||
                 std::find(pass.read_writes.begin(), pass.read_writes.end(),
-                          resource) != pass.read_writes.end();
+                          resource) != pass.read_writes.end() ||
+                std::find(pass.storage_writes.begin(),
+                          pass.storage_writes.end(),
+                          resource) != pass.storage_writes.end();
             if (used) {
                 if (first_use < 0) {
                     first_use = static_cast<int>(pass_index);
@@ -334,6 +338,9 @@ struct RenderGraph::Impl {
             }
             for (uint32_t resource : pass.read_writes) {
                 usage[resource] = writeUsage(resources[resource]);
+            }
+            for (uint32_t resource : pass.storage_writes) {
+                usage[resource] = detail::GraphResourceUsage::ShaderWrite;
             }
             for (uint32_t resource : pass.reads) {
                 if (usage[resource] == detail::GraphResourceUsage::Undefined) {

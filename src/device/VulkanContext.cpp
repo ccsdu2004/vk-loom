@@ -884,6 +884,8 @@ Expected<BufferAllocation, Error> VulkanContext::createBuffer(
         request.alignment = 1;
         request.usage_flags = static_cast<uint32_t>(usage);
         request.memory_properties = static_cast<uint32_t>(memory_properties);
+        request.concurrent_families.assign(concurrent_families.begin(),
+                                           concurrent_families.end());
         auto allocated = allocator_->allocate(request);
         if (!allocated) {
             return allocated.error();
@@ -1166,6 +1168,8 @@ Expected<ImageAllocation, Error> VulkanContext::createImage(
         request.image.array_layers = array_layers == 0 ? 1 : array_layers;
         request.image.format = static_cast<uint32_t>(format);
         request.image.usage = static_cast<uint32_t>(usage);
+        request.image.concurrent_families.assign(concurrent_families.begin(),
+                                                 concurrent_families.end());
 
         auto allocated = allocator_->allocate(request);
         if (!allocated) {

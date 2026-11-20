@@ -3,8 +3,8 @@
 | 项 | 内容 |
 | --- | --- |
 | 状态 | Accepted（2026-11-19） |
-| 决策 | `ImageViewDesc::runtime_array` + partially bound；能力门控，不支持时回退单 descriptor |
-| 影响 | `MaterialDesc`、`VulkanMaterial`、`DeviceCapabilities`、samples、`RendererContract` |
+| 决策 | `ImageViewDesc::runtime_array` + partially bound；`element_samplers` 逐元素采样器；`MaterialDesc::storage_images` runtime 数组；能力门控与回退 |
+| 影响 | `MaterialDesc`、`TextureDesc`、`VulkanMaterial`、`VulkanCommandBuffer`、`DeviceCapabilities`、samples、`RendererContract` |
 
 ## 上下文
 
@@ -24,14 +24,20 @@
   set layout 使用 `max_descriptors` 作为数组长度，并通过
   `VkDescriptorSetLayoutBindingFlagsCreateInfo` 设置
   `VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT`；pool 按最大数量分配。
-- `Material::setTextures` 允许元素数不超过 `max_descriptors`；未写入槽位保持
-  partially bound。
+- `ImageViewDesc::element_samplers` 为数组元素提供独立采样器；未提供时回退
+  到 binding 共享的 `sampler`。
+- `MaterialDesc::storage_images` 声明 `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE`，
+  支持固定/运行数组；`TextureDesc::storage_image` 为用户纹理添加
+  `VK_IMAGE_USAGE_STORAGE_BIT`。graph 的 `writeStorage()` 产生
+  GENERAL / compute 屏障。
+- `Material::setTextures` / `setStorageImages` 允许元素数不超过
+  `max_descriptors`；未写入槽位保持 partially bound。
 - 不支持时按单 descriptor 回退，`setTextures` 仍按固定数组规则校验。
 - `samples/descriptor_indexing` 使用 `GL_EXT_nonuniform_qualifier` 采样
   runtime 数组，并校验两种纹理都被命中。
 
 ## 后果
 
-- 材质可以在运行时绑定可变数量的采样纹理。
-- 目前一个 binding 共享一个 sampler；per-element sampler 与 storage image
-  bindless 留待后续扩展。
+- 材质可以在运行时绑定可变数量的采样纹理与存储图像。
+- 采样器与存储图像都可在同一 descriptor set 内按元素区分；跨 binding 的
+  sampler 复用与 storage image 格式校验仍由调用方负责。

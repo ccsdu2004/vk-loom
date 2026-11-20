@@ -132,11 +132,21 @@ struct ImageViewDesc {
     // the shader declares a fixed-size sampler array.
     uint32_t    descriptor_count = 1;
     SamplerDesc sampler{};
+    // Optional per-element samplers. When set, element i uses
+    // element_samplers[i] (falling back to `sampler` past the end).
+    std::vector<SamplerDesc> element_samplers;
     // When true and descriptor indexing is supported, the binding is declared
     // as a runtime sampler array with `max_descriptors` elements. Unsupported
     // devices fall back to a single descriptor.
     bool        runtime_array = false;
     uint32_t    max_descriptors = 256;
+};
+
+struct StorageImageDesc {
+    uint32_t      binding = 0;
+    TextureFormat format = TextureFormat::RGBA8_UNORM;
+    bool          runtime_array = false;
+    uint32_t      max_descriptors = 256;
 };
 
 struct InputAttachmentDesc {
@@ -197,6 +207,9 @@ struct MaterialDesc {
     std::vector<UniformTexelBufferDesc> uniform_texel_buffers;
     std::vector<StorageTexelBufferDesc> storage_texel_buffers;
     std::vector<ImageViewDesc>         image_views;
+    // Storage image bindings (compute or fragment). Textures must be created
+    // with TextureDesc::storage_image.
+    std::vector<StorageImageDesc>      storage_images;
     // Legacy render pass only. Order defines the subpass input attachment
     // order and must match the graph pass inputAttachment() declaration.
     std::vector<InputAttachmentDesc>   input_attachments;
@@ -254,6 +267,10 @@ public:
                                         BufferViewHandle view);
     Expected<void, Error> setInputAttachment(uint32_t binding,
                                              TextureHandle texture);
+    Expected<void, Error> setStorageImage(uint32_t binding,
+                                          TextureHandle texture);
+    Expected<void, Error> setStorageImages(
+        uint32_t binding, std::span<const TextureHandle> textures);
     Expected<void, Error> setPushConstants(std::span<const std::byte> data);
 
     PipelineHandle pipeline() const noexcept;
@@ -272,6 +289,7 @@ public:
         std::span<const TextureHandle> textures;
         BufferViewHandle               buffer_view;
         bool                           input_attachment = false;
+        bool                           storage_image = false;
     };
 
     std::span<const Binding> bindings() const noexcept;
@@ -285,6 +303,7 @@ public:
         std::vector<TextureHandle> textures;
         BufferViewHandle         buffer_view;
         bool                     input_attachment = false;
+        bool                     storage_image = false;
     };
     std::vector<BindingSnapshot> bindingSnapshot() const;
     std::vector<std::byte> pushConstantsSnapshot() const;

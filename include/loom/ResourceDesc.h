@@ -19,11 +19,14 @@ enum class TextureFormat : uint8_t {
 };
 
 struct TextureDesc {
-    TextureFormat format = TextureFormat::RGBA8_SRGB;
+    TextureFormat format = TextureFormat::RGBA8_UNORM;
     uint32_t      width = 0;
     uint32_t      height = 0;
     uint32_t      mip_levels = 1;
     uint32_t      array_layers = 1;
+    // Adds VK_IMAGE_USAGE_STORAGE_BIT so the texture can be bound through
+    // MaterialDesc::storage_images.
+    bool          storage_image = false;
 };
 
 enum class DepthFormat : uint8_t {

@@ -203,37 +203,54 @@ bool VulkanCommandBuffer::pushDescriptors(
         }
         if (!textures.empty()) {
             VkSampler sampler = VK_NULL_HANDLE;
-            if (!binding.input_attachment) {
+            const MaterialSampler* sampler_entry = nullptr;
+            if (!binding.input_attachment && !binding.storage_image) {
                 for (const MaterialSampler& entry : gpu.samplers) {
                     if (entry.binding == binding.binding) {
-                        sampler = reinterpret_cast<VkSampler>(entry.sampler);
+                        sampler_entry = &entry;
+                        sampler =
+                            reinterpret_cast<VkSampler>(entry.sampler);
                         break;
                     }
                 }
             }
-            if (binding.input_attachment || sampler != VK_NULL_HANDLE) {
+            if (binding.input_attachment || binding.storage_image ||
+                sampler != VK_NULL_HANDLE) {
                 const uint32_t first =
                     static_cast<uint32_t>(image_infos.size());
                 uint32_t count = 0;
-                for (const TextureHandle& texture : textures) {
+                for (size_t texture_index = 0;
+                     texture_index < textures.size(); ++texture_index) {
+                    const TextureHandle& texture = textures[texture_index];
                     if (!texture || texture.get()->nativeView() == nullptr) {
                         break;
                     }
                     VkDescriptorImageInfo info{};
                     info.sampler = sampler;
+                    if (sampler_entry != nullptr &&
+                        texture_index <
+                            sampler_entry->element_samplers.size()) {
+                        info.sampler = reinterpret_cast<VkSampler>(
+                            sampler_entry->element_samplers[texture_index]);
+                    }
                     info.imageView = reinterpret_cast<VkImageView>(
                         texture.get()->nativeView());
-                    info.imageLayout =
-                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    info.imageLayout = binding.storage_image
+                                           ? VK_IMAGE_LAYOUT_GENERAL
+                                           : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
                     image_infos.push_back(info);
                     ++count;
                 }
                 if (count == textures.size()) {
+                    VkDescriptorType type =
+                        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                    if (binding.input_attachment) {
+                        type = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+                    } else if (binding.storage_image) {
+                        type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+                    }
                     pending.push_back(
-                        {binding.input_attachment
-                             ? VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT
-                             : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                         binding.binding, count, first});
+                        {type, binding.binding, count, first});
                 }
             }
         }
@@ -400,10 +417,13 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
             }
 
             VkSampler sampler = VK_NULL_HANDLE;
-            if (!binding.input_attachment) {
+            const MaterialSampler* sampler_entry = nullptr;
+            if (!binding.input_attachment && !binding.storage_image) {
                 for (const MaterialSampler& entry : gpu.samplers) {
                     if (entry.binding == binding.binding) {
-                        sampler = reinterpret_cast<VkSampler>(entry.sampler);
+                        sampler_entry = &entry;
+                        sampler =
+                            reinterpret_cast<VkSampler>(entry.sampler);
                         break;
                     }
                 }
@@ -412,11 +432,14 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
                 }
             }
 
-            const bool array = textures.size() > 1;
+            const bool array =
+                textures.size() > 1 || binding.storage_image;
             std::vector<DescriptorCacheEntry>& cache =
                 binding.input_attachment
                     ? mutable_gpu.bound_input_attachments
-                    : mutable_gpu.bound_images;
+                    : (binding.storage_image
+                           ? mutable_gpu.bound_storage_images
+                           : mutable_gpu.bound_images);
             if (!array &&
                 !descriptorChanged(cache, binding.binding,
                                    textures.front().get()->nativeView())) {
@@ -428,19 +451,30 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
             write.count = static_cast<uint32_t>(textures.size());
             write.type = binding.input_attachment
                              ? VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT
-                             : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                             : (binding.storage_image
+                                    ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
+                                    : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
             write.infos.reserve(textures.size());
             bool valid = true;
-            for (const TextureHandle& texture : textures) {
+            for (size_t texture_index = 0;
+                 texture_index < textures.size(); ++texture_index) {
+                const TextureHandle& texture = textures[texture_index];
                 if (!texture || texture.get()->nativeView() == nullptr) {
                     valid = false;
                     break;
                 }
                 VkDescriptorImageInfo info{};
                 info.sampler = sampler;
+                if (sampler_entry != nullptr &&
+                    texture_index < sampler_entry->element_samplers.size()) {
+                    info.sampler = reinterpret_cast<VkSampler>(
+                        sampler_entry->element_samplers[texture_index]);
+                }
                 info.imageView = reinterpret_cast<VkImageView>(
                     texture.get()->nativeView());
-                info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                info.imageLayout = binding.storage_image
+                                       ? VK_IMAGE_LAYOUT_GENERAL
+                                       : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
                 write.infos.push_back(info);
             }
             if (valid && !write.infos.empty()) {
@@ -669,6 +703,81 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
             vkUpdateDescriptorSets(device_,
                                    static_cast<uint32_t>(storage_writes.size()),
                                    storage_writes.data(), 0, nullptr);
+        }
+
+        std::vector<VkDescriptorImageInfo> image_infos;
+        std::vector<VkWriteDescriptorSet> image_writes;
+        std::vector<uint32_t> image_first;
+        image_infos.reserve(bindings.size());
+        image_writes.reserve(bindings.size());
+        image_first.reserve(bindings.size());
+        for (const Material::BindingSnapshot& binding : bindings) {
+            if (binding.textures.empty()) {
+                continue;
+            }
+            VkSampler sampler = VK_NULL_HANDLE;
+            const MaterialSampler* sampler_entry = nullptr;
+            if (!binding.storage_image) {
+                for (const MaterialSampler& entry : gpu.samplers) {
+                    if (entry.binding == binding.binding) {
+                        sampler_entry = &entry;
+                        sampler =
+                            reinterpret_cast<VkSampler>(entry.sampler);
+                        break;
+                    }
+                }
+                if (sampler == VK_NULL_HANDLE) {
+                    continue;
+                }
+            }
+            const uint32_t first =
+                static_cast<uint32_t>(image_infos.size());
+            uint32_t valid_count = 0;
+            for (size_t element = 0; element < binding.textures.size();
+                 ++element) {
+                const TextureHandle& texture = binding.textures[element];
+                if (!texture || texture.get()->nativeView() == nullptr) {
+                    break;
+                }
+                VkDescriptorImageInfo info{};
+                info.sampler = sampler;
+                if (sampler_entry != nullptr &&
+                    element < sampler_entry->element_samplers.size()) {
+                    info.sampler = reinterpret_cast<VkSampler>(
+                        sampler_entry->element_samplers[element]);
+                }
+                info.imageView = reinterpret_cast<VkImageView>(
+                    texture.get()->nativeView());
+                info.imageLayout = binding.storage_image
+                                       ? VK_IMAGE_LAYOUT_GENERAL
+                                       : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                image_infos.push_back(info);
+                ++valid_count;
+            }
+            if (valid_count != binding.textures.size()) {
+                image_infos.resize(first);
+                continue;
+            }
+            VkWriteDescriptorSet write{};
+            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            write.dstSet = descriptor_set;
+            write.dstBinding = binding.binding;
+            write.descriptorCount = valid_count;
+            write.descriptorType =
+                binding.storage_image
+                    ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
+                    : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            image_writes.push_back(write);
+            image_first.push_back(first);
+        }
+        for (size_t index = 0; index < image_writes.size(); ++index) {
+            image_writes[index].pImageInfo =
+                &image_infos[image_first[index]];
+        }
+        if (!image_writes.empty()) {
+            vkUpdateDescriptorSets(
+                device_, static_cast<uint32_t>(image_writes.size()),
+                image_writes.data(), 0, nullptr);
         }
 
         std::vector<VkBufferView> texel_views;

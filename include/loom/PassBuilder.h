@@ -46,6 +46,10 @@ public:
     void read(ResourceHandle resource);
     void write(ResourceHandle resource);
     void readWrite(ResourceHandle resource);
+    // Declares a buffer/texture written by a compute shader (storage image or
+    // SSBO). Produces a GENERAL-layout compute barrier instead of an
+    // attachment barrier.
+    void writeStorage(ResourceHandle resource);
     // Declares a texture as a subpass input attachment (legacy render pass
     // only). Multiple calls define the subpass input order.
     void inputAttachment(ResourceHandle resource);

@@ -18,7 +18,8 @@ struct Material::Impl {
         Texture,
         InputAttachment,
         Storage,
-        BufferView
+        BufferView,
+        StorageImage
     };
 
     struct Entry {
@@ -42,6 +43,7 @@ struct Material::Impl {
     std::vector<UniformTexelBufferDesc> uniform_texel_buffers;
     std::vector<StorageTexelBufferDesc> storage_texel_buffers;
     std::vector<ImageViewDesc>         image_views;
+    std::vector<StorageImageDesc>      storage_images;
     std::vector<InputAttachmentDesc>   input_attachments;
     std::vector<PushConstantRangeDesc> push_constants;
     int32_t                            item_transform_binding = -1;
@@ -71,6 +73,16 @@ struct Material::Impl {
 
     const ImageViewDesc* findImage(uint32_t binding) const noexcept {
         for (const ImageViewDesc& desc : image_views) {
+            if (desc.binding == binding) {
+                return &desc;
+            }
+        }
+        return nullptr;
+    }
+
+    const StorageImageDesc* findStorageImage(
+        uint32_t binding) const noexcept {
+        for (const StorageImageDesc& desc : storage_images) {
             if (desc.binding == binding) {
                 return &desc;
             }
@@ -119,6 +131,14 @@ struct Material::Impl {
                 case EntryKind::InputAttachment:
                     view.resource = entry.texture;
                     view.input_attachment = true;
+                    break;
+                case EntryKind::StorageImage:
+                    view.resource = entry.textures.empty()
+                                        ? entry.texture
+                                        : entry.textures.front();
+                    view.textures = std::span<const TextureHandle>(
+                        entry.textures.data(), entry.textures.size());
+                    view.storage_image = true;
                     break;
                 case EntryKind::Storage:
                     view.resource = entry.storage;
@@ -236,6 +256,68 @@ Expected<void, Error> Material::setInputAttachment(uint32_t binding,
     entry.kind = Impl::EntryKind::InputAttachment;
     entry.texture = texture;
     entry.textures.clear();
+    entry.storage = BufferHandle{};
+    entry.buffer_view = BufferViewHandle{};
+    entry.data.clear();
+    impl_->rebuildBindings();
+    return {};
+}
+
+Expected<void, Error> Material::setStorageImage(uint32_t binding,
+                                                TextureHandle texture) {
+    if (impl_ == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setStorageImage: material is empty"};
+    }
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    const StorageImageDesc* image = impl_->findStorageImage(binding);
+    if (image == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setStorageImage: binding is not declared in "
+                     "MaterialDesc::storage_images"};
+    }
+    if (image->runtime_array) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setStorageImage: binding is a runtime array; "
+                     "use setStorageImages"};
+    }
+    Impl::Entry& entry = impl_->entries[binding];
+    entry.kind = Impl::EntryKind::StorageImage;
+    entry.texture = texture;
+    entry.textures.clear();
+    entry.storage = BufferHandle{};
+    entry.buffer_view = BufferViewHandle{};
+    entry.data.clear();
+    impl_->rebuildBindings();
+    return {};
+}
+
+Expected<void, Error> Material::setStorageImages(
+    uint32_t binding, std::span<const TextureHandle> textures) {
+    if (impl_ == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setStorageImages: material is empty"};
+    }
+    if (textures.empty()) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setStorageImages: texture list is empty"};
+    }
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    const StorageImageDesc* image = impl_->findStorageImage(binding);
+    if (image == nullptr) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setStorageImages: binding is not declared in "
+                     "MaterialDesc::storage_images"};
+    }
+    if (image->runtime_array && textures.size() > image->max_descriptors) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "Material::setStorageImages: texture count exceeds "
+                     "StorageImageDesc::max_descriptors"};
+    }
+    Impl::Entry& entry = impl_->entries[binding];
+    entry.kind = Impl::EntryKind::StorageImage;
+    entry.texture = textures.front();
+    entry.textures.assign(textures.begin(), textures.end());
     entry.storage = BufferHandle{};
     entry.buffer_view = BufferViewHandle{};
     entry.data.clear();
@@ -413,6 +495,7 @@ std::vector<Material::BindingSnapshot> Material::bindingSnapshot() const {
                              binding.textures.end());
         copy.buffer_view = binding.buffer_view;
         copy.input_attachment = binding.input_attachment;
+        copy.storage_image = binding.storage_image;
         snapshot.push_back(std::move(copy));
     }
     return snapshot;
@@ -507,6 +590,12 @@ Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
                          "create_material: duplicate input attachment binding"};
         }
     }
+    for (const StorageImageDesc& image : desc.storage_images) {
+        if (!declared.insert(image.binding).second) {
+            return Error{Error::Code::InvalidMaterialDuplicateBinding,
+                         "create_material: duplicate storage image binding"};
+        }
+    }
 
     for (const PushConstantRangeDesc& range : desc.push_constants) {
         if (range.size == 0) {
@@ -537,6 +626,7 @@ Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(
     impl->uniform_texel_buffers = desc.uniform_texel_buffers;
     impl->storage_texel_buffers = desc.storage_texel_buffers;
     impl->image_views = desc.image_views;
+    impl->storage_images = desc.storage_images;
     impl->input_attachments = desc.input_attachments;
     impl->push_constants = desc.push_constants;
     impl->item_transform_binding = desc.item_transform_buffer_binding;

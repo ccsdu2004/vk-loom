@@ -216,6 +216,17 @@ void PassBuilder::setLoadOp(LoadOp color_load_op, LoadOp depth_load_op) {
     pass.depth_load_op = depth_load_op;
 }
 
+void PassBuilder::writeStorage(ResourceHandle resource) {
+    RenderGraph::Impl& graph = *state_->graph;
+    RenderGraph::Impl::Pass& pass = graph.passes[state_->pass_index];
+    const uint32_t id = graph.resolve(resource);
+    if (id == RenderGraph::Impl::kInvalidResource) {
+        pass.has_undeclared_resource = true;
+        return;
+    }
+    pass.storage_writes.push_back(id);
+}
+
 void PassBuilder::setComputeQueue() {
     state_->graph->passes[state_->pass_index].compute_queue = true;
 }

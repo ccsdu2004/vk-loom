@@ -346,6 +346,7 @@
 - [x] `VulkanContext` 探测独立 transfer queue family；无独立队列时回退 graphics queue
 - [x] device 创建同时请求 graphics / present / transfer 队列并暴露 `transferQueue()` / `transferQueueFamily()` / `supportsDedicatedTransfer()`
 - [x] 新增 transfer 专用 command pool 与 submission 路径（fence / timeline 同步、复用等待）
+- [x] `AllocatorPolicy` / VMA 路径支持 concurrent sharing，避免独立队列上传时的所有权转移
 - [x] `Renderer` 暴露异步上传接口（staging buffer + transfer commands + 提交 token）
 - [x] `async_transfer` 示例：后台上传缓冲区与纹理，图形队列同时渲染
 - [x] 契约测试：独立 transfer queue 路径、回退路径、提交失败恢复
@@ -364,6 +365,7 @@
 - [x] 启用 `VK_EXT_descriptor_indexing` feature（`runtimeDescriptorArray`、`descriptorBindingPartiallyBound`、`shaderSampledImageArrayNonUniformIndexing` 等）并做能力门控
 - [x] `DeviceCapabilities::descriptor_indexing` 暴露支持情况
 - [x] `MaterialDesc` / descriptor layout 支持 runtime descriptor array 或 bindless 纹理表
+- [x] 逐元素 sampler（`ImageViewDesc::element_samplers`）与 storage image runtime array（`MaterialDesc::storage_images`）
 - [x] 回退路径：不支持时使用固定 descriptor array / 逐材质绑定
 - [x] `descriptor_indexing` 示例：非均匀索引纹理数组
 - [x] 契约测试：能力门控、绑定与回退

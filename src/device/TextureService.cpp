@@ -69,6 +69,9 @@ Expected<TextureOwner, Error> TextureService::createTexture(
     VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT |
                               VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                               VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (resolved.storage_image) {
+        usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    }
     auto image = context_->createImage(
         resolved.width, resolved.height, 1, resolved.mip_levels,
         resolved.array_layers, format, usage);
@@ -132,9 +135,12 @@ Expected<TextureOwner, Error> TextureService::createTextureAsync(
     }
 
     const VkFormat format = detail::toVulkanFormat(resolved.format);
-    const VkImageUsageFlags usage =
+    VkImageUsageFlags usage =
         VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
         VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (resolved.storage_image) {
+        usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    }
     std::array<uint32_t, 2> families{
         context_->graphicsQueueFamily(), context_->transferQueueFamily()};
     std::span<const uint32_t> sharing(families);

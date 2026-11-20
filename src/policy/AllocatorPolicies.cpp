@@ -161,7 +161,15 @@ Expected<Allocation, Error> VmaAllocatorPolicy::allocate(
         image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         image_info.usage = static_cast<VkImageUsageFlags>(image.usage);
         image_info.samples = VK_SAMPLE_COUNT_1_BIT;
-        image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        if (image.concurrent_families.size() > 1) {
+            image_info.sharingMode = VK_SHARING_MODE_CONCURRENT;
+            image_info.queueFamilyIndexCount =
+                static_cast<uint32_t>(image.concurrent_families.size());
+            image_info.pQueueFamilyIndices =
+                image.concurrent_families.data();
+        } else {
+            image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        }
 
         VmaAllocationCreateInfo allocation_info{};
         allocation_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
@@ -217,7 +225,15 @@ Expected<Allocation, Error> VmaAllocatorPolicy::allocate(
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     buffer_info.size = static_cast<VkDeviceSize>(request.size_bytes);
     buffer_info.usage = usage;
-    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    if (request.concurrent_families.size() > 1) {
+        buffer_info.sharingMode = VK_SHARING_MODE_CONCURRENT;
+        buffer_info.queueFamilyIndexCount =
+            static_cast<uint32_t>(request.concurrent_families.size());
+        buffer_info.pQueueFamilyIndices =
+            request.concurrent_families.data();
+    } else {
+        buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    }
 
     VmaAllocationCreateInfo allocation_info{};
     const bool host_visible =

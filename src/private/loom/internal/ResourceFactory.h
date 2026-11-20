@@ -45,6 +45,7 @@ struct DescriptorCacheEntry {
 struct MaterialSampler {
     uint32_t binding = 0;
     void*    sampler = nullptr;
+    std::vector<void*> element_samplers;
 };
 
 struct MaterialGpuData {
@@ -63,6 +64,7 @@ struct MaterialGpuData {
     std::shared_ptr<std::atomic<uint32_t>> uniform_slice_cursor;
     std::vector<DescriptorCacheEntry>  bound_images;
     std::vector<DescriptorCacheEntry>  bound_input_attachments;
+    std::vector<DescriptorCacheEntry>  bound_storage_images;
     std::vector<DescriptorCacheEntry>  bound_storage;
     std::vector<DescriptorCacheEntry>  bound_texel_buffers;
     std::vector<TextureFormat>         input_attachment_formats;

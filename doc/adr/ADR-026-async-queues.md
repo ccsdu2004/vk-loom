@@ -27,8 +27,9 @@ command buffer 中录制并提交到 graphics queue。示例无法展示后台�
 - `PassBuilder::setComputeQueue()` 标记的 RenderGraph pass 通过
   `AsyncSubmitter` 在 compute queue 单独录制；graphics 提交等待该 pass 的
   binary semaphore，因此 compute 与图形可以重叠且结果顺序正确。
-- 异步上传目标 buffer 以 concurrent sharing 创建（graphics + transfer），
-  避免跨 family 的额外所有权转移屏障。
+- 异步上传目标 buffer / image 以 concurrent sharing 创建（graphics +
+  transfer），避免跨 family 的额外所有权转移屏障；`AllocatorPolicy` 的
+  VMA 实现同样读取 `concurrent_families`，保证 policy allocator 路径一致。
 - 能力通过 `DeviceCapabilities::dedicated_compute_queue` /
   `dedicated_transfer_queue` 暴露；示例与契约测试在无独立队列时走回退路径。
 

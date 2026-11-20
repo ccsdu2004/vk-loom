@@ -74,6 +74,11 @@ int main(int argc, char** argv) {
         .image_views = {{.binding = 0,
                          .descriptor_count = 1,
                          .sampler = {},
+                         .element_samplers = {
+                             loom::SamplerDesc{
+                                 .mag_filter = loom::FilterMode::Nearest,
+                                 .min_filter = loom::FilterMode::Nearest},
+                             loom::SamplerDesc{}},
                          .runtime_array = true,
                          .max_descriptors = 4}},
         .requires_depth = false,

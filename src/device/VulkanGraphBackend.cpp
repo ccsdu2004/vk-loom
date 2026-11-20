@@ -245,13 +245,16 @@ bool VulkanGraphBackend::createTexture(const void* token,
     const VkFormat format = toVulkanFormat(desc.format);
     data.format = format;
 
-    auto image = context_.createImage(
-        width, height, 1, mip_levels, array_layers, format,
+    VkImageUsageFlags usage =
         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-            VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT |
-            VK_IMAGE_USAGE_SAMPLED_BIT |
-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-            VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT |
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (desc.storage_image) {
+        usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    }
+    auto image = context_.createImage(width, height, 1, mip_levels,
+                                      array_layers, format, usage);
     if (!image) {
         return false;
     }

@@ -2693,3 +2693,168 @@ TEST(Renderer, GraphAsyncComputePassWritesStorageBuffer) {
     EXPECT_EQ(*static_cast<const uint32_t*>(output.get()->mappedData()),
               value);
 }
+TEST(Renderer, StorageImageRuntimeArrayFeedsGraphicsPass) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(8, 8, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    if (!renderer.capabilities().runtime_descriptor_array) {
+        GTEST_SKIP() << "runtime descriptor arrays are not supported";
+    }
+
+    auto compute_material = renderer.createMaterial(loom::MaterialDesc{
+        .compute_shader = testShader("storage_image.comp.spv"),
+        .storage_images = {{.binding = 0,
+                            .format = loom::TextureFormat::RGBA8_UNORM,
+                            .runtime_array = true,
+                            .max_descriptors = 4}},
+    });
+    ASSERT_TRUE(compute_material);
+    auto graphics_material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("storage_sample.frag.spv"),
+        .image_views = {{0}},
+        .depth_test = false,
+        .depth_write = false,
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(graphics_material);
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+
+    loom::TextureHandle target;
+    loom::TextureHandle offscreen;
+    renderer.graph().clear();
+    renderer.graph().addPass("storage_write", [&](loom::PassBuilder& builder) {
+        target = builder.createTexture(
+            "storage_target",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 4,
+                              .height = 4,
+                              .storage_image = true});
+        builder.writeStorage(loom::ResourceHandle{target});
+        builder.setComputeQueue();
+        builder.setCallback([&compute_material](
+                                loom::CommandBuffer& command_buffer,
+                                const loom::FrameParams&) {
+            computeOf(command_buffer).bindComputeMaterial(
+                compute_material->view());
+            computeOf(command_buffer).dispatch(1, 1, 1);
+        });
+    });
+    renderer.graph().addPass("storage_read", [&](loom::PassBuilder& builder) {
+        offscreen = builder.createTexture(
+            "storage_offscreen",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 8,
+                              .height = 8});
+        builder.read(loom::ResourceHandle{target});
+        builder.write(loom::ResourceHandle{offscreen});
+        builder.setCallback([&](loom::CommandBuffer& command_buffer,
+                                const loom::FrameParams&) {
+            const loom::Mesh& draw_mesh = *mesh->get();
+            command_buffer.bindVertexBuffer(0, draw_mesh.vertexBuffer());
+            command_buffer.bindMaterial(graphics_material->view(),
+                                        draw_mesh.vertexLayout());
+            command_buffer.draw(
+                static_cast<uint32_t>(draw_mesh.vertexCount()));
+        });
+    });
+    renderer.graph().addPass("storage_present", [&](loom::PassBuilder& builder) {
+        const loom::TextureHandle dummy = builder.createTexture(
+            "storage_dummy",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 1,
+                              .height = 1});
+        builder.read(loom::ResourceHandle{offscreen});
+        builder.write(loom::ResourceHandle{dummy});
+        builder.setCallback(
+            [](loom::CommandBuffer&, const loom::FrameParams&) {});
+    });
+
+    const loom::TextureHandle storage_targets[1] = {target};
+    ASSERT_TRUE(compute_material->get()->setStorageImages(
+        0, std::span<const loom::TextureHandle>(storage_targets)));
+    ASSERT_TRUE(graphics_material->get()->setTexture(0, target));
+
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+
+    auto readback = renderer.readTexture(offscreen);
+    ASSERT_TRUE(readback);
+    bool saw_red = false;
+    const std::span<const std::byte> bytes(*readback);
+    for (std::size_t i = 0; i + 3 < bytes.size(); i += 4) {
+        const int red = std::to_integer<int>(bytes[i]);
+        const int green = std::to_integer<int>(bytes[i + 1]);
+        if (red > 150 && green < 100) {
+            saw_red = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(saw_red);
+}
+TEST(Renderer, AsyncBufferUploadWorksWithVmaAllocatorPolicy) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::LargeScene());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    const uint32_t values[4] = {9u, 8u, 7u, 6u};
+    auto uploaded = renderer.uploadBufferAsync(
+        loom::BufferDesc{
+            .size_bytes = sizeof(values),
+            .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+        },
+        std::as_bytes(std::span<const uint32_t>(values)));
+    ASSERT_TRUE(uploaded);
+    ASSERT_TRUE(uploaded->buffer);
+    EXPECT_TRUE(renderer.waitAsyncUpload(uploaded->token));
+}
+TEST(Renderer, MaterialSupportsPerElementSamplers) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    std::vector<std::byte> pixels(4);
+    auto first = renderer.createTexture(
+        loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 1,
+                          .height = 1},
+        std::span<const std::byte>(pixels));
+    auto second = renderer.createTexture(
+        loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 1,
+                          .height = 1},
+        std::span<const std::byte>(pixels));
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(second);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .image_views = {{.binding = 0,
+                         .descriptor_count = 2,
+                         .sampler = {},
+                         .element_samplers = {
+                             loom::SamplerDesc{
+                                 .mag_filter = loom::FilterMode::Nearest,
+                                 .min_filter = loom::FilterMode::Nearest},
+                             loom::SamplerDesc{}}}},
+    });
+    ASSERT_TRUE(material);
+    const loom::TextureHandle textures[2] = {first->view(), second->view()};
+    EXPECT_TRUE(material->get()->setTextures(
+        0, std::span<const loom::TextureHandle>(textures)));
+}
