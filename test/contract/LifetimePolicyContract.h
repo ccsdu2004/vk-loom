@@ -5,8 +5,12 @@
 #include <loom/DeletionQueue.h>
 #include <loom/policy/LifetimePolicy.h>
 
+#include <atomic>
 #include <cstdint>
+#include <limits>
 #include <string_view>
+#include <thread>
+#include <vector>
 
 namespace {
 
@@ -15,6 +19,43 @@ concept HasTimelineQuery = requires(const T& value) { value.supportsTimeline(); 
 
 template <typename T>
 concept HasSyncPolicyAccess = requires(T& value) { value.syncPolicy(); };
+
+inline void runConcurrentAcquireAndRetire(loom::LifetimePolicy& policy) {
+    constexpr int kThreads = 8;
+    constexpr int kIterations = 200;
+
+    loom::DeletionQueue queue;
+    std::atomic<int> failures{0};
+    std::atomic<int> deleted{0};
+
+    std::vector<std::thread> threads;
+    threads.reserve(kThreads);
+    for (int i = 0; i < kThreads; ++i) {
+        threads.emplace_back([&policy, &queue, &failures, &deleted] {
+            for (int j = 0; j < kIterations; ++j) {
+                auto token = policy.acquire();
+                if (!token) {
+                    ++failures;
+                    continue;
+                }
+
+                auto retired = policy.retire(
+                    *token, queue, [&deleted] { ++deleted; });
+                if (!retired) {
+                    ++failures;
+                }
+            }
+        });
+    }
+
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+
+    EXPECT_EQ(failures.load(), 0);
+    queue.process(std::numeric_limits<uint64_t>::max());
+    EXPECT_EQ(deleted.load(), kThreads * kIterations);
+}
 
 }  // namespace
 
@@ -195,6 +236,20 @@ TEST(LifetimePolicy, RefCountRetireDropsOneReference) {
     EXPECT_EQ(queue.size(), 1u);
     policy.collectGarbage(queue, 0);
     EXPECT_EQ(destroyed, 1);
+}
+
+TEST(LifetimePolicy, ConcurrentAcquireAndRetireIsSafe) {
+    auto policy_ptr = loom::createAutoLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+
+    runConcurrentAcquireAndRetire(*policy_ptr);
+}
+
+TEST(LifetimePolicy, ManualConcurrentAcquireAndRetireIsSafe) {
+    auto policy_ptr = loom::createManualLifetimePolicy();
+    ASSERT_TRUE(policy_ptr);
+
+    runConcurrentAcquireAndRetire(*policy_ptr);
 }
 
 TEST(LifetimePolicy, PolicyHasNoSyncSurface) {

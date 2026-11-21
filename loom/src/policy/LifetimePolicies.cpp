@@ -12,6 +12,7 @@ namespace {
 class LifetimeTokenTracker {
 public:
     Expected<LifetimeToken, Error> acquire() {
+        std::lock_guard<std::mutex> lock(mutex_);
         LifetimeToken token = next_token_++;
         live_tokens_.insert(token);
         return token;
@@ -20,16 +21,24 @@ public:
     Expected<void, Error> retire(LifetimeToken token,
                                  std::function<void()> deleter,
                                  DeletionQueue& deletion_queue) {
-        auto it = live_tokens_.find(token);
-        if (it == live_tokens_.end()) {
-            return Error{Error::Code::InvalidLifetimeToken,
-                         "LifetimePolicy::retire: unknown or already retired "
-                         "token"};
+        std::function<void()> pending;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            auto it = live_tokens_.find(token);
+            if (it == live_tokens_.end()) {
+                return Error{Error::Code::InvalidLifetimeToken,
+                             "LifetimePolicy::retire: unknown or already "
+                             "retired token"};
+            }
+
+            live_tokens_.erase(it);
+            if (deleter) {
+                pending = std::move(deleter);
+            }
         }
 
-        live_tokens_.erase(it);
-        if (deleter) {
-            deletion_queue.push(std::move(deleter));
+        if (pending) {
+            deletion_queue.push(std::move(pending));
         }
         return {};
     }
@@ -40,6 +49,7 @@ public:
     }
 
 private:
+    std::mutex mutex_;
     LifetimeToken next_token_ = 1;
     std::unordered_set<LifetimeToken> live_tokens_;
 };

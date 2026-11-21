@@ -113,19 +113,24 @@ private:
     TokenTracker tracker_;
     VkDevice     device_ = VK_NULL_HANDLE;
     uint32_t     queue_family_ = 0;
+    mutable std::mutex pools_mutex_;
     std::unordered_map<CommandPoolToken, GpuPool> pools_;
 };
 
 CommandPool::~CommandPool() {
+    std::unordered_map<CommandPoolToken, GpuPool> pools;
+    {
+        std::lock_guard<std::mutex> lock(pools_mutex_);
+        pools.swap(pools_);
+    }
     if (device_ != VK_NULL_HANDLE) {
-        for (auto& [token, gpu_pool] : pools_) {
+        for (auto& [token, gpu_pool] : pools) {
             (void)token;
             if (gpu_pool.pool != VK_NULL_HANDLE) {
                 vkDestroyCommandPool(device_, gpu_pool.pool, nullptr);
             }
         }
     }
-    pools_.clear();
 }
 
 const char* CommandPool::name() const noexcept {
@@ -139,12 +144,14 @@ bool CommandPool::initialize(VkDevice device, uint32_t queue_family) {
 }
 
 VkCommandPool CommandPool::pool(CommandPoolToken token) const noexcept {
+    std::lock_guard<std::mutex> lock(pools_mutex_);
     auto found = pools_.find(token);
     return found == pools_.end() ? VK_NULL_HANDLE : found->second.pool;
 }
 
 VkCommandBuffer CommandPool::commandBuffer(
     CommandPoolToken token) const noexcept {
+    std::lock_guard<std::mutex> lock(pools_mutex_);
     auto found = pools_.find(token);
     return found == pools_.end() ? VK_NULL_HANDLE
                                  : found->second.command_buffer;
@@ -187,7 +194,10 @@ Expected<CommandPoolToken, Error> CommandPool::acquire(uint32_t frame_index) {
                      "CommandPool::acquire: vkAllocateCommandBuffers failed"};
     }
 
-    pools_[*token] = gpu_pool;
+    {
+        std::lock_guard<std::mutex> lock(pools_mutex_);
+        pools_[*token] = gpu_pool;
+    }
     return token;
 }
 
@@ -203,6 +213,9 @@ Expected<void, Error> CommandPool::reset(CommandPoolToken token,
         return reset.error();
     }
 
+    // Hold the lock across the reset so a concurrent release() cannot destroy
+    // the pool between lookup and vkResetCommandPool.
+    std::lock_guard<std::mutex> lock(pools_mutex_);
     auto found = pools_.find(token);
     if (found != pools_.end() && found->second.pool != VK_NULL_HANDLE) {
         if (vkResetCommandPool(device_, found->second.pool, 0) != VK_SUCCESS) {
@@ -214,12 +227,19 @@ Expected<void, Error> CommandPool::reset(CommandPoolToken token,
 }
 
 void CommandPool::release(CommandPoolToken token) noexcept {
-    auto found = pools_.find(token);
-    if (found != pools_.end()) {
-        if (found->second.pool != VK_NULL_HANDLE) {
-            vkDestroyCommandPool(device_, found->second.pool, nullptr);
+    GpuPool gpu_pool;
+    bool    found_pool = false;
+    {
+        std::lock_guard<std::mutex> lock(pools_mutex_);
+        auto found = pools_.find(token);
+        if (found != pools_.end()) {
+            gpu_pool = found->second;
+            pools_.erase(found);
+            found_pool = true;
         }
-        pools_.erase(found);
+    }
+    if (found_pool && gpu_pool.pool != VK_NULL_HANDLE) {
+        vkDestroyCommandPool(device_, gpu_pool.pool, nullptr);
     }
     tracker_.release(token);
 }
