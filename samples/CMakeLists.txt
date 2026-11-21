@@ -48,7 +48,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(obj_model obj_model/Main.cpp)
-    target_link_libraries(obj_model PRIVATE loom::loom loom::import)
+    target_link_libraries(obj_model PRIVATE loom::loom loom::importer)
     target_compile_definitions(
         obj_model PRIVATE
         LOOM_OBJ_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/obj_model/assets"
@@ -60,7 +60,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(gltf_model gltf_model/Main.cpp)
-    target_link_libraries(gltf_model PRIVATE loom::loom loom::import)
+    target_link_libraries(gltf_model PRIVATE loom::loom loom::importer)
     loom_compile_shaders(
         gltf_model LOOM_GLTF_SHADER_DIR
         gltf_model/shaders/model.vert
@@ -68,7 +68,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(textured_quad textured_quad/Main.cpp)
-    target_link_libraries(textured_quad PRIVATE loom::loom loom::import)
+    target_link_libraries(textured_quad PRIVATE loom::loom loom::importer)
     target_compile_definitions(
         textured_quad PRIVATE
         LOOM_TEXTURED_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/textured_quad/assets"
@@ -80,7 +80,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(toon_model toon_model/Main.cpp)
-    target_link_libraries(toon_model PRIVATE loom::loom loom::import)
+    target_link_libraries(toon_model PRIVATE loom::loom loom::importer)
     target_compile_definitions(
         toon_model PRIVATE
         LOOM_TOON_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/obj_model/assets"
@@ -102,7 +102,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(outline_model outline_model/Main.cpp)
-    target_link_libraries(outline_model PRIVATE loom::loom loom::import)
+    target_link_libraries(outline_model PRIVATE loom::loom loom::importer)
     target_compile_definitions(
         outline_model PRIVATE
         LOOM_OUTLINE_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/obj_model/assets"
@@ -116,7 +116,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(textured_model textured_model/Main.cpp)
-    target_link_libraries(textured_model PRIVATE loom::loom loom::import)
+    target_link_libraries(textured_model PRIVATE loom::loom loom::importer)
     target_compile_definitions(
         textured_model PRIVATE
         LOOM_TEXTURED_MODEL_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/textured_model/assets"
@@ -169,7 +169,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(custom_sampler custom_sampler/Main.cpp)
-    target_link_libraries(custom_sampler PRIVATE loom::loom loom::import)
+    target_link_libraries(custom_sampler PRIVATE loom::loom loom::importer)
     target_compile_definitions(
         custom_sampler PRIVATE
         LOOM_SAMPLER_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/custom_sampler"
@@ -249,7 +249,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(input_attachment input_attachment/Main.cpp)
-    target_link_libraries(input_attachment PRIVATE loom::loom loom::import)
+    target_link_libraries(input_attachment PRIVATE loom::loom loom::importer)
     loom_compile_shaders(
         input_attachment LOOM_INPUT_SHADER_DIR
         input_attachment/shaders/scene.vert
@@ -261,7 +261,7 @@ if(LOOM_VULKAN_FOUND)
     add_executable(secondary_commands secondary_commands/Main.cpp)
     target_link_libraries(secondary_commands PRIVATE loom::loom Vulkan::Vulkan)
     target_include_directories(secondary_commands PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/private
+        ${CMAKE_SOURCE_DIR}/loom/src/private
     )
     loom_compile_shaders(
         secondary_commands LOOM_SECONDARY_SHADER_DIR
@@ -277,7 +277,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(texture_array texture_array/Main.cpp)
-    target_link_libraries(texture_array PRIVATE loom::loom loom::import)
+    target_link_libraries(texture_array PRIVATE loom::loom loom::importer)
     target_compile_definitions(
         texture_array PRIVATE
         LOOM_ARRAY_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/texture_array"
@@ -289,7 +289,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(texture_ops texture_ops/Main.cpp)
-    target_link_libraries(texture_ops PRIVATE loom::loom loom::import)
+    target_link_libraries(texture_ops PRIVATE loom::loom loom::importer)
     target_compile_definitions(
         texture_ops PRIVATE
         LOOM_TEXOPS_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/texture_ops"
@@ -301,7 +301,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(skybox skybox/Main.cpp)
-    target_link_libraries(skybox PRIVATE loom::loom loom::import)
+    target_link_libraries(skybox PRIVATE loom::loom loom::importer)
     loom_compile_shaders(
         skybox LOOM_SKYBOX_SHADER_DIR
         skybox/shaders/skybox.vert
@@ -347,11 +347,11 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(ui_overlay ui_overlay/Main.cpp)
     target_link_libraries(
-        ui_overlay PRIVATE loom::loom loom::import loom::text loom::ui)
+        ui_overlay PRIVATE loom::loom loom::importer loom::text loom::ui)
 
     add_executable(ui_widgets ui_widgets/Main.cpp)
     target_link_libraries(
-        ui_widgets PRIVATE loom::loom loom::import loom::text loom::ui)
+        ui_widgets PRIVATE loom::loom loom::importer loom::text loom::ui)
 
     add_executable(mouse_control mouse_control/Main.cpp)
     target_link_libraries(mouse_control PRIVATE loom::loom)
@@ -380,7 +380,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(ibl_pbr ibl_pbr/Main.cpp)
-    target_link_libraries(ibl_pbr PRIVATE loom::loom loom::import)
+    target_link_libraries(ibl_pbr PRIVATE loom::loom loom::importer)
     loom_compile_shaders(
         ibl_pbr LOOM_IBL_SHADER_DIR
         ibl_pbr/shaders/pbr.vert
@@ -401,7 +401,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(skinned_animation skinned_animation/Main.cpp)
     target_link_libraries(
-        skinned_animation PRIVATE loom::loom loom::import
+        skinned_animation PRIVATE loom::loom loom::importer
     )
     loom_compile_shaders(
         skinned_animation LOOM_SKIN_SHADER_DIR
@@ -411,7 +411,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(instanced_skinning instanced_skinning/Main.cpp)
     target_link_libraries(
-        instanced_skinning PRIVATE loom::loom loom::import loom::text
+        instanced_skinning PRIVATE loom::loom loom::importer loom::text
                                    Vulkan::Vulkan
     )
     loom_compile_shaders(
@@ -427,7 +427,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(animation_blending animation_blending/Main.cpp)
     target_link_libraries(
-        animation_blending PRIVATE loom::loom loom::import
+        animation_blending PRIVATE loom::loom loom::importer
     )
     loom_compile_shaders(
         animation_blending LOOM_BLEND_SHADER_DIR
@@ -437,7 +437,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(normal_mapping normal_mapping/Main.cpp)
     target_link_libraries(
-        normal_mapping PRIVATE loom::loom loom::import loom::text
+        normal_mapping PRIVATE loom::loom loom::importer loom::text
     )
     loom_compile_shaders(
         normal_mapping LOOM_NORMAL_SHADER_DIR
@@ -469,7 +469,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(gltf_materials gltf_materials/Main.cpp)
     target_link_libraries(
-        gltf_materials PRIVATE loom::loom loom::import loom::text
+        gltf_materials PRIVATE loom::loom loom::importer loom::text
     )
     loom_compile_shaders(
         gltf_materials LOOM_GLTF_MATERIALS_SHADER_DIR
@@ -484,7 +484,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(gltf_scene gltf_scene/Main.cpp)
     target_link_libraries(
-        gltf_scene PRIVATE loom::loom loom::import loom::text
+        gltf_scene PRIVATE loom::loom loom::importer loom::text
     )
     loom_compile_shaders(
         gltf_scene LOOM_GLTF_SCENE_SHADER_DIR
@@ -534,7 +534,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(ssao ssao/Main.cpp)
-    target_link_libraries(ssao PRIVATE loom::loom loom::import loom::effex loom::text)
+    target_link_libraries(ssao PRIVATE loom::loom loom::importer loom::effex loom::text)
     loom_compile_shaders(
         ssao LOOM_SSAO_SHADER_DIR
         ssao/shaders/scene.vert
@@ -551,7 +551,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(depth_of_field depth_of_field/Main.cpp)
     target_link_libraries(
-        depth_of_field PRIVATE loom::loom loom::import loom::effex loom::text
+        depth_of_field PRIVATE loom::loom loom::importer loom::effex loom::text
     )
     loom_compile_shaders(
         depth_of_field LOOM_DOF_SHADER_DIR
@@ -567,7 +567,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(msaa msaa/Main.cpp)
-    target_link_libraries(msaa PRIVATE loom::loom loom::import loom::effex loom::text)
+    target_link_libraries(msaa PRIVATE loom::loom loom::importer loom::effex loom::text)
     loom_compile_shaders(
         msaa LOOM_MSAA_SHADER_DIR
         fxaa/shaders/scene.vert
@@ -583,7 +583,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(volumetric_fog volumetric_fog/Main.cpp)
     target_link_libraries(
-        volumetric_fog PRIVATE loom::loom loom::import loom::effex
+        volumetric_fog PRIVATE loom::loom loom::importer loom::effex
                               loom::text
     )
     loom_compile_shaders(
@@ -601,7 +601,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(god_rays god_rays/Main.cpp)
     target_link_libraries(
-        god_rays PRIVATE loom::loom loom::import loom::effex loom::text
+        god_rays PRIVATE loom::loom loom::importer loom::effex loom::text
     )
     loom_compile_shaders(
         god_rays LOOM_RAYS_SHADER_DIR
@@ -618,7 +618,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(tiled_light_culling tiled_light_culling/Main.cpp)
     target_link_libraries(
-        tiled_light_culling PRIVATE loom::loom loom::import loom::text
+        tiled_light_culling PRIVATE loom::loom loom::importer loom::text
                                      Vulkan::Vulkan
     )
     loom_compile_shaders(
@@ -668,7 +668,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(shader_hot_reload shader_hot_reload/Main.cpp)
     target_link_libraries(
-        shader_hot_reload PRIVATE loom::loom loom::import loom::effex
+        shader_hot_reload PRIVATE loom::loom loom::importer loom::effex
                                    loom::text
     )
     loom_compile_shaders(
@@ -719,7 +719,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(fxaa fxaa/Main.cpp)
-    target_link_libraries(fxaa PRIVATE loom::loom loom::import loom::effex loom::text)
+    target_link_libraries(fxaa PRIVATE loom::loom loom::importer loom::effex loom::text)
     loom_compile_shaders(
         fxaa LOOM_FXAA_SHADER_DIR
         fxaa/shaders/scene.vert
@@ -734,7 +734,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(billboard billboard/Main.cpp)
-    target_link_libraries(billboard PRIVATE loom::loom loom::import loom::text)
+    target_link_libraries(billboard PRIVATE loom::loom loom::importer loom::text)
     loom_compile_shaders(
         billboard LOOM_BILLBOARD_SHADER_DIR
         billboard/shaders/billboard.vert
@@ -747,7 +747,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(terrain terrain/Main.cpp)
-    target_link_libraries(terrain PRIVATE loom::loom loom::import loom::text)
+    target_link_libraries(terrain PRIVATE loom::loom loom::importer loom::text)
     loom_compile_shaders(
         terrain LOOM_TERRAIN_SHADER_DIR
         terrain/shaders/terrain.vert
@@ -760,7 +760,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(water water/Main.cpp)
-    target_link_libraries(water PRIVATE loom::loom loom::import loom::text)
+    target_link_libraries(water PRIVATE loom::loom loom::importer loom::text)
     loom_compile_shaders(
         water LOOM_WATER_SHADER_DIR
         water/shaders/water.vert
@@ -776,7 +776,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(planar_reflection planar_reflection/Main.cpp)
     target_link_libraries(
-        planar_reflection PRIVATE loom::loom loom::import loom::text
+        planar_reflection PRIVATE loom::loom loom::importer loom::text
     )
     loom_compile_shaders(
         planar_reflection LOOM_REFLECTION_SHADER_DIR
@@ -793,7 +793,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(dynamic_cubemap dynamic_cubemap/Main.cpp)
     target_link_libraries(
-        dynamic_cubemap PRIVATE loom::loom loom::import loom::text
+        dynamic_cubemap PRIVATE loom::loom loom::importer loom::text
     )
     loom_compile_shaders(
         dynamic_cubemap LOOM_CUBEMAP_SHADER_DIR
@@ -809,7 +809,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(mesh_lod mesh_lod/Main.cpp)
-    target_link_libraries(mesh_lod PRIVATE loom::loom loom::import loom::text)
+    target_link_libraries(mesh_lod PRIVATE loom::loom loom::importer loom::text)
     loom_compile_shaders(
         mesh_lod LOOM_LOD_SHADER_DIR
         mesh_lod/shaders/lod.vert
@@ -823,7 +823,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(morph_target morph_target/Main.cpp)
     target_link_libraries(
-        morph_target PRIVATE loom::loom loom::import loom::text
+        morph_target PRIVATE loom::loom loom::importer loom::text
                               Vulkan::Vulkan
     )
     loom_compile_shaders(
@@ -838,7 +838,7 @@ if(LOOM_VULKAN_FOUND)
     )
 
     add_executable(multiview multiview/Main.cpp)
-    target_link_libraries(multiview PRIVATE loom::loom loom::import loom::text)
+    target_link_libraries(multiview PRIVATE loom::loom loom::importer loom::text)
     loom_compile_shaders(
         multiview LOOM_MULTIVIEW_SHADER_DIR
         multiview/shaders/object.vert
@@ -852,7 +852,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(geometry_gallery geometry_gallery/Main.cpp)
     target_link_libraries(
-        geometry_gallery PRIVATE loom::loom loom::import loom::text
+        geometry_gallery PRIVATE loom::loom loom::importer loom::text
     )
     loom_compile_shaders(
         geometry_gallery LOOM_GALLERY_SHADER_DIR

@@ -13,7 +13,7 @@
 1. **让核心库只承担渲染机制**：设备、交换链、渲染图、资源、管线、同步、生命周期、提交、查询、可调试性。
 2. **让领域能力可以独立演进**：几何处理、场数据、大尺度世界、场景管理、文本、输入、动画各自成库，不污染核心。
 3. **让依赖单向、可检查**：辅助库依赖核心，核心不依赖辅助库；辅助库之间不形成环。
-4. **让可选能力真正可选**：不构建 `loom_geometry` 或 `loom_world` 时，核心仍然完整可用。
+4. **让可选能力真正可选**：不构建 `loom-geometry` 或 `loom-world` 时，核心仍然完整可用。
 5. **让测试边界清晰**：核心契约测试不依赖辅助库；辅助库有自己的契约与集成测试。
 
 本文档**不**定义具体 API、不承诺所有规划库都会实现。新增库或改变边界时，按 §13 的流程更新本文档；涉及公开 API 时另走 ADR。
@@ -41,17 +41,17 @@
 ```text
 应用层 / 游戏逻辑 / 几何业务流程 / 场数据业务流程
         │
-        ├── loom_geometry(设计稿) loom_field(设计稿) loom_world
+        ├── loom-geometry(设计稿) loom-field(设计稿) loom-world
         │        │               │               │
         │        └──────┬────────┴──────┬────────┘
         │               │               │
-        ├──────── loom_scene ───────────┤
+        ├──────── loom-scene ───────────┤
         │               │               │
-        ├── loom_text / loom_ui / loom_input / loom_anim
+        ├── loom-text / loom-ui / loom-input / loom-animation
         │               │               │
-        ├──────── loom_effex（可选渲染扩展）
+        ├──────── loom-effex（可选渲染扩展）
         │               │               │
-        ├──────── loom_import（资产导入）
+        ├──────── loom-importer（资产导入）
         │               │               │
         └────────────── loom（核心）─────┘
                         │
@@ -84,23 +84,23 @@
 违反示例：
 
 - `include/loom/Renderer.h` 前向声明 `loom::scene::Node`；
-- `loom` 的 CMake 链接 `loom_scene`；
+- `loom` 的 CMake 链接 `loom-scene`；
 - 核心测试为了构造数据而 include `loom/import/...`。
 
 ### R3：辅助库之间不得形成环
 
 辅助库之间只允许“高层依赖低层”：
 
-- `loom_ui` → `loom_text`；
-- `loom_world` → `loom_scene`；
-- `loom_geometry` → `loom_import` / `loom_text`；
-- `loom_field` → `loom_effex` / `loom_text`。
+- `loom-ui` → `loom-text`；
+- `loom-world` → `loom-scene`；
+- `loom-geometry` → `loom-importer` / `loom-text`；
+- `loom-field` → `loom-effex` / `loom-text`。
 
 禁止：
 
-- `loom_text` 反向依赖 `loom_ui`；
-- `loom_scene` 反向依赖 `loom_world` 或 `loom_geometry`；
-- `loom_effex` 依赖任何领域辅助库。
+- `loom-text` 反向依赖 `loom-ui`；
+- `loom-scene` 反向依赖 `loom-world` 或 `loom-geometry`；
+- `loom-effex` 依赖任何领域辅助库。
 
 出现双向需求时，把共享能力下沉到更低层，或通过核心公开接口/回调解耦，不允许互相 link。
 
@@ -142,7 +142,7 @@
 
 ### R7：资产导入是辅助库
 
-文件格式解析、解码、转换、缓存策略不属于核心。现有 `loom_import` 是第一个辅助库先例；后续几何、场数据、世界资产导入继续独立成库。
+文件格式解析、解码、转换、缓存策略不属于核心。现有 `loom-importer` 是第一个辅助库先例；后续几何、场数据、世界资产导入继续独立成库。
 
 核心只提供：
 
@@ -159,17 +159,17 @@
 
 ### R8：文本、UI、输入、动画、游戏逻辑都在辅助库
 
-- 文本与 billboard：`loom_text`；
-- UI 布局与控件：`loom_ui`；
-- 键盘/鼠标/手柄与动作映射：`loom_input`；
-- 动画运行时、状态机、混合：`loom_anim`；
+- 文本与 billboard：`loom-text`；
+- UI 布局与控件：`loom-ui`；
+- 键盘/鼠标/手柄与动作映射：`loom-input`；
+- 动画运行时、状态机、混合：`loom-animation`；
 - 游戏逻辑、物理、音频、网络、脚本：应用层或外部库。
 
 核心可以保留最小窗口/交换链适配，因为 `Renderer` 需要 surface；但核心不承担游戏输入语义、UI 框架或动画系统。
 
 ### R9：可选渲染能力放渲染扩展
 
-PBR/IBL、阴影、天空/大气、体积渲染、后期效果等可以放在 `loom_effex` 或独立扩展库。
+PBR/IBL、阴影、天空/大气、体积渲染、后期效果等可以放在 `loom-effex` 或独立扩展库。
 
 核心只提供它们需要的机制：
 
@@ -184,28 +184,29 @@ PBR/IBL、阴影、天空/大气、体积渲染、后期效果等可以放在 `l
 
 ### R10：公开头文件与命名空间必须有边界
 
-- 核心公开头文件：`include/loom/` 顶层与核心子目录；
-- 新的辅助库公开头文件：建议使用独立根目录，例如 `include/loom_ext/<module>/`；
-- 现有 `loom_import` 保持 `include/loom/import/`，作为历史例外；
+- 每个库使用独立顶层目录 `loom-<module>/`，其下固定为 `include/` 与 `src/`；
+- 核心公开头文件：`loom/include/loom/` 顶层与核心子目录；
+- 辅助库公开头文件：`loom-<module>/include/loom_ext/<module>/`；`loom-importer` 使用 `loom-importer/include/loom/import/`；
+- 每个库的 include 搜索根是 `loom-<module>/include`，源码中的 `<loom/...>` 与 `<loom_ext/...>` 路径保持不变；
 - 辅助库命名空间使用 `loom::<module>`，例如 `loom::scene`、`loom::world`、`loom::geometry`、`loom::field`、`loom::text`；
 - `Loom.h` 只聚合核心公开头，不聚合任何辅助库；
 - 核心头文件不得 include 辅助库头文件；
 - 辅助库头文件可以 include 核心头文件。
 
-CMake 目标命名使用 `loom_<module>`，别名使用 `loom::<module>`。例如：
+CMake 目标命名使用 `loom-<module>`（连字符），别名使用 `loom::<module>`。例如：
 
 ```text
 loom
-loom_import
-loom_effex
-loom_text
-loom_ui
-loom_input
-loom_anim
-loom_scene
-loom_world
-loom_geometry
-loom_field
+loom-importer
+loom-effex
+loom-text
+loom-ui
+loom-input
+loom-animation
+loom-scene
+loom-world
+loom-geometry
+loom-field
 ```
 
 ### R11：构建与链接必须可检查
@@ -221,7 +222,7 @@ loom_field
 
 - 核心契约测试只依赖核心；
 - 辅助库测试可以依赖核心与自己的下层辅助库；
-- 核心测试不得为了构造场景而链接 `loom_import` / `loom_scene` / `loom_geometry`；
+- 核心测试不得为了构造场景而链接 `loom-importer` / `loom-scene` / `loom-geometry`；
 - 辅助库必须具备至少一个“从领域数据到 `RenderItem` / 核心资源”的集成测试；
 - `doc_check`、层依赖检查、目标依赖检查纳入 CI。
 
@@ -275,17 +276,17 @@ loom_field
 
 | 能力 | 应放位置 |
 | --- | --- |
-| 场景图 / ECS / 装配树 | `loom_scene` 或应用层 |
-| LOD 选择 / 分页调度 / 瓦片缓存 | `loom_scene` / `loom_world` |
-| 大尺度地形、立方球、碰撞 | `loom_world` |
-| 边界表示导入/三角化、选择、测量、标注 | `loom_geometry` |
-| 场数据读取、映射、等值面、体积、色标 | `loom_field` |
-| OBJ / glTF / KTX / 图片导入 | `loom_import` |
-| 文本 / billboard / 字体图集 | `loom_text` |
-| UI 控件 / 布局 / 图表 | `loom_ui` |
-| 键盘/鼠标/手柄动作映射 | `loom_input` |
-| 动画运行时 / 状态机 / 混合 | `loom_anim` |
-| PBR / IBL / 阴影 / 天空 / 大气 / 体积 | `loom_effex` 或独立扩展 |
+| 场景图 / ECS / 装配树 | `loom-scene` 或应用层 |
+| LOD 选择 / 分页调度 / 瓦片缓存 | `loom-scene` / `loom-world` |
+| 大尺度地形、立方球、碰撞 | `loom-world` |
+| 边界表示导入/三角化、选择、测量、标注 | `loom-geometry` |
+| 场数据读取、映射、等值面、体积、色标 | `loom-field` |
+| OBJ / glTF / KTX / 图片导入 | `loom-importer` |
+| 文本 / billboard / 字体图集 | `loom-text` |
+| UI 控件 / 布局 / 图表 | `loom-ui` |
+| 键盘/鼠标/手柄动作映射 | `loom-input` |
+| 动画运行时 / 状态机 / 混合 | `loom-animation` |
+| PBR / IBL / 阴影 / 天空 / 大气 / 体积 | `loom-effex` 或独立扩展 |
 | 物理 / 音频 / 网络 / 脚本 / 编辑器 | 应用层或外部库 |
 | GIS / CRS / 影像 / 高程图层 / 瓦片网络 | 当前非目标；未来单独领域库 |
 
@@ -300,22 +301,22 @@ loom_field
 | 库 / 目标 | 状态 | 职责 | 允许依赖 |
 | --- | --- | --- | --- |
 | `loom` | 已存在 | 核心渲染机制 | 第三方 / Vulkan / VMA / GLFW / glm |
-| `loom_import` | 已存在 | OBJ / glTF / 图片 / KTX1 导入 | `loom` |
-| `loom_effex` | 已存在（首个切片） | 全屏后处理基础、sampler/fullscreen quad；PBR/阴影/大气等后续扩展 | `loom` |
-| `loom_text` | 已存在（首个切片） | FreeType/SDF 文本、字形图集、布局；billboard 后续扩展 | `loom`（FreeType 为第三方） |
-| `loom_ui` | 已存在（首个切片） | widget 树、布局、样式、UIManager；绘制后端与控件见 `11-LOOM-UI.md` | `loom`（`loom_text` 在文本控件阶段接入） |
-| `loom_input` | 已存在（首个切片） | 原始窗口输入快照、键鼠动作映射；手柄与复杂动作图后续扩展 | `loom`（最小窗口层） |
-| `loom_anim` | 已存在（首个切片） | 通用 clip 采样与 pose 混合；状态机与导入适配后续扩展 | `loom` |
-| `loom_scene` | 已存在（首个切片） | 基于 EnTT 的 ECS 实体/组件、`Parent` 层级、双精度变换、`RenderItem` 提取；LOD/分页后续扩展 | `loom`（EnTT 为第三方） |
-| `loom_world` | 已存在（首个切片） | double 高度场、双线性采样/法线、分块网格与 scene 包装；LOD/分页/碰撞/cube-sphere 后续扩展 | `loom`、`loom_scene`、可选 `loom_effex` / `loom_text` |
-| `loom_manipulator` | 已存在（首个切片） | translate / rotate / scale / universal / uniform-scale 操纵器，射线拾取、轴/平面/环手柄与变换增量 | `loom`、`loom_input`、`loom_scene` |
-| `loom_geometry` | 设计稿（暂不开发） | 几何导入/三角化、拓扑映射、选择、测量、标注、剖切 UI | `loom`、`loom_import`、`loom_text`、`loom_ui` |
-| `loom_field` | 设计稿（暂不开发） | 场数据读取、映射、色标、等值面、体积、流线、时间步 | `loom`、`loom_import`、`loom_effex`、`loom_text`、`loom_ui` |
+| `loom-importer` | 已存在 | OBJ / glTF / 图片 / KTX1 导入 | `loom` |
+| `loom-effex` | 已存在（首个切片） | 全屏后处理基础、sampler/fullscreen quad；PBR/阴影/大气等后续扩展 | `loom` |
+| `loom-text` | 已存在（首个切片） | FreeType/SDF 文本、字形图集、布局；billboard 后续扩展 | `loom`（FreeType 为第三方） |
+| `loom-ui` | 已存在（首个切片） | widget 树、布局、样式、UIManager；绘制后端与控件见 `11-LOOM-UI.md` | `loom`（`loom-text` 在文本控件阶段接入） |
+| `loom-input` | 已存在（首个切片） | 原始窗口输入快照、键鼠动作映射；手柄与复杂动作图后续扩展 | `loom`（最小窗口层） |
+| `loom-animation` | 已存在（首个切片） | 通用 clip 采样与 pose 混合；状态机与导入适配后续扩展 | `loom` |
+| `loom-scene` | 已存在（首个切片） | 基于 EnTT 的 ECS 实体/组件、`Parent` 层级、双精度变换、`RenderItem` 提取；LOD/分页后续扩展 | `loom`（EnTT 为第三方） |
+| `loom-world` | 已存在（首个切片） | double 高度场、双线性采样/法线、分块网格与 scene 包装；LOD/分页/碰撞/cube-sphere 后续扩展 | `loom`、`loom-scene`、可选 `loom-effex` / `loom-text` |
+| `loom-manipulator` | 已存在（首个切片） | translate / rotate / scale / universal / uniform-scale 操纵器，射线拾取、轴/平面/环手柄与变换增量 | `loom`、`loom-input`、`loom-scene` |
+| `loom-geometry` | 设计稿（暂不开发） | 几何导入/三角化、拓扑映射、选择、测量、标注、剖切 UI | `loom`、`loom-importer`、`loom-text`、`loom-ui` |
+| `loom-field` | 设计稿（暂不开发） | 场数据读取、映射、色标、等值面、体积、流线、时间步 | `loom`、`loom-importer`、`loom-effex`、`loom-text`、`loom-ui` |
 | 外部游戏层 | 外部 | 物理、音频、网络、脚本、编辑器、业务逻辑 | 应用层自行组合 |
 
 ### 6.1 几何 / 场数据 / 大尺度世界的能力落位
 
-> 本节中“几何”和“场数据”两列是设计稿：用于约束未来边界与核心机制，不代表当前开发计划。`loom_geometry` / `loom_field` 暂不实现；当前只推进 `loom_world` 及通用底座。
+> 本节中“几何”和“场数据”两列是设计稿：用于约束未来边界与核心机制，不代表当前开发计划。`loom-geometry` / `loom-field` 暂不实现；当前只推进 `loom-world` 及通用底座。
 
 | 需求 | 核心提供 | 辅助库实现 |
 | --- | --- | --- |
@@ -327,13 +328,13 @@ loom_field
 | 场数据体积 | 3D texture、compute、3D image view | transfer function、ray marching |
 | 等值面/流线 | 动态网格、line/point 拓扑、compute | 等值面提取、流线积分、glyph |
 | 地形 LOD | 动态网格、异步上传、逐视图剔除 | 四叉树、LOD 选择、裙边/接缝 |
-| 文本/标注/色标 | 无 | `loom_text` / `loom_ui` |
-| 输入/相机控制 | 最小窗口层 | `loom_input` / `loom_world` |
+| 文本/标注/色标 | 无 | `loom-text` / `loom-ui` |
+| 输入/相机控制 | 最小窗口层 | `loom-input` / `loom-world` |
 | 游戏逻辑/物理/音频 | 无 | 应用层或外部库 |
 
 ### 6.1.1 场景层采用 ECS
 
-`loom_scene` 不提供 Node / SceneGraph API，实体/组件由 EnTT 承载。层级通过 `Parent` / `Children` 组件表达，变换、可见性、LOD、流式状态用 ECS 组件表达；系统负责变换传播、空间索引、剔除、LOD 选择、分页和 `RenderItem` 提取。
+`loom-scene` 不提供 Node / SceneGraph API，实体/组件由 EnTT 承载。层级通过 `Parent` / `Children` 组件表达，变换、可见性、LOD、流式状态用 ECS 组件表达；系统负责变换传播、空间索引、剔除、LOD 选择、分页和 `RenderItem` 提取。
 
 ECS 只替代“场景组织”，不替代以下能力：
 
@@ -347,13 +348,13 @@ ECS 只替代“场景组织”，不替代以下能力：
 
 ### 6.1.2 ECS 实现策略
 
-**不新增通用 `loom_ecs` 库；需要的是 `loom_scene`。**
+**不新增通用 `loom_ecs` 库；需要的是 `loom-scene`。**
 
-- 优先使用成熟 ECS（例如 EnTT 或 flecs）作为 `loom_scene` 的私有实现；
-- `loom_scene` 公开头文件不暴露第三方 ECS 类型，只暴露场景层自己的实体 ID、组件视图与系统接口；
-- 如果项目要求零第三方依赖，可以在 `loom_scene` 内部实现最小 ECS（稳定实体 ID、组件存储、查询、层级关系），但不追求通用 ECS 的完整功能；
+- 优先使用成熟 ECS（例如 EnTT 或 flecs）作为 `loom-scene` 的私有实现；
+- `loom-scene` 公开头文件不暴露第三方 ECS 类型，只暴露场景层自己的实体 ID、组件视图与系统接口；
+- 如果项目要求零第三方依赖，可以在 `loom-scene` 内部实现最小 ECS（稳定实体 ID、组件存储、查询、层级关系），但不追求通用 ECS 的完整功能；
 - `loom` 核心不依赖 ECS，也不感知实体、组件或系统；
-- ECS 的序列化、编辑器集成、网络同步属于应用层或外部工具，不进入 `loom_scene` 的核心职责。
+- ECS 的序列化、编辑器集成、网络同步属于应用层或外部工具，不进入 `loom-scene` 的核心职责。
 
 ### 6.2 子库优先级
 
@@ -361,25 +362,25 @@ ECS 只替代“场景组织”，不替代以下能力：
 
 | 优先级 | 子库 | 说明 |
 | --- | --- | --- |
-| P0 | `loom_scene` | 所有领域库的公共底座：层级/ECS、双精度世界、可见性、LOD、分页、`RenderItem` 提取 |
-| P0 | `loom_text` | 标签、HUD、标注、色标；工具和游戏几乎都需要 |
-| P0 | `loom_input` | 键盘/鼠标/手柄与动作映射；游戏与交互工具的基础 |
-| P0 | `loom_import` | 已存在；按资产格式需求扩展，保持“只导入、不解释业务” |
-| P0* | `loom_world` | 大尺度世界/地形目标的第一优先级；不做地形可后置 |
-| P1 | `loom_effex` | PBR/IBL、阴影、天空、大气、体积；先用基础材质，再逐步替换 |
-| P1 | `loom_ui` | 面板、图表、复杂布局；有 `loom_text` 后逐步补 |
-| P1* | `loom_anim` | 游戏动画运行时；只做静态模型或导入动画时可后置 |
+| P0 | `loom-scene` | 所有领域库的公共底座：层级/ECS、双精度世界、可见性、LOD、分页、`RenderItem` 提取 |
+| P0 | `loom-text` | 标签、HUD、标注、色标；工具和游戏几乎都需要 |
+| P0 | `loom-input` | 键盘/鼠标/手柄与动作映射；游戏与交互工具的基础 |
+| P0 | `loom-importer` | 已存在；按资产格式需求扩展，保持“只导入、不解释业务” |
+| P0* | `loom-world` | 大尺度世界/地形目标的第一优先级；不做地形可后置 |
+| P1 | `loom-effex` | PBR/IBL、阴影、天空、大气、体积；先用基础材质，再逐步替换 |
+| P1 | `loom-ui` | 面板、图表、复杂布局；有 `loom-text` 后逐步补 |
+| P1* | `loom-animation` | 游戏动画运行时；只做静态模型或导入动画时可后置 |
 | P2 | 外部游戏层 | 物理、音频、网络、脚本、编辑器；不属于 Loom 子库 |
 
-`loom_geometry` / `loom_field` 当前只保留设计稿，不进入 P0/P1 排期，详见 §6.3。
+`loom-geometry` / `loom-field` 当前只保留设计稿，不进入 P0/P1 排期，详见 §6.3。
 
 **实施顺序**：
 
 1. 先完成核心 P0 渲染能力（RTC、逐视图剔除、动态网格、异步上传、图元拓扑、管线状态、MSAA、3D/cubemap、ID buffer）。
-2. 再做 `loom_input` + `loom_anim` + `loom_scene`，形成交互、动画与场景底座的第一个切片；`loom_text` 随后补齐。
-3. 推进 `loom_world`（大尺度世界/地形）作为第一个领域库。
-4. 补 `loom_effex` 与 `loom_ui`，提升画面与界面。
-5. 按需补 `loom_anim`。
+2. 再做 `loom-input` + `loom-animation` + `loom-scene`，形成交互、动画与场景底座的第一个切片；`loom-text` 随后补齐。
+3. 推进 `loom-world`（大尺度世界/地形）作为第一个领域库。
+4. 补 `loom-effex` 与 `loom-ui`，提升画面与界面。
+5. 按需补 `loom-animation`。
 6. 最后接入外部游戏层；不要把它塞进核心或领域库。
 
 ### 6.3 设计稿（暂不开发）
@@ -388,8 +389,8 @@ ECS 只替代“场景组织”，不替代以下能力：
 
 | 子库 | 状态 | 恢复条件 |
 | --- | --- | --- |
-| `loom_geometry` | 设计稿（暂不开发） | 需要边线/选择/测量/标注/剖切等几何能力时，先补核心 line/point 拓扑、stencil、depth bias、clip plane、ID buffer |
-| `loom_field` | 设计稿（暂不开发） | 需要场数据/体积/等值面/流线时，先补核心 3D texture、R32F、MRT、动态网格、异步上传 |
+| `loom-geometry` | 设计稿（暂不开发） | 需要边线/选择/测量/标注/剖切等几何能力时，先补核心 line/point 拓扑、stencil、depth bias、clip plane、ID buffer |
+| `loom-field` | 设计稿（暂不开发） | 需要场数据/体积/等值面/流线时，先补核心 3D texture、R32F、MRT、动态网格、异步上传 |
 
 ------
 
@@ -400,24 +401,24 @@ ECS 只替代“场景组织”，不替代以下能力：
 | 库 | loom | import | effex | text | ui | input | anim | scene | world | geometry | field |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `loom` | — |  |  |  |  |  |  |  |  |  |  |
-| `loom_import` | ✓ | — |  |  |  |  |  |  |  |  |  |
-| `loom_effex` | ✓ |  | — |  |  |  |  |  |  |  |  |
-| `loom_text` | ✓ |  |  | — |  |  |  |  |  |  |  |
-| `loom_ui` | ✓ |  |  | ✓ | — |  |  |  |  |  |  |
-| `loom_input` | ✓ |  |  |  |  | — |  |  |  |  |  |
-| `loom_anim` | ✓ | ✓ |  |  |  |  | — |  |  |  |  |
-| `loom_scene` | ✓ |  |  |  |  |  |  | — |  |  |  |
-| `loom_world` | 已存在（首个切片） | double 高度场、双线性采样/法线、分块网格与 scene 包装；LOD/分页/碰撞/cube-sphere 后续扩展 | `loom`、`loom_scene`、可选 `loom_effex` / `loom_text` |
-| `loom_geometry` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  | — |  |
-| `loom_field` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | — |
+| `loom-importer` | ✓ | — |  |  |  |  |  |  |  |  |  |
+| `loom-effex` | ✓ |  | — |  |  |  |  |  |  |  |  |
+| `loom-text` | ✓ |  |  | — |  |  |  |  |  |  |  |
+| `loom-ui` | ✓ |  |  | ✓ | — |  |  |  |  |  |  |
+| `loom-input` | ✓ |  |  |  |  | — |  |  |  |  |  |
+| `loom-animation` | ✓ | ✓ |  |  |  |  | — |  |  |  |  |
+| `loom-scene` | ✓ |  |  |  |  |  |  | — |  |  |  |
+| `loom-world` | 已存在（首个切片） | double 高度场、双线性采样/法线、分块网格与 scene 包装；LOD/分页/碰撞/cube-sphere 后续扩展 | `loom`、`loom-scene`、可选 `loom-effex` / `loom-text` |
+| `loom-geometry` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  | — |  |
+| `loom-field` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | — |
 
 约定：
 
-- `loom_world` 对 `loom_effex` / `loom_text` 的依赖是可选的；不构建这些扩展时，地形仍可渲染基础材质。
-- `loom_geometry` / `loom_field` 行为设计稿，不参与当前构建；矩阵只保留未来边界，恢复开发时必须重新确认依赖。
-- `loom_manipulator` 依赖 `loom` / `loom_input` / `loom_scene`；不依赖具体 UI 或渲染扩展。
-- `loom_geometry` 不依赖 `loom_scene`；如果未来需要，必须先在 §7 显式加入并证明不形成环。
-- `loom_field` 不依赖 `loom_scene`；分页/流式由 `loom_field` 自己的数据层或应用层负责。
+- `loom-world` 对 `loom-effex` / `loom-text` 的依赖是可选的；不构建这些扩展时，地形仍可渲染基础材质。
+- `loom-geometry` / `loom-field` 行为设计稿，不参与当前构建；矩阵只保留未来边界，恢复开发时必须重新确认依赖。
+- `loom-manipulator` 依赖 `loom` / `loom-input` / `loom-scene`；不依赖具体 UI 或渲染扩展。
+- `loom-geometry` 不依赖 `loom-scene`；如果未来需要，必须先在 §7 显式加入并证明不形成环。
+- `loom-field` 不依赖 `loom-scene`；分页/流式由 `loom-field` 自己的数据层或应用层负责。
 - 任何辅助库都不得被 `loom` 依赖，包括测试和样例；样例可以依赖任意库。
 
 ------
@@ -426,16 +427,49 @@ ECS 只替代“场景组织”，不替代以下能力：
 
 | 项 | 规则 |
 | --- | --- |
-| 核心头文件 | `include/loom/` 下的核心文件；`Loom.h` 只聚合核心 |
-| 辅助头文件 | 新库建议 `include/loom_ext/<module>/...`；`loom_import` 保持 `include/loom/import/` |
+| 目录布局 | 每个库一个顶层目录：`loom-<module>/include` + `loom-<module>/src` |
+| 核心头文件 | `loom/include/loom/` 下的核心文件；`Loom.h` 只聚合核心 |
+| 辅助头文件 | `loom-<module>/include/loom_ext/<module>/...`；`loom-importer` 使用 `loom-importer/include/loom/import/` |
 | 核心命名空间 | `loom` |
 | 辅助命名空间 | `loom::<module>`，例如 `loom::scene`、`loom::world`、`loom::geometry` |
-| CMake 目标 | `loom_<module>`，别名 `loom::<module>` |
+| CMake 目标 | `loom-<module>`，别名 `loom::<module>` |
 | 类型命名 | PascalCase；与 `09-LOOM-CODING-STYLE.md` 一致 |
 | 宏前缀 | `LOOM_`；辅助库使用 `LOOM_<MODULE>_` |
 | 公开聚合头 | 辅助库各自提供自己的聚合头，不塞进 `Loom.h` |
 
 辅助库公开头文件不得重新定义核心类型；需要扩展时，优先在辅助库命名空间下新增类型，或通过核心的组合/回调完成。
+
+### 8.1 目录布局
+
+仓库根目录按库拆分，每个库都是一个自包含的顶层目录：
+
+```text
+loom/
+├── loom/
+│   ├── CMakeLists.txt
+│   ├── include/loom/...
+│   └── src/...
+├── loom-importer/
+│   ├── CMakeLists.txt
+│   ├── include/loom/import/...
+│   └── src/...
+├── loom-animation/
+│   ├── CMakeLists.txt
+│   ├── include/loom_ext/anim/...
+│   └── src/...
+├── loom-input/
+├── loom-scene/
+├── loom-text/
+├── loom-effex/
+├── loom-world/
+├── loom-manipulator/
+├── loom-ui/
+├── samples/
+├── test/
+└── third_party/
+```
+
+`<loom/...>` 与 `<loom_ext/...>` 的 include 路径保持不变；变化只发生在物理位置与 `target_include_directories` 上。核心库的私有头保留在 `loom/src/private/`，不进入公开 include 树。
 
 ------
 
@@ -485,11 +519,12 @@ ECS 只替代“场景组织”，不替代以下能力：
 
 ## 11. CMake 与构建规则
 
-- 默认 `LOOM_BUILD_SHARED_LIBS=ON`：`loom`、`loom_import` 与所有辅助库构建为动态库；关闭该选项时回退静态库。Windows 使用 `WINDOWS_EXPORT_ALL_SYMBOLS` 导出符号。
+- 默认 `LOOM_BUILD_SHARED_LIBS=ON`：`loom`、`loom-importer` 与所有辅助库构建为动态库；关闭该选项时回退静态库。Windows 使用 `WINDOWS_EXPORT_ALL_SYMBOLS` 导出符号。
 - 纯头文件辅助库（input/anim/scene/text/effex/world）在动态库模式下保留一个锚点 `.cpp` 以生成 DLL；公开 API 仍以头文件内联/模板为主。
+- 每个库的 `CMakeLists.txt` 位于 `loom-<module>/` 根目录，源码使用相对该目录的路径。
 - 核心目标 `loom` 只链接第三方与平台依赖；不得链接任何辅助库。
-- 辅助库目标以 `loom_<module>` 命名，链接核心和 §7 允许的依赖。
-- 每个辅助库提供独立 CMake 选项，例如 `LOOM_BUILD_IMPORT`、`LOOM_BUILD_SCENE`、`LOOM_BUILD_WORLD`。`loom_geometry` / `loom_field` 处于设计稿阶段，不生成 target、不提供构建选项；恢复开发时再补 `LOOM_BUILD_GEOMETRY` / `LOOM_BUILD_FIELD`。
+- 辅助库目标以 `loom-<module>` 命名，别名 `loom::<module>`，链接核心和 §7 允许的依赖。
+- 每个辅助库提供独立 CMake 选项，例如 `LOOM_BUILD_IMPORT`、`LOOM_BUILD_SCENE`、`LOOM_BUILD_WORLD`。`loom-geometry` / `loom-field` 处于设计稿阶段，不生成 target、不提供构建选项；恢复开发时再补 `LOOM_BUILD_GEOMETRY` / `LOOM_BUILD_FIELD`。
 - 辅助库的 samples 与 tests 也按模块拆分，避免打开某个领域库时被迫构建其他领域的示例。
 - 安装/导出时，核心与辅助库使用独立 export set；应用可以选择只依赖核心。
 - 依赖检查至少覆盖：

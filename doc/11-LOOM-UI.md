@@ -1,19 +1,19 @@
 # 11. Loom UI 模块设计（基于 uwe::ui 移植）
 
-> 本文档定义 `loom_ui` 辅助库的设计、边界、移植策略与验收门槛。
+> 本文档定义 `loom-ui` 辅助库的设计、边界、移植策略与验收门槛。
 >
 > **UI 模型不重新设计。** 上游基线是 `F:\framework\uwe\ui`；本模块保留其 widget 树、布局、样式、焦点/弹层与交互语义，只把 SFML 宿主层替换为 Loom 的 Vulkan 渲染、输入与文本能力。
 >
-> 公开 API 的唯一来源是 `include/loom_ext/ui/` 下的头文件；本文档负责解释设计，不重复定义头文件。核心契约仍以 `07-LOOM-DATA-CONTRACTS.md` 为准；`loom_ui` 不向核心契约添加类型。库边界遵循 `10-LOOM-LIBRARY-STRUCTURE.md`。
+> 公开 API 的唯一来源是 `loom-ui/include/loom_ext/ui/` 下的头文件；本文档负责解释设计，不重复定义头文件。核心契约仍以 `07-LOOM-DATA-CONTRACTS.md` 为准；`loom-ui` 不向核心契约添加类型。库边界遵循 `10-LOOM-LIBRARY-STRUCTURE.md`。
 
 ## 0. 实施状态（2026-11-17）
 
-- **P0 已完成**：`LOOM_BUILD_UI`、`loom_ui` target、`include/loom_ext/ui`、`src/ext/ui`、`LOOM_UI_API`；`UiTypes` / `UiEvent` / `UiPainter` / `UiFontKeys`；内部 `NumberTween` 与颜色工具。
+- **P0 已完成**：`LOOM_BUILD_UI`、`loom-ui` target、`loom-ui/include/loom_ext/ui`、`loom-ui/src`、`LOOM_UI_API`；`UiTypes` / `UiEvent` / `UiPainter` / `UiFontKeys`；内部 `NumberTween` 与颜色工具。
 - **P1 已完成**：`UIWidget`、`UILayout` / `UIBox` / `UIHBox` / `UIVBox` / `UIGridLayout` / `UIStackLayout` / `UIRelativeLayout` / `UIDock`、`UIUnit` / `SizePolicy`、`UIWidgetStyle` / `Background` / `UIColors` / `UISizes` / `WidgetOutline`、`UIManager` 的 roots / focus / popup / active / 布局刷新 / 事件路由。
 - **P2 已完成（渲染后端）**：
   - `UiRenderTarget`：顶点合批、按纹理 + 裁剪分桶、`setScissor`、圆角矩形、变换栈。
   - `UiResourceRegistry`：纹理 key → `TextureHandle` + 像素尺寸；字体 key 预留。
-  - `ui.vert` / `ui.frag` 由 `loom_ui` 构建时编译；`UiRenderTarget` 使用 `LOOM_UI_SHADER_DIR`。
+  - `ui.vert` / `ui.frag` 由 `loom-ui` 构建时编译；`UiRenderTarget` 使用 `LOOM_UI_SHADER_DIR`。
   - `Background` 走 `UiPainter`，支持纯色、纹理、九宫格；每个纹理缓存独立 `Material`，避免录制期更新 descriptor。
   - `samples/ui_overlay` 已改用 `UiRenderTarget`；`sample_ui_overlay` smoke 通过，无 validation 错误。
   - `UIPicture` + `UIPictureStyle` 已移植；`UIManager::setResourceRegistry` 提供 texture key 解析；`ui_overlay` 的图标已改为 `UIPicture` 控件树。
@@ -41,9 +41,9 @@
 1. **复用上游成熟设计**：保持 `UIWidget` / `UILayout` / `UIManager` / `style/*` 的类名、职责与行为，降低移植后的认知成本。
 2. **提供完整 UI 能力**：窗口面板、标签、按钮、图片、滑条、复选框、下拉框、列表、表格、标签页、树、滚动容器、Toast、弹层、焦点与键盘输入。
 3. **与 Loom 渲染架构一致**：UI 通过 `CommandBuffer` 录制，可以放在 `RenderGraph` 的 pass 中；不引入 OpenGL、不依赖 SFML、不暴露 Vulkan 类型。
-4. **共享文本能力**：文字复用 `loom_text`（FreeType），不在 UI 库内重复实现字体解析。
+4. **共享文本能力**：文字复用 `loom-text`（FreeType），不在 UI 库内重复实现字体解析。
 5. **可测试**：布局、命中测试、焦点、事件路由、绘制列表与文本测量都有契约测试；可选 golden image。
-6. **可裁剪**：`LOOM_BUILD_UI=OFF` 时核心、`loom_text` 与其它辅助库仍可构建（`10` §11）。
+6. **可裁剪**：`LOOM_BUILD_UI=OFF` 时核心、`loom-text` 与其它辅助库仍可构建（`10` §11）。
 
 ### 1.2 非目标
 
@@ -51,7 +51,7 @@
 2. **不做编辑器框架**：不提供 docking 工作区、属性编辑器、节点图；`UIDock` 只保留上游的窗口停靠语义。
 3. **不做无障碍/完整 IME**：首版不承诺屏幕阅读器、复杂输入法候选窗；IME 作为后续独立能力。
 4. **不内置美术资源**：字体、皮肤、图标由使用方提供；模块只定义 key 与解析规则。
-5. **不把 UI 放进核心**：`loom` 不感知 `loom_ui`；`Loom.h` 不聚合 UI；UI 有独立聚合头 `include/loom_ext/ui/Ui.h`。
+5. **不把 UI 放进核心**：`loom` 不感知 `loom-ui`；`Loom.h` 不聚合 UI；UI 有独立聚合头 `loom-ui/include/loom_ext/ui/Ui.h`。
 6. **不保留 SFML 兼容层作为长期依赖**：允许 P0 用临时值类型兼容层减少移植 diff，但最终产物不得 include `<SFML/...>`。
 
 ------
@@ -87,7 +87,7 @@
 | --- | --- | --- |
 | SFML Graphics/Window/System | 绘制、事件、颜色、矩形、字符串、变换、stencil | 替换为 Loom 宿主层 |
 | `uwe::render::ResourceManager` | 字体/纹理 key、`sf::Font` / `sf::Texture` | 替换为 `UiResourceRegistry` |
-| `uwe::render::NumberTween` | hover/颜色过渡 | 移植为 `loom_ui` 内部小 tween |
+| `uwe::render::NumberTween` | hover/颜色过渡 | 移植为 `loom-ui` 内部小 tween |
 | `uwe::render::RoundedRectangleShape` / `RoundedHexagonShape` | 圆角/多边形背景 | 用 `UiPainter` 生成几何或路径 |
 | `uwe::render::TextureAtlas` | 九宫格/图集 region | 由 `UiTexture` 描述替代 |
 | `uwe::data::NonCopyable` / `LogManager` / `XmlUtils` | 基类宏、日志、XML | 用 Loom 宏/日志；XML 需引入 `tinyxml2` |
@@ -103,7 +103,7 @@
 3. **只替换宿主层**：
    - `sf::RenderTarget` → `UiPainter` + `UiRenderTarget`
    - `sf::Event` → `UiEvent`
-   - `sf::Text` / `sf::Font` → `loom_text` 适配层
+   - `sf::Text` / `sf::Font` → `loom-text` 适配层
    - `sf::Texture` / ResourceManager key → `UiTexture` + `UiResourceRegistry`
    - `StencilClip` → 首版 scissor 裁剪；stencil 作为可选后端
 4. **允许的最小偏差**必须登记在 §14，不静默改变控件行为。
@@ -118,7 +118,7 @@
       │
       ▼
 ┌──────────────────────────────────────────────┐
-│ loom_ui                                       │
+│ loom-ui                                       │
 │                                               │
 │  UIManager                                    │
 │    ├── roots: shared_ptr<UIWidget> 树          │
@@ -132,12 +132,12 @@
 │                                               │
 │  UiText                                       │
 │    ├── 测量、换行、对齐、rich text              │
-│    └── 字形绘制 → loom_text::FontAtlas          │
+│    └── 字形绘制 → loom-text::FontAtlas          │
 │                                               │
 │  UiResourceRegistry                            │
 │    └── key → TextureHandle / FontAtlas         │
 └───────────────┬──────────────────────────────┘
-                │ 只依赖 loom / loom_text
+                │ 只依赖 loom / loom-text
                 ▼
 ┌──────────────────────────────────────────────┐
 │ loom 核心                                     │
@@ -149,17 +149,17 @@
 
 **依赖规则**：
 
-- `loom_ui` → `loom`、`loom_text`；可选 `loom_input` 只用于动作映射，不进入控件核心。
-- `loom` 与 `loom_text` 不得 include `loom_ui`。
-- `loom_ui` 不暴露 Vulkan / GLFW / SFML 类型。
-- `loom_ui` 的公开头文件只 include `loom/` 与 `loom_ext/ui/`；实现可 include `src/ext/ui/` 内部头。
+- `loom-ui` → `loom`、`loom-text`；可选 `loom-input` 只用于动作映射，不进入控件核心。
+- `loom` 与 `loom-text` 不得 include `loom-ui`。
+- `loom-ui` 不暴露 Vulkan / GLFW / SFML 类型。
+- `loom-ui` 的公开头文件只 include `loom/` 与 `loom_ext/ui/`；实现可 include `loom-ui/src/` 内部头。
 
 ------
 
 ## 5. 文件布局与构建
 
 ```text
-include/loom_ext/ui/
+loom-ui/include/loom_ext/ui/
 ├── Ui.h                     # 聚合头（不进入 Loom.h）
 ├── Predef.h                 # 前置声明
 ├── UiExport.h               # LOOM_UI_API
@@ -187,7 +187,7 @@ include/loom_ext/ui/
     ├── UIColors.h
     └── ...
 
-src/ext/ui/
+loom-ui/src/
 ├── UiRenderTarget.cpp
 ├── UiResourceRegistry.cpp
 ├── UiText.cpp
@@ -201,16 +201,16 @@ src/ext/ui/
 CMake：
 
 ```cmake
-option(LOOM_BUILD_UI "Build loom_ui helper library" ON)
+option(LOOM_BUILD_UI "Build loom-ui helper library" ON)
 
-add_library(loom_ui ...)
-target_link_libraries(loom_ui PUBLIC loom::loom loom::text)
-target_compile_definitions(loom_ui PRIVATE LOOM_UI_EXPORTS)
+add_library(loom-ui ...)
+target_link_libraries(loom-ui PUBLIC loom::loom loom::text)
+target_compile_definitions(loom-ui PRIVATE LOOM_UI_EXPORTS)
 ```
 
 - 动态库模式与其它辅助库一致，使用 `LOOM_UI_API`。
 - 默认不启用 unity build；如移植期需要，可临时开启，稳定后关闭。
-- `tinyxml2` 若引入，放在 `third_party/`，只由 `loom_ui` 私有链接。
+- `tinyxml2` 若引入，放在 `third_party/`，只由 `loom-ui` 私有链接。
 
 ------
 
@@ -322,7 +322,7 @@ public:
 - 九宫格由 `Background` 拆成 9 个 `drawTexture` 调用；`UiRenderTarget` 只负责单个 quad。
 - `pushClip` 首版映射到 `CommandBuffer::setScissor`；嵌套时取交集。
 - `pushTransform` 只用于 hover 缩放等 2D 变换；后端在 CPU 顶点阶段应用。
-- `drawText` 在文本适配层（P3）加入；P2 由使用方继续调用 `loom_text::TextRenderer`。
+- `drawText` 在文本适配层（P3）加入；P2 由使用方继续调用 `loom-text::TextRenderer`。
 
 ### 6.4 绘制后端（`UiRenderTarget.h`）
 
@@ -373,7 +373,7 @@ public:
 
 ### 6.5 文本适配（`UiText.h`）
 
-`loom_text` 现有 `FontAtlas` + `TextRenderer` 是按“整块文本”上传的，不足以支撑 `UILabel` / `UILineEdit` / `RichText`。UI 侧设计一个适配层，并给 `loom_text` 补最小能力：
+`loom-text` 现有 `FontAtlas` + `TextRenderer` 是按“整块文本”上传的，不足以支撑 `UILabel` / `UILineEdit` / `RichText`。UI 侧设计一个适配层，并给 `loom-text` 补最小能力：
 
 ```cpp
 namespace loom::ui {
@@ -415,7 +415,7 @@ public:
 }  // namespace loom::ui
 ```
 
-**对 `loom_text` 的要求（按优先级）**：
+**对 `loom-text` 的要求（按优先级）**：
 
 1. `FontAtlas` 支持**按需添加字形**（运行期出现新字符时不失败）。
 2. 提供 `measure`（宽/高/行高/基线）与 `wrap`（按宽度换行）。
@@ -516,7 +516,7 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 - 键盘：`Window::keyState(Key)`。
 - 文本：当前 `Window` 没有字符输入/IME；`UILineEdit`、`UIComboBox` 的文本输入需要新增能力。
   - 选项 A：`Window` 增加 `textEntered()` 缓冲或回调（核心契约变更，走 ADR 并回写 `07`）。
-  - 选项 B：`loom_input` 增加文本输入事件队列，`loom_ui` 依赖它。
+  - 选项 B：`loom-input` 增加文本输入事件队列，`loom-ui` 依赖它。
   - 首版可先实现无文本输入控件，文本输入作为 P4 的显式阻塞项。
 
 ### 8.2 事件路由
@@ -559,7 +559,7 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 
 - 上游用 `tinyxml2` + `UIStyleSerializer` 保存/加载主题。
 - 首版（P1–P3）**可以只保留内存样式**，不阻塞控件移植。
-- 若需要主题文件工作流，在 P5 引入 `tinyxml2` 到 `third_party/`，只由 `loom_ui` 私有链接；公开头文件只前向声明 `tinyxml2::XMLElement`。
+- 若需要主题文件工作流，在 P5 引入 `tinyxml2` 到 `third_party/`，只由 `loom-ui` 私有链接；公开头文件只前向声明 `tinyxml2::XMLElement`。
 - 不把 `.xml` 主题格式视为核心契约；它是 UI 模块的辅助能力。
 
 ### 9.3 颜色与字体 key
@@ -588,7 +588,7 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 ### 10.3 线程
 
 - 首版要求 **UI 树更新、事件处理、绘制录制在同一线程**（通常是渲染线程）。
-- `loom_ui` 内部不加锁；与上游一致，控件不是线程安全的。
+- `loom-ui` 内部不加锁；与上游一致，控件不是线程安全的。
 - 如未来需要后台构建 UI，使用方在后台构建好 `shared_ptr` 树后，在主线程 `addWidget`；不在后台调用 `draw/processEvent`。
 
 ------
@@ -601,10 +601,10 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 | --- | --- | --- | --- |
 | 渲染后端 | `sf::RenderTarget` | `UiPainter` + `UiRenderTarget` | Loom 是 Vulkan，不能混用 SFML OpenGL |
 | 事件 | `sf::Event` | `UiEvent` | 脱离 SFML；与 `Window` 快照解耦 |
-| 文本 | `sf::Font` / `sf::Text` | `loom_text` + `UiText` | 复用 FreeType 文本层 |
+| 文本 | `sf::Font` / `sf::Text` | `loom-text` + `UiText` | 复用 FreeType 文本层 |
 | 纹理 | `ResourceManager` key → `sf::Texture` | `UiResourceRegistry` → `TextureHandle` | 使用 Loom 资源层 |
 | 裁剪 | SFML Stencil + GL viewport | scissor 首版；stencil 后置 | 核心 stencil 状态未公开 |
-| 动画 | `uwe::render::NumberTween` | `src/ext/ui/Anim.h` 内部 tween | 去掉 uwe::render 依赖 |
+| 动画 | `uwe::render::NumberTween` | `loom-ui/src/Anim.h` 内部 tween | 去掉 uwe::render 依赖 |
 | XML 主题 | `tinyxml2` | 可选 P5 | 先保证控件可用 |
 | 本地化 | `LanguageManager` + `UILoc` | 使用方传入本地化字符串 | 核心不引入语言管理器 |
 | 日志 | `LogManager` | Loom 日志/错误回调 | 保持辅助库独立 |
@@ -619,10 +619,10 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 
 交付：
 
-- `LOOM_BUILD_UI`、`loom_ui` target、`include/loom_ext/ui`、`src/ext/ui`。
+- `LOOM_BUILD_UI`、`loom-ui` target、`loom-ui/include/loom_ext/ui`、`loom-ui/src`。
 - `UiExport.h`、`Predef.h`、`UiTypes.h`（Vec2/Rect/Color/Transform2D/String）。
 - 移除 `uwe/Namespaces.h`、`NonCopyable`、SFML 头的最小兼容层。
-- 验收：`loom_ui` 空库可构建；`rg "SFML|sf::|uwe::" include/loom_ext/ui src/ext/ui` 为 0（临时兼容宏除外）。
+- 验收：`loom-ui` 空库可构建；`rg "SFML|sf::|uwe::" loom-ui/include/loom_ext/ui loom-ui/src` 为 0（临时兼容宏除外）。
 
 ### P1：树、布局与样式（无渲染）
 
@@ -644,13 +644,13 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 
 - `UiPainter`、`UiRenderTarget`、批处理、scissor、tint、九宫格。
 - `UIPanel`、`UILabel`（单行/固定 ASCII）、`UIPicture`、`UITextButton`、`UIProgressBar`。
-- `ui_overlay` 改用 `loom_ui`，删除示例里的手写 quad/材质/网格。
+- `ui_overlay` 改用 `loom-ui`，删除示例里的手写 quad/材质/网格。
 
 验收：
 
 - 示例无 validation 错误；`ui_overlay --frames 1` 通过。
 - `UiRenderTarget::Stats` 显示面板元素合批后 draw call 明显下降。
-- 文本测量使用 `loom_text`，不出现 SFML。
+- 文本测量使用 `loom-text`，不出现 SFML。
 
 ### P3：完整控件与文本
 
@@ -658,7 +658,7 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 
 - `UIButton` / `UICheckBox` / `UIRadioButton` / `UISlider` / `UIScrollBar` / `UISegmentedControl` / `UIComboBox`。
 - `UIScrollableContainer`、`UIListWidget`、`UITableWidget`、`UITreeWidget`、`UITabWidget`、`UIVirtualizationEngine`。
-- `loom_text` 补齐测量/换行/按需字形；`UILabel` 支持换行与 ellipsis；`RichText` 首版支持单 style。
+- `loom-text` 补齐测量/换行/按需字形；`UILabel` 支持换行与 ellipsis；`RichText` 首版支持单 style。
 - `UILineEdit` 的显示与光标（文本输入事件在 P4）。
 
 验收：
@@ -723,7 +723,7 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 ### 13.3 构建与静态检查
 
 - `LOOM_BUILD_UI=OFF` 时其余目标可构建。
-- `loom_ui` 公开头文件不出现 `SFML`、`sf::`、`vulkan`、`GLFW`。
+- `loom-ui` 公开头文件不出现 `SFML`、`sf::`、`vulkan`、`GLFW`。
 - `loom` 不 include `loom_ext/ui`。
 - `doc_check` 通过；新增 ADR 时索引与 `07` §14 同步。
 
@@ -733,8 +733,8 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 
 | 风险 | 影响 | 缓解 |
 | --- | --- | --- |
-| `loom_text` 能力不足 | UILabel/RichText/LineEdit 无法移植 | P3 前补齐 measure/wrap/按需字形；先单行 ASCII，再扩展 |
-| 无字符输入/IME | LineEdit/ComboBox 不可用 | P4 增加 `Window` 文本事件或 `loom_input` 文本队列；走 ADR |
+| `loom-text` 能力不足 | UILabel/RichText/LineEdit 无法移植 | P3 前补齐 measure/wrap/按需字形；先单行 ASCII，再扩展 |
+| 无字符输入/IME | LineEdit/ComboBox 不可用 | P4 增加 `Window` 文本事件或 `loom-input` 文本队列；走 ADR |
 | stencil 未公开 | 圆角/复杂嵌套裁剪受限 | 首版 scissor；stencil 后置 |
 | 上游隐藏依赖多 | 移植时编译失败/行为漂移 | §2.3 清单逐项替换；按 P0–P5 顺序 |
 | `sf::String` 语义 | 多语言/UTF-32 差异 | 统一 UTF-8 + `decodeUtf8`；不提供 UTF-32 API |
@@ -744,8 +744,8 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 
 **未决决策（实施前需拍板并登记 ADR）**：
 
-1. **文本扩展归属**：扩展 `loom_text` 的测量/字形接口，还是在 `loom_ui` 内实现 `UiText` 适配层？建议扩展 `loom_text` 的测量与按需字形，UI 只做布局与绘制命令。
-2. **文本输入 API**：修改 `Window` 增加文本事件，还是由 `loom_input` 提供？涉及核心契约时走 ADR。
+1. **文本扩展归属**：扩展 `loom-text` 的测量/字形接口，还是在 `loom-ui` 内实现 `UiText` 适配层？建议扩展 `loom-text` 的测量与按需字形，UI 只做布局与绘制命令。
+2. **文本输入 API**：修改 `Window` 增加文本事件，还是由 `loom-input` 提供？涉及核心契约时走 ADR。
 3. **首版裁剪**：只做 scissor，还是同时补 stencil？建议 scissor 先行。
 4. **主题 XML**：是否保留上游 XML 工作流？保留则 P5 引入 `tinyxml2`。
 5. **命名**：是否保留 `UI*` 前缀？建议保留（不重新设计）。
@@ -756,8 +756,8 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 ## 15. 迁移与兼容
 
 - `samples/ui_overlay` 是第一个迁移目标：删除示例内的 `toNdc`、quad 生成、逐元素材质/网格，改为 `UIManager` + 控件。
-- `samples/common/SampleHud.h` 保留为示例级 HUD，但不作为 `loom_ui` 的一部分；P2 后可改为基于 `UILabel`/`UIPanel` 的薄封装。
-- `samples/common/FreeTypeText.h` 继续作为 `loom_text` 的别名头；`loom_ui` 不依赖它。
+- `samples/common/SampleHud.h` 保留为示例级 HUD，但不作为 `loom-ui` 的一部分；P2 后可改为基于 `UILabel`/`UIPanel` 的薄封装。
+- `samples/common/FreeTypeText.h` 继续作为 `loom-text` 的别名头；`loom-ui` 不依赖它。
 - 不要求其它示例立即迁移；`LOOM_BUILD_UI=OFF` 时它们不受影响。
 
 ------
@@ -766,14 +766,14 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 
 实施时同步更新：
 
-- `10-LOOM-LIBRARY-STRUCTURE.md`：`loom_ui` 状态由“规划”改为“已存在（首个切片）”，补 `LOOM_BUILD_UI` 与依赖。
+- `10-LOOM-LIBRARY-STRUCTURE.md`：`loom-ui` 状态由“规划”改为“已存在（首个切片）”，补 `LOOM_BUILD_UI` 与依赖。
 - `TODO.md`：新增 UI 模块任务与文本/输入阻塞项。
-- `samples/README.md`：`ui_overlay` 改为 `loom_ui` 驱动；新增 `ui_gallery`（如有）。
+- `samples/README.md`：`ui_overlay` 改为 `loom-ui` 驱动；新增 `ui_gallery`（如有）。
 - `adr/`：文本输入 API、stencil、load-op 合成等涉及公开契约的决策。
-- `07-LOOM-DATA-CONTRACTS.md`：仅当修改 `Window` / 核心能力时回写；`loom_ui` 自身类型不进入核心契约。
+- `07-LOOM-DATA-CONTRACTS.md`：仅当修改 `Window` / 核心能力时回写；`loom-ui` 自身类型不进入核心契约。
 
 ------
 
 ## 17. 一句话总结
 
-**`loom_ui` 不是新的 UI 框架，而是 `uwe::ui` 在 Loom Vulkan 宿主上的移植**：保留 widget 树、布局、样式与交互语义，只替换渲染、事件、文本与资源四个宿主层。风险集中在文本测量与字符输入；只要这两项先行打通，其余控件可以按上游结构逐步、可测试地迁移。
+**`loom-ui` 不是新的 UI 框架，而是 `uwe::ui` 在 Loom Vulkan 宿主上的移植**：保留 widget 树、布局、样式与交互语义，只替换渲染、事件、文本与资源四个宿主层。风险集中在文本测量与字符输入；只要这两项先行打通，其余控件可以按上游结构逐步、可测试地迁移。

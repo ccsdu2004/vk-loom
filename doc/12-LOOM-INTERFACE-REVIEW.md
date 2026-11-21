@@ -113,7 +113,7 @@
    建议：把这些头移到 `src/internal/` 或 `src/device/`，只在实现和测试内部包含；公开头只保留前向声明。
 
 3. **`Error.h` 包含导入域错误码。**
-   `MeshFileNotFound`、`MeshImportFailed`、`TextureFileNotFound`、`TextureImportFailed` 属于辅助库 `loom_import` 的语义，却写在核心 `Error::Code` 中。核心因此"知道"导入格式的存在，违反 R1/R7 的边界方向。
+   `MeshFileNotFound`、`MeshImportFailed`、`TextureFileNotFound`、`TextureImportFailed` 属于辅助库 `loom-importer` 的语义，却写在核心 `Error::Code` 中。核心因此"知道"导入格式的存在，违反 R1/R7 的边界方向。
    建议：核心保留与渲染机制相关的错误码；导入错误使用独立的辅助错误码/错误域，或在 `Error` 中增加可扩展的 `domain` 字段，避免每次新增辅助库都修改核心枚举。
 
 4. **`Pipeline.h` 是空类。**
@@ -128,14 +128,14 @@
 
 | 模块 | 单一职责判断 | 主要问题 | 建议 |
 | --- | --- | --- | --- |
-| `loom_effex` | 较好 | `fullscreenQuad`/`createFullscreenMesh` 与 sampler 预设是两组小能力，但同属后处理基础 | 保持；扩展后再拆头 |
-| `loom_anim` | 较好 | 采样/混合是纯函数，职责清楚；但缺少目标索引越界、采样器为空等错误契约 | 增加 `validate`/`Expected` 或明确前置条件 |
-| `loom_input` | 偏差 | `ActionMap` 同时是绑定注册表、运行时查询器和 `Window` 适配器；`addAction` 返回可被后续插入失效的引用；导出类把 `std::vector` 放在头文件里 | 拆为 `ActionMap`（绑定）与 `ActionEvaluator`（状态求值）；返回 ID/指针需文档化稳定性；考虑 pimpl |
-| `loom_scene` | 偏宽 | `Scene` 同时做实体生命周期、层级、组件存储、变换传播、可见性过滤、`RenderItem` 提取 | 保留 `Scene` 作为存储门面，把变换传播与提取做成独立系统/自由函数；`setParent` 增加环检测 |
-| `loom_text` | 偏宽 | `FontAtlas::load` 同时做 FreeType 初始化、字体打开、图集分配、字形栅格化、预加载；`TextRenderer` 同时做布局、顶点生成、GPU 上传、绘制 | 拆出纯 CPU 的 `TextLayout`/`GlyphAtlasBuilder` 与 GPU 侧的 `TextRenderer`；`load` 需要可重复调用和失败清理 |
-| `loom_world` | 偏宽 | `Terrain.h` 同时包含高度场、地形分块、立方球、patch mesh 四组能力；`World` 同时持有高度场和场景并转发提取 | 按 `HeightField`、`TerrainMesh`、`CubeSphere` 拆头；`World` 作为组合门面可以保留，但不要继续加职责 |
-| `loom_manipulator` | 偏宽 | `Manipulator` 同时做命中测试、拖拽状态机、增量计算；`rayFromScreen`/`applyDelta` 是自由函数 | 先保留首个切片；后续可拆 `HitTester` 与 `DragController` |
-| `loom_import` | 偏差 | `Gltf.h` 同时提供简单网格导入、材质场景导入、节点场景图导入，且两套场景数据重复字段 | 按 `GltfMesh` / `GltfScene` / `GltfSceneGraph` 拆头，或共享一个 `GltfAsset` 组合结构 |
+| `loom-effex` | 较好 | `fullscreenQuad`/`createFullscreenMesh` 与 sampler 预设是两组小能力，但同属后处理基础 | 保持；扩展后再拆头 |
+| `loom-animation` | 较好 | 采样/混合是纯函数，职责清楚；但缺少目标索引越界、采样器为空等错误契约 | 增加 `validate`/`Expected` 或明确前置条件 |
+| `loom-input` | 偏差 | `ActionMap` 同时是绑定注册表、运行时查询器和 `Window` 适配器；`addAction` 返回可被后续插入失效的引用；导出类把 `std::vector` 放在头文件里 | 拆为 `ActionMap`（绑定）与 `ActionEvaluator`（状态求值）；返回 ID/指针需文档化稳定性；考虑 pimpl |
+| `loom-scene` | 偏宽 | `Scene` 同时做实体生命周期、层级、组件存储、变换传播、可见性过滤、`RenderItem` 提取 | 保留 `Scene` 作为存储门面，把变换传播与提取做成独立系统/自由函数；`setParent` 增加环检测 |
+| `loom-text` | 偏宽 | `FontAtlas::load` 同时做 FreeType 初始化、字体打开、图集分配、字形栅格化、预加载；`TextRenderer` 同时做布局、顶点生成、GPU 上传、绘制 | 拆出纯 CPU 的 `TextLayout`/`GlyphAtlasBuilder` 与 GPU 侧的 `TextRenderer`；`load` 需要可重复调用和失败清理 |
+| `loom-world` | 偏宽 | `Terrain.h` 同时包含高度场、地形分块、立方球、patch mesh 四组能力；`World` 同时持有高度场和场景并转发提取 | 按 `HeightField`、`TerrainMesh`、`CubeSphere` 拆头；`World` 作为组合门面可以保留，但不要继续加职责 |
+| `loom-manipulator` | 偏宽 | `Manipulator` 同时做命中测试、拖拽状态机、增量计算；`rayFromScreen`/`applyDelta` 是自由函数 | 先保留首个切片；后续可拆 `HitTester` 与 `DragController` |
+| `loom-importer` | 偏差 | `Gltf.h` 同时提供简单网格导入、材质场景导入、节点场景图导入，且两套场景数据重复字段 | 按 `GltfMesh` / `GltfScene` / `GltfSceneGraph` 拆头，或共享一个 `GltfAsset` 组合结构 |
 
 ------
 

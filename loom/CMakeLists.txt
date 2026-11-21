@@ -1,0 +1,75 @@
+add_library(loom ${LOOM_LIBRARY_TYPE}
+    src/platform/WindowGlfw.cpp
+    src/Camera.cpp
+    src/resource/BoundingBox.cpp
+    src/resource/MeshData.cpp
+    src/resource/BuiltinMeshes.cpp
+    src/resource/DeletionQueue.cpp
+    src/resource/ExternalSemaphore.cpp
+    src/resource/FrameContext.cpp
+    src/resource/Material.cpp
+    src/resource/Mesh.cpp
+    src/resource/ResourceHandle.cpp
+    src/resource/ResourceManager.cpp
+    src/policy/SyncPolicies.cpp
+    src/policy/LifetimePolicies.cpp
+    src/policy/CullPolicies.cpp
+    src/policy/SubmitPolicies.cpp
+    src/policy/BackendPolicies.cpp
+    src/policy/AllocatorPolicies.cpp
+    src/policy/CommandPoolPolicies.cpp
+    src/policy/PresentPolicies.cpp
+    src/Profile.cpp
+    src/RenderGraph.cpp
+    src/graph/GraphDiagnostics.cpp
+    src/graph/GraphValidator.cpp
+    src/graph/PassExecutor.cpp
+)
+
+if(LOOM_VULKAN_FOUND)
+    target_sources(loom PRIVATE
+        src/Renderer.cpp
+        src/device/VulkanCommandBuffer.cpp
+        src/device/VulkanComputePipeline.cpp
+        src/device/VulkanContext.cpp
+        src/device/VulkanGpuDriven.cpp
+        src/device/VulkanGraphBackend.cpp
+        src/device/VulkanMaterial.cpp
+        src/device/VulkanPipelineCache.cpp
+        src/device/RendererResourceService.cpp
+        src/device/TextureService.cpp
+    )
+    if(LOOM_VULKAN_VALIDATION)
+        target_compile_definitions(
+            loom PRIVATE
+            $<$<CONFIG:Debug>:LOOM_VULKAN_VALIDATION_ENABLED>
+        )
+    endif()
+    if(LOOM_VMA_FOUND)
+        target_compile_definitions(loom PRIVATE LOOM_VMA_FOUND)
+        target_link_libraries(loom PRIVATE loom::vma)
+    endif()
+endif()
+
+add_library(loom::loom ALIAS loom)
+set_target_properties(
+    loom PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    WINDOWS_EXPORT_ALL_SYMBOLS ON
+)
+
+target_compile_features(loom PUBLIC cxx_std_20)
+target_include_directories(
+    loom PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+)
+target_include_directories(loom PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/private
+)
+find_package(Threads REQUIRED)
+target_link_libraries(loom PUBLIC loom::glm Threads::Threads)
+target_link_libraries(loom PRIVATE loom::glfw)
+if(LOOM_VULKAN_FOUND)
+    target_link_libraries(loom PRIVATE Vulkan::Vulkan)
+endif()

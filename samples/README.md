@@ -39,8 +39,8 @@
 | `gpu_profiler` | 分 pass GPU 时间叠加显示与 CSV 导出 | `FrameContext::gpuPassTimings`、`gpuFrameTimeSeconds`、`--export` | 多 pass 计时由 frame context 提供；导出是可选工具输出 |
 | `gpu_particles` | compute 更新粒子 storage buffer，indirect draw 消费 | compute dispatch、particle storage buffer、indirect 参数缓冲、billboard shader | 粒子状态在 GPU 上；实例与 draw 参数由 compute 生成 |
 | `shader_hot_reload` | 监听 GLSL 文件变化，运行时重编译并重建 pipeline | `glslangValidator`、文件 mtime、`createMaterial` 重建 | 热重载是工具链能力；场景材质只替换 pipeline |
-| `manipulator_demo` | `loom_scene` + `loom_input` + `loom_manipulator`：`--world cube/terrain/sphere` 选择立方体、heightfield 地形或 cube-sphere 主体，1-5 切换平移/旋转/缩放/自由移动/均匀缩放 | `Scene`、`World`（heightfield / cube-sphere）、`ActionMap`、`Manipulator`、`rayFromScreen`、`applyDelta` | 场景、输入与操纵器解耦；示例只负责桥接与绘制 |
-| `earth` | 程序化地球纹理 + cube-sphere 球体光照；左键拖拽旋转、右键拖拽均匀缩放 | `buildCubeSphere`、程序化 RGBA 纹理、`loom_scene`、`Manipulator`、`SampleHud` | 地球是 cube-sphere 网格 + 纹理；操纵器只修改相机侧场景变换 |
+| `manipulator_demo` | `loom-scene` + `loom-input` + `loom-manipulator`：`--world cube/terrain/sphere` 选择立方体、heightfield 地形或 cube-sphere 主体，1-5 切换平移/旋转/缩放/自由移动/均匀缩放 | `Scene`、`World`（heightfield / cube-sphere）、`ActionMap`、`Manipulator`、`rayFromScreen`、`applyDelta` | 场景、输入与操纵器解耦；示例只负责桥接与绘制 |
+| `earth` | 程序化地球纹理 + cube-sphere 球体光照；左键拖拽旋转、右键拖拽均匀缩放 | `buildCubeSphere`、程序化 RGBA 纹理、`loom-scene`、`Manipulator`、`SampleHud` | 地球是 cube-sphere 网格 + 纹理；操纵器只修改相机侧场景变换 |
 | `fxaa` | 亮度边缘检测 + 方向模糊 | 离屏颜色、全屏 FXAA shader | FXAA 只处理最终颜色；场景 pass 不变 |
 | `toon_model` | 卡通分层光照 | 单个 `MaterialDesc`、world-space normal、binding 1/2 | 风格化在 shader 内完成，不扩展材质 API |
 | `instancing` | per-instance 顶点流与 `drawIndexedInstanced` | `MaterialDesc::instance_layout`、`Renderer::createBuffer`、`Renderer::drawInstanced` | 实例布局是材质契约；实例数据来自 buffer 而非逐 draw uniform |
@@ -90,7 +90,7 @@
 | `descriptor_indexing` | runtime sampler array + 非均匀索引 + 逐元素 sampler | `ImageViewDesc::runtime_array` / `element_samplers`、`DeviceCapabilities::runtime_descriptor_array` | descriptor 能力显式门控；不支持时回退固定数组 |
 
 使用 `importObj` / `importGLTF` / `importTexture` / `importKTX` 的示例需要
-`#include <loom/LoomImport.h>` 并链接 `loom::import`；`Loom.h` 不再聚合 importer。
+`#include <loom/LoomImport.h>` 并链接 `loom::importer`；`Loom.h` 不再聚合 importer。
 
 ## 运行
 

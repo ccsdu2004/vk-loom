@@ -22,7 +22,7 @@ Loom 的第三方依赖层。目标是让 `add_subdirectory(loom)` 的使用者�
 
 `loom::third_party` 聚合以上依赖，供 `samples/` 与 `test/` 使用。核心 `loom` 只公开
 `loom::glm` 与 `Threads`，GLFW / Vulkan / VMA 以 PRIVATE 方式链接；
-`loom::import` 独立承载 importer，并 PRIVATE 链接 tinygltf / stb_image / ktx /
+`loom::importer` 独立承载 importer，并 PRIVATE 链接 tinygltf / stb_image / ktx /
 tinyobjloader。`loom::gtest` 只供 `test/` 使用，链接 `GTest::gtest` 与
 `GTest::gtest_main`，不进入 `loom::third_party`。`loom::cli11` 只被 `samples/` 使用。
 `loom::entt` 是独立 header-only target，预留给 `loom_scene`，不进入核心或

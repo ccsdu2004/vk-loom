@@ -338,7 +338,7 @@ MeshData makePrimitive(PrimitiveType type);
 - `makePrimitive` 按 `PrimitiveType` 统一分发到上述构造器；`Cube` 使用 `makeCube`，默认带 UV；类型无关选项会被忽略。
 - `makePlane` / `makeCircle` / `makeSphere` / `makeCylinder` / `makeCone` 默认输出 `position(0)` / `normal(1)` / `texcoord(2)` 布局，带索引；`with_normals` / `with_texcoords` 可按需裁剪属性。
 - 选项结构体可扩展；半径/尺寸/分段非法时返回空 `MeshData`（`layout.attributes` 为空）。
-- `builtin::` 命名空间只提供示例/测试友好的基础几何，不替代完整资源导入；复杂资产仍走 `loom::import`。
+- `builtin::` 命名空间只提供示例/测试友好的基础几何，不替代完整资源导入；复杂资产仍走 `loom-importer`。
 
 ### 1.7 `importObj`
 

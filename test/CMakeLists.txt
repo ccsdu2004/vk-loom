@@ -2,7 +2,7 @@ include(GoogleTest)
 
 # Contract tests may inspect internal headers; keep them out of the public
 # include tree.
-include_directories(${CMAKE_SOURCE_DIR}/src/private)
+include_directories(${CMAKE_SOURCE_DIR}/loom/src/private)
 
 add_executable(window_contract contract/WindowContract.cpp)
 target_link_libraries(window_contract PRIVATE loom::loom loom::glfw loom::gtest)
@@ -53,13 +53,13 @@ if(LOOM_BUILD_INPUT AND LOOM_BUILD_ANIM AND LOOM_BUILD_SCENE)
     add_executable(library_contract contract/LibraryContract.cpp)
     target_link_libraries(
         library_contract PRIVATE
-        loom::input loom::anim loom::scene loom::gtest
+        loom::input loom::animation loom::scene loom::gtest
     )
     gtest_discover_tests(library_contract)
 endif()
 
 add_executable(data_contract contract/DataContract.cpp)
-target_link_libraries(data_contract PRIVATE loom::loom loom::import loom::gtest)
+target_link_libraries(data_contract PRIVATE loom::loom loom::importer loom::gtest)
 target_compile_definitions(
     data_contract PRIVATE
     LOOM_TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
@@ -137,7 +137,7 @@ if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
     target_link_libraries(ui_golden PRIVATE loom::ui loom::loom loom::cli11)
     target_compile_definitions(
         ui_golden PRIVATE
-        LOOM_UI_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/src/shaders/loom_ui"
+        LOOM_UI_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
     )
 
     find_package(Python3 COMPONENTS Interpreter QUIET)
