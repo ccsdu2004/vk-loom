@@ -1,0 +1,14 @@
+* text=auto
+
+*.spv binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ktx binary
+*.ktx2 binary
+*.ppm binary
+*.ttf binary
+*.otf binary
+*.obj binary
+*.gltf text eol=lf
+*.glb binary
