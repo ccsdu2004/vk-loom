@@ -857,7 +857,6 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         if (!context) {
             return;
         }
-        (void)context->waitIdle();
         const VkDevice device = context->device();
         for (const MaterialUniformBuffer& uniform : uniform_buffers) {
             BufferAllocation allocation;

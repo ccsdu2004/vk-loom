@@ -162,8 +162,6 @@ Material::~Material() = default;
 
 Material::Material(Material&&) noexcept = default;
 
-Material& Material::operator=(Material&&) noexcept = default;
-
 Expected<void, Error> Material::setTexture(uint32_t binding,
                                            TextureHandle texture) {
     if (impl_ == nullptr) {

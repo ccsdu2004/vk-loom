@@ -20,18 +20,21 @@ TextureOwner adoptTexture(const std::shared_ptr<VulkanContext>& context,
                           const std::shared_ptr<ResourceManager>& manager,
                           std::unique_ptr<Texture> texture,
                           ImageAllocation allocation,
-                          VkImageView view) {
+                          VkImageView view, uint64_t async_token = 0) {
     texture->setNativeView(reinterpret_cast<void*>(view));
     texture->setNativeImage(reinterpret_cast<void*>(allocation.image));
 
     std::weak_ptr<VulkanContext> weak_context = context;
-    texture->setDestroy([weak_context, allocation, view]() mutable {
-        if (auto locked = weak_context.lock()) {
-            (void)locked->waitIdle();
-            vkDestroyImageView(locked->device(), view, nullptr);
-            locked->destroyImage(allocation);
-        }
-    });
+    texture->setDestroy(
+        [weak_context, allocation, view, async_token]() mutable {
+            if (auto locked = weak_context.lock()) {
+                if (async_token != 0) {
+                    (void)locked->waitAsync(async_token);
+                }
+                vkDestroyImageView(locked->device(), view, nullptr);
+                locked->destroyImage(allocation);
+            }
+        });
     return manager->adopt(texture.release());
 }
 
@@ -187,7 +190,7 @@ Expected<TextureOwner, Error> TextureService::createTextureAsync(
     texture->setDesc(resolved);
     token = *token_result;
     return adoptTexture(context_, resource_manager_, std::move(texture),
-                        *image, view);
+                        *image, view, *token_result);
 }
 
 Expected<TextureOwner, Error> TextureService::copyTexture(

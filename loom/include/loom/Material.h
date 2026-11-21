@@ -249,7 +249,9 @@ public:
     ~Material();
 
     Material(Material&&) noexcept;
-    Material& operator=(Material&&) noexcept;
+    // Move assignment would destroy an existing GPU-backed Impl outside the
+    // renderer's deletion queue; it is intentionally disabled.
+    Material& operator=(Material&&) noexcept = delete;
 
     Material(const Material&) = delete;
     Material& operator=(const Material&) = delete;

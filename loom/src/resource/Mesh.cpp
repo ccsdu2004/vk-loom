@@ -30,8 +30,6 @@ Mesh::~Mesh() = default;
 
 Mesh::Mesh(Mesh&&) noexcept = default;
 
-Mesh& Mesh::operator=(Mesh&&) noexcept = default;
-
 const BoundingBox& Mesh::localBounds() const noexcept {
     static const BoundingBox empty;
     return impl_ != nullptr ? impl_->local_bounds : empty;

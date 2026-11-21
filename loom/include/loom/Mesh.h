@@ -17,7 +17,9 @@ public:
     ~Mesh();
 
     Mesh(Mesh&&) noexcept;
-    Mesh& operator=(Mesh&&) noexcept;
+    // Move assignment would destroy an existing GPU-backed Impl outside the
+    // renderer's deletion queue; it is intentionally disabled.
+    Mesh& operator=(Mesh&&) noexcept = delete;
 
     Mesh(const Mesh&) = delete;
     Mesh& operator=(const Mesh&) = delete;

@@ -492,9 +492,6 @@ VkPipeline VulkanPipelineCache::getOrCreate(
 
 void VulkanPipelineCache::removeMaterial(const void* material_key) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (context_.device() != VK_NULL_HANDLE) {
-        vkDeviceWaitIdle(context_.device());
-    }
     for (auto it = pipelines_.begin(); it != pipelines_.end();) {
         if (std::get<0>(it->first) == material_key) {
             if (context_.device() != VK_NULL_HANDLE) {

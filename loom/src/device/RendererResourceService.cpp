@@ -85,7 +85,6 @@ Expected<MeshOwner, Error> RendererResourceService::createMesh(
     auto lifetime = std::make_shared<GpuResourceLifetime>();
     lifetime->destroy = [weak_context, vertex_buffer, index_buffer]() mutable {
         if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
             context->destroyBuffer(vertex_buffer);
             context->destroyBuffer(index_buffer);
         }
@@ -163,7 +162,6 @@ Expected<BufferOwner, Error> RendererResourceService::createBuffer(
     std::weak_ptr<VulkanContext> weak_context = context_;
     buffer->setDestroy([weak_context, stored]() mutable {
         if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
             context->destroyBuffer(stored);
         }
     });
@@ -256,9 +254,11 @@ Expected<BufferOwner, Error> RendererResourceService::uploadBufferAsync(
 
     BufferAllocation stored = *destination;
     std::weak_ptr<VulkanContext> weak_context = context_;
-    buffer->setDestroy([weak_context, stored]() mutable {
+    buffer->setDestroy([weak_context, stored, submitted_token]() mutable {
         if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
+            if (submitted_token != 0) {
+                (void)context->waitAsync(submitted_token);
+            }
             context->destroyBuffer(stored);
         }
     });
@@ -326,7 +326,6 @@ RendererResourceService::createRecordedCommands() {
     std::weak_ptr<VulkanContext> weak_context = context_;
     commands->setDestroy([weak_context, pool]() {
         if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
             vkDestroyCommandPool(context->device(), pool, nullptr);
         }
     });
@@ -408,7 +407,6 @@ Expected<BufferViewOwner, Error> RendererResourceService::createBufferView(
     std::weak_ptr<VulkanContext> weak_context = context_;
     buffer_view->setDestroy([weak_context, view]() {
         if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
             vkDestroyBufferView(context->device(), view, nullptr);
         }
     });
@@ -463,7 +461,6 @@ Expected<QueryPoolOwner, Error> RendererResourceService::createQueryPool(
     std::weak_ptr<VulkanContext> weak_context = context_;
     pool->setDestroy([weak_context, query_pool]() {
         if (auto context = weak_context.lock()) {
-            (void)context->waitIdle();
             vkDestroyQueryPool(context->device(), query_pool, nullptr);
         }
     });
