@@ -31,3 +31,12 @@ TEST(FrameContext, MissingFrameParamsReturnsDefault) {
 
     EXPECT_FLOAT_EQ(frame.frameParams().time_seconds, 0.0f);
 }
+
+TEST(FrameContext, IncompleteStateReportsInvalid) {
+    loom::detail::FrameContextState state;
+    const loom::FrameContext frame =
+        loom::detail::ResourceFactory::makeFrameContext(state);
+
+    EXPECT_FALSE(frame.isValid());
+    EXPECT_FALSE(static_cast<bool>(frame));
+}

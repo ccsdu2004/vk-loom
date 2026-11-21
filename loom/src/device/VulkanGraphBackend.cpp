@@ -21,6 +21,26 @@ VkAttachmentLoadOp toVkLoadOp(LoadOp op) noexcept {
                               : VK_ATTACHMENT_LOAD_OP_CLEAR;
 }
 
+// Graph resources may be touched by graphics, compute and transfer queues.
+// Declare concurrent sharing across the distinct families so cross-queue access
+// is valid without explicit ownership transfers.
+std::vector<uint32_t> graphQueueFamilies(const VulkanContext& context) {
+    std::vector<uint32_t> families;
+    const auto add = [&families](uint32_t family) {
+        if (std::find(families.begin(), families.end(), family) ==
+            families.end()) {
+            families.push_back(family);
+        }
+    };
+    add(context.graphicsQueueFamily());
+    add(context.computeQueueFamily());
+    add(context.transferQueueFamily());
+    if (families.size() <= 1) {
+        return {};
+    }
+    return families;
+}
+
 VkImageLayout layoutFor(GraphResourceUsage usage,
                         VkImageAspectFlags aspect) noexcept {
     switch (usage) {
@@ -114,12 +134,11 @@ VulkanGraphBackend::~VulkanGraphBackend() {
     }
     destroyFramebuffers();
     destroyMultiFramebuffers();
-    if (cached_multi_render_pass_ != VK_NULL_HANDLE) {
-        vkDestroyRenderPass(context_.device(), cached_multi_render_pass_,
-                            nullptr);
-        cached_multi_render_pass_ = VK_NULL_HANDLE;
+    for (auto& [key, render_pass] : multi_render_passes_) {
+        (void)key;
+        vkDestroyRenderPass(context_.device(), render_pass, nullptr);
     }
-    cached_multi_signature_.clear();
+    multi_render_passes_.clear();
     for (auto& [token, texture] : textures_) {
         if (token != nullptr) {
             static_cast<Texture*>(const_cast<void*>(token))
@@ -253,8 +272,9 @@ bool VulkanGraphBackend::createTexture(const void* token,
     if (desc.storage_image) {
         usage |= VK_IMAGE_USAGE_STORAGE_BIT;
     }
+    const std::vector<uint32_t> sharing = graphQueueFamilies(context_);
     auto image = context_.createImage(width, height, 1, mip_levels,
-                                      array_layers, format, usage);
+                                      array_layers, format, usage, sharing);
     if (!image) {
         return false;
     }
@@ -312,11 +332,13 @@ bool VulkanGraphBackend::createDepth(const void* token,
         data.aspect |= VK_IMAGE_ASPECT_STENCIL_BIT;
     }
 
+    const std::vector<uint32_t> sharing = graphQueueFamilies(context_);
     auto image = context_.createImage(
         width, height, 1, 1, 1, format,
         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
             VK_IMAGE_USAGE_SAMPLED_BIT |
-            VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        sharing);
     if (!image) {
         return false;
     }
@@ -376,11 +398,13 @@ bool VulkanGraphBackend::createBuffer(const void* token,
                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)
             : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
 
+    const std::vector<uint32_t> sharing = graphQueueFamilies(context_);
     auto allocation =
-        context_.createBuffer(desc.size_bytes, requested, properties);
+        context_.createBuffer(desc.size_bytes, requested, properties, sharing);
     if (!allocation && host_visible) {
         allocation = context_.createBuffer(
-            desc.size_bytes, requested, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            desc.size_bytes, requested, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+            sharing);
     }
     if (!allocation) {
         return false;
@@ -1068,53 +1092,49 @@ bool VulkanGraphBackend::beginMultiPass(
         dependencies.push_back(dependency);
     }
 
-    std::vector<const void*> signature;
-    signature.reserve(subpasses.size() * 4 + color_attachments.size() * 2 + 3);
+    // Render-pass compatibility depends on formats, load ops and subpass
+    // topology, not on the concrete resource tokens. Keeping one cache entry
+    // per distinct signature lets multiple multi-subpass passes coexist while a
+    // frame is being recorded, instead of destroying an in-use render pass.
+    std::vector<uint64_t> pass_key;
+    pass_key.reserve(subpasses.size() * 6 + color_attachments.size() * 2 + 4);
+    const auto push_key = [&pass_key](uint64_t value) {
+        pass_key.push_back(value);
+    };
+    push_key(color_attachments.size());
     for (const ColorAttachment& color : color_attachments) {
-        signature.push_back(reinterpret_cast<const void*>(
-            static_cast<uintptr_t>(color.format) + 1));
-        signature.push_back(reinterpret_cast<const void*>(
-            static_cast<uintptr_t>(color.load_op) + 1));
+        push_key(static_cast<uint64_t>(color.format));
+        push_key(static_cast<uint64_t>(color.load_op));
     }
-    for (const SubpassBeginInfo& info : subpasses) {
-        signature.push_back(
-            info.swapchain ? reinterpret_cast<const void*>(uintptr_t{1})
-                           : nullptr);
-        signature.push_back(reinterpret_cast<const void*>(
-            static_cast<uintptr_t>(info.color_load_op) + 1));
-        signature.push_back(reinterpret_cast<const void*>(
-            static_cast<uintptr_t>(info.depth_load_op) + 1));
-        for (const void* color : info.colors) {
-            signature.push_back(color);
+    push_key(static_cast<uint64_t>(depth_format));
+    push_key(static_cast<uint64_t>(
+        depth_view != VK_NULL_HANDLE ? toVkLoadOp(subpasses.front().depth_load_op)
+                                     : VK_ATTACHMENT_LOAD_OP_CLEAR));
+    push_key(subpasses.size());
+    for (size_t index = 0; index < subpasses.size(); ++index) {
+        const SubpassBeginInfo& info = subpasses[index];
+        push_key(info.swapchain ? 1 : 0);
+        push_key(static_cast<uint64_t>(info.color_load_op));
+        push_key(static_cast<uint64_t>(info.depth_load_op));
+        push_key(subpass_colors[index].size());
+        for (uint32_t attachment : subpass_colors[index]) {
+            push_key(attachment);
         }
-        signature.push_back(nullptr);
-        for (const void* input : info.inputs) {
-            signature.push_back(input);
+        push_key(subpass_inputs[index].size());
+        for (uint32_t attachment : subpass_inputs[index]) {
+            push_key(attachment);
         }
-        signature.push_back(nullptr);
     }
-    signature.push_back(depth_token);
-    signature.push_back(reinterpret_cast<const void*>(
-        static_cast<uintptr_t>(depth_format) + 1));
-    signature.push_back(reinterpret_cast<const void*>(
-        static_cast<uintptr_t>(depth_view != VK_NULL_HANDLE
-                                   ? subpasses.front().depth_load_op
-                                   : LoadOp::Clear) +
-        1));
+    push_key(external_inputs.size());
+    for (const ExternalInput& input : external_inputs) {
+        push_key(static_cast<uint64_t>(input.format));
+    }
 
-    VkRenderPass render_pass = cached_multi_render_pass_;
-    const bool reuse = render_pass != VK_NULL_HANDLE &&
-                       cached_multi_signature_ == signature;
-    if (!reuse) {
-        if (cached_multi_render_pass_ != VK_NULL_HANDLE) {
-            vkDeviceWaitIdle(context_.device());
-            destroyMultiFramebuffers();
-            vkDestroyRenderPass(context_.device(),
-                                cached_multi_render_pass_, nullptr);
-            cached_multi_render_pass_ = VK_NULL_HANDLE;
-            cached_multi_signature_.clear();
-        }
-
+    VkRenderPass render_pass = VK_NULL_HANDLE;
+    auto cached_pass = multi_render_passes_.find(pass_key);
+    if (cached_pass != multi_render_passes_.end()) {
+        render_pass = cached_pass->second;
+    } else {
         VkRenderPassCreateInfo pass_info{};
         pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
         pass_info.attachmentCount =
@@ -1128,13 +1148,11 @@ bool VulkanGraphBackend::beginMultiPass(
             static_cast<uint32_t>(dependencies.size());
         pass_info.pDependencies = dependencies.data();
 
-        render_pass = VK_NULL_HANDLE;
         if (vkCreateRenderPass(context_.device(), &pass_info, nullptr,
                                &render_pass) != VK_SUCCESS) {
             return false;
         }
-        cached_multi_render_pass_ = render_pass;
-        cached_multi_signature_ = signature;
+        multi_render_passes_.emplace(std::move(pass_key), render_pass);
     }
 
     std::vector<VkImageView> framebuffer_attachments;
@@ -1359,14 +1377,13 @@ void VulkanGraphBackend::preparePresent(CommandBuffer& command_buffer,
 }
 
 void VulkanGraphBackend::onSwapchainRecreated() {
+    // Framebuffers reference swapchain image views and must be rebuilt. The
+    // format-based multi-subpass render passes remain valid.
+    if (context_.device() != VK_NULL_HANDLE) {
+        vkDeviceWaitIdle(context_.device());
+    }
     destroyFramebuffers();
     destroyMultiFramebuffers();
-    if (cached_multi_render_pass_ != VK_NULL_HANDLE) {
-        vkDestroyRenderPass(context_.device(), cached_multi_render_pass_,
-                            nullptr);
-        cached_multi_render_pass_ = VK_NULL_HANDLE;
-    }
-    cached_multi_signature_.clear();
     swapchain_layouts_.assign(context_.imageCount(),
                               VK_IMAGE_LAYOUT_UNDEFINED);
     current_image_ = 0;

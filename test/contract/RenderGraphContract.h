@@ -459,6 +459,42 @@ TEST(RenderGraph, StorageWriteOrdersReadersDeclaredBeforeWriter) {
     EXPECT_EQ(order[1], 1);
 }
 
+TEST(RenderGraph, AsyncComputeRejectsSameFrameGraphicsDependency) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    graph.setRequireSwapchain(false);
+
+    loom::TextureHandle shared;
+    graph.addPass("graphics", [&](loom::PassBuilder& builder) {
+        shared = builder.createTexture("shared", {});
+        builder.write(loom::ResourceHandle{shared});
+    });
+    graph.addPass("async", [&](loom::PassBuilder& builder) {
+        builder.setComputeQueue();
+        builder.read(loom::ResourceHandle{shared});
+    });
+
+    EXPECT_FALSE(graph.compile());
+}
+
+TEST(RenderGraph, AsyncComputeCanFeedGraphics) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    graph.setRequireSwapchain(false);
+
+    loom::TextureHandle storage;
+    graph.addPass("async", [&](loom::PassBuilder& builder) {
+        storage = builder.createTexture("storage", {});
+        builder.writeStorage(loom::ResourceHandle{storage});
+        builder.setComputeQueue();
+    });
+    graph.addPass("graphics", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{storage});
+    });
+
+    EXPECT_TRUE(graph.compile());
+}
+
 TEST(RenderGraph, ModifyBetweenFramesTriggersRecompile) {
     CountingSubmitPolicy policy;
     auto graph = makeGraph(policy);

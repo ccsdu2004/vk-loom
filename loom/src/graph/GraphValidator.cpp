@@ -90,6 +90,26 @@ bool GraphValidator::validate(RenderGraph::Impl& graph) {
         }
     }
 
+    // Async compute passes are submitted outside the graphics command buffer
+    // and only synchronize compute -> graphics. A same-frame dependency on a
+    // graphics pass would require a graphics -> compute wait, so reject it and
+    // require such data to come from a previous frame.
+    for (uint32_t pass_index = 0; pass_index < graph.passes.size();
+         ++pass_index) {
+        const RenderGraph::Impl::Pass& pass = graph.passes[pass_index];
+        if (!pass.compute_queue) {
+            continue;
+        }
+        for (uint32_t dependency : pass.dependencies) {
+            if (!graph.passes[dependency].compute_queue) {
+                return fail("async compute pass '" + pass.name +
+                            "' depends on graphics pass '" +
+                            graph.passes[dependency].name +
+                            "'; async passes may only use previous-frame data");
+            }
+        }
+    }
+
     std::set<uint32_t> ready;
     for (uint32_t pass_index = 0; pass_index < graph.passes.size();
          ++pass_index) {

@@ -11,6 +11,11 @@ namespace loom {
 FrameContext::FrameContext(detail::FrameContextState* state) noexcept
     : state_(state) {}
 
+bool FrameContext::isValid() const noexcept {
+    return state_ != nullptr && state_->command_buffer != nullptr &&
+           state_->deletion_queue != nullptr;
+}
+
 uint64_t FrameContext::timelineValue() const noexcept {
     return state_ != nullptr ? state_->timeline_value : 0;
 }
@@ -42,12 +47,12 @@ std::span<const GpuPassTiming> FrameContext::gpuPassTimings() const noexcept {
 }
 
 CommandBuffer& FrameContext::commandBuffer() const noexcept {
-    assert(state_ != nullptr && state_->command_buffer != nullptr);
+    assert(isValid());
     return *state_->command_buffer;
 }
 
 DeletionQueue& FrameContext::deletionQueue() const noexcept {
-    assert(state_ != nullptr && state_->deletion_queue != nullptr);
+    assert(isValid());
     return *state_->deletion_queue;
 }
 

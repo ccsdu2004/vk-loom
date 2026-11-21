@@ -115,16 +115,9 @@ private:
     VkFramebuffer multi_subpass_framebuffer_ = VK_NULL_HANDLE;
     uint32_t     multi_subpass_index_ = 0;
     std::vector<std::vector<VkFormat>> multi_subpass_color_formats_;
-    VkRenderPass cached_multi_render_pass_ = VK_NULL_HANDLE;
-    VkFramebuffer cached_multi_framebuffer_ = VK_NULL_HANDLE;
-    std::vector<const void*> cached_multi_signature_;
-    struct RetiredMultiPass {
-        VkRenderPass  render_pass = VK_NULL_HANDLE;
-        VkFramebuffer framebuffer = VK_NULL_HANDLE;
-        uint64_t      frame = 0;
-    };
-    std::vector<RetiredMultiPass> retired_multi_passes_;
-    uint64_t frame_counter_ = 0;
+    // Multi-subpass render passes are keyed by format/load-op/topology (not by
+    // resource tokens) so distinct passes can coexist within one frame.
+    std::map<std::vector<uint64_t>, VkRenderPass> multi_render_passes_;
     std::vector<VkImageLayout> swapchain_layouts_;
     uint32_t current_image_ = 0;
     bool     rendering_active_ = false;

@@ -706,6 +706,10 @@ struct Renderer::Impl {
         frame_state.deletion_queue = nullptr;
         frame_state.frame_params = nullptr;
         frame_state.gpu_pass_timings = nullptr;
+        frame_state.timeline_value = 0;
+        frame_state.swapchain_image_index = 0;
+        frame_state.frame_index = 0;
+        frame_state.elapsed_time = 0.0f;
         items.clear();
         in_frame = false;
     }

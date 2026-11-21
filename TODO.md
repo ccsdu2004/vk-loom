@@ -401,9 +401,9 @@
 - [x] uniform 切片环：按帧槽分区（`kMaterialFrameSlots`），每个槽独立 cursor；缓冲区扩为 `kUniformBufferSlices * kMaterialFrameSlots`，跨帧复用前由 fence 等待保证安全（`VulkanMaterial.cpp`、`VulkanCommandBuffer.cpp`、`VulkanContext`）
 - [x] 延迟删除按 GPU 完成推进：复用帧槽前等待 fence/timeline 后更新 `completed_retire_value`，`collectGarbage` 使用该 watermark；新增 `DeferredDeletionWaitsForFrameCompletion` 测试（`Renderer.cpp`）
 - [x] 移除资源销毁回调中的 `vkDeviceWaitIdle`：`Mesh` / `Material` 禁用 move 赋值以避免绕过删除队列；异步 buffer/texture 在销毁时等待其上传 token；其余销毁（mesh/buffer/texture/material/buffer view/query pool/recorded commands/pipeline cache）依赖已完成帧 watermark（`RendererResourceService.cpp`、`TextureService.cpp`、`VulkanMaterial.cpp`、`VulkanPipelineCache.cpp`）
-- [ ] 异步 compute 依赖：`submitAsync` 无 graphics→compute wait；跨队列访问 exclusive graph 资源缺少 ownership transfer（`VulkanContext.cpp`、`Renderer.cpp`）
-- [ ] 多 subpass 生命周期：`beginMultiPass` 在录制期销毁仍在用的 render pass/framebuffer；启用 `retired_multi_passes_` 或按签名保留（`VulkanGraphBackend.cpp`）
-- [ ] `FrameContext` 有效性：`beginFrame()` 失败返回 `FrameContext(nullptr)`，无 `valid()`，Release 下 `commandBuffer()/deletionQueue()` 空指针；改为 `Expected` 或显式检查（`Renderer.cpp`、`FrameContext.cpp`）
+- [x] 异步 compute 依赖：graph 资源改为在 graphics/compute/transfer 队列族间 concurrent sharing；`GraphValidator` 拒绝“async 依赖同帧 graphics 输出”（要求改用上一帧数据），保留 async→graphics 单向同步；新增正/反两个编译期测试（`VulkanGraphBackend.cpp`、`GraphValidator.cpp`）
+- [x] 多 subpass 生命周期：`beginMultiPass` 不再在录制期销毁 render pass/framebuffer；改为按“格式 + load op + subpass 拓扑”缓存多套 render pass，帧内不同签名的 multi pass 共存；swapchain 重建只重建 framebuffer 并先等待 idle；新增 `MultipleMultiSubpassPassesCoexistInFrame` 测试（`VulkanGraphBackend.cpp`）
+- [x] `FrameContext` 有效性：新增 `isValid()` / `operator bool`；`finalizeFrame` 重置全部字段；`samples/common/FrameLoop.h` 跳过无效帧；新增无效状态与帧后失效测试（`FrameContext.h/.cpp`、`Renderer.cpp`）
 - [x] `writeStorage()` 参与依赖图与环检测（`GraphValidator.cpp`、`GraphDiagnostics.cpp`）；新增“读者先声明”顺序测试
 - [ ] 屏障规划补齐 WAW/RAW：仅在 usage 变化时生成屏障，连续写/复用无依赖（`GraphInternal.h`）
 - [ ] 失败路径恢复：acquire 后失败泄漏 image/`image_available_`；submit 失败 fence 永久未 signal；新 swapchain 创建后失败仍保留 retired 句柄（`VulkanContext.cpp`、`SyncPolicies.cpp`）

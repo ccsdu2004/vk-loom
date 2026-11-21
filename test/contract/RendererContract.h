@@ -927,6 +927,120 @@ TEST(Renderer, MultiSubpassReadsPreviousSubpassOutput) {
     EXPECT_GT(static_cast<int>((*pixels)[center + 0]), 5);
 }
 
+TEST(Renderer, MultipleMultiSubpassPassesCoexistInFrame) {
+    ScopedEnvVar force_legacy("LOOM_FORCE_LEGACY_RENDER_PASS", "1");
+
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer multi subpass signatures",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    if (!renderer.capabilities().subpass_input) {
+        GTEST_SKIP() << "legacy subpass input is not available";
+    }
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+
+    const auto draw = [&](loom::CommandBuffer& command_buffer,
+                          const loom::FrameParams&) {
+        command_buffer.bindVertexBuffer(0, mesh->get()->vertexBuffer());
+        command_buffer.bindMaterial(material->view(),
+                                    mesh->get()->vertexLayout());
+        command_buffer.draw(3);
+    };
+
+    loom::TextureHandle first_output;
+    loom::TextureHandle second_output;
+    renderer.graph().clear();
+    renderer.graph().addPass("multi_unorm", [&](loom::PassBuilder& builder) {
+        const loom::TextureHandle color_a = builder.createTexture(
+            "unorm_a", loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                                         .width = 64,
+                                         .height = 64});
+        const loom::TextureHandle color_b = builder.createTexture(
+            "unorm_b", loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                                         .width = 64,
+                                         .height = 64});
+        const loom::TextureHandle depth = builder.createDepth(
+            "unorm_depth",
+            loom::DepthDesc{.format = loom::DepthFormat::D32,
+                            .width = 64,
+                            .height = 64});
+        builder.write(loom::ResourceHandle{depth});
+        std::vector<loom::SubpassDesc> subpasses(2);
+        subpasses[0].color = color_a;
+        subpasses[0].callback = draw;
+        subpasses[1].color = color_b;
+        subpasses[1].callback = draw;
+        builder.setSubpasses(std::move(subpasses));
+        second_output = color_b;
+    });
+    renderer.graph().addPass("multi_srgb", [&](loom::PassBuilder& builder) {
+        const loom::TextureHandle color_a = builder.createTexture(
+            "srgb_a", loom::TextureDesc{.format = loom::TextureFormat::RGBA8_SRGB,
+                                        .width = 64,
+                                        .height = 64});
+        const loom::TextureHandle color_b = builder.createTexture(
+            "srgb_b", loom::TextureDesc{.format = loom::TextureFormat::RGBA8_SRGB,
+                                        .width = 64,
+                                        .height = 64});
+        const loom::TextureHandle depth = builder.createDepth(
+            "srgb_depth",
+            loom::DepthDesc{.format = loom::DepthFormat::D24S8,
+                            .width = 64,
+                            .height = 64});
+        builder.write(loom::ResourceHandle{depth});
+        std::vector<loom::SubpassDesc> subpasses(2);
+        subpasses[0].color = color_a;
+        subpasses[0].callback = draw;
+        subpasses[1].color = color_b;
+        subpasses[1].callback = draw;
+        builder.setSubpasses(std::move(subpasses));
+        first_output = color_b;
+    });
+    renderer.graph().addPass("present", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{first_output});
+        builder.read(loom::ResourceHandle{second_output});
+        builder.writeSwapchain();
+    });
+
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+
+    const auto check_center = [](std::span<const std::byte> pixels) {
+        const std::size_t center = (32u * 64u + 32u) * 4u;
+        if (center + 2 >= pixels.size()) {
+            return false;
+        }
+        const int red = std::to_integer<int>(pixels[center]);
+        const int green = std::to_integer<int>(pixels[center + 1]);
+        const int blue = std::to_integer<int>(pixels[center + 2]);
+        return red > 10 && red > green && green > blue;
+    };
+
+    auto unorm_pixels = renderer.readTexture(second_output);
+    auto srgb_pixels = renderer.readTexture(first_output);
+    ASSERT_TRUE(unorm_pixels);
+    ASSERT_TRUE(srgb_pixels);
+    EXPECT_TRUE(check_center(*unorm_pixels));
+    EXPECT_TRUE(check_center(*srgb_pixels));
+}
+
 TEST(Renderer, LoadOpPreservesAttachmentContents) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "renderer load op",
@@ -2909,6 +3023,23 @@ TEST(Renderer, SharedMaterialKeepsPerDrawTextureBindings) {
     EXPECT_LT(first_pixel[1], 100);
     EXPECT_GT(second_pixel[1], 150);
     EXPECT_LT(second_pixel[0], 100);
+}
+
+TEST(Renderer, FrameContextValidityTracksFrame) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(8, 8, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    const loom::FrameContext context = renderer.beginFrame();
+    EXPECT_TRUE(context.isValid());
+    EXPECT_TRUE(static_cast<bool>(context));
+    renderer.endFrame();
+    EXPECT_FALSE(context.isValid());
+    EXPECT_FALSE(static_cast<bool>(context));
 }
 
 TEST(Renderer, DeferredDeletionWaitsForFrameCompletion) {

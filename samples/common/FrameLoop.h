@@ -16,6 +16,9 @@ int runFrameLoop(Window& window, Renderer& renderer, int max_frames,
     while (window.isOpen() && (max_frames == 0 || rendered < max_frames)) {
         window.pollEvents();
         const FrameContext context = renderer.beginFrame();
+        if (!context) {
+            continue;
+        }
         if (!on_frame(context)) {
             return 1;
         }

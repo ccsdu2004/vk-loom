@@ -30,6 +30,11 @@ class ResourceFactory;
 // Renderer::endFrame(); do not retain it across frames.
 class FrameContext {
 public:
+    // False when Renderer::beginFrame() failed (for example an out-of-date
+    // swapchain or minimized window) or after Renderer::endFrame().
+    bool isValid() const noexcept;
+    explicit operator bool() const noexcept { return isValid(); }
+
     uint64_t timelineValue() const noexcept;
     uint32_t swapchainImageIndex() const noexcept;
     uint32_t frameIndex() const noexcept;
