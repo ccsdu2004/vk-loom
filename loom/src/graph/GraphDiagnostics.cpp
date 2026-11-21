@@ -104,7 +104,10 @@ std::string GraphDiagnostics::exportDot(
                 std::find(pass.writes.begin(), pass.writes.end(), index) !=
                     pass.writes.end() ||
                 std::find(pass.read_writes.begin(), pass.read_writes.end(),
-                          index) != pass.read_writes.end();
+                          index) != pass.read_writes.end() ||
+                std::find(pass.storage_writes.begin(),
+                          pass.storage_writes.end(),
+                          index) != pass.storage_writes.end();
             const bool reads =
                 std::find(pass.reads.begin(), pass.reads.end(), index) !=
                     pass.reads.end() ||
@@ -194,7 +197,10 @@ std::string GraphDiagnostics::exportJson(
                 ? "-1"
                 : std::to_string(swapchain_pass))
         << ",\n";
-    out << "  \"present\": true,\n";
+    out << "  \"present\": "
+        << (swapchain_pass == RenderGraph::Impl::kInvalidResource ? "false"
+                                                                  : "true")
+        << ",\n";
     out << "  \"barriers\": [\n";
     for (size_t index = 0; index < graph.barriers.size(); ++index) {
         const RenderGraph::Impl::Barrier& barrier = graph.barriers[index];

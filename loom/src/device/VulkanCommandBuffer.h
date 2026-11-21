@@ -23,7 +23,8 @@ public:
     VulkanCommandBuffer(
         VkCommandBuffer command_buffer, VkDevice device,
         VulkanPipelineCache* pipeline_cache = nullptr,
-        PFN_vkCmdPushDescriptorSetKHR push_descriptor_set = nullptr) noexcept;
+        PFN_vkCmdPushDescriptorSetKHR push_descriptor_set = nullptr,
+        uint32_t frame_slot = 0) noexcept;
 
     void bindVertexBuffer(uint32_t binding, BufferHandle buffer,
                           uint64_t offset = 0) override;
@@ -108,6 +109,7 @@ private:
     VkDevice             device_ = VK_NULL_HANDLE;
     VulkanPipelineCache* pipeline_cache_ = nullptr;
     PFN_vkCmdPushDescriptorSetKHR push_descriptor_set_ = nullptr;
+    uint32_t             frame_slot_ = 0;
     bool                 pipeline_bound_ = false;
     bool                 compute_pipeline_bound_ = false;
     bool                 rendering_active_ = false;

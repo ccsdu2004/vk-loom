@@ -2082,6 +2082,7 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
                      "VulkanContext::beginFrame: invalid frame slot or "
                      "swapchain"};
     }
+    current_frame_slot_ = slot;
 
     VkFence frame_fence =
         wait_fence != VK_NULL_HANDLE ? wait_fence : in_flight_[slot];

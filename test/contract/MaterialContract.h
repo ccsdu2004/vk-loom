@@ -6,6 +6,7 @@
 #include <loom/Material.h>
 #include <loom/internal/Buffer.h>
 #include <loom/internal/ResourceFactory.h>
+#include <loom/internal/Texture.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -186,6 +187,49 @@ TEST(Material, SetBufferViewRejectsUndeclaredBinding) {
     loom::BufferViewHandle handle(borrowed);
 
     auto result = (*material)->setBufferView(0, handle);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMaterialBinding);
+}
+
+TEST(Material, SetStorageImagesRejectsMultipleForNonRuntimeBinding) {
+    loom::MaterialDesc desc = makeValidDesc();
+    desc.storage_images.push_back({.binding = 0});
+    auto material = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_TRUE(material);
+
+    loom::Texture first("first");
+    loom::Texture second("second");
+    loom::BorrowedResource<loom::Texture> first_borrowed(&first);
+    loom::BorrowedResource<loom::Texture> second_borrowed(&second);
+    const loom::TextureHandle handles[2] = {
+        loom::TextureHandle(first_borrowed),
+        loom::TextureHandle(second_borrowed)};
+
+    auto result = (*material)->setStorageImages(
+        0, std::span<const loom::TextureHandle>(handles));
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMaterialBinding);
+}
+
+TEST(Material, RuntimeArrayTexturesRequireSupportForMultiple) {
+    loom::MaterialDesc desc = makeValidDesc();
+    desc.image_views.push_back({.binding = 0,
+                                .descriptor_count = 1,
+                                .runtime_array = true,
+                                .max_descriptors = 4});
+    auto material = loom::detail::ResourceFactory::makeMaterial(desc);
+    ASSERT_TRUE(material);
+
+    loom::Texture first("first");
+    loom::Texture second("second");
+    loom::BorrowedResource<loom::Texture> first_borrowed(&first);
+    loom::BorrowedResource<loom::Texture> second_borrowed(&second);
+    const loom::TextureHandle handles[2] = {
+        loom::TextureHandle(first_borrowed),
+        loom::TextureHandle(second_borrowed)};
+
+    auto result = (*material)->setTextures(
+        0, std::span<const loom::TextureHandle>(handles));
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMaterialBinding);
 }

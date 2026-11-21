@@ -81,8 +81,9 @@ void RenderGraph::addPass(std::string_view name,
 }
 
 void RenderGraph::setRequireSwapchain(bool required) {
-    if (impl_ != nullptr) {
+    if (impl_ != nullptr && impl_->require_swapchain != required) {
         impl_->require_swapchain = required;
+        impl_->compiled = false;
     }
 }
 

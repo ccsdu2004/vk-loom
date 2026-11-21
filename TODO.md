@@ -390,3 +390,45 @@
 - [x] `RefCountLifetimePolicy`：新增 `retain` / `release` 与引用计数策略、契约测试
 - [x] `Texture` / `Buffer` 保持单所有者；`RefCountLifetimePolicy` 保留但不接入图形资源（ADR-023）
 - [x] GLFW vendored 静态库的 `LNK4098` 运行时库警告（Debug 下对 GLFW 目标加 `/NODEFAULTLIB:MSVCRT`）
+
+### 12. 主库审查问题（2026-11-21）
+
+> 来源：对 `loom` 主库 API / Renderer / RenderGraph / Vulkan 后端 / 资源策略的静态审查。按风险排序，逐项修复并补契约测试。
+
+#### P0 正确性
+
+- [x] 描述符模型：改为按绑定变体缓存不可变 descriptor set（key 覆盖 image/sampler/storage/texel），不再录制期原地更新；同材质多纹理/多 pass 各自绑定正确；新增 `SharedMaterialKeepsPerDrawTextureBindings` 回归测试（`VulkanMaterial.cpp`、`VulkanCommandBuffer.cpp`）
+- [x] uniform 切片环：按帧槽分区（`kMaterialFrameSlots`），每个槽独立 cursor；缓冲区扩为 `kUniformBufferSlices * kMaterialFrameSlots`，跨帧复用前由 fence 等待保证安全（`VulkanMaterial.cpp`、`VulkanCommandBuffer.cpp`、`VulkanContext`）
+- [ ] 延迟删除改为 GPU timeline：`collectGarbage(retire_value - 1)` 用的是 CPU 帧计数而非 `SyncPolicy` 已完成时间线；移除依赖 `waitIdle` 的掩盖（`Renderer.cpp`、`ResourceManager`、`DeletionQueue`）
+- [ ] 异步 compute 依赖：`submitAsync` 无 graphics→compute wait；跨队列访问 exclusive graph 资源缺少 ownership transfer（`VulkanContext.cpp`、`Renderer.cpp`）
+- [ ] 多 subpass 生命周期：`beginMultiPass` 在录制期销毁仍在用的 render pass/framebuffer；启用 `retired_multi_passes_` 或按签名保留（`VulkanGraphBackend.cpp`）
+- [ ] `FrameContext` 有效性：`beginFrame()` 失败返回 `FrameContext(nullptr)`，无 `valid()`，Release 下 `commandBuffer()/deletionQueue()` 空指针；改为 `Expected` 或显式检查（`Renderer.cpp`、`FrameContext.cpp`）
+- [x] `writeStorage()` 参与依赖图与环检测（`GraphValidator.cpp`、`GraphDiagnostics.cpp`）；新增“读者先声明”顺序测试
+- [ ] 屏障规划补齐 WAW/RAW：仅在 usage 变化时生成屏障，连续写/复用无依赖（`GraphInternal.h`）
+- [ ] 失败路径恢复：acquire 后失败泄漏 image/`image_available_`；submit 失败 fence 永久未 signal；新 swapchain 创建后失败仍保留 retired 句柄（`VulkanContext.cpp`、`SyncPolicies.cpp`）
+- [x] runtime descriptor array 回退：根据设备能力校验 `setTextures`/`setStorageImages` 数量；非 runtime 存储图只允许 1 张；修正 input attachment 的 binding flags 对齐（`VulkanMaterial.cpp`、`Material.cpp`）
+
+#### P1 设计债 / 性能
+
+- [ ] `BackendPolicy` 实际无效（真正选择靠 `LOOM_FORCE_LEGACY_RENDER_PASS`）；`PresentPolicy::resolveMode()/frameRateLimit()` 未使用
+- [ ] `Manual`/`Auto` lifetime 行为相同，`RefCount` 对资源不可达；`LifetimeTokenTracker` / `CommandPoolPolicy::pools_` 无锁
+- [ ] `setAllocatorPolicy` 默认 VMA 下永久拒绝，实际不可用
+- [x] `updateMaterialSamplers` 与 `bindMaterial` 通过 `materialBindMutex()` 串行化；sampler 变更通过绑定变体 key 生成新 descriptor set
+- [ ] `Material::bindings()/pushConstantData()` 返回锁外 span，易悬垂
+- [ ] `PassBuilder` 可拷贝但指向栈上 state，回调外使用即悬垂
+- [ ] `MeshData` / `builtin::meshes` 失败静默返回空网格，无法区分失败
+- [ ] 外部资源无法入图；单 pass 多 color 只取第一个；`writeSwapchain` 覆盖 `write(texture)`；`setSubpasses` 分支跳过 callback/draws
+- [ ] 纹理传输/回读假定源纹理在 `SHADER_READ_ONLY_OPTIMAL`；对刚作为颜色附件的 graph texture 调用 `readTexture` 会触发 layout 校验错误（`TextureService.cpp`）
+- [ ] 性能：每个资源销毁/回读 `vkDeviceWaitIdle`；`gpu_resources` 弱引用表只增不减；每 bind 堆分配 + 全局互斥
+- [ ] 错误吞掉：`RenderGraph::compile()` 返回 bool、`execute()` 返回 void，失败仅 `fprintf` 且仍 present
+- [x] `RenderGraph::setRequireSwapchain()` 变更后未失效编译；`GraphDiagnostics` 的 `present` 改为按实际 swapchain pass 输出
+
+#### 测试缺口
+
+- [ ] 同材质多纹理 / 多 pass、>1024 次 uniform 绑定
+- [ ] 真实 GPU timeline 释放、graphics→compute 同帧依赖、存储写排序
+- [ ] swapchain/acquire/submit 失败恢复路径
+- [ ] runtime-array 关闭时多纹理、sampler 热更新生效
+- [ ] 并发 bind/updateMaterialSamplers、多线程命令池
+- [ ] `DeletionQueue` 析构 / re-entrant / 顺序
+- [ ] `PassBuilder` 生命周期、`FrameContext` 帧后使用

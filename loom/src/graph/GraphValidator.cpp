@@ -53,7 +53,10 @@ bool GraphValidator::validate(RenderGraph::Impl& graph) {
                 std::find(pass.writes.begin(), pass.writes.end(), resource) !=
                     pass.writes.end() ||
                 std::find(pass.read_writes.begin(), pass.read_writes.end(),
-                          resource) != pass.read_writes.end();
+                          resource) != pass.read_writes.end() ||
+                std::find(pass.storage_writes.begin(),
+                          pass.storage_writes.end(),
+                          resource) != pass.storage_writes.end();
             const bool reads =
                 std::find(pass.reads.begin(), pass.reads.end(), resource) !=
                     pass.reads.end() ||

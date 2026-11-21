@@ -313,6 +313,30 @@ TEST(RenderGraph, ExecuteRequiresCompile) {
     EXPECT_EQ(callbacks, 0);
 }
 
+TEST(RenderGraph, RequireSwapchainChangeInvalidatesCompile) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    NullCommandBuffer command_buffer;
+
+    int callbacks = 0;
+    graph.addPass("forward", [&callbacks](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+        builder.setCallback(
+            [&callbacks](loom::CommandBuffer&, const loom::FrameParams&) {
+                ++callbacks;
+            });
+    });
+
+    const loom::FrameParams params;
+    ASSERT_TRUE(graph.compile());
+    graph.execute(command_buffer, params, {});
+    EXPECT_EQ(callbacks, 1);
+
+    graph.setRequireSwapchain(false);
+    graph.execute(command_buffer, params, {});
+    EXPECT_EQ(callbacks, 1);
+}
+
 TEST(RenderGraph, RequiresSingleSwapchainOutput) {
     CountingSubmitPolicy policy;
     auto graph = makeGraph(policy);
@@ -385,6 +409,41 @@ TEST(RenderGraph, ExecutesInDependencyOrder) {
     });
     graph.addPass("producer", [&](loom::PassBuilder& builder) {
         builder.write(loom::ResourceHandle{shared});
+        builder.writeSwapchain();
+        builder.setCallback(
+            [&order](loom::CommandBuffer&, const loom::FrameParams&) {
+                order.push_back(2);
+            });
+    });
+
+    ASSERT_TRUE(graph.compile());
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+
+    ASSERT_EQ(order.size(), 2u);
+    EXPECT_EQ(order[0], 2);
+    EXPECT_EQ(order[1], 1);
+}
+
+TEST(RenderGraph, StorageWriteOrdersReadersDeclaredBeforeWriter) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    NullCommandBuffer command_buffer;
+
+    loom::TextureHandle shared;
+    std::vector<int> order;
+
+    graph.addPass("resources", [&](loom::PassBuilder& builder) {
+        shared = builder.createTexture("shared", {});
+    });
+    graph.addPass("reader", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{shared});
+        builder.setCallback(
+            [&order](loom::CommandBuffer&, const loom::FrameParams&) {
+                order.push_back(1);
+            });
+    });
+    graph.addPass("storage-writer", [&](loom::PassBuilder& builder) {
+        builder.writeStorage(loom::ResourceHandle{shared});
         builder.writeSwapchain();
         builder.setCallback(
             [&order](loom::CommandBuffer&, const loom::FrameParams&) {

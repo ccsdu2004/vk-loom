@@ -16,12 +16,14 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -2803,6 +2805,112 @@ TEST(Renderer, StorageImageRuntimeArrayFeedsGraphicsPass) {
     }
     EXPECT_TRUE(saw_red);
 }
+TEST(Renderer, SharedMaterialKeepsPerDrawTextureBindings) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(8, 8, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("storage_sample.frag.spv"),
+        .image_views = {{0}},
+        .depth_test = false,
+        .depth_write = false,
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+
+    const auto make_texture = [&renderer](std::uint8_t red, std::uint8_t green,
+                                          std::uint8_t blue) {
+        const std::array<std::byte, 4> pixels{
+            std::byte{red}, std::byte{green}, std::byte{blue}, std::byte{255}};
+        return renderer.createTexture(
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 1,
+                              .height = 1},
+            std::span<const std::byte>(pixels));
+    };
+    auto red = make_texture(255, 0, 0);
+    auto green = make_texture(0, 255, 0);
+    ASSERT_TRUE(red);
+    ASSERT_TRUE(green);
+
+    loom::TextureHandle first_target;
+    loom::TextureHandle second_target;
+    renderer.graph().clear();
+    renderer.graph().addPass("red", [&](loom::PassBuilder& builder) {
+        first_target = builder.createTexture(
+            "first_target",
+            loom::TextureDesc{
+                .format = loom::TextureFormat::RGBA8_UNORM,
+                .width = 8,
+                .height = 8,
+            });
+        builder.write(loom::ResourceHandle{first_target});
+        builder.setCallback([&](loom::CommandBuffer& command_buffer,
+                                const loom::FrameParams&) {
+            const loom::Mesh& draw_mesh = *mesh->get();
+            material->get()->setTexture(0, red->view());
+            command_buffer.bindVertexBuffer(0, draw_mesh.vertexBuffer());
+            command_buffer.bindMaterial(material->view(),
+                                        draw_mesh.vertexLayout());
+            command_buffer.draw(
+                static_cast<uint32_t>(draw_mesh.vertexCount()));
+        });
+    });
+    renderer.graph().addPass("green", [&](loom::PassBuilder& builder) {
+        second_target = builder.createTexture(
+            "second_target",
+            loom::TextureDesc{
+                .format = loom::TextureFormat::RGBA8_UNORM,
+                .width = 8,
+                .height = 8,
+            });
+        builder.write(loom::ResourceHandle{second_target});
+        builder.setCallback([&](loom::CommandBuffer& command_buffer,
+                                const loom::FrameParams&) {
+            const loom::Mesh& draw_mesh = *mesh->get();
+            material->get()->setTexture(0, green->view());
+            command_buffer.bindVertexBuffer(0, draw_mesh.vertexBuffer());
+            command_buffer.bindMaterial(material->view(),
+                                        draw_mesh.vertexLayout());
+            command_buffer.draw(
+                static_cast<uint32_t>(draw_mesh.vertexCount()));
+        });
+    });
+
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+
+    const auto center = [](std::span<const std::byte> bytes) {
+        const std::size_t index = (4u * 8u + 4u) * 4u;
+        if (index + 2 >= bytes.size()) {
+            return std::array<int, 3>{-1, -1, -1};
+        }
+        return std::array<int, 3>{std::to_integer<int>(bytes[index]),
+                                  std::to_integer<int>(bytes[index + 1]),
+                                  std::to_integer<int>(bytes[index + 2])};
+    };
+
+    auto first_readback = renderer.readTexture(first_target);
+    auto second_readback = renderer.readTexture(second_target);
+    ASSERT_TRUE(first_readback);
+    ASSERT_TRUE(second_readback);
+    const auto first_pixel = center(*first_readback);
+    const auto second_pixel = center(*second_readback);
+    EXPECT_GT(first_pixel[0], 150);
+    EXPECT_LT(first_pixel[1], 100);
+    EXPECT_GT(second_pixel[1], 150);
+    EXPECT_LT(second_pixel[0], 100);
+}
+
 TEST(Renderer, AsyncBufferUploadWorksWithVmaAllocatorPolicy) {
     auto renderer_result =
         loom::Renderer::createHeadless(64, 64, loom::Profile::LargeScene());

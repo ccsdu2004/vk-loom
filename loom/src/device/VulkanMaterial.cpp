@@ -11,6 +11,12 @@
 #include <vector>
 
 namespace loom::detail {
+
+std::mutex& materialBindMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
 namespace {
 
 Expected<std::vector<std::byte>, Error> readSpirv(const std::string& path) {
@@ -312,6 +318,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
 
     std::vector<VkDescriptorSetLayoutBinding> bindings;
     std::vector<VkDescriptorPoolSize> pool_sizes;
+    std::vector<MaterialDescriptorPoolSize> descriptor_pool_sizes;
     bindings.reserve(desc.uniform_buffers.size() + desc.storage_buffers.size() +
                      desc.image_views.size());
 
@@ -411,6 +418,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         binding.descriptorCount = 1;
         binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         bindings.push_back(binding);
+        binding_flags.push_back(0);
     }
 
     VkDescriptorSetLayoutCreateInfo layout_info{};
@@ -487,7 +495,8 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         const uint64_t stride =
             ((element_size + uniform_alignment - 1) / uniform_alignment) *
             uniform_alignment;
-        const uint64_t total_size = stride * kUniformBufferSlices;
+        const uint64_t total_size =
+            stride * kUniformBufferSlices * kMaterialFrameSlots;
         auto allocation = context.createMappedBuffer(
             total_size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         if (!allocation) {
@@ -576,13 +585,23 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                                      image_count});
         }
 
+        // Record per-set counts for growing pools later, and reserve enough
+        // descriptors in the first pool for several descriptor-set variants.
+        descriptor_pool_sizes.reserve(pool_sizes.size());
+        for (VkDescriptorPoolSize& size : pool_sizes) {
+            descriptor_pool_sizes.push_back(
+                MaterialDescriptorPoolSize{static_cast<uint32_t>(size.type),
+                                           size.descriptorCount});
+            size.descriptorCount *= kMaterialDescriptorSetPageSize;
+        }
+
         VkDescriptorPoolCreateInfo pool_info{};
         pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         if (has_update_after_bind) {
             pool_info.flags =
                 VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
         }
-        pool_info.maxSets = 1;
+        pool_info.maxSets = kMaterialDescriptorSetPageSize;
         pool_info.poolSizeCount = static_cast<uint32_t>(pool_sizes.size());
         pool_info.pPoolSizes = pool_sizes.data();
 
@@ -727,9 +746,25 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         samplers.push_back(std::move(entry));
     }
 
+    static_assert(kMaterialFrameSlots == VulkanContext::kMaxFramesInFlight,
+                  "material frame slots must match the Vulkan frame ring");
+
     MaterialGpuData gpu;
-    gpu.uniform_slice_cursor =
-        std::make_shared<std::atomic<uint32_t>>(0);
+    if (descriptor_pool != VK_NULL_HANDLE) {
+        gpu.descriptor_pools.push_back(
+            MaterialDescriptorPool{reinterpret_cast<void*>(descriptor_pool),
+                                   kMaterialDescriptorSetPageSize, 1});
+    }
+    gpu.descriptor_pool_sizes = std::move(descriptor_pool_sizes);
+    gpu.descriptor_set = reinterpret_cast<void*>(descriptor_set);
+    gpu.has_descriptor_bindings = !bindings.empty() && !use_push_descriptors;
+    gpu.descriptor_update_after_bind = has_update_after_bind;
+    gpu.uniform_slice_cursors =
+        std::make_shared<std::array<std::atomic<uint32_t>,
+                                    kMaterialFrameSlots>>();
+    for (auto& cursor : *gpu.uniform_slice_cursors) {
+        cursor.store(0, std::memory_order_relaxed);
+    }
     gpu.vertex_shader = reinterpret_cast<void*>(vertex_module);
     gpu.fragment_shader = reinterpret_cast<void*>(fragment_module);
     gpu.compute_shader = reinterpret_cast<void*>(compute_module);
@@ -742,8 +777,6 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     gpu.descriptor_set_layout =
         reinterpret_cast<void*>(descriptor_set_layout);
     gpu.pipeline_layout = reinterpret_cast<void*>(pipeline_layout);
-    gpu.descriptor_pool = reinterpret_cast<void*>(descriptor_pool);
-    gpu.descriptor_set = reinterpret_cast<void*>(descriptor_set);
     gpu.samplers = samplers;
     gpu.requires_depth = desc.requires_depth;
     gpu.depth_test = desc.depth_test;
@@ -817,7 +850,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                    compute_shader = gpu.compute_shader,
                    descriptor_set_layout = gpu.descriptor_set_layout,
                    pipeline_layout = gpu.pipeline_layout,
-                   descriptor_pool = gpu.descriptor_pool,
+                   descriptor_pools = gpu.descriptor_pools,
                    samplers = gpu.samplers,
                    uniform_buffers = gpu.uniform_buffers]() {
         auto context = lifetime.lock();
@@ -854,10 +887,12 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                 }
             }
         }
-        if (descriptor_pool != nullptr) {
-            vkDestroyDescriptorPool(
-                device, reinterpret_cast<VkDescriptorPool>(descriptor_pool),
-                nullptr);
+        for (const MaterialDescriptorPool& pool : descriptor_pools) {
+            if (pool.pool != nullptr) {
+                vkDestroyDescriptorPool(
+                    device, reinterpret_cast<VkDescriptorPool>(pool.pool),
+                    nullptr);
+            }
         }
         if (pipeline_layout != nullptr) {
             vkDestroyPipelineLayout(
@@ -904,6 +939,9 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                 nullptr);
         }
     };
+
+    gpu.runtime_descriptor_array_supported =
+        context.supportsRuntimeDescriptorArray();
 
     extra_modules.release();
     return gpu;

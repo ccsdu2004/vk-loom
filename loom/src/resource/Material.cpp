@@ -215,7 +215,9 @@ Expected<void, Error> Material::setTextures(
     }
     const uint32_t declared =
         image->descriptor_count == 0 ? 1 : image->descriptor_count;
-    if (image->runtime_array) {
+    const bool runtime_supported =
+        impl_->gpu.runtime_descriptor_array_supported;
+    if (image->runtime_array && runtime_supported) {
         if (textures.size() > image->max_descriptors) {
             return Error{Error::Code::InvalidMaterialBinding,
                          "Material::setTextures: texture count exceeds "
@@ -224,7 +226,8 @@ Expected<void, Error> Material::setTextures(
     } else if (textures.size() != declared) {
         return Error{Error::Code::InvalidMaterialBinding,
                      "Material::setTextures: texture count does not match "
-                     "ImageViewDesc::descriptor_count"};
+                     "ImageViewDesc::descriptor_count (runtime descriptor "
+                     "arrays may be unavailable on this device)"};
     }
 
     Impl::Entry& entry = impl_->entries[binding];
@@ -309,10 +312,18 @@ Expected<void, Error> Material::setStorageImages(
                      "Material::setStorageImages: binding is not declared in "
                      "MaterialDesc::storage_images"};
     }
-    if (image->runtime_array && textures.size() > image->max_descriptors) {
+    const bool runtime_supported =
+        impl_->gpu.runtime_descriptor_array_supported;
+    if (image->runtime_array && runtime_supported) {
+        if (textures.size() > image->max_descriptors) {
+            return Error{Error::Code::InvalidMaterialBinding,
+                         "Material::setStorageImages: texture count exceeds "
+                         "StorageImageDesc::max_descriptors"};
+        }
+    } else if (textures.size() != 1) {
         return Error{Error::Code::InvalidMaterialBinding,
-                     "Material::setStorageImages: texture count exceeds "
-                     "StorageImageDesc::max_descriptors"};
+                     "Material::setStorageImages: non-runtime storage image "
+                     "bindings take exactly one texture"};
     }
     Impl::Entry& entry = impl_->entries[binding];
     entry.kind = Impl::EntryKind::StorageImage;
@@ -487,7 +498,7 @@ uint32_t Material::samplerCapacity(uint32_t binding) const noexcept {
     if (image == nullptr) {
         return 0;
     }
-    if (image->runtime_array) {
+    if (image->runtime_array && impl_->gpu.runtime_descriptor_array_supported) {
         return image->max_descriptors;
     }
     return image->descriptor_count == 0 ? 1 : image->descriptor_count;

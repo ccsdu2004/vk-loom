@@ -84,6 +84,9 @@ public:
         return slot < command_buffers_.size() ? command_buffers_[slot]
                                               : VK_NULL_HANDLE;
     }
+    // Slot of the most recently begun frame; used to select per-frame material
+    // state for secondary command buffers recorded outside the main loop.
+    uint32_t currentFrameSlot() const noexcept { return current_frame_slot_; }
     bool recreatePending() const noexcept { return recreate_pending_; }
     bool supportsDynamicRendering() const noexcept {
         return dynamic_rendering_;
@@ -310,6 +313,7 @@ private:
     bool        headless_ = false;
     uint32_t    width_ = 0;
     uint32_t    height_ = 0;
+    uint32_t    current_frame_slot_ = 0;
     bool        recreate_pending_ = false;
     bool        dynamic_rendering_ = false;
     bool        timeline_semaphore_ = false;

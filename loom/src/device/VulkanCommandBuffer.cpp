@@ -21,30 +21,313 @@
 namespace loom::detail {
 namespace {
 
-std::mutex g_material_bind_mutex;
-
-uint32_t allocateUniformSlice(const MaterialGpuData& gpu) {
-    if (gpu.uniform_buffers.empty() || !gpu.uniform_slice_cursor) {
+uint32_t allocateUniformSlice(const MaterialGpuData& gpu,
+                              uint32_t frame_slot) {
+    if (gpu.uniform_buffers.empty() || !gpu.uniform_slice_cursors) {
         return 0;
     }
-    return gpu.uniform_slice_cursor->fetch_add(
-               1, std::memory_order_relaxed) %
-           kUniformBufferSlices;
+    const uint32_t slot = frame_slot < kMaterialFrameSlots ? frame_slot : 0;
+    auto& cursors = *gpu.uniform_slice_cursors;
+    const uint32_t within_slot =
+        cursors[slot].fetch_add(1, std::memory_order_relaxed) %
+        kUniformBufferSlices;
+    return slot * kUniformBufferSlices + within_slot;
 }
 
-bool descriptorChanged(std::vector<DescriptorCacheEntry>& cache,
-                       uint32_t binding, const void* value) {
-    for (DescriptorCacheEntry& entry : cache) {
+// Resolved descriptor data for one bind. Stored separately from the snapshot so
+// the pointers written into VkDescriptorImageInfo/BufferInfo stay stable.
+struct ResolvedBinding {
+    uint32_t                  binding = 0;
+    VkDescriptorType          type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    std::vector<VkDescriptorImageInfo> images;
+    VkDescriptorBufferInfo    buffer{};
+    VkBufferView              texel = VK_NULL_HANDLE;
+};
+
+const MaterialSampler* findSampler(const MaterialGpuData& gpu,
+                                    uint32_t binding) {
+    for (const MaterialSampler& entry : gpu.samplers) {
         if (entry.binding == binding) {
-            if (entry.value == value) {
-                return false;
-            }
-            entry.value = value;
-            return true;
+            return &entry;
         }
     }
-    cache.push_back(DescriptorCacheEntry{binding, value});
-    return true;
+    return nullptr;
+}
+
+// Turns the material binding snapshot into descriptor data and a stable key.
+// Uniform buffers are intentionally excluded: they are fixed per material and
+// selected per draw through dynamic offsets.
+void resolveBindings(
+    const MaterialGpuData& gpu,
+    std::span<const Material::BindingSnapshot> bindings,
+    std::vector<ResolvedBinding>& resolved, std::vector<uint64_t>& key) {
+    resolved.clear();
+    key.clear();
+    resolved.reserve(bindings.size());
+
+    for (const Material::BindingSnapshot& binding : bindings) {
+        if (!binding.uniform_data.empty()) {
+            continue;
+        }
+
+        std::span<const TextureHandle> textures = binding.textures;
+        TextureHandle single;
+        if (textures.empty() &&
+            std::holds_alternative<TextureHandle>(binding.resource)) {
+            single = std::get<TextureHandle>(binding.resource);
+            if (single) {
+                textures = std::span<const TextureHandle>(&single, 1);
+            }
+        }
+
+        bool handled = false;
+        if (!textures.empty()) {
+            const MaterialSampler* sampler_entry = nullptr;
+            VkSampler sampler = VK_NULL_HANDLE;
+            if (!binding.input_attachment && !binding.storage_image) {
+                sampler_entry = findSampler(gpu, binding.binding);
+                if (sampler_entry != nullptr) {
+                    sampler = reinterpret_cast<VkSampler>(
+                        sampler_entry->sampler);
+                }
+                if (sampler == VK_NULL_HANDLE) {
+                    continue;
+                }
+            }
+
+            ResolvedBinding candidate;
+            candidate.binding = binding.binding;
+            candidate.type =
+                binding.input_attachment
+                    ? VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT
+                    : (binding.storage_image
+                           ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
+                           : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
+            bool valid = true;
+            for (size_t index = 0; index < textures.size(); ++index) {
+                const TextureHandle& texture = textures[index];
+                if (!texture || texture.get()->nativeView() == nullptr) {
+                    valid = false;
+                    break;
+                }
+                VkDescriptorImageInfo info{};
+                info.sampler = sampler;
+                if (sampler_entry != nullptr &&
+                    sampler_entry->element_samplers &&
+                    index < sampler_entry->element_samplers->size()) {
+                    info.sampler = reinterpret_cast<VkSampler>(
+                        (*sampler_entry->element_samplers)[index]);
+                }
+                info.imageView = reinterpret_cast<VkImageView>(
+                    texture.get()->nativeView());
+                info.imageLayout =
+                    binding.storage_image
+                        ? VK_IMAGE_LAYOUT_GENERAL
+                        : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                candidate.images.push_back(info);
+            }
+            if (valid && !candidate.images.empty()) {
+                key.push_back(binding.binding);
+                key.push_back(static_cast<uint64_t>(candidate.type));
+                key.push_back(candidate.images.size());
+                for (const VkDescriptorImageInfo& info : candidate.images) {
+                    key.push_back(reinterpret_cast<uintptr_t>(info.sampler));
+                    key.push_back(reinterpret_cast<uintptr_t>(info.imageView));
+                }
+                resolved.push_back(std::move(candidate));
+                handled = true;
+            }
+        }
+
+        if (!handled &&
+            std::holds_alternative<BufferHandle>(binding.resource)) {
+            const BufferHandle buffer = std::get<BufferHandle>(binding.resource);
+            if (!buffer) {
+                continue;
+            }
+            const auto vk_buffer =
+                reinterpret_cast<VkBuffer>(buffer.get()->nativeHandle());
+            if (vk_buffer == VK_NULL_HANDLE) {
+                continue;
+            }
+            ResolvedBinding candidate;
+            candidate.binding = binding.binding;
+            candidate.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            candidate.buffer.buffer = vk_buffer;
+            candidate.buffer.offset = 0;
+            candidate.buffer.range = VK_WHOLE_SIZE;
+            key.push_back(binding.binding);
+            key.push_back(static_cast<uint64_t>(candidate.type));
+            key.push_back(1);
+            key.push_back(reinterpret_cast<uintptr_t>(vk_buffer));
+            resolved.push_back(std::move(candidate));
+            handled = true;
+        }
+
+        if (!handled && binding.buffer_view &&
+            binding.buffer_view.get()->nativeHandle() != nullptr) {
+            auto* view = binding.buffer_view.get();
+            ResolvedBinding candidate;
+            candidate.binding = binding.binding;
+            candidate.type =
+                view->type() == TexelBufferType::Storage
+                    ? VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER
+                    : VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
+            candidate.texel = reinterpret_cast<VkBufferView>(
+                view->nativeHandle());
+            key.push_back(binding.binding);
+            key.push_back(static_cast<uint64_t>(candidate.type));
+            key.push_back(1);
+            key.push_back(reinterpret_cast<uintptr_t>(candidate.texel));
+            resolved.push_back(std::move(candidate));
+        }
+    }
+}
+
+void writeDescriptorSet(VkDevice device, const MaterialGpuData& gpu,
+                        VkDescriptorSet set,
+                        const std::vector<ResolvedBinding>& resolved) {
+    std::vector<VkDescriptorBufferInfo> uniform_infos;
+    uniform_infos.reserve(gpu.uniform_buffers.size());
+    std::vector<VkWriteDescriptorSet> writes;
+    writes.reserve(gpu.uniform_buffers.size() + resolved.size());
+
+    for (const MaterialUniformBuffer& uniform : gpu.uniform_buffers) {
+        if (uniform.buffer == nullptr) {
+            continue;
+        }
+        VkDescriptorBufferInfo info{};
+        info.buffer = reinterpret_cast<VkBuffer>(uniform.buffer);
+        info.offset = 0;
+        info.range = uniform.size;
+        uniform_infos.push_back(info);
+
+        VkWriteDescriptorSet write{};
+        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write.dstSet = set;
+        write.dstBinding = uniform.binding;
+        write.descriptorCount = 1;
+        write.descriptorType = gpu.push_descriptors
+                                   ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+                                   : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        writes.push_back(write);
+    }
+    for (size_t index = 0; index < uniform_infos.size(); ++index) {
+        writes[index].pBufferInfo = &uniform_infos[index];
+    }
+
+    for (const ResolvedBinding& binding : resolved) {
+        VkWriteDescriptorSet write{};
+        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write.dstSet = set;
+        write.dstBinding = binding.binding;
+        write.descriptorType = binding.type;
+        write.descriptorCount =
+            static_cast<uint32_t>(binding.images.size());
+        if (!binding.images.empty()) {
+            write.pImageInfo = binding.images.data();
+        } else if (binding.texel != VK_NULL_HANDLE) {
+            write.descriptorCount = 1;
+            write.pTexelBufferView = &binding.texel;
+        } else {
+            write.descriptorCount = 1;
+            write.pBufferInfo = &binding.buffer;
+        }
+        writes.push_back(write);
+    }
+
+    if (!writes.empty()) {
+        vkUpdateDescriptorSets(device, static_cast<uint32_t>(writes.size()),
+                               writes.data(), 0, nullptr);
+    }
+}
+
+VkDescriptorSet allocateDescriptorSet(VkDevice device, MaterialGpuData& gpu) {
+    VkDescriptorPool pool = VK_NULL_HANDLE;
+    MaterialDescriptorPool* record = nullptr;
+    for (MaterialDescriptorPool& candidate : gpu.descriptor_pools) {
+        if (candidate.allocated < candidate.capacity) {
+            pool = reinterpret_cast<VkDescriptorPool>(candidate.pool);
+            record = &candidate;
+            break;
+        }
+    }
+    if (pool == VK_NULL_HANDLE) {
+        if (gpu.descriptor_pool_sizes.empty() ||
+            gpu.descriptor_set_layout == nullptr) {
+            return VK_NULL_HANDLE;
+        }
+        std::vector<VkDescriptorPoolSize> sizes;
+        sizes.reserve(gpu.descriptor_pool_sizes.size());
+        for (const MaterialDescriptorPoolSize& size :
+             gpu.descriptor_pool_sizes) {
+            sizes.push_back(VkDescriptorPoolSize{
+                static_cast<VkDescriptorType>(size.type),
+                size.count * kMaterialDescriptorSetPageSize});
+        }
+        VkDescriptorPoolCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        if (gpu.descriptor_update_after_bind) {
+            info.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
+        }
+        info.maxSets = kMaterialDescriptorSetPageSize;
+        info.poolSizeCount = static_cast<uint32_t>(sizes.size());
+        info.pPoolSizes = sizes.data();
+        VkDescriptorPool created = VK_NULL_HANDLE;
+        if (vkCreateDescriptorPool(device, &info, nullptr, &created) !=
+            VK_SUCCESS) {
+            return VK_NULL_HANDLE;
+        }
+        gpu.descriptor_pools.push_back(MaterialDescriptorPool{
+            reinterpret_cast<void*>(created), kMaterialDescriptorSetPageSize,
+            0});
+        record = &gpu.descriptor_pools.back();
+        pool = created;
+    }
+
+    VkDescriptorSetLayout layout =
+        reinterpret_cast<VkDescriptorSetLayout>(gpu.descriptor_set_layout);
+    VkDescriptorSetAllocateInfo allocate_info{};
+    allocate_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocate_info.descriptorPool = pool;
+    allocate_info.descriptorSetCount = 1;
+    allocate_info.pSetLayouts = &layout;
+    VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
+    if (vkAllocateDescriptorSets(device, &allocate_info, &descriptor_set) !=
+        VK_SUCCESS) {
+        return VK_NULL_HANDLE;
+    }
+    ++record->allocated;
+    return descriptor_set;
+}
+
+// Returns an immutable descriptor set for this binding variant, creating one if
+// the variant has not been seen before.
+VkDescriptorSet selectDescriptorSet(
+    VkDevice device, MaterialGpuData& gpu,
+    const std::vector<ResolvedBinding>& resolved,
+    const std::vector<uint64_t>& key) {
+    for (const MaterialDescriptorSet& entry : gpu.descriptor_sets) {
+        if (entry.key == key) {
+            return reinterpret_cast<VkDescriptorSet>(entry.set);
+        }
+    }
+
+    VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
+    if (!gpu.first_descriptor_set_used && gpu.descriptor_set != nullptr) {
+        descriptor_set = reinterpret_cast<VkDescriptorSet>(gpu.descriptor_set);
+        gpu.first_descriptor_set_used = true;
+    } else {
+        descriptor_set = allocateDescriptorSet(device, gpu);
+    }
+    if (descriptor_set == VK_NULL_HANDLE) {
+        return VK_NULL_HANDLE;
+    }
+
+    writeDescriptorSet(device, gpu, descriptor_set, resolved);
+    gpu.descriptor_sets.push_back(MaterialDescriptorSet{
+        key, reinterpret_cast<void*>(descriptor_set)});
+    return descriptor_set;
 }
 
 }  // namespace
@@ -52,16 +335,19 @@ bool descriptorChanged(std::vector<DescriptorCacheEntry>& cache,
 VulkanCommandBuffer::VulkanCommandBuffer(
     VkCommandBuffer command_buffer, VkDevice device,
     VulkanPipelineCache* pipeline_cache,
-    PFN_vkCmdPushDescriptorSetKHR push_descriptor_set) noexcept
+    PFN_vkCmdPushDescriptorSetKHR push_descriptor_set,
+    uint32_t frame_slot) noexcept
     : command_buffer_(command_buffer),
       device_(device),
       pipeline_cache_(pipeline_cache),
-      push_descriptor_set_(push_descriptor_set) {}
+      push_descriptor_set_(push_descriptor_set),
+      frame_slot_(frame_slot < kMaterialFrameSlots ? frame_slot : 0) {}
 
 void VulkanCommandBuffer::uploadUniforms(
     const MaterialGpuData& gpu,
     std::span<const Material::BindingSnapshot> bindings, uint32_t slice) {
-    if (gpu.uniform_buffers.empty() || slice >= kUniformBufferSlices) {
+    if (gpu.uniform_buffers.empty() ||
+        slice >= kUniformBufferSlices * kMaterialFrameSlots) {
         return;
     }
 
@@ -345,7 +631,7 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     const Material& material_ref = *material.get();
     const auto bindings = material_ref.bindingSnapshot();
     const auto push_constants = material_ref.pushConstantsSnapshot();
-    std::lock_guard<std::mutex> bind_lock(g_material_bind_mutex);
+    std::lock_guard<std::mutex> bind_lock(materialBindMutex());
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
     auto& mutable_gpu = const_cast<MaterialGpuData&>(gpu);
@@ -361,7 +647,7 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     vkCmdSetLineWidth(command_buffer_,
                       gpu.line_width <= 0.0f ? 1.0f : gpu.line_width);
 
-    const uint32_t uniform_slice = allocateUniformSlice(gpu);
+    const uint32_t uniform_slice = allocateUniformSlice(gpu, frame_slot_);
     uploadUniforms(gpu, bindings, uniform_slice);
     const std::vector<uint32_t> dynamic_offsets =
         dynamicUniformOffsets(gpu, uniform_slice);
@@ -369,226 +655,18 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     if (gpu.push_descriptors) {
         (void)pushDescriptors(gpu, bindings, uniform_slice,
                               VK_PIPELINE_BIND_POINT_GRAPHICS);
-        const auto pipeline_layout =
-            reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
-        if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
-            vkCmdPushConstants(
-                command_buffer_, pipeline_layout,
-                VK_SHADER_STAGE_VERTEX_BIT |
-                    VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT |
-                    VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT |
-                    VK_SHADER_STAGE_GEOMETRY_BIT |
-                    VK_SHADER_STAGE_FRAGMENT_BIT,
-                0, static_cast<uint32_t>(push_constants.size()),
-                push_constants.data());
+    } else if (gpu.has_descriptor_bindings) {
+        std::vector<ResolvedBinding> resolved;
+        std::vector<uint64_t> key;
+        resolveBindings(gpu, bindings, resolved, key);
+        VkDescriptorSet descriptor_set =
+            selectDescriptorSet(device_, mutable_gpu, resolved, key);
+        if (descriptor_set == VK_NULL_HANDLE) {
+            std::fprintf(stderr,
+                         "loom: bindMaterial: descriptor set allocation "
+                         "failed\n");
+            return;
         }
-        pipeline_bound_ = true;
-        return;
-    }
-
-    const auto descriptor_set =
-        reinterpret_cast<VkDescriptorSet>(gpu.descriptor_set);
-    if (descriptor_set != VK_NULL_HANDLE) {
-        struct ImageWrite {
-            uint32_t                     binding = 0;
-            uint32_t                     count = 0;
-            VkDescriptorType             type =
-                VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            std::vector<VkDescriptorImageInfo> infos;
-        };
-        std::vector<ImageWrite> image_writes;
-        image_writes.reserve(bindings.size());
-
-        for (const Material::BindingSnapshot& binding : bindings) {
-            if (!binding.uniform_data.empty()) {
-                continue;
-            }
-
-            std::span<const TextureHandle> textures = binding.textures;
-            TextureHandle single;
-            if (textures.empty()) {
-                if (!std::holds_alternative<TextureHandle>(binding.resource)) {
-                    continue;
-                }
-                single = std::get<TextureHandle>(binding.resource);
-                if (!single) {
-                    continue;
-                }
-                textures = std::span<const TextureHandle>(&single, 1);
-            }
-
-            VkSampler sampler = VK_NULL_HANDLE;
-            const MaterialSampler* sampler_entry = nullptr;
-            if (!binding.input_attachment && !binding.storage_image) {
-                for (const MaterialSampler& entry : gpu.samplers) {
-                    if (entry.binding == binding.binding) {
-                        sampler_entry = &entry;
-                        sampler =
-                            reinterpret_cast<VkSampler>(entry.sampler);
-                        break;
-                    }
-                }
-                if (sampler == VK_NULL_HANDLE) {
-                    continue;
-                }
-            }
-
-            const bool array =
-                textures.size() > 1 || binding.storage_image;
-            std::vector<DescriptorCacheEntry>& cache =
-                binding.input_attachment
-                    ? mutable_gpu.bound_input_attachments
-                    : (binding.storage_image
-                           ? mutable_gpu.bound_storage_images
-                           : mutable_gpu.bound_images);
-            if (!array &&
-                !descriptorChanged(cache, binding.binding,
-                                   textures.front().get()->nativeView())) {
-                continue;
-            }
-
-            ImageWrite write;
-            write.binding = binding.binding;
-            write.count = static_cast<uint32_t>(textures.size());
-            write.type = binding.input_attachment
-                             ? VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT
-                             : (binding.storage_image
-                                    ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
-                                    : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
-            write.infos.reserve(textures.size());
-            bool valid = true;
-            for (size_t texture_index = 0;
-                 texture_index < textures.size(); ++texture_index) {
-                const TextureHandle& texture = textures[texture_index];
-                if (!texture || texture.get()->nativeView() == nullptr) {
-                    valid = false;
-                    break;
-                }
-                VkDescriptorImageInfo info{};
-                info.sampler = sampler;
-                if (sampler_entry != nullptr &&
-                    sampler_entry->element_samplers &&
-                    texture_index <
-                        sampler_entry->element_samplers->size()) {
-                    info.sampler = reinterpret_cast<VkSampler>(
-                        (*sampler_entry->element_samplers)[texture_index]);
-                }
-                info.imageView = reinterpret_cast<VkImageView>(
-                    texture.get()->nativeView());
-                info.imageLayout = binding.storage_image
-                                       ? VK_IMAGE_LAYOUT_GENERAL
-                                       : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                write.infos.push_back(info);
-            }
-            if (valid && !write.infos.empty()) {
-                image_writes.push_back(std::move(write));
-            }
-        }
-
-        if (!image_writes.empty()) {
-            std::vector<VkWriteDescriptorSet> writes(image_writes.size());
-            for (size_t index = 0; index < image_writes.size(); ++index) {
-                writes[index].sType =
-                    VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-                writes[index].dstSet = descriptor_set;
-                writes[index].dstBinding = image_writes[index].binding;
-                writes[index].descriptorCount = image_writes[index].count;
-                writes[index].descriptorType = image_writes[index].type;
-                writes[index].pImageInfo =
-                    image_writes[index].infos.data();
-            }
-            vkUpdateDescriptorSets(
-                device_, static_cast<uint32_t>(writes.size()), writes.data(),
-                0, nullptr);
-        }
-    }
-
-    if (descriptor_set != VK_NULL_HANDLE) {
-        std::vector<VkDescriptorBufferInfo> storage_infos;
-        std::vector<VkWriteDescriptorSet> storage_writes;
-        storage_infos.reserve(bindings.size());
-        storage_writes.reserve(bindings.size());
-        for (const Material::BindingSnapshot& binding : bindings) {
-            if (!std::holds_alternative<BufferHandle>(binding.resource)) {
-                continue;
-            }
-            const BufferHandle buffer = std::get<BufferHandle>(binding.resource);
-            if (!buffer) {
-                continue;
-            }
-            auto vk_buffer =
-                reinterpret_cast<VkBuffer>(buffer.get()->nativeHandle());
-            if (vk_buffer == VK_NULL_HANDLE) {
-                continue;
-            }
-            if (!descriptorChanged(mutable_gpu.bound_storage,
-                                   binding.binding, vk_buffer)) {
-                continue;
-            }
-
-            VkDescriptorBufferInfo info{};
-            info.buffer = vk_buffer;
-            info.offset = 0;
-            info.range = VK_WHOLE_SIZE;
-            storage_infos.push_back(info);
-
-            VkWriteDescriptorSet write{};
-            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            write.dstSet = descriptor_set;
-            write.dstBinding = binding.binding;
-            write.descriptorCount = 1;
-            write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            write.pBufferInfo = nullptr;
-            storage_writes.push_back(write);
-        }
-        for (size_t index = 0; index < storage_writes.size(); ++index) {
-            storage_writes[index].pBufferInfo = &storage_infos[index];
-        }
-        if (!storage_writes.empty()) {
-            vkUpdateDescriptorSets(device_,
-                                   static_cast<uint32_t>(storage_writes.size()),
-                                   storage_writes.data(), 0, nullptr);
-        }
-
-        std::vector<VkBufferView> texel_views;
-        std::vector<VkWriteDescriptorSet> texel_writes;
-        texel_views.reserve(bindings.size());
-        texel_writes.reserve(bindings.size());
-        for (const Material::BindingSnapshot& binding : bindings) {
-            if (!binding.buffer_view) {
-                continue;
-            }
-            auto* view = binding.buffer_view.get();
-            if (view->nativeHandle() == nullptr) {
-                continue;
-            }
-            if (!descriptorChanged(mutable_gpu.bound_texel_buffers,
-                                   binding.binding,
-                                   view->nativeHandle())) {
-                continue;
-            }
-            texel_views.push_back(
-                reinterpret_cast<VkBufferView>(view->nativeHandle()));
-            VkWriteDescriptorSet write{};
-            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            write.dstSet = descriptor_set;
-            write.dstBinding = binding.binding;
-            write.descriptorCount = 1;
-            write.descriptorType =
-                view->type() == TexelBufferType::Storage
-                    ? VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER
-                    : VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
-            texel_writes.push_back(write);
-        }
-        for (size_t index = 0; index < texel_writes.size(); ++index) {
-            texel_writes[index].pTexelBufferView = &texel_views[index];
-        }
-        if (!texel_writes.empty()) {
-            vkUpdateDescriptorSets(
-                device_, static_cast<uint32_t>(texel_writes.size()),
-                texel_writes.data(), 0, nullptr);
-        }
-
         const auto pipeline_layout =
             reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
         vkCmdBindDescriptorSets(
@@ -596,18 +674,20 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
             0, 1, &descriptor_set,
             static_cast<uint32_t>(dynamic_offsets.size()),
             dynamic_offsets.empty() ? nullptr : dynamic_offsets.data());
+    }
 
-        if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
-            vkCmdPushConstants(
-                command_buffer_, pipeline_layout,
-                VK_SHADER_STAGE_VERTEX_BIT |
-                    VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT |
-                    VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT |
-                    VK_SHADER_STAGE_GEOMETRY_BIT |
-                    VK_SHADER_STAGE_FRAGMENT_BIT,
-                0, static_cast<uint32_t>(push_constants.size()),
-                push_constants.data());
-        }
+    const auto pipeline_layout =
+        reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
+    if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
+        vkCmdPushConstants(
+            command_buffer_, pipeline_layout,
+            VK_SHADER_STAGE_VERTEX_BIT |
+                VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT |
+                VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT |
+                VK_SHADER_STAGE_GEOMETRY_BIT |
+                VK_SHADER_STAGE_FRAGMENT_BIT,
+            0, static_cast<uint32_t>(push_constants.size()),
+            push_constants.data());
     }
 
     pipeline_bound_ = true;
@@ -623,7 +703,7 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     const Material& material_ref = *material.get();
     const auto bindings = material_ref.bindingSnapshot();
     const auto push_constants = material_ref.pushConstantsSnapshot();
-    std::lock_guard<std::mutex> bind_lock(g_material_bind_mutex);
+    std::lock_guard<std::mutex> bind_lock(materialBindMutex());
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
     auto& mutable_gpu = const_cast<MaterialGpuData&>(gpu);
@@ -639,7 +719,7 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     vkCmdBindPipeline(command_buffer_, VK_PIPELINE_BIND_POINT_COMPUTE,
                       pipeline);
 
-    const uint32_t uniform_slice = allocateUniformSlice(gpu);
+    const uint32_t uniform_slice = allocateUniformSlice(gpu, frame_slot_);
     uploadUniforms(gpu, bindings, uniform_slice);
     const std::vector<uint32_t> dynamic_offsets =
         dynamicUniformOffsets(gpu, uniform_slice);
@@ -647,182 +727,18 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     if (gpu.push_descriptors) {
         (void)pushDescriptors(gpu, bindings, uniform_slice,
                               VK_PIPELINE_BIND_POINT_COMPUTE);
-        const auto pipeline_layout =
-            reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
-        if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
-            vkCmdPushConstants(command_buffer_, pipeline_layout,
-                               VK_SHADER_STAGE_COMPUTE_BIT, 0,
-                               static_cast<uint32_t>(push_constants.size()),
-                               push_constants.data());
+    } else if (gpu.has_descriptor_bindings) {
+        std::vector<ResolvedBinding> resolved;
+        std::vector<uint64_t> key;
+        resolveBindings(gpu, bindings, resolved, key);
+        VkDescriptorSet descriptor_set =
+            selectDescriptorSet(device_, mutable_gpu, resolved, key);
+        if (descriptor_set == VK_NULL_HANDLE) {
+            std::fprintf(stderr,
+                         "loom: bindComputeMaterial: descriptor set "
+                         "allocation failed\n");
+            return;
         }
-        compute_pipeline_bound_ = true;
-        return;
-    }
-
-    const auto descriptor_set =
-        reinterpret_cast<VkDescriptorSet>(gpu.descriptor_set);
-    if (descriptor_set != VK_NULL_HANDLE) {
-        std::vector<VkDescriptorBufferInfo> storage_infos;
-        std::vector<VkWriteDescriptorSet> storage_writes;
-        storage_infos.reserve(bindings.size());
-        storage_writes.reserve(bindings.size());
-        for (const Material::BindingSnapshot& binding : bindings) {
-            if (!std::holds_alternative<BufferHandle>(binding.resource)) {
-                continue;
-            }
-            const BufferHandle buffer = std::get<BufferHandle>(binding.resource);
-            if (!buffer) {
-                continue;
-            }
-            auto vk_buffer =
-                reinterpret_cast<VkBuffer>(buffer.get()->nativeHandle());
-            if (vk_buffer == VK_NULL_HANDLE) {
-                continue;
-            }
-            if (!descriptorChanged(mutable_gpu.bound_storage,
-                                   binding.binding, vk_buffer)) {
-                continue;
-            }
-
-            VkDescriptorBufferInfo info{};
-            info.buffer = vk_buffer;
-            info.offset = 0;
-            info.range = VK_WHOLE_SIZE;
-            storage_infos.push_back(info);
-
-            VkWriteDescriptorSet write{};
-            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            write.dstSet = descriptor_set;
-            write.dstBinding = binding.binding;
-            write.descriptorCount = 1;
-            write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            write.pBufferInfo = nullptr;
-            storage_writes.push_back(write);
-        }
-        for (size_t index = 0; index < storage_writes.size(); ++index) {
-            storage_writes[index].pBufferInfo = &storage_infos[index];
-        }
-        if (!storage_writes.empty()) {
-            vkUpdateDescriptorSets(device_,
-                                   static_cast<uint32_t>(storage_writes.size()),
-                                   storage_writes.data(), 0, nullptr);
-        }
-
-        std::vector<VkDescriptorImageInfo> image_infos;
-        std::vector<VkWriteDescriptorSet> image_writes;
-        std::vector<uint32_t> image_first;
-        image_infos.reserve(bindings.size());
-        image_writes.reserve(bindings.size());
-        image_first.reserve(bindings.size());
-        for (const Material::BindingSnapshot& binding : bindings) {
-            if (binding.textures.empty()) {
-                continue;
-            }
-            VkSampler sampler = VK_NULL_HANDLE;
-            const MaterialSampler* sampler_entry = nullptr;
-            if (!binding.storage_image) {
-                for (const MaterialSampler& entry : gpu.samplers) {
-                    if (entry.binding == binding.binding) {
-                        sampler_entry = &entry;
-                        sampler =
-                            reinterpret_cast<VkSampler>(entry.sampler);
-                        break;
-                    }
-                }
-                if (sampler == VK_NULL_HANDLE) {
-                    continue;
-                }
-            }
-            const uint32_t first =
-                static_cast<uint32_t>(image_infos.size());
-            uint32_t valid_count = 0;
-            for (size_t element = 0; element < binding.textures.size();
-                 ++element) {
-                const TextureHandle& texture = binding.textures[element];
-                if (!texture || texture.get()->nativeView() == nullptr) {
-                    break;
-                }
-                VkDescriptorImageInfo info{};
-                info.sampler = sampler;
-                if (sampler_entry != nullptr &&
-                    sampler_entry->element_samplers &&
-                    element < sampler_entry->element_samplers->size()) {
-                    info.sampler = reinterpret_cast<VkSampler>(
-                        (*sampler_entry->element_samplers)[element]);
-                }
-                info.imageView = reinterpret_cast<VkImageView>(
-                    texture.get()->nativeView());
-                info.imageLayout = binding.storage_image
-                                       ? VK_IMAGE_LAYOUT_GENERAL
-                                       : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                image_infos.push_back(info);
-                ++valid_count;
-            }
-            if (valid_count != binding.textures.size()) {
-                image_infos.resize(first);
-                continue;
-            }
-            VkWriteDescriptorSet write{};
-            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            write.dstSet = descriptor_set;
-            write.dstBinding = binding.binding;
-            write.descriptorCount = valid_count;
-            write.descriptorType =
-                binding.storage_image
-                    ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
-                    : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            image_writes.push_back(write);
-            image_first.push_back(first);
-        }
-        for (size_t index = 0; index < image_writes.size(); ++index) {
-            image_writes[index].pImageInfo =
-                &image_infos[image_first[index]];
-        }
-        if (!image_writes.empty()) {
-            vkUpdateDescriptorSets(
-                device_, static_cast<uint32_t>(image_writes.size()),
-                image_writes.data(), 0, nullptr);
-        }
-
-        std::vector<VkBufferView> texel_views;
-        std::vector<VkWriteDescriptorSet> texel_writes;
-        texel_views.reserve(bindings.size());
-        texel_writes.reserve(bindings.size());
-        for (const Material::BindingSnapshot& binding : bindings) {
-            if (!binding.buffer_view) {
-                continue;
-            }
-            auto* view = binding.buffer_view.get();
-            if (view->nativeHandle() == nullptr) {
-                continue;
-            }
-            if (!descriptorChanged(mutable_gpu.bound_texel_buffers,
-                                   binding.binding,
-                                   view->nativeHandle())) {
-                continue;
-            }
-            texel_views.push_back(
-                reinterpret_cast<VkBufferView>(view->nativeHandle()));
-            VkWriteDescriptorSet write{};
-            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            write.dstSet = descriptor_set;
-            write.dstBinding = binding.binding;
-            write.descriptorCount = 1;
-            write.descriptorType =
-                view->type() == TexelBufferType::Storage
-                    ? VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER
-                    : VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
-            texel_writes.push_back(write);
-        }
-        for (size_t index = 0; index < texel_writes.size(); ++index) {
-            texel_writes[index].pTexelBufferView = &texel_views[index];
-        }
-        if (!texel_writes.empty()) {
-            vkUpdateDescriptorSets(
-                device_, static_cast<uint32_t>(texel_writes.size()),
-                texel_writes.data(), 0, nullptr);
-        }
-
         const auto pipeline_layout =
             reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
         vkCmdBindDescriptorSets(
@@ -830,13 +746,15 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
             0, 1, &descriptor_set,
             static_cast<uint32_t>(dynamic_offsets.size()),
             dynamic_offsets.empty() ? nullptr : dynamic_offsets.data());
+    }
 
-        if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
-            vkCmdPushConstants(
-                command_buffer_, pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT,
-                0, static_cast<uint32_t>(push_constants.size()),
-                push_constants.data());
-        }
+    const auto pipeline_layout =
+        reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
+    if (pipeline_layout != VK_NULL_HANDLE && !push_constants.empty()) {
+        vkCmdPushConstants(
+            command_buffer_, pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0,
+            static_cast<uint32_t>(push_constants.size()),
+            push_constants.data());
     }
 
     compute_pipeline_bound_ = true;

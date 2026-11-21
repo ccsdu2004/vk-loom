@@ -366,7 +366,7 @@ Expected<void, Error> RendererResourceService::recordCommands(
 
     VulkanCommandBuffer command_buffer(
         buffer, context_->device(), pipeline_cache_.get(),
-        context_->cmdPushDescriptorSet());
+        context_->cmdPushDescriptorSet(), context_->currentFrameSlot());
     record(command_buffer, params);
 
     const VkResult end = vkEndCommandBuffer(buffer);

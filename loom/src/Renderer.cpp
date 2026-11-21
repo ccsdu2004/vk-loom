@@ -12,6 +12,8 @@
 #include "device/RendererResourceService.h"
 #include "device/TextureService.h"
 #include "device/VulkanCommandBuffer.h"
+
+#include <mutex>
 #include "device/VulkanContext.h"
 #include "device/VulkanGraphBackend.h"
 #include "device/VulkanMaterial.h"
@@ -474,7 +476,8 @@ struct Renderer::Impl {
                     ? frame_command_buffer
                     : context->commandBuffer(slot),
                 context->device(), pipeline_cache.get(),
-                context->cmdPushDescriptorSet());
+                context->cmdPushDescriptorSet(),
+                static_cast<uint32_t>(slot));
 
         ++retire_value;
         frame_state.timeline_value = frame_timeline_value;
@@ -1131,6 +1134,7 @@ Expected<void, Error> Renderer::updateMaterialSamplers(
                      "the binding capacity"};
     }
 
+    std::lock_guard<std::mutex> bind_lock(detail::materialBindMutex());
     auto& gpu = detail::ResourceFactory::materialGpuData(*material.get());
     detail::MaterialSampler* entry = nullptr;
     for (detail::MaterialSampler& candidate : gpu.samplers) {
