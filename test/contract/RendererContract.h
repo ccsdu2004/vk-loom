@@ -2911,6 +2911,38 @@ TEST(Renderer, SharedMaterialKeepsPerDrawTextureBindings) {
     EXPECT_LT(second_pixel[0], 100);
 }
 
+TEST(Renderer, DeferredDeletionWaitsForFrameCompletion) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(8, 8, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    renderer.graph().addPass("forward", [](loom::PassBuilder& builder) {
+        const loom::TextureHandle target = builder.createTexture(
+            "target",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 1,
+                              .height = 1});
+        builder.write(loom::ResourceHandle{target});
+    });
+
+    int calls = 0;
+    for (int frame = 0; frame < 3; ++frame) {
+        loom::FrameContext context = renderer.beginFrame();
+        if (frame == 0) {
+            context.deletionQueue().push([&calls] { ++calls; });
+        }
+        renderer.endFrame();
+        if (frame < 2) {
+            EXPECT_EQ(calls, 0);
+        }
+    }
+    EXPECT_EQ(calls, 1);
+}
+
 TEST(Renderer, AsyncBufferUploadWorksWithVmaAllocatorPolicy) {
     auto renderer_result =
         loom::Renderer::createHeadless(64, 64, loom::Profile::LargeScene());

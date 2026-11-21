@@ -399,7 +399,8 @@
 
 - [x] 描述符模型：改为按绑定变体缓存不可变 descriptor set（key 覆盖 image/sampler/storage/texel），不再录制期原地更新；同材质多纹理/多 pass 各自绑定正确；新增 `SharedMaterialKeepsPerDrawTextureBindings` 回归测试（`VulkanMaterial.cpp`、`VulkanCommandBuffer.cpp`）
 - [x] uniform 切片环：按帧槽分区（`kMaterialFrameSlots`），每个槽独立 cursor；缓冲区扩为 `kUniformBufferSlices * kMaterialFrameSlots`，跨帧复用前由 fence 等待保证安全（`VulkanMaterial.cpp`、`VulkanCommandBuffer.cpp`、`VulkanContext`）
-- [ ] 延迟删除改为 GPU timeline：`collectGarbage(retire_value - 1)` 用的是 CPU 帧计数而非 `SyncPolicy` 已完成时间线；移除依赖 `waitIdle` 的掩盖（`Renderer.cpp`、`ResourceManager`、`DeletionQueue`）
+- [x] 延迟删除按 GPU 完成推进：复用帧槽前等待 fence/timeline 后更新 `completed_retire_value`，`collectGarbage` 使用该 watermark；新增 `DeferredDeletionWaitsForFrameCompletion` 测试（`Renderer.cpp`）
+- [ ] 移除资源销毁回调中的 `vkDeviceWaitIdle`：需先封堵 `Mesh` / `Material` 直接析构（move 赋值）绕过删除队列的路径（`RendererResourceService.cpp`、`TextureService.cpp`、`VulkanMaterial.cpp`）
 - [ ] 异步 compute 依赖：`submitAsync` 无 graphics→compute wait；跨队列访问 exclusive graph 资源缺少 ownership transfer（`VulkanContext.cpp`、`Renderer.cpp`）
 - [ ] 多 subpass 生命周期：`beginMultiPass` 在录制期销毁仍在用的 render pass/framebuffer；启用 `retired_multi_passes_` 或按签名保留（`VulkanGraphBackend.cpp`）
 - [ ] `FrameContext` 有效性：`beginFrame()` 失败返回 `FrameContext(nullptr)`，无 `valid()`，Release 下 `commandBuffer()/deletionQueue()` 空指针；改为 `Expected` 或显式检查（`Renderer.cpp`、`FrameContext.cpp`）

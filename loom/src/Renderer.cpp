@@ -323,6 +323,13 @@ struct Renderer::Impl {
 
         if (frame_sync_valid[slot]) {
             profile.sync->waitForFrame(frame_syncs[slot]);
+            // The slot's previous frame is now complete. External sync has no
+            // completion signal the framework can observe, so only advance the
+            // retire watermark for policies that actually wait.
+            if (!profile.sync->supportsExternalInjection()) {
+                completed_retire_value =
+                    std::max(completed_retire_value, frame_retire_values[slot]);
+            }
             profile.sync->destroyFrameSync(frame_syncs[slot]);
             frame_sync_valid[slot] = false;
         }
@@ -480,6 +487,7 @@ struct Renderer::Impl {
                 static_cast<uint32_t>(slot));
 
         ++retire_value;
+        frame_retire_values[slot] = retire_value;
         frame_state.timeline_value = frame_timeline_value;
         frame_state.swapchain_image_index = image_index;
         frame_state.frame_index = frame_index;
@@ -686,10 +694,11 @@ struct Renderer::Impl {
     }
 
     void finalizeFrame() {
-        const uint64_t retired_before =
-            retire_value > 0 ? retire_value - 1 : 0;
+        // Only free resources whose frame has actually completed on the GPU.
+        // `completed_retire_value` is advanced in prepareFrameSlot() after the
+        // reused slot's frame sync has been waited on.
         profile.lifetime->collectGarbage(resource_manager->deletionQueue(),
-                                         retired_before);
+                                         completed_retire_value);
 
         active_command_buffer.reset();
         frame_command_buffer = VK_NULL_HANDLE;
@@ -793,6 +802,9 @@ struct Renderer::Impl {
     uint32_t frame_index = 0;
     uint64_t retire_value = 0;
     uint64_t frame_timeline_value = 0;
+    uint64_t completed_retire_value = 0;
+    std::array<uint64_t, detail::VulkanContext::kMaxFramesInFlight>
+        frame_retire_values{};
     uint32_t slot = 0;
     uint32_t image_index = 0;
     bool     in_frame = false;
