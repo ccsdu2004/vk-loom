@@ -58,6 +58,7 @@ VkImageLayout layoutFor(GraphResourceUsage usage,
             }
             return VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         case GraphResourceUsage::ShaderWrite:
+        case GraphResourceUsage::ShaderReadWrite:
             return VK_IMAGE_LAYOUT_GENERAL;
         case GraphResourceUsage::TransferSrc:
             return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
@@ -86,6 +87,9 @@ VkPipelineStageFlags stagesFor(GraphResourceUsage usage) noexcept {
                    VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
         case GraphResourceUsage::ShaderWrite:
             return VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        case GraphResourceUsage::ShaderReadWrite:
+            return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
         case GraphResourceUsage::TransferSrc:
         case GraphResourceUsage::TransferDst:
             return VK_PIPELINE_STAGE_TRANSFER_BIT;
@@ -115,6 +119,8 @@ VkAccessFlags accessFor(GraphResourceUsage usage, bool depth) noexcept {
                             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
         case GraphResourceUsage::ShaderWrite:
             return VK_ACCESS_SHADER_WRITE_BIT;
+        case GraphResourceUsage::ShaderReadWrite:
+            return VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
         case GraphResourceUsage::TransferSrc:
             return VK_ACCESS_TRANSFER_READ_BIT;
         case GraphResourceUsage::TransferDst:

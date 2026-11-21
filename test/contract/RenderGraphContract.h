@@ -495,6 +495,71 @@ TEST(RenderGraph, AsyncComputeCanFeedGraphics) {
     EXPECT_TRUE(graph.compile());
 }
 
+TEST(RenderGraph, RepeatedWritesEmitWawBarrier) {
+    CountingSubmitPolicy policy;
+    RecordingGraphBackend backend;
+    auto graph = makeGraph(policy, &backend);
+    graph.setRequireSwapchain(false);
+    NullCommandBuffer command_buffer;
+
+    loom::BufferHandle buffer;
+    graph.addPass("first", [&](loom::PassBuilder& builder) {
+        buffer = builder.createBuffer(
+            "buffer", loom::BufferDesc{.size_bytes = 64});
+        builder.write(loom::ResourceHandle{buffer});
+    });
+    graph.addPass("second", [&](loom::PassBuilder& builder) {
+        builder.write(loom::ResourceHandle{buffer});
+    });
+
+    ASSERT_TRUE(graph.compile());
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+
+    int waw = 0;
+    for (const RecordingGraphBackend::Transition& transition :
+         backend.transitions) {
+        if (transition.token == buffer.get() &&
+            transition.from ==
+                loom::detail::GraphResourceUsage::ShaderWrite &&
+            transition.to == loom::detail::GraphResourceUsage::ShaderWrite) {
+            ++waw;
+        }
+    }
+    EXPECT_EQ(waw, 1);
+}
+
+TEST(RenderGraph, ReadWriteAfterWriteUpgradesAccess) {
+    CountingSubmitPolicy policy;
+    RecordingGraphBackend backend;
+    auto graph = makeGraph(policy, &backend);
+    graph.setRequireSwapchain(false);
+    NullCommandBuffer command_buffer;
+
+    loom::BufferHandle buffer;
+    graph.addPass("write", [&](loom::PassBuilder& builder) {
+        buffer = builder.createBuffer(
+            "buffer", loom::BufferDesc{.size_bytes = 64});
+        builder.write(loom::ResourceHandle{buffer});
+    });
+    graph.addPass("read_write", [&](loom::PassBuilder& builder) {
+        builder.readWrite(loom::ResourceHandle{buffer});
+    });
+
+    ASSERT_TRUE(graph.compile());
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+
+    bool upgraded = false;
+    for (const RecordingGraphBackend::Transition& transition :
+         backend.transitions) {
+        if (transition.token == buffer.get() &&
+            transition.to ==
+                loom::detail::GraphResourceUsage::ShaderReadWrite) {
+            upgraded = true;
+        }
+    }
+    EXPECT_TRUE(upgraded);
+}
+
 TEST(RenderGraph, ModifyBetweenFramesTriggersRecompile) {
     CountingSubmitPolicy policy;
     auto graph = makeGraph(policy);

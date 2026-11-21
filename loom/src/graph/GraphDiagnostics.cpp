@@ -35,6 +35,8 @@ const char* usageName(detail::GraphResourceUsage usage) noexcept {
             return "input_attachment";
         case detail::GraphResourceUsage::ShaderWrite:
             return "shader_write";
+        case detail::GraphResourceUsage::ShaderReadWrite:
+            return "shader_read_write";
         case detail::GraphResourceUsage::TransferSrc:
             return "transfer_src";
         case detail::GraphResourceUsage::TransferDst:

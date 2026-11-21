@@ -1860,6 +1860,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
                                      &actual_image_count, nullptr);
     if (result != VK_SUCCESS || actual_image_count == 0) {
         vkDestroySwapchainKHR(device_, new_swapchain, nullptr);
+        abandonSwapchainAfterFailure();
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext: swapchain reported no images"};
     }
@@ -1868,6 +1869,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
                                      &actual_image_count, new_images.data());
     if (result != VK_SUCCESS) {
         vkDestroySwapchainKHR(device_, new_swapchain, nullptr);
+        abandonSwapchainAfterFailure();
         return vulkanError("vkGetSwapchainImagesKHR", result);
     }
 
@@ -1897,6 +1899,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
                 }
             }
             vkDestroySwapchainKHR(device_, new_swapchain, nullptr);
+            abandonSwapchainAfterFailure();
             return vulkanError("vkCreateImageView", result);
         }
     }
@@ -1918,6 +1921,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
                 vkDestroyImageView(device_, view, nullptr);
             }
             vkDestroySwapchainKHR(device_, new_swapchain, nullptr);
+            abandonSwapchainAfterFailure();
             return vulkanError("vkCreateSemaphore", result);
         }
     }
@@ -2037,8 +2041,80 @@ void VulkanContext::destroySwapchainResources() noexcept {
     }
 }
 
+void VulkanContext::recoverAcquiredImage(uint32_t slot) noexcept {
+    recreate_pending_ = true;
+    if (device_ == VK_NULL_HANDLE) {
+        return;
+    }
+    if (slot < image_available_.size()) {
+        // The acquire may have left the binary semaphore signaled; replace it
+        // so a later acquire starts from a clean state. The acquired image is
+        // released when the old swapchain is destroyed during recreation.
+        if (image_available_[slot] != VK_NULL_HANDLE) {
+            vkDestroySemaphore(device_, image_available_[slot], nullptr);
+            image_available_[slot] = VK_NULL_HANDLE;
+        }
+        VkSemaphoreCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+        if (vkCreateSemaphore(device_, &info, nullptr,
+                              &image_available_[slot]) != VK_SUCCESS) {
+            image_available_[slot] = VK_NULL_HANDLE;
+        }
+    }
+}
+
+void VulkanContext::recoverFrameSlot(uint32_t slot, VkFence fence) noexcept {
+    if (device_ == VK_NULL_HANDLE) {
+        return;
+    }
+    VkFence target = fence;
+    if (target == VK_NULL_HANDLE && slot < in_flight_.size()) {
+        target = in_flight_[slot];
+    }
+    if (target == VK_NULL_HANDLE) {
+        return;
+    }
+    // The fence was reset in beginFrame but the submission never happened.
+    // An empty queue submission re-signals it once preceding work completes.
+    (void)vkResetFences(device_, 1, &target);
+    (void)vkQueueSubmit(graphics_queue_, 0, nullptr, target);
+}
+
+void VulkanContext::abandonSwapchainAfterFailure() noexcept {
+    recreate_pending_ = true;
+    if (device_ == VK_NULL_HANDLE) {
+        swapchain_ = VK_NULL_HANDLE;
+        return;
+    }
+    // A new swapchain was created, which retires the old one. Discard the old
+    // resources so the next recreate starts from a clean state.
+    (void)vkDeviceWaitIdle(device_);
+    for (VkImageView view : image_views_) {
+        if (view != VK_NULL_HANDLE) {
+            vkDestroyImageView(device_, view, nullptr);
+        }
+    }
+    image_views_.clear();
+    images_.clear();
+    for (VkSemaphore semaphore : render_finished_) {
+        if (semaphore != VK_NULL_HANDLE) {
+            vkDestroySemaphore(device_, semaphore, nullptr);
+        }
+    }
+    render_finished_.clear();
+    if (swapchain_ != VK_NULL_HANDLE) {
+        vkDestroySwapchainKHR(device_, swapchain_, nullptr);
+        swapchain_ = VK_NULL_HANDLE;
+    }
+    image_layouts_.clear();
+}
+
 Expected<void, Error> VulkanContext::recreate(uint32_t width,
-                                              uint32_t height) {
+                                              uint32_t height,
+                                              bool* recreated) {
+    if (recreated != nullptr) {
+        *recreated = false;
+    }
     if (device_ == VK_NULL_HANDLE) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::recreate: device is not ready"};
@@ -2059,6 +2135,9 @@ Expected<void, Error> VulkanContext::recreate(uint32_t width,
         height_ = height;
         extent_ = VkExtent2D{width, height};
         recreate_pending_ = false;
+        if (recreated != nullptr) {
+            *recreated = true;
+        }
         return {};
     }
     if (width == width_ && height == height_ && !recreate_pending_ &&
@@ -2070,7 +2149,11 @@ Expected<void, Error> VulkanContext::recreate(uint32_t width,
     if (idle != VK_SUCCESS) {
         return vulkanError("vkDeviceWaitIdle", idle);
     }
-    return createSwapchain(width, height);
+    auto result = createSwapchain(width, height);
+    if (result && recreated != nullptr) {
+        *recreated = true;
+    }
+    return result;
 }
 
 Expected<uint32_t, Error> VulkanContext::beginFrame(
@@ -2107,6 +2190,7 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
     }
 
     uint32_t image_index = 0;
+    bool acquired = false;
     if (!headless_) {
         result = vkAcquireNextImageKHR(
             device_, swapchain_, std::numeric_limits<uint64_t>::max(),
@@ -2119,6 +2203,10 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
         if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
             return vulkanError("vkAcquireNextImageKHR", result);
         }
+        if (result == VK_SUBOPTIMAL_KHR) {
+            recreate_pending_ = true;
+        }
+        acquired = true;
     }
 
     VkCommandPool pool = command_pool != VK_NULL_HANDLE
@@ -2129,6 +2217,9 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
                                  : command_buffers_[slot];
     result = vkResetCommandPool(device_, pool, 0);
     if (result != VK_SUCCESS) {
+        if (acquired) {
+            recoverAcquiredImage(slot);
+        }
         return vulkanError("vkResetCommandPool", result);
     }
 
@@ -2137,6 +2228,9 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     result = vkBeginCommandBuffer(buffer, &begin_info);
     if (result != VK_SUCCESS) {
+        if (acquired) {
+            recoverAcquiredImage(slot);
+        }
         return vulkanError("vkBeginCommandBuffer", result);
     }
 
@@ -2148,6 +2242,10 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
 
     result = vkResetFences(device_, 1, &frame_fence);
     if (result != VK_SUCCESS) {
+        (void)vkEndCommandBuffer(buffer);
+        if (acquired) {
+            recoverAcquiredImage(slot);
+        }
         return vulkanError("vkResetFences", result);
     }
 
@@ -2158,13 +2256,18 @@ Expected<void, Error> VulkanContext::endFrame(
     uint32_t slot, uint32_t image_index, VkSemaphore signal_timeline,
     uint64_t signal_value, VkFence signal_fence,
     VkCommandBuffer command_buffer,
-    std::span<const VkSemaphore> extra_waits) {
+    std::span<const VkSemaphore> extra_waits, bool* submitted) {
+    if (submitted != nullptr) {
+        *submitted = false;
+    }
     if (slot >= kMaxFramesInFlight ||
         (!headless_ && image_index >= images_.size())) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::endFrame: invalid frame or image index"};
     }
 
+    VkFence frame_fence =
+        signal_fence != VK_NULL_HANDLE ? signal_fence : in_flight_[slot];
     VkCommandBuffer active_command_buffer =
         command_buffer != VK_NULL_HANDLE ? command_buffer
                                           : command_buffers_[slot];
@@ -2177,6 +2280,7 @@ Expected<void, Error> VulkanContext::endFrame(
 
     VkResult result = vkEndCommandBuffer(active_command_buffer);
     if (result != VK_SUCCESS) {
+        recoverFrameSlot(slot, frame_fence);
         return vulkanError("vkEndCommandBuffer", result);
     }
 
@@ -2214,14 +2318,16 @@ Expected<void, Error> VulkanContext::endFrame(
             submit_info.pNext = &timeline_info;
         }
 
-        VkFence frame_fence =
-            signal_fence != VK_NULL_HANDLE ? signal_fence : in_flight_[slot];
         result = vkQueueSubmit(graphics_queue_, 1, &submit_info, frame_fence);
         if (result != VK_SUCCESS) {
+            recoverFrameSlot(slot, frame_fence);
             return vulkanError("vkQueueSubmit", result);
         }
         if (timestamp_pool_ != VK_NULL_HANDLE) {
             timestamp_written_[slot] = true;
+        }
+        if (submitted != nullptr) {
+            *submitted = true;
         }
         return {};
     }
@@ -2266,14 +2372,16 @@ Expected<void, Error> VulkanContext::endFrame(
         submit_info.pNext = &timeline_info;
     }
 
-    VkFence frame_fence =
-        signal_fence != VK_NULL_HANDLE ? signal_fence : in_flight_[slot];
     result = vkQueueSubmit(graphics_queue_, 1, &submit_info, frame_fence);
     if (result != VK_SUCCESS) {
+        recoverFrameSlot(slot, frame_fence);
         return vulkanError("vkQueueSubmit", result);
     }
     if (timestamp_pool_ != VK_NULL_HANDLE) {
         timestamp_written_[slot] = true;
+    }
+    if (submitted != nullptr) {
+        *submitted = true;
     }
 
     VkPresentInfoKHR present_info{};
@@ -2290,6 +2398,9 @@ Expected<void, Error> VulkanContext::endFrame(
         return {};
     }
     if (result != VK_SUCCESS) {
+        // Submission succeeded; the frame's fence will be signaled once the
+        // GPU work completes. Only the swapchain needs to be rebuilt.
+        recreate_pending_ = true;
         return vulkanError("vkQueuePresentKHR", result);
     }
     return {};

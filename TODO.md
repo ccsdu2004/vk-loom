@@ -405,8 +405,8 @@
 - [x] 多 subpass 生命周期：`beginMultiPass` 不再在录制期销毁 render pass/framebuffer；改为按“格式 + load op + subpass 拓扑”缓存多套 render pass，帧内不同签名的 multi pass 共存；swapchain 重建只重建 framebuffer 并先等待 idle；新增 `MultipleMultiSubpassPassesCoexistInFrame` 测试（`VulkanGraphBackend.cpp`）
 - [x] `FrameContext` 有效性：新增 `isValid()` / `operator bool`；`finalizeFrame` 重置全部字段；`samples/common/FrameLoop.h` 跳过无效帧；新增无效状态与帧后失效测试（`FrameContext.h/.cpp`、`Renderer.cpp`）
 - [x] `writeStorage()` 参与依赖图与环检测（`GraphValidator.cpp`、`GraphDiagnostics.cpp`）；新增“读者先声明”顺序测试
-- [ ] 屏障规划补齐 WAW/RAW：仅在 usage 变化时生成屏障，连续写/复用无依赖（`GraphInternal.h`）
-- [ ] 失败路径恢复：acquire 后失败泄漏 image/`image_available_`；submit 失败 fence 永久未 signal；新 swapchain 创建后失败仍保留 retired 句柄（`VulkanContext.cpp`、`SyncPolicies.cpp`）
+- [x] 屏障规划补齐 WAW/RAW/WAR：跟踪每个资源的 read/write access，即使 usage/layout 不变，写后读/写、读后写也生成屏障；新增 `ShaderReadWrite`（`readWrite()`）用法；新增 WAW 与 read-write 升级测试（`GraphInternal.h`、`RenderGraphBackend.h`、`VulkanGraphBackend.cpp`）
+- [x] 失败路径恢复：acquire 后失败替换 `image_available_` 并请求重建；`endFrame` 通过 `submitted` 区分提交/呈现失败，提交失败用空提交重新 signal fence；新 swapchain 创建后失败会丢弃 retired 旧 swapchain；acquire `SUBOPTIMAL` 请求重建；`recreate()` 返回是否真正重建（避免无意义 `onSwapchainRecreated`）（`VulkanContext.cpp`、`Renderer.cpp`）
 - [x] runtime descriptor array 回退：根据设备能力校验 `setTextures`/`setStorageImages` 数量；非 runtime 存储图只允许 1 张；修正 input attachment 的 binding flags 对齐（`VulkanMaterial.cpp`、`Material.cpp`）
 
 #### P1 设计债 / 性能

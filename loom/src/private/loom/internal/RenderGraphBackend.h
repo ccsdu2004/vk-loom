@@ -17,6 +17,8 @@ enum class GraphResourceUsage : uint8_t {
     ShaderRead,
     InputAttachment,
     ShaderWrite,
+    // Shader storage access that both reads and writes (readWrite()).
+    ShaderReadWrite,
     TransferSrc,
     TransferDst,
     Present,

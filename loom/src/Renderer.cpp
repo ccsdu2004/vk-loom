@@ -307,14 +307,18 @@ struct Renderer::Impl {
             return true;
         }
 
-        auto recreated = context->recreate(width, height);
+        bool swapchain_recreated = false;
+        auto recreated = context->recreate(width, height,
+                                           &swapchain_recreated);
         if (!recreated) {
             std::fprintf(stderr, "loom: Renderer::beginFrame: %s\n",
                          recreated.error().message.c_str());
             items.clear();
             return false;
         }
-        backend->onSwapchainRecreated();
+        if (swapchain_recreated) {
+            backend->onSwapchainRecreated();
+        }
         return true;
     }
 
@@ -664,20 +668,14 @@ struct Renderer::Impl {
             extra_waits.push_back(wait.semaphore);
         }
 
-        auto submitted = context->endFrame(slot, image_index, signal_timeline,
-                                           signal_value, signal_fence,
-                                           command_buffer, extra_waits);
-        if (!submitted) {
-            std::fprintf(stderr, "loom: Renderer::endFrame: %s\n",
-                         submitted.error().message.c_str());
-            if (auto* sync = detail::asVulkanSyncPolicy(*profile.sync)) {
-                sync->recoverSlot(slot);
-            }
-            if (frame_sync_valid[slot]) {
-                profile.sync->destroyFrameSync(frame_syncs[slot]);
-                frame_sync_valid[slot] = false;
-            }
-        } else {
+        bool frame_submitted = false;
+        auto submitted = context->endFrame(
+            slot, image_index, signal_timeline, signal_value, signal_fence,
+            command_buffer, extra_waits, &frame_submitted);
+        if (frame_submitted) {
+            // The GPU submission happened. This is also the case when only
+            // presentation failed, so keep the frame sync and mark the command
+            // pool as submitted.
             if (frame_sync_valid[slot]) {
                 (void)profile.sync->submitAndSignal(frame_syncs[slot]);
             }
@@ -689,6 +687,17 @@ struct Renderer::Impl {
                 async_waits[slot].push_back(wait);
             }
             pending_upload_waits.clear();
+        } else {
+            // No submission happened; the context re-signaled the slot fence.
+            // Drop this frame's sync token so the next frame starts cleanly.
+            if (frame_sync_valid[slot]) {
+                profile.sync->destroyFrameSync(frame_syncs[slot]);
+                frame_sync_valid[slot] = false;
+            }
+        }
+        if (!submitted) {
+            std::fprintf(stderr, "loom: Renderer::endFrame: %s\n",
+                         submitted.error().message.c_str());
         }
         frame_begun = false;
     }

@@ -263,6 +263,26 @@ struct RenderGraph::Impl {
         return detail::GraphResourceUsage::ColorAttachment;
     }
 
+    detail::GraphResourceUsage readWriteUsage(
+        const ResourceRecord& resource) const noexcept {
+        if (resource.kind == ResourceKind::Buffer) {
+            return detail::GraphResourceUsage::ShaderReadWrite;
+        }
+        if (resource.is_depth) {
+            return detail::GraphResourceUsage::DepthAttachment;
+        }
+        return detail::GraphResourceUsage::ShaderReadWrite;
+    }
+
+    static bool isWriteUsage(
+        detail::GraphResourceUsage usage) noexcept {
+        return usage == detail::GraphResourceUsage::ColorAttachment ||
+               usage == detail::GraphResourceUsage::DepthAttachment ||
+               usage == detail::GraphResourceUsage::ShaderWrite ||
+               usage == detail::GraphResourceUsage::ShaderReadWrite ||
+               usage == detail::GraphResourceUsage::TransferDst;
+    }
+
     bool prepareBackendResources() {
         if (backend == nullptr) {
             return true;
@@ -319,12 +339,14 @@ struct RenderGraph::Impl {
 
         std::vector<detail::GraphResourceUsage> last_usage(
             resources.size(), detail::GraphResourceUsage::Undefined);
+        std::vector<bool> last_write(resources.size(), false);
         if (backend != nullptr) {
             for (uint32_t index = 0; index < resources.size(); ++index) {
                 const ResourceRecord& resource = resources[index];
                 last_usage[index] = backend->lastUsage(
                     resource.pointer,
                     resource.kind == ResourceKind::Buffer);
+                last_write[index] = isWriteUsage(last_usage[index]);
             }
         }
 
@@ -332,38 +354,76 @@ struct RenderGraph::Impl {
             const Pass& pass = passes[pass_index];
             std::vector<detail::GraphResourceUsage> usage(
                 resources.size(), detail::GraphResourceUsage::Undefined);
+            std::vector<bool> reads(resources.size(), false);
+            std::vector<bool> writes(resources.size(), false);
 
             for (uint32_t resource : pass.writes) {
                 usage[resource] = writeUsage(resources[resource]);
+                writes[resource] = true;
             }
             for (uint32_t resource : pass.read_writes) {
-                usage[resource] = writeUsage(resources[resource]);
+                if (usage[resource] ==
+                        detail::GraphResourceUsage::Undefined ||
+                    usage[resource] ==
+                        detail::GraphResourceUsage::ShaderWrite) {
+                    usage[resource] = readWriteUsage(resources[resource]);
+                }
+                reads[resource] = true;
+                writes[resource] = true;
             }
             for (uint32_t resource : pass.storage_writes) {
-                usage[resource] = detail::GraphResourceUsage::ShaderWrite;
+                if (usage[resource] ==
+                    detail::GraphResourceUsage::Undefined) {
+                    usage[resource] = detail::GraphResourceUsage::ShaderWrite;
+                }
+                writes[resource] = true;
             }
             for (uint32_t resource : pass.reads) {
-                if (usage[resource] == detail::GraphResourceUsage::Undefined) {
+                reads[resource] = true;
+                if (usage[resource] ==
+                    detail::GraphResourceUsage::Undefined) {
                     usage[resource] = readUsage(resources[resource]);
+                } else if (usage[resource] ==
+                           detail::GraphResourceUsage::ShaderWrite) {
+                    usage[resource] =
+                        detail::GraphResourceUsage::ShaderReadWrite;
                 }
             }
             for (uint32_t resource : pass.input_attachments) {
-                if (usage[resource] == detail::GraphResourceUsage::Undefined) {
+                reads[resource] = true;
+                if (usage[resource] ==
+                    detail::GraphResourceUsage::Undefined) {
                     usage[resource] =
                         detail::GraphResourceUsage::InputAttachment;
+                } else if (usage[resource] ==
+                           detail::GraphResourceUsage::ShaderWrite) {
+                    usage[resource] =
+                        detail::GraphResourceUsage::ShaderReadWrite;
                 }
             }
 
             for (uint32_t resource = 0; resource < resources.size();
                  ++resource) {
                 const detail::GraphResourceUsage current = usage[resource];
-                if (current == detail::GraphResourceUsage::Undefined ||
-                    current == last_usage[resource]) {
+                if (current == detail::GraphResourceUsage::Undefined) {
+                    continue;
+                }
+                // A barrier is required on any usage/layout change, and also
+                // when access hazards exist even with an unchanged usage:
+                // WAW/RAW after a write, WAR after a read.
+                const bool after_write_hazard =
+                    last_write[resource] &&
+                    (reads[resource] || writes[resource]);
+                const bool after_read_hazard =
+                    !last_write[resource] && writes[resource];
+                if (current == last_usage[resource] &&
+                    !after_write_hazard && !after_read_hazard) {
                     continue;
                 }
                 barriers.push_back(
                     Barrier{pass_index, resource, last_usage[resource], current});
                 last_usage[resource] = current;
+                last_write[resource] = writes[resource] || isWriteUsage(current);
             }
         }
     }

@@ -173,7 +173,8 @@ public:
         return push_descriptor_set_;
     }
 
-    Expected<void, Error> recreate(uint32_t width, uint32_t height);
+    Expected<void, Error> recreate(uint32_t width, uint32_t height,
+                                   bool* recreated = nullptr);
     void setPresentMode(PresentMode mode) noexcept { present_mode_ = mode; }
     void requestRecreate() noexcept { recreate_pending_ = true; }
 
@@ -187,7 +188,8 @@ public:
         uint64_t signal_value = 0,
         VkFence signal_fence = VK_NULL_HANDLE,
         VkCommandBuffer command_buffer = VK_NULL_HANDLE,
-        std::span<const VkSemaphore> extra_waits = {});
+        std::span<const VkSemaphore> extra_waits = {},
+        bool* submitted = nullptr);
 
     Expected<BufferAllocation, Error> uploadBuffer(
         std::span<const std::byte> data, VkBufferUsageFlags usage);
@@ -252,6 +254,14 @@ private:
     Expected<void, Error> createCommandResources();
     Expected<void, Error> createSyncResources();
     void destroySwapchainResources() noexcept;
+    // Best-effort recovery after a post-acquire beginFrame failure: clears the
+    // acquired image's semaphore and forces a swapchain rebuild.
+    void recoverAcquiredImage(uint32_t slot) noexcept;
+    // Re-signals a frame fence that was reset but never submitted.
+    void recoverFrameSlot(uint32_t slot, VkFence fence) noexcept;
+    // The old swapchain is retired once a new one is created. On a later
+    // failure, discard the retired swapchain so a fresh recreate can succeed.
+    void abandonSwapchainAfterFailure() noexcept;
     void destroy() noexcept;
 
     uint32_t clampExtent(uint32_t value, uint32_t minimum,
