@@ -718,3 +718,63 @@ foreach(sample_target IN LISTS loom_sample_targets)
         endif()
     endif()
 endforeach()
+
+# Non-default modes for samples merged from multiple demos. The default mode
+# is already covered by the smoke test above.
+function(loom_add_sample_mode_test target test_name)
+    if(NOT TARGET ${target})
+        return()
+    endif()
+    add_test(
+        NAME sample_${target}_${test_name}
+        COMMAND $<TARGET_FILE:${target}> --frames 1 ${ARGN}
+    )
+    set_tests_properties(
+        sample_${target}_${test_name}
+        PROPERTIES LABELS "requires_display;samples;modes"
+    )
+endfunction()
+
+if(LOOM_VULKAN_FOUND)
+    loom_add_sample_mode_test(postfx_gallery copy --effect copy)
+    loom_add_sample_mode_test(postfx_gallery msaa --effect msaa)
+    loom_add_sample_mode_test(postfx_gallery ssao --effect ssao)
+    loom_add_sample_mode_test(postfx_gallery dof --effect dof)
+    loom_add_sample_mode_test(postfx_gallery fog --effect fog)
+    loom_add_sample_mode_test(postfx_gallery godrays --effect godrays)
+    loom_add_sample_mode_test(postfx_gallery bloom --effect bloom)
+
+    loom_add_sample_mode_test(model_viewer toon --mode toon)
+    loom_add_sample_mode_test(model_viewer outline --mode outline)
+    loom_add_sample_mode_test(model_viewer textured --mode textured)
+
+    loom_add_sample_mode_test(gltf_viewer materials --mode materials)
+    loom_add_sample_mode_test(gltf_viewer scene --mode scene)
+
+    loom_add_sample_mode_test(skinned_demo blend --mode blend)
+    loom_add_sample_mode_test(skinned_demo instanced --mode instanced)
+
+    loom_add_sample_mode_test(text_demo layout --mode layout)
+    loom_add_sample_mode_test(text_demo sdf --mode sdf)
+    loom_add_sample_mode_test(text_demo 3d --mode 3d)
+
+    loom_add_sample_mode_test(texture_demo custom --mode custom)
+    loom_add_sample_mode_test(texture_demo array --mode array)
+    loom_add_sample_mode_test(texture_demo ops --mode ops)
+
+    loom_add_sample_mode_test(shadow_demo cascaded --mode cascaded)
+    loom_add_sample_mode_test(pbr_demo ibl --mode ibl)
+    loom_add_sample_mode_test(subpass_demo subpasses --mode subpasses)
+    loom_add_sample_mode_test(lod_demo terrain --mode terrain)
+    loom_add_sample_mode_test(reflection_demo cubemap --mode cubemap)
+    loom_add_sample_mode_test(instancing_demo billboards --mode billboards)
+
+    loom_add_sample_mode_test(debug_tools diagnostics --mode diagnostics)
+    loom_add_sample_mode_test(debug_tools fullscreen --mode fullscreen)
+
+    loom_add_sample_mode_test(triangle_pipeline geometry --mode geometry)
+    loom_add_sample_mode_test(triangle_pipeline tessellation
+                              --mode tessellation)
+
+    loom_add_sample_mode_test(manipulator_demo earth --world earth)
+endif()

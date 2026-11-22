@@ -18,7 +18,8 @@ cylinder / cone / torus 基础几何；通过 `make*` / `tryMake*` 与统一
 相似场景已合并为模式切换程序，例如 `postfx_gallery`、`model_viewer`、
 `gltf_viewer`、`text_demo`、`texture_demo`、`shadow_demo`、`pbr_demo`、
 `subpass_demo`、`lod_demo`、`reflection_demo`。完整合并记录见
-`doc/14-LOOM-SAMPLE-CONSOLIDATION.md`。
+`doc/14-LOOM-SAMPLE-CONSOLIDATION.md`。默认模式由 `sample_*` 冒烟测试覆盖，
+非默认模式使用 `ctest -L modes` 运行。
 
 ## 示例列表
 

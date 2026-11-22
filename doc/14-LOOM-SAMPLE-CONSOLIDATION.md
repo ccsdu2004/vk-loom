@@ -79,7 +79,8 @@ python tools/doc_check/doc_check.py --frozen
 
 - 合并后的 sample 全部支持 `--frames 1`。
 - 保留 golden 引用：`golden_headless_offscreen`, `golden_async_transfer`, `golden_descriptor_indexing`。
-- `ctest -L samples`：41/41 通过。
+- `ctest -L samples`：72/72 通过（41 个默认模式 + 31 个非默认模式）。
+- 非默认模式测试使用 `modes` 标签：`ctest -L modes` 覆盖 31 个合并模式组合。
 - `.github/workflows/ci.yml`：Windows Debug/Release 构建 + `doc_check`；带 Vulkan 的自托管 runner 可选运行完整 core/samples 测试。
 
 ## 14.7 实施状态
@@ -93,3 +94,5 @@ python tools/doc_check/doc_check.py --frozen
 - [x] 实现 `instancing_demo`, `debug_tools`
 - [x] `earth` 并入 `manipulator_demo`
 - [x] 更新 CMake、README 与测试列表
+- [x] 为合并程序补非默认模式 CTest（`-L modes`，31 个组合）
+- [x] 收敛重复 shader 与新增 CI 工作流
