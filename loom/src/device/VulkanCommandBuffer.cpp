@@ -21,7 +21,9 @@
 namespace loom::detail {
 namespace {
 
-uint32_t allocateUniformSlice(const MaterialGpuData& gpu,
+class CommandBufferBindings final {
+public:
+    static uint32_t allocateUniformSlice(const MaterialGpuData& gpu,
                               uint32_t frame_slot) {
     if (gpu.uniform_buffers.empty() || !gpu.uniform_slice_cursors) {
         return 0;
@@ -44,7 +46,7 @@ struct ResolvedBinding {
     VkBufferView              texel = VK_NULL_HANDLE;
 };
 
-const MaterialSampler* findSampler(const MaterialGpuData& gpu,
+    static const MaterialSampler* findSampler(const MaterialGpuData& gpu,
                                     uint32_t binding) {
     for (const MaterialSampler& entry : gpu.samplers) {
         if (entry.binding == binding) {
@@ -57,7 +59,7 @@ const MaterialSampler* findSampler(const MaterialGpuData& gpu,
 // Turns the material binding snapshot into descriptor data and a stable key.
 // Uniform buffers are intentionally excluded: they are fixed per material and
 // selected per draw through dynamic offsets.
-void resolveBindings(
+    static void resolveBindings(
     const MaterialGpuData& gpu,
     std::span<const Material::BindingSnapshot> bindings,
     std::vector<ResolvedBinding>& resolved, std::vector<uint64_t>& key) {
@@ -184,7 +186,7 @@ void resolveBindings(
     }
 }
 
-void writeDescriptorSet(VkDevice device, const MaterialGpuData& gpu,
+    static void writeDescriptorSet(VkDevice device, const MaterialGpuData& gpu,
                         VkDescriptorSet set,
                         const std::vector<ResolvedBinding>& resolved) {
     std::vector<VkDescriptorBufferInfo> uniform_infos;
@@ -242,7 +244,7 @@ void writeDescriptorSet(VkDevice device, const MaterialGpuData& gpu,
     }
 }
 
-VkDescriptorSet allocateDescriptorSet(VkDevice device, MaterialGpuData& gpu) {
+    static VkDescriptorSet allocateDescriptorSet(VkDevice device, MaterialGpuData& gpu) {
     VkDescriptorPool pool = VK_NULL_HANDLE;
     MaterialDescriptorPool* record = nullptr;
     for (MaterialDescriptorPool& candidate : gpu.descriptor_pools) {
@@ -303,7 +305,7 @@ VkDescriptorSet allocateDescriptorSet(VkDevice device, MaterialGpuData& gpu) {
 
 // Returns an immutable descriptor set for this binding variant, creating one if
 // the variant has not been seen before.
-VkDescriptorSet selectDescriptorSet(
+    static VkDescriptorSet selectDescriptorSet(
     VkDevice device, MaterialGpuData& gpu,
     const std::vector<ResolvedBinding>& resolved,
     const std::vector<uint64_t>& key) {
@@ -329,6 +331,10 @@ VkDescriptorSet selectDescriptorSet(
         key, reinterpret_cast<void*>(descriptor_set)});
     return descriptor_set;
 }
+
+};
+
+using ResolvedBinding = CommandBufferBindings::ResolvedBinding;
 
 }  // namespace
 
@@ -653,7 +659,7 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     vkCmdSetLineWidth(command_buffer_,
                       gpu.line_width <= 0.0f ? 1.0f : gpu.line_width);
 
-    const uint32_t uniform_slice = allocateUniformSlice(gpu, frame_slot_);
+    const uint32_t uniform_slice = CommandBufferBindings::allocateUniformSlice(gpu, frame_slot_);
     uploadUniforms(gpu, bindings, uniform_slice);
     const std::vector<uint32_t> dynamic_offsets =
         dynamicUniformOffsets(gpu, uniform_slice);
@@ -664,9 +670,9 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     } else if (gpu.has_descriptor_bindings) {
         std::vector<ResolvedBinding> resolved;
         std::vector<uint64_t> key;
-        resolveBindings(gpu, bindings, resolved, key);
+        CommandBufferBindings::resolveBindings(gpu, bindings, resolved, key);
         VkDescriptorSet descriptor_set =
-            selectDescriptorSet(device_, mutable_gpu, resolved, key);
+            CommandBufferBindings::selectDescriptorSet(device_, mutable_gpu, resolved, key);
         if (descriptor_set == VK_NULL_HANDLE) {
             std::fprintf(stderr,
                          "loom: bindMaterial: descriptor set allocation "
@@ -731,7 +737,7 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     vkCmdBindPipeline(command_buffer_, VK_PIPELINE_BIND_POINT_COMPUTE,
                       pipeline);
 
-    const uint32_t uniform_slice = allocateUniformSlice(gpu, frame_slot_);
+    const uint32_t uniform_slice = CommandBufferBindings::allocateUniformSlice(gpu, frame_slot_);
     uploadUniforms(gpu, bindings, uniform_slice);
     const std::vector<uint32_t> dynamic_offsets =
         dynamicUniformOffsets(gpu, uniform_slice);
@@ -742,9 +748,9 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     } else if (gpu.has_descriptor_bindings) {
         std::vector<ResolvedBinding> resolved;
         std::vector<uint64_t> key;
-        resolveBindings(gpu, bindings, resolved, key);
+        CommandBufferBindings::resolveBindings(gpu, bindings, resolved, key);
         VkDescriptorSet descriptor_set =
-            selectDescriptorSet(device_, mutable_gpu, resolved, key);
+            CommandBufferBindings::selectDescriptorSet(device_, mutable_gpu, resolved, key);
         if (descriptor_set == VK_NULL_HANDLE) {
             std::fprintf(stderr,
                          "loom: bindComputeMaterial: descriptor set "

@@ -21,13 +21,15 @@ namespace {
 
 std::atomic<uint64_t> validation_issue_count{0};
 
-Error vulkanError(const char* operation, VkResult result) {
+class VulkanContextHelpers final {
+public:
+    static Error vulkanError(const char* operation, VkResult result) {
     return Error{Error::Code::VulkanCreationFailed,
                  std::string(operation) + " failed (VkResult " +
                      std::to_string(static_cast<int>(result)) + ")"};
 }
 
-VkPresentModeKHR toVulkan(PresentMode mode) noexcept {
+    static VkPresentModeKHR toVulkan(PresentMode mode) noexcept {
     switch (mode) {
         case PresentMode::Fifo:
             return VK_PRESENT_MODE_FIFO_KHR;
@@ -41,7 +43,7 @@ VkPresentModeKHR toVulkan(PresentMode mode) noexcept {
     return VK_PRESENT_MODE_FIFO_KHR;
 }
 
-const char* modeName(PresentMode mode) noexcept {
+    static const char* modeName(PresentMode mode) noexcept {
     switch (mode) {
         case PresentMode::Fifo:
             return "Fifo";
@@ -55,7 +57,7 @@ const char* modeName(PresentMode mode) noexcept {
     return "Unknown";
 }
 
-bool supportsExtension(const std::vector<VkExtensionProperties>& extensions,
+    static bool supportsExtension(const std::vector<VkExtensionProperties>& extensions,
                        const char* name) {
     for (const VkExtensionProperties& extension : extensions) {
         if (std::strcmp(extension.extensionName, name) == 0) {
@@ -65,10 +67,12 @@ bool supportsExtension(const std::vector<VkExtensionProperties>& extensions,
     return false;
 }
 
-bool testFailureEnabled(const char* name) {
+    static bool testFailureEnabled(const char* name) {
     const char* value = std::getenv(name);
     return value != nullptr && value[0] != '\0' && value[0] != '0';
 }
+
+};
 
 #ifdef LOOM_VULKAN_VALIDATION_ENABLED
 VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
@@ -338,7 +342,7 @@ Expected<void, Error> VulkanContext::createInstance() {
     }
 
     const bool debug_utils_available =
-        supportsExtension(instance_extensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        VulkanContextHelpers::supportsExtension(instance_extensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     if (debug_utils_available) {
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     }
@@ -370,7 +374,7 @@ Expected<void, Error> VulkanContext::createInstance() {
     const VkResult result =
         vkCreateInstance(&create_info, nullptr, &instance_);
     if (result != VK_SUCCESS) {
-        return vulkanError("vkCreateInstance", result);
+        return VulkanContextHelpers::vulkanError("vkCreateInstance", result);
     }
 
 #ifdef LOOM_VULKAN_VALIDATION_ENABLED
@@ -404,7 +408,7 @@ Expected<void, Error> VulkanContext::createSurface(void* native_window) {
     const VkResult result =
         glfwCreateWindowSurface(instance_, window, nullptr, &surface_);
     if (result != VK_SUCCESS) {
-        return vulkanError("glfwCreateWindowSurface", result);
+        return VulkanContextHelpers::vulkanError("glfwCreateWindowSurface", result);
     }
     return {};
 }
@@ -422,7 +426,7 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
     result = vkEnumeratePhysicalDevices(instance_, &device_count,
                                         devices.data());
     if (result != VK_SUCCESS) {
-        return vulkanError("vkEnumeratePhysicalDevices", result);
+        return VulkanContextHelpers::vulkanError("vkEnumeratePhysicalDevices", result);
     }
 
     VkPhysicalDevice best_device = VK_NULL_HANDLE;
@@ -448,7 +452,7 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
             device, nullptr, &extension_count, extensions.data());
         if (result != VK_SUCCESS ||
             (!headless_ &&
-             !supportsExtension(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME))) {
+             !VulkanContextHelpers::supportsExtension(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME))) {
             continue;
         }
 
@@ -560,7 +564,7 @@ Expected<void, Error> VulkanContext::pickPhysicalDevice() {
         if (graphics_family == present_family) {
             score += 5;
         }
-        if (supportsExtension(extensions,
+        if (VulkanContextHelpers::supportsExtension(extensions,
                               VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME)) {
             score += 20;
         }
@@ -630,7 +634,7 @@ Expected<void, Error> VulkanContext::createDevice() {
 
     std::vector<const char*> extensions;
     if (!headless_) {
-        if (!supportsExtension(available_extensions,
+        if (!VulkanContextHelpers::supportsExtension(available_extensions,
                                VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
             return Error{Error::Code::VulkanCreationFailed,
                          "VulkanContext: device does not support swapchain"};
@@ -641,12 +645,12 @@ Expected<void, Error> VulkanContext::createDevice() {
     const bool push_descriptor_requested =
         std::getenv("LOOM_DISABLE_PUSH_DESCRIPTOR") == nullptr;
     if (push_descriptor_requested &&
-        supportsExtension(available_extensions,
+        VulkanContextHelpers::supportsExtension(available_extensions,
                           VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)) {
         extensions.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
         push_descriptor_ = true;
     }
-    if (supportsExtension(available_extensions,
+    if (VulkanContextHelpers::supportsExtension(available_extensions,
                           VK_EXT_SHADER_VIEWPORT_INDEX_LAYER_EXTENSION_NAME)) {
         extensions.push_back(
             VK_EXT_SHADER_VIEWPORT_INDEX_LAYER_EXTENSION_NAME);
@@ -740,7 +744,7 @@ Expected<void, Error> VulkanContext::createDevice() {
         std::getenv("LOOM_FORCE_LEGACY_RENDER_PASS") != nullptr;
     const bool has_dynamic_rendering =
         !force_legacy &&
-        supportsExtension(available_extensions,
+        VulkanContextHelpers::supportsExtension(available_extensions,
                           VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME) &&
         dynamic_rendering_features.dynamicRendering == VK_TRUE;
     if (has_dynamic_rendering) {
@@ -780,7 +784,7 @@ Expected<void, Error> VulkanContext::createDevice() {
     const VkResult result =
         vkCreateDevice(physical_device_, &create_info, nullptr, &device_);
     if (result != VK_SUCCESS) {
-        return vulkanError("vkCreateDevice", result);
+        return VulkanContextHelpers::vulkanError("vkCreateDevice", result);
     }
 
     vkGetDeviceQueue(device_, graphics_family_, 0, &graphics_queue_);
@@ -962,7 +966,7 @@ Expected<BufferAllocation, Error> VulkanContext::createBuffer(
             vma_allocator_, &buffer_info, &vma_info, &allocation.buffer,
             &allocation.vma_allocation, &allocation_info);
         if (vma_result != VK_SUCCESS) {
-            return vulkanError("vmaCreateBuffer", vma_result);
+            return VulkanContextHelpers::vulkanError("vmaCreateBuffer", vma_result);
         }
         allocation.memory = allocation_info.deviceMemory;
         allocation.mapped = allocation_info.pMappedData;
@@ -973,7 +977,7 @@ Expected<BufferAllocation, Error> VulkanContext::createBuffer(
     VkResult result =
         vkCreateBuffer(device_, &buffer_info, nullptr, &allocation.buffer);
     if (result != VK_SUCCESS) {
-        return vulkanError("vkCreateBuffer", result);
+        return VulkanContextHelpers::vulkanError("vkCreateBuffer", result);
     }
 
     VkMemoryRequirements requirements{};
@@ -994,14 +998,14 @@ Expected<BufferAllocation, Error> VulkanContext::createBuffer(
                               &allocation.memory);
     if (result != VK_SUCCESS) {
         destroyBuffer(allocation);
-        return vulkanError("vkAllocateMemory", result);
+        return VulkanContextHelpers::vulkanError("vkAllocateMemory", result);
     }
 
     result = vkBindBufferMemory(device_, allocation.buffer, allocation.memory,
                                 0);
     if (result != VK_SUCCESS) {
         destroyBuffer(allocation);
-        return vulkanError("vkBindBufferMemory", result);
+        return VulkanContextHelpers::vulkanError("vkBindBufferMemory", result);
     }
     return allocation;
 }
@@ -1032,7 +1036,7 @@ Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
         vkMapMemory(device_, staging->memory, 0, staging->size, 0, &mapped);
     if (map_result != VK_SUCCESS) {
         destroyBuffer(*staging);
-        return vulkanError("vkMapMemory", map_result);
+        return VulkanContextHelpers::vulkanError("vkMapMemory", map_result);
     }
 #endif
     if (mapped == nullptr) {
@@ -1058,7 +1062,7 @@ Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
     if (result != VK_SUCCESS) {
         destroyBuffer(*destination);
         destroyBuffer(*staging);
-        return vulkanError("vkResetCommandPool", result);
+        return VulkanContextHelpers::vulkanError("vkResetCommandPool", result);
     }
 
     VkCommandBufferAllocateInfo allocate_info{};
@@ -1072,7 +1076,7 @@ Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
     if (result != VK_SUCCESS) {
         destroyBuffer(*destination);
         destroyBuffer(*staging);
-        return vulkanError("vkAllocateCommandBuffers", result);
+        return VulkanContextHelpers::vulkanError("vkAllocateCommandBuffers", result);
     }
 
     VkCommandBufferBeginInfo begin_info{};
@@ -1113,7 +1117,7 @@ Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
 
     if (result != VK_SUCCESS) {
         destroyBuffer(*destination);
-        return vulkanError("VulkanContext::uploadBuffer", result);
+        return VulkanContextHelpers::vulkanError("VulkanContext::uploadBuffer", result);
     }
     return destination;
 }
@@ -1141,7 +1145,7 @@ Expected<BufferAllocation, Error> VulkanContext::createMappedBuffer(
                                         allocation->size, 0, &mapped);
     if (result != VK_SUCCESS) {
         destroyBuffer(*allocation);
-        return vulkanError("vkMapMemory", result);
+        return VulkanContextHelpers::vulkanError("vkMapMemory", result);
     }
     allocation->mapped = mapped;
     return allocation;
@@ -1250,7 +1254,7 @@ Expected<ImageAllocation, Error> VulkanContext::createImage(
             vma_allocator_, &image_info, &vma_info, &allocation.image,
             &allocation.vma_allocation, &result_info);
         if (vma_result != VK_SUCCESS) {
-            return vulkanError("vmaCreateImage", vma_result);
+            return VulkanContextHelpers::vulkanError("vmaCreateImage", vma_result);
         }
         allocation.memory = result_info.deviceMemory;
         return allocation;
@@ -1260,7 +1264,7 @@ Expected<ImageAllocation, Error> VulkanContext::createImage(
     VkResult result =
         vkCreateImage(device_, &image_info, nullptr, &allocation.image);
     if (result != VK_SUCCESS) {
-        return vulkanError("vkCreateImage", result);
+        return VulkanContextHelpers::vulkanError("vkCreateImage", result);
     }
 
     VkMemoryRequirements requirements{};
@@ -1282,12 +1286,12 @@ Expected<ImageAllocation, Error> VulkanContext::createImage(
                               &allocation.memory);
     if (result != VK_SUCCESS) {
         destroyImage(allocation);
-        return vulkanError("vkAllocateMemory", result);
+        return VulkanContextHelpers::vulkanError("vkAllocateMemory", result);
     }
     result = vkBindImageMemory(device_, allocation.image, allocation.memory, 0);
     if (result != VK_SUCCESS) {
         destroyImage(allocation);
-        return vulkanError("vkBindImageMemory", result);
+        return VulkanContextHelpers::vulkanError("vkBindImageMemory", result);
     }
     return allocation;
 }
@@ -1357,7 +1361,7 @@ Expected<void, Error> VulkanContext::uploadImage(
     VkResult result = vkResetCommandPool(device_, upload_pool_, 0);
     if (result != VK_SUCCESS) {
         destroyBuffer(*staging);
-        return vulkanError("vkResetCommandPool", result);
+        return VulkanContextHelpers::vulkanError("vkResetCommandPool", result);
     }
 
     VkCommandBufferAllocateInfo allocate_info{};
@@ -1370,7 +1374,7 @@ Expected<void, Error> VulkanContext::uploadImage(
     result = vkAllocateCommandBuffers(device_, &allocate_info, &command_buffer);
     if (result != VK_SUCCESS) {
         destroyBuffer(*staging);
-        return vulkanError("vkAllocateCommandBuffers", result);
+        return VulkanContextHelpers::vulkanError("vkAllocateCommandBuffers", result);
     }
 
     VkCommandBufferBeginInfo begin_info{};
@@ -1403,7 +1407,7 @@ Expected<void, Error> VulkanContext::uploadImage(
     vkFreeCommandBuffers(device_, upload_pool_, 1, &command_buffer);
     destroyBuffer(*staging);
     if (result != VK_SUCCESS) {
-        return vulkanError("VulkanContext::uploadImage", result);
+        return VulkanContextHelpers::vulkanError("VulkanContext::uploadImage", result);
     }
     return {};
 }
@@ -1555,7 +1559,7 @@ Expected<void, Error> VulkanContext::immediateSubmit(
 
     VkResult result = vkResetCommandPool(device_, upload_pool_, 0);
     if (result != VK_SUCCESS) {
-        return vulkanError("vkResetCommandPool", result);
+        return VulkanContextHelpers::vulkanError("vkResetCommandPool", result);
     }
 
     VkCommandBufferAllocateInfo allocate_info{};
@@ -1567,7 +1571,7 @@ Expected<void, Error> VulkanContext::immediateSubmit(
     VkCommandBuffer command_buffer = VK_NULL_HANDLE;
     result = vkAllocateCommandBuffers(device_, &allocate_info, &command_buffer);
     if (result != VK_SUCCESS) {
-        return vulkanError("vkAllocateCommandBuffers", result);
+        return VulkanContextHelpers::vulkanError("vkAllocateCommandBuffers", result);
     }
 
     VkCommandBufferBeginInfo begin_info{};
@@ -1597,7 +1601,7 @@ Expected<void, Error> VulkanContext::immediateSubmit(
 
     vkFreeCommandBuffers(device_, upload_pool_, 1, &command_buffer);
     if (result != VK_SUCCESS) {
-        return vulkanError("VulkanContext::immediateSubmit", result);
+        return VulkanContextHelpers::vulkanError("VulkanContext::immediateSubmit", result);
     }
     return {};
 }
@@ -1637,7 +1641,7 @@ Expected<uint64_t, Error> VulkanContext::submitAsync(
         for (BufferAllocation& buffer : retained) {
             destroyBuffer(buffer);
         }
-        return vulkanError("vkCreateFence", result);
+        return VulkanContextHelpers::vulkanError("vkCreateFence", result);
     }
 
     VkCommandBufferAllocateInfo allocate_info{};
@@ -1676,7 +1680,7 @@ Expected<uint64_t, Error> VulkanContext::submitAsync(
         for (BufferAllocation& buffer : retained) {
             destroyBuffer(buffer);
         }
-        return vulkanError("VulkanContext::submitAsync", result);
+        return VulkanContextHelpers::vulkanError("VulkanContext::submitAsync", result);
     }
 
     AsyncJob job;
@@ -1698,7 +1702,7 @@ Expected<void, Error> VulkanContext::waitAsync(uint64_t token) {
             device_, 1, &it->fence, VK_TRUE,
             std::numeric_limits<uint64_t>::max());
         if (result != VK_SUCCESS) {
-            return vulkanError("vkWaitForFences", result);
+            return VulkanContextHelpers::vulkanError("vkWaitForFences", result);
         }
         vkDestroyFence(device_, it->fence, nullptr);
         vkFreeCommandBuffers(device_, it->pool, 1, &it->command_buffer);
@@ -1735,7 +1739,7 @@ Expected<void, Error> VulkanContext::waitIdle() {
     }
     const VkResult result = vkDeviceWaitIdle(device_);
     if (result != VK_SUCCESS) {
-        return vulkanError("vkDeviceWaitIdle", result);
+        return VulkanContextHelpers::vulkanError("vkDeviceWaitIdle", result);
     }
     return {};
 }
@@ -1751,7 +1755,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
     VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
         physical_device_, surface_, &capabilities);
     if (result != VK_SUCCESS) {
-        return vulkanError("vkGetPhysicalDeviceSurfaceCapabilitiesKHR",
+        return VulkanContextHelpers::vulkanError("vkGetPhysicalDeviceSurfaceCapabilitiesKHR",
                            result);
     }
 
@@ -1783,7 +1787,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
     result = vkGetPhysicalDeviceSurfaceFormatsKHR(
         physical_device_, surface_, &format_count, formats.data());
     if (result != VK_SUCCESS) {
-        return vulkanError("vkGetPhysicalDeviceSurfaceFormatsKHR", result);
+        return VulkanContextHelpers::vulkanError("vkGetPhysicalDeviceSurfaceFormatsKHR", result);
     }
 
     VkSurfaceFormatKHR surface_format = formats.front();
@@ -1807,7 +1811,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
     result = vkGetPhysicalDeviceSurfacePresentModesKHR(
         physical_device_, surface_, &mode_count, modes.data());
     if (result != VK_SUCCESS) {
-        return vulkanError("vkGetPhysicalDeviceSurfacePresentModesKHR",
+        return VulkanContextHelpers::vulkanError("vkGetPhysicalDeviceSurfacePresentModesKHR",
                            result);
     }
 
@@ -1817,7 +1821,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
     std::vector<PresentMode> supported_modes;
     supported_modes.reserve(std::size(available_modes));
     for (PresentMode mode : available_modes) {
-        if (std::find(modes.begin(), modes.end(), toVulkan(mode)) !=
+        if (std::find(modes.begin(), modes.end(), VulkanContextHelpers::toVulkan(mode)) !=
             modes.end()) {
             supported_modes.push_back(mode);
         }
@@ -1829,7 +1833,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
             : present_mode_;
     resolved_present_mode_ = resolved;
 
-    const VkPresentModeKHR desired = toVulkan(resolved);
+    const VkPresentModeKHR desired = VulkanContextHelpers::toVulkan(resolved);
     VkPresentModeKHR selected_mode = VK_PRESENT_MODE_FIFO_KHR;
     for (VkPresentModeKHR mode : modes) {
         if (mode == desired) {
@@ -1842,7 +1846,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
         std::fprintf(stderr,
                      "loom: present mode %s is unsupported; falling back to "
                      "Fifo\n",
-                     modeName(resolved));
+                     VulkanContextHelpers::modeName(resolved));
     }
 
     uint32_t image_count = capabilities.minImageCount + 1;
@@ -1891,14 +1895,14 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
     create_info.oldSwapchain = swapchain_;
 
     VkSwapchainKHR new_swapchain = VK_NULL_HANDLE;
-    if (testFailureEnabled("LOOM_TEST_FAIL_SWAPCHAIN")) {
+    if (VulkanContextHelpers::testFailureEnabled("LOOM_TEST_FAIL_SWAPCHAIN")) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::createSwapchain: injected failure"};
     }
     result = vkCreateSwapchainKHR(device_, &create_info, nullptr,
                                   &new_swapchain);
     if (result != VK_SUCCESS) {
-        return vulkanError("vkCreateSwapchainKHR", result);
+        return VulkanContextHelpers::vulkanError("vkCreateSwapchainKHR", result);
     }
 
     uint32_t actual_image_count = 0;
@@ -1916,7 +1920,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
     if (result != VK_SUCCESS) {
         vkDestroySwapchainKHR(device_, new_swapchain, nullptr);
         abandonSwapchainAfterFailure();
-        return vulkanError("vkGetSwapchainImagesKHR", result);
+        return VulkanContextHelpers::vulkanError("vkGetSwapchainImagesKHR", result);
     }
 
     std::vector<VkImageView> new_views(actual_image_count, VK_NULL_HANDLE);
@@ -1946,7 +1950,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
             }
             vkDestroySwapchainKHR(device_, new_swapchain, nullptr);
             abandonSwapchainAfterFailure();
-            return vulkanError("vkCreateImageView", result);
+            return VulkanContextHelpers::vulkanError("vkCreateImageView", result);
         }
     }
 
@@ -1968,7 +1972,7 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
             }
             vkDestroySwapchainKHR(device_, new_swapchain, nullptr);
             abandonSwapchainAfterFailure();
-            return vulkanError("vkCreateSemaphore", result);
+            return VulkanContextHelpers::vulkanError("vkCreateSemaphore", result);
         }
     }
 
@@ -2015,13 +2019,13 @@ Expected<void, Error> VulkanContext::createCommandResources() {
             vkCreateCommandPool(device_, &pool_info, nullptr,
                                 &command_pools_[slot]);
         if (result != VK_SUCCESS) {
-            return vulkanError("vkCreateCommandPool", result);
+            return VulkanContextHelpers::vulkanError("vkCreateCommandPool", result);
         }
         allocate_info.commandPool = command_pools_[slot];
         result = vkAllocateCommandBuffers(device_, &allocate_info,
                                           &command_buffers_[slot]);
         if (result != VK_SUCCESS) {
-            return vulkanError("vkAllocateCommandBuffers", result);
+            return VulkanContextHelpers::vulkanError("vkAllocateCommandBuffers", result);
         }
     }
 
@@ -2033,7 +2037,7 @@ Expected<void, Error> VulkanContext::createCommandResources() {
     VkResult result =
         vkCreateCommandPool(device_, &upload_pool_info, nullptr, &upload_pool_);
     if (result != VK_SUCCESS) {
-        return vulkanError("vkCreateCommandPool", result);
+        return VulkanContextHelpers::vulkanError("vkCreateCommandPool", result);
     }
 
     VkFenceCreateInfo upload_fence_info{};
@@ -2041,7 +2045,7 @@ Expected<void, Error> VulkanContext::createCommandResources() {
     result = vkCreateFence(device_, &upload_fence_info, nullptr,
                            &upload_fence_);
     if (result != VK_SUCCESS) {
-        return vulkanError("vkCreateFence", result);
+        return VulkanContextHelpers::vulkanError("vkCreateFence", result);
     }
     return {};
 }
@@ -2061,12 +2065,12 @@ Expected<void, Error> VulkanContext::createSyncResources() {
         VkResult result = vkCreateSemaphore(device_, &semaphore_info, nullptr,
                                             &image_available_[slot]);
         if (result != VK_SUCCESS) {
-            return vulkanError("vkCreateSemaphore", result);
+            return VulkanContextHelpers::vulkanError("vkCreateSemaphore", result);
         }
         result = vkCreateFence(device_, &fence_info, nullptr,
                                &in_flight_[slot]);
         if (result != VK_SUCCESS) {
-            return vulkanError("vkCreateFence", result);
+            return VulkanContextHelpers::vulkanError("vkCreateFence", result);
         }
     }
     return {};
@@ -2189,7 +2193,7 @@ Expected<void, Error> VulkanContext::recreate(uint32_t width,
 
     const VkResult idle = vkDeviceWaitIdle(device_);
     if (idle != VK_SUCCESS) {
-        return vulkanError("vkDeviceWaitIdle", idle);
+        return VulkanContextHelpers::vulkanError("vkDeviceWaitIdle", idle);
     }
     auto result = createSwapchain(width, height);
     if (result && recreated != nullptr) {
@@ -2214,7 +2218,7 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
     VkResult result = vkWaitForFences(device_, 1, &frame_fence, VK_TRUE,
                                       std::numeric_limits<uint64_t>::max());
     if (result != VK_SUCCESS) {
-        return vulkanError("vkWaitForFences", result);
+        return VulkanContextHelpers::vulkanError("vkWaitForFences", result);
     }
 
     if (timestamp_pool_ != VK_NULL_HANDLE && timestamp_written_[slot]) {
@@ -2234,7 +2238,7 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
     uint32_t image_index = 0;
     bool acquired = false;
     if (!headless_) {
-        if (testFailureEnabled("LOOM_TEST_FAIL_ACQUIRE")) {
+        if (VulkanContextHelpers::testFailureEnabled("LOOM_TEST_FAIL_ACQUIRE")) {
             recreate_pending_ = true;
             return Error{Error::Code::VulkanCreationFailed,
                          "VulkanContext::beginFrame: injected acquire failure"};
@@ -2248,7 +2252,7 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
                          "VulkanContext::beginFrame: swapchain is out of date"};
         }
         if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
-            return vulkanError("vkAcquireNextImageKHR", result);
+            return VulkanContextHelpers::vulkanError("vkAcquireNextImageKHR", result);
         }
         if (result == VK_SUBOPTIMAL_KHR) {
             recreate_pending_ = true;
@@ -2256,7 +2260,7 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
         acquired = true;
     }
 
-    if (acquired && testFailureEnabled("LOOM_TEST_FAIL_AFTER_ACQUIRE")) {
+    if (acquired && VulkanContextHelpers::testFailureEnabled("LOOM_TEST_FAIL_AFTER_ACQUIRE")) {
         recoverAcquiredImage(slot);
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::beginFrame: injected post-acquire failure"};
@@ -2273,7 +2277,7 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
         if (acquired) {
             recoverAcquiredImage(slot);
         }
-        return vulkanError("vkResetCommandPool", result);
+        return VulkanContextHelpers::vulkanError("vkResetCommandPool", result);
     }
 
     VkCommandBufferBeginInfo begin_info{};
@@ -2284,7 +2288,7 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
         if (acquired) {
             recoverAcquiredImage(slot);
         }
-        return vulkanError("vkBeginCommandBuffer", result);
+        return VulkanContextHelpers::vulkanError("vkBeginCommandBuffer", result);
     }
 
     if (timestamp_pool_ != VK_NULL_HANDLE) {
@@ -2299,7 +2303,7 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
         if (acquired) {
             recoverAcquiredImage(slot);
         }
-        return vulkanError("vkResetFences", result);
+        return VulkanContextHelpers::vulkanError("vkResetFences", result);
     }
 
     return image_index;
@@ -2335,7 +2339,7 @@ Expected<void, Error> VulkanContext::endFrame(
     VkResult result = vkEndCommandBuffer(active_command_buffer);
     if (result != VK_SUCCESS) {
         recoverFrameSlot(slot, frame_fence);
-        return vulkanError("vkEndCommandBuffer", result);
+        return VulkanContextHelpers::vulkanError("vkEndCommandBuffer", result);
     }
 
     if (headless_) {
@@ -2375,7 +2379,7 @@ Expected<void, Error> VulkanContext::endFrame(
         result = vkQueueSubmit(graphics_queue_, 1, &submit_info, frame_fence);
         if (result != VK_SUCCESS) {
             recoverFrameSlot(slot, frame_fence);
-            return vulkanError("vkQueueSubmit", result);
+            return VulkanContextHelpers::vulkanError("vkQueueSubmit", result);
         }
         if (timestamp_pool_ != VK_NULL_HANDLE) {
             timestamp_written_[slot] = true;
@@ -2399,7 +2403,7 @@ Expected<void, Error> VulkanContext::endFrame(
     std::vector<uint64_t> wait_values(wait_semaphores.size(), 0);
 
     const bool will_present =
-        present && !testFailureEnabled("LOOM_TEST_FAIL_PRESENT");
+        present && !VulkanContextHelpers::testFailureEnabled("LOOM_TEST_FAIL_PRESENT");
     VkSemaphore signal_semaphores[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
     uint64_t signal_values[2] = {0, 0};
     uint32_t signal_count = 0;
@@ -2436,7 +2440,7 @@ Expected<void, Error> VulkanContext::endFrame(
         submit_info.pNext = &timeline_info;
     }
 
-    if (testFailureEnabled("LOOM_TEST_FAIL_SUBMIT")) {
+    if (VulkanContextHelpers::testFailureEnabled("LOOM_TEST_FAIL_SUBMIT")) {
         recoverAcquiredImage(slot);
         recoverFrameSlot(slot, frame_fence);
         return Error{Error::Code::VulkanCreationFailed,
@@ -2445,7 +2449,7 @@ Expected<void, Error> VulkanContext::endFrame(
     result = vkQueueSubmit(graphics_queue_, 1, &submit_info, frame_fence);
     if (result != VK_SUCCESS) {
         recoverFrameSlot(slot, frame_fence);
-        return vulkanError("vkQueueSubmit", result);
+        return VulkanContextHelpers::vulkanError("vkQueueSubmit", result);
     }
     if (timestamp_pool_ != VK_NULL_HANDLE) {
         timestamp_written_[slot] = true;
@@ -2480,7 +2484,7 @@ Expected<void, Error> VulkanContext::endFrame(
         // Submission succeeded; the frame's fence will be signaled once the
         // GPU work completes. Only the swapchain needs to be rebuilt.
         recreate_pending_ = true;
-        return vulkanError("vkQueuePresentKHR", result);
+        return VulkanContextHelpers::vulkanError("vkQueuePresentKHR", result);
     }
     return {};
 }

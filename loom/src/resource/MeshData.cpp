@@ -11,30 +11,32 @@ namespace {
 
 constexpr float kBoundsEpsilon = 1e-4f;
 
-void writeVec2(std::byte* destination, const glm::vec2& value) {
+class MeshDataBuilder final {
+public:
+    static void writeVec2(std::byte* destination, const glm::vec2& value) {
     std::memcpy(destination, &value.x, sizeof(float));
     std::memcpy(destination + sizeof(float), &value.y, sizeof(float));
 }
 
-void writeVec3(std::byte* destination, const glm::vec3& value) {
+    static void writeVec3(std::byte* destination, const glm::vec3& value) {
     std::memcpy(destination, &value.x, sizeof(float));
     std::memcpy(destination + sizeof(float), &value.y, sizeof(float));
     std::memcpy(destination + 2 * sizeof(float), &value.z, sizeof(float));
 }
 
-void writeVec4(std::byte* destination, const glm::vec4& value) {
+    static void writeVec4(std::byte* destination, const glm::vec4& value) {
     std::memcpy(destination, &value.x, sizeof(float));
     std::memcpy(destination + sizeof(float), &value.y, sizeof(float));
     std::memcpy(destination + 2 * sizeof(float), &value.z, sizeof(float));
     std::memcpy(destination + 3 * sizeof(float), &value.w, sizeof(float));
 }
 
-bool closeEnough(float a, float b) {
+    static bool closeEnough(float a, float b) {
     const float scale = std::max({1.0f, std::fabs(a), std::fabs(b)});
     return std::fabs(a - b) <= kBoundsEpsilon * scale;
 }
 
-bool validateBounds(const VertexLayout& layout,
+    static bool validateBounds(const VertexLayout& layout,
                     std::span<const std::byte> vertex_data,
                     const BoundingBox& local_bounds) {
     const VertexAttribute* position = nullptr;
@@ -63,7 +65,7 @@ bool validateBounds(const VertexLayout& layout,
            closeEnough(computed.max.z, local_bounds.max.z);
 }
 
-MeshData makePositionOnly(std::span<const glm::vec3> positions) {
+    static MeshData makePositionOnly(std::span<const glm::vec3> positions) {
     MeshData result;
     result.layout.stride = 12;
     result.layout.attributes = {{0, VertexFormat::FLOAT3, 0}};
@@ -75,6 +77,8 @@ MeshData makePositionOnly(std::span<const glm::vec3> positions) {
     result.local_bounds = BoundingBox::fromPositions(positions);
     return result;
 }
+
+};
 
 }  // namespace
 
@@ -145,7 +149,7 @@ Expected<void, Error> MeshData::validate() const {
         }
     }
 
-    if (!validateBounds(layout, vertex_data, local_bounds)) {
+    if (!MeshDataBuilder::validateBounds(layout, vertex_data, local_bounds)) {
         return Error{Error::Code::InvalidMeshBoundsMismatch,
                      "local bounds do not match vertex data"};
     }
@@ -192,7 +196,7 @@ namespace mesh_data {
 
 Expected<MeshData, Error> tryFromPositions(
     std::span<const glm::vec3> positions) {
-    MeshData result = makePositionOnly(positions);
+    MeshData result = MeshDataBuilder::makePositionOnly(positions);
     if (auto valid = result.validate(); !valid) {
         return valid.error();
     }
@@ -222,8 +226,8 @@ Expected<MeshData, Error> tryFromPositionsNormals(
 
     for (std::size_t i = 0; i < positions.size(); ++i) {
         std::byte* vertex = result.vertex_data.data() + i * result.layout.stride;
-        writeVec3(vertex, positions[i]);
-        writeVec3(vertex + 12, normals[i]);
+        MeshDataBuilder::writeVec3(vertex, positions[i]);
+        MeshDataBuilder::writeVec3(vertex + 12, normals[i]);
     }
     result.local_bounds = BoundingBox::fromPositions(positions);
 
@@ -257,8 +261,8 @@ Expected<MeshData, Error> tryFromPositionsTexcoords(
 
     for (std::size_t i = 0; i < positions.size(); ++i) {
         std::byte* vertex = result.vertex_data.data() + i * result.layout.stride;
-        writeVec3(vertex, positions[i]);
-        writeVec2(vertex + 12, texcoords[i]);
+        MeshDataBuilder::writeVec3(vertex, positions[i]);
+        MeshDataBuilder::writeVec2(vertex + 12, texcoords[i]);
     }
     result.local_bounds = BoundingBox::fromPositions(positions);
 
@@ -296,9 +300,9 @@ Expected<MeshData, Error> tryFromPositionsNormalsTexcoords(
 
     for (std::size_t i = 0; i < positions.size(); ++i) {
         std::byte* vertex = result.vertex_data.data() + i * result.layout.stride;
-        writeVec3(vertex, positions[i]);
-        writeVec3(vertex + 12, normals[i]);
-        writeVec2(vertex + 24, texcoords[i]);
+        MeshDataBuilder::writeVec3(vertex, positions[i]);
+        MeshDataBuilder::writeVec3(vertex + 12, normals[i]);
+        MeshDataBuilder::writeVec2(vertex + 24, texcoords[i]);
     }
     result.local_bounds = BoundingBox::fromPositions(positions);
 
@@ -341,10 +345,10 @@ Expected<MeshData, Error> tryFromPositionsNormalsTexcoordsTangents(
 
     for (std::size_t i = 0; i < positions.size(); ++i) {
         std::byte* vertex = result.vertex_data.data() + i * result.layout.stride;
-        writeVec3(vertex, positions[i]);
-        writeVec3(vertex + 12, normals[i]);
-        writeVec2(vertex + 24, texcoords[i]);
-        writeVec4(vertex + 32, tangents[i]);
+        MeshDataBuilder::writeVec3(vertex, positions[i]);
+        MeshDataBuilder::writeVec3(vertex + 12, normals[i]);
+        MeshDataBuilder::writeVec2(vertex + 24, texcoords[i]);
+        MeshDataBuilder::writeVec4(vertex + 32, tangents[i]);
     }
     result.local_bounds = BoundingBox::fromPositions(positions);
 

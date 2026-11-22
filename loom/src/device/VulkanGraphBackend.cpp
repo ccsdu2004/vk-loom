@@ -16,7 +16,9 @@
 namespace loom::detail {
 namespace {
 
-VkAttachmentLoadOp toVkLoadOp(LoadOp op) noexcept {
+class GraphVulkanHelpers final {
+public:
+    static VkAttachmentLoadOp toVkLoadOp(LoadOp op) noexcept {
     return op == LoadOp::Load ? VK_ATTACHMENT_LOAD_OP_LOAD
                               : VK_ATTACHMENT_LOAD_OP_CLEAR;
 }
@@ -24,7 +26,7 @@ VkAttachmentLoadOp toVkLoadOp(LoadOp op) noexcept {
 // Graph resources may be touched by graphics, compute and transfer queues.
 // Declare concurrent sharing across the distinct families so cross-queue access
 // is valid without explicit ownership transfers.
-std::vector<uint32_t> graphQueueFamilies(const VulkanContext& context) {
+    static std::vector<uint32_t> graphQueueFamilies(const VulkanContext& context) {
     std::vector<uint32_t> families;
     const auto add = [&families](uint32_t family) {
         if (std::find(families.begin(), families.end(), family) ==
@@ -41,7 +43,7 @@ std::vector<uint32_t> graphQueueFamilies(const VulkanContext& context) {
     return families;
 }
 
-VkImageLayout layoutFor(GraphResourceUsage usage,
+    static VkImageLayout layoutFor(GraphResourceUsage usage,
                         VkImageAspectFlags aspect) noexcept {
     switch (usage) {
         case GraphResourceUsage::Undefined:
@@ -70,7 +72,7 @@ VkImageLayout layoutFor(GraphResourceUsage usage,
     return VK_IMAGE_LAYOUT_UNDEFINED;
 }
 
-VkPipelineStageFlags stagesFor(GraphResourceUsage usage) noexcept {
+    static VkPipelineStageFlags stagesFor(GraphResourceUsage usage) noexcept {
     switch (usage) {
         case GraphResourceUsage::Undefined:
             return VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
@@ -99,7 +101,7 @@ VkPipelineStageFlags stagesFor(GraphResourceUsage usage) noexcept {
     return VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
 }
 
-VkAccessFlags accessFor(GraphResourceUsage usage, bool depth) noexcept {
+    static VkAccessFlags accessFor(GraphResourceUsage usage, bool depth) noexcept {
     switch (usage) {
         case GraphResourceUsage::Undefined:
         case GraphResourceUsage::Present:
@@ -129,7 +131,7 @@ VkAccessFlags accessFor(GraphResourceUsage usage, bool depth) noexcept {
     return 0;
 }
 
-GraphResourceUsage usageForLayout(VkImageLayout layout) noexcept {
+    static GraphResourceUsage usageForLayout(VkImageLayout layout) noexcept {
     switch (layout) {
         case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
             return GraphResourceUsage::ColorAttachment;
@@ -148,6 +150,8 @@ GraphResourceUsage usageForLayout(VkImageLayout layout) noexcept {
             return GraphResourceUsage::Undefined;
     }
 }
+
+};
 
 }  // namespace
 
@@ -298,7 +302,7 @@ bool VulkanGraphBackend::createTexture(const void* token,
     if (desc.storage_image) {
         usage |= VK_IMAGE_USAGE_STORAGE_BIT;
     }
-    const std::vector<uint32_t> sharing = graphQueueFamilies(context_);
+    const std::vector<uint32_t> sharing = GraphVulkanHelpers::graphQueueFamilies(context_);
     auto image = context_.createImage(width, height, 1, mip_levels,
                                       array_layers, format, usage, sharing);
     if (!image) {
@@ -359,7 +363,7 @@ bool VulkanGraphBackend::createDepth(const void* token,
         data.aspect |= VK_IMAGE_ASPECT_STENCIL_BIT;
     }
 
-    const std::vector<uint32_t> sharing = graphQueueFamilies(context_);
+    const std::vector<uint32_t> sharing = GraphVulkanHelpers::graphQueueFamilies(context_);
     auto image = context_.createImage(
         width, height, 1, 1, 1, format,
         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
@@ -426,7 +430,7 @@ bool VulkanGraphBackend::createBuffer(const void* token,
                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)
             : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
 
-    const std::vector<uint32_t> sharing = graphQueueFamilies(context_);
+    const std::vector<uint32_t> sharing = GraphVulkanHelpers::graphQueueFamilies(context_);
     auto allocation =
         context_.createBuffer(desc.size_bytes, requested, properties, sharing);
     if (!allocation && host_visible) {
@@ -478,7 +482,7 @@ bool VulkanGraphBackend::importTexture(const void* token) {
         reinterpret_cast<VkImage>(texture->nativeImage());
     data.view = reinterpret_cast<VkImageView>(texture->nativeView());
     data.layout = static_cast<VkImageLayout>(texture->imageLayout());
-    data.last_usage = usageForLayout(data.layout);
+    data.last_usage = GraphVulkanHelpers::usageForLayout(data.layout);
     data.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
     data.format = toVulkanFormat(desc.format);
     data.width = width;
@@ -581,7 +585,7 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
 
     // planBarriers() seeds its state from lastUsage(), so the backend's
     // tracked state is authoritative and stays in sync with the plan.
-    const VkPipelineStageFlags destination_stage = stagesFor(to);
+    const VkPipelineStageFlags destination_stage = GraphVulkanHelpers::stagesFor(to);
 
     if (is_buffer) {
         auto found = buffers_.find(token);
@@ -591,9 +595,9 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
         BufferData& data = found->second;
         const GraphResourceUsage effective_from = data.last_usage;
         const VkBufferMemoryBarrier barrier = bufferMemoryBarrier(
-            data.allocation.buffer, accessFor(effective_from, false),
-            accessFor(to, false));
-        vkCmdPipelineBarrier(native, stagesFor(effective_from),
+            data.allocation.buffer, GraphVulkanHelpers::accessFor(effective_from, false),
+            GraphVulkanHelpers::accessFor(to, false));
+        vkCmdPipelineBarrier(native, GraphVulkanHelpers::stagesFor(effective_from),
                              destination_stage, 0, 0, nullptr, 1, &barrier, 0,
                              nullptr);
         data.last_usage = to;
@@ -608,12 +612,12 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
     const GraphResourceUsage effective_from = data.last_usage;
 
     const VkImageMemoryBarrier barrier = imageMemoryBarrier(
-        data.allocation.image, data.layout, layoutFor(to, data.aspect),
-        accessFor(effective_from, data.depth), accessFor(to, data.depth),
+        data.allocation.image, data.layout, GraphVulkanHelpers::layoutFor(to, data.aspect),
+        GraphVulkanHelpers::accessFor(effective_from, data.depth), GraphVulkanHelpers::accessFor(to, data.depth),
         data.aspect, 0, VK_REMAINING_MIP_LEVELS, 0,
         VK_REMAINING_ARRAY_LAYERS);
 
-    vkCmdPipelineBarrier(native, stagesFor(effective_from), destination_stage,
+    vkCmdPipelineBarrier(native, GraphVulkanHelpers::stagesFor(effective_from), destination_stage,
                          0, 0, nullptr, 0, nullptr, 1, &barrier);
     data.layout = barrier.newLayout;
     data.last_usage = to;
@@ -753,8 +757,8 @@ bool VulkanGraphBackend::beginPass(
         const bool has_depth = depth_view != VK_NULL_HANDLE;
         const VkRenderPass render_pass = getOrCreateRenderPass(
             color_format, depth_format, has_color, has_depth,
-            input_formats, toVkLoadOp(color_load_op),
-            toVkLoadOp(depth_load_op));
+            input_formats, GraphVulkanHelpers::toVkLoadOp(color_load_op),
+            GraphVulkanHelpers::toVkLoadOp(depth_load_op));
         if (render_pass == VK_NULL_HANDLE) {
             return false;
         }
@@ -818,7 +822,7 @@ bool VulkanGraphBackend::beginPass(
         VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     color_attachment.imageView = color_view;
     color_attachment.imageLayout = color_layout;
-    color_attachment.loadOp = toVkLoadOp(color_load_op);
+    color_attachment.loadOp = GraphVulkanHelpers::toVkLoadOp(color_load_op);
     color_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     color_attachment.clearValue.color = {{0.08f, 0.09f, 0.12f, 1.0f}};
 
@@ -827,7 +831,7 @@ bool VulkanGraphBackend::beginPass(
         VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     depth_attachment.imageView = depth_view;
     depth_attachment.imageLayout = depth_layout;
-    depth_attachment.loadOp = toVkLoadOp(depth_load_op);
+    depth_attachment.loadOp = GraphVulkanHelpers::toVkLoadOp(depth_load_op);
     depth_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     depth_attachment.clearValue.depthStencil.depth = 1.0f;
     depth_attachment.clearValue.depthStencil.stencil = 0;
@@ -926,7 +930,7 @@ bool VulkanGraphBackend::beginMultiPass(
                 attachment.swapchain = true;
                 attachment.view = context_.imageViews()[current_image_];
                 attachment.format = context_.swapchainFormat();
-                attachment.load_op = toVkLoadOp(load_op);
+                attachment.load_op = GraphVulkanHelpers::toVkLoadOp(load_op);
                 swapchain_index =
                     static_cast<uint32_t>(color_attachments.size());
                 color_attachments.push_back(attachment);
@@ -948,7 +952,7 @@ bool VulkanGraphBackend::beginMultiPass(
         attachment.token = token;
         attachment.view = found->second.view;
         attachment.format = found->second.format;
-        attachment.load_op = toVkLoadOp(load_op);
+        attachment.load_op = GraphVulkanHelpers::toVkLoadOp(load_op);
         const uint32_t index =
             static_cast<uint32_t>(color_attachments.size());
         color_attachments.push_back(attachment);
@@ -1070,7 +1074,7 @@ bool VulkanGraphBackend::beginMultiPass(
     if (depth_view != VK_NULL_HANDLE) {
         const bool stencil = hasStencilComponent(depth_format);
         const VkAttachmentLoadOp depth_load =
-            toVkLoadOp(subpasses.front().depth_load_op);
+            GraphVulkanHelpers::toVkLoadOp(subpasses.front().depth_load_op);
         VkAttachmentDescription attachment{};
         attachment.format = depth_format;
         attachment.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1210,7 +1214,7 @@ bool VulkanGraphBackend::beginMultiPass(
     }
     push_key(static_cast<uint64_t>(depth_format));
     push_key(static_cast<uint64_t>(
-        depth_view != VK_NULL_HANDLE ? toVkLoadOp(subpasses.front().depth_load_op)
+        depth_view != VK_NULL_HANDLE ? GraphVulkanHelpers::toVkLoadOp(subpasses.front().depth_load_op)
                                      : VK_ATTACHMENT_LOAD_OP_CLEAR));
     push_key(subpasses.size());
     for (size_t index = 0; index < subpasses.size(); ++index) {

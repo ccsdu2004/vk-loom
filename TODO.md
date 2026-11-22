@@ -17,9 +17,9 @@
   - 补充几何库契约测试（拓扑、法线、UV、边界、非法参数）与 `loom-geometry` CMake/构建集成。
   - 处理兼容性：提供临时兼容层或迁移样例，避免现有 `loom::builtin::meshes` 调用点一次性失效。
   - 更新 `doc/10-LOOM-LIBRARY-STRUCTURE.md`、`doc/05-LOOM-ARCHITECTURE.md`、`samples` 引用与 `loom::geometry` 命名空间说明。
-- [ ] 梳理并收敛 `loom/src` 中的游离自由函数：把逻辑上属于某个类的实现迁入该类（成员/静态/私有辅助），功能接近的自由函数合并为便利函数。
+- [x] 梳理并收敛 `loom/src` 中的游离自由函数：把逻辑上属于某个类的实现迁入该类（成员/静态/私有辅助），功能接近的自由函数合并为便利函数。
   - [x] `Renderer.cpp` 内部辅助已迁入 `Renderer::Impl` 静态函数；`TextureService` layout/adopt 已迁入私有静态/成员；`CullPolicies` 已收敛到 `FrustumCuller`；`SubmitPolicies` 已收敛到 `SubmitPolicyHelpers`。
-  - [ ] 剩余候选：`VulkanCommandBuffer.cpp` 的 descriptor/uniform 辅助、`VulkanMaterial.cpp` 的 shader/sampler/material 创建、`VulkanGraphBackend.cpp` 的 Vulkan 转换辅助、`VulkanContext.cpp` 的转换/校验辅助、`MeshData.cpp` 的内部构造/校验辅助。
+  - [x] 剩余候选：`VulkanCommandBuffer.cpp` 的 descriptor/uniform 辅助、`VulkanMaterial.cpp` 的 shader/sampler/material 创建、`VulkanGraphBackend.cpp` 的 Vulkan 转换辅助、`VulkanContext.cpp` 的转换/校验辅助、`MeshData.cpp` 的内部构造/校验辅助。
   - [x] 保持公开 API 与 ADR 契约：`create*Policy()`、`mesh_data::from*` 等明确设计为工厂/值构造入口的自由函数不强行变成成员；必要时只做薄封装。
   - 验收：无行为变化；更新契约测试；`cmake --build`、`ctest`、`doc_check --frozen` 全部通过。
 

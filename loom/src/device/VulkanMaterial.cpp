@@ -13,7 +13,14 @@
 namespace loom::detail {
 namespace {
 
-Expected<std::vector<std::byte>, Error> readSpirv(const std::string& path) {
+constexpr VkShaderStageFlags kGraphicsShaderStages =
+    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT |
+    VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT |
+    VK_SHADER_STAGE_GEOMETRY_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+class VulkanMaterialHelpers final {
+public:
+    static Expected<std::vector<std::byte>, Error> readSpirv(const std::string& path) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file) {
         return Error{Error::Code::ShaderFileNotFound,
@@ -36,7 +43,7 @@ Expected<std::vector<std::byte>, Error> readSpirv(const std::string& path) {
     return bytes;
 }
 
-Expected<VkShaderModule, Error> createShaderModule(
+    static Expected<VkShaderModule, Error> createShaderModule(
     VkDevice device, const std::vector<std::byte>& bytes,
     const std::string& path) {
     VkShaderModuleCreateInfo create_info{};
@@ -55,20 +62,15 @@ Expected<VkShaderModule, Error> createShaderModule(
     return module;
 }
 
-VkBuffer toBuffer(void* handle) noexcept {
+    static VkBuffer toBuffer(void* handle) noexcept {
     return reinterpret_cast<VkBuffer>(handle);
 }
 
-VkDeviceMemory toMemory(void* handle) noexcept {
+    static VkDeviceMemory toMemory(void* handle) noexcept {
     return reinterpret_cast<VkDeviceMemory>(handle);
 }
 
-constexpr VkShaderStageFlags kGraphicsShaderStages =
-    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT |
-    VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT |
-    VK_SHADER_STAGE_GEOMETRY_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-
-VkSampler createSampler(VkDevice device, const SamplerDesc& desc,
+    static VkSampler createSampler(VkDevice device, const SamplerDesc& desc,
                         bool anisotropy_supported,
                         float max_anisotropy) noexcept {
     VkSamplerCreateInfo sampler_info{};
@@ -98,6 +100,8 @@ VkSampler createSampler(VkDevice device, const SamplerDesc& desc,
     return sampler;
 }
 
+};
+
 struct ExtraShaderModules {
     VkDevice device = VK_NULL_HANDLE;
     std::vector<VkShaderModule> modules;
@@ -126,7 +130,7 @@ struct ExtraShaderModules {
 
 void* createVulkanSampler(VulkanContext& context, const SamplerDesc& desc) {
     return reinterpret_cast<void*>(
-        createSampler(context.device(), desc,
+        VulkanMaterialHelpers::createSampler(context.device(), desc,
                       context.supportsSamplerAnisotropy(),
                       context.maxSamplerAnisotropy()));
 }
@@ -161,11 +165,11 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     };
     auto load_shader = [&](const std::string& path)
         -> Expected<VkShaderModule, Error> {
-        auto code = readSpirv(path);
+        auto code = VulkanMaterialHelpers::readSpirv(path);
         if (!code) {
             return code.error();
         }
-        return createShaderModule(device, *code, path);
+        return VulkanMaterialHelpers::createShaderModule(device, *code, path);
     };
     auto load_extra = load_shader;
 
@@ -688,7 +692,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     };
     for (const ImageViewDesc& image : desc.image_views) {
         const VkSampler sampler =
-            createSampler(device, image.sampler,
+            VulkanMaterialHelpers::createSampler(device, image.sampler,
                           context.supportsSamplerAnisotropy(),
                           context.maxSamplerAnisotropy());
         MaterialSampler entry;
@@ -701,7 +705,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             entry.element_samplers->reserve(image.element_samplers.size());
             for (const SamplerDesc& element : image.element_samplers) {
                 const VkSampler created =
-                    createSampler(device, element,
+                    VulkanMaterialHelpers::createSampler(device, element,
                                   context.supportsSamplerAnisotropy(),
                                   context.maxSamplerAnisotropy());
                 if (created == VK_NULL_HANDLE) {
@@ -855,8 +859,8 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         const VkDevice device = context->device();
         for (const MaterialUniformBuffer& uniform : uniform_buffers) {
             BufferAllocation allocation;
-            allocation.buffer = toBuffer(uniform.buffer);
-            allocation.memory = toMemory(uniform.memory);
+            allocation.buffer = VulkanMaterialHelpers::toBuffer(uniform.buffer);
+            allocation.memory = VulkanMaterialHelpers::toMemory(uniform.memory);
             allocation.size = uniform.total_size;
             allocation.mapped = uniform.mapped;
 #if defined(LOOM_VMA_FOUND)
