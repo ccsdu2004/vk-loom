@@ -53,6 +53,10 @@
 ## 14.5 共享辅助与 shader
 
 - 合并 sample 优先复用现有 `samples/common/` 与 `loom-geometry`。
+- 已抽取共享场景辅助：
+  - `samples/common/SceneGallery.h`：后处理画廊的相机、地面/立方体/球体网格、标准场景对象与 bloom 场景对象。
+  - `samples/common/ModelScene.h`：模型 push constants、OBJ 视图网格加载、材质创建与 uniform 辅助、模型世界变换。
+  - `samples/common/SkinnedScene.h`：蒙皮模型导入校验、albedo/白纹理、网格/材质/joint buffer 创建与 bind-pose 归一化。
 - 每个合并程序使用独立 `LOOM_<NAME>_SHADER_DIR`，内部 shader 目录保持自包含。
 - 跨程序复用 `common/shaders/text.vert` / `text.frag`；其余 shader 复制到合并程序自身目录。
 

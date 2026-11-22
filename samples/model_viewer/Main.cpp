@@ -4,25 +4,30 @@
 
 #include <CLI/CLI.hpp>
 
-#include <glm/gtc/matrix_transform.hpp>
-
 #include "../common/FrameLoop.h"
+#include "../common/ModelScene.h"
 
 #include <algorithm>
 #include <bit>
 #include <cstdio>
-#include <filesystem>
 #include <span>
 #include <string>
-#include <system_error>
 #include <utility>
-#include <vector>
 
 #ifndef LOOM_MODEL_VIEWER_SHADER_DIR
 #define LOOM_MODEL_VIEWER_SHADER_DIR "shaders"
 #endif
 
 namespace {
+
+using loom::samples::ModelPushConstants;
+using loom::samples::ViewMesh;
+using loom::samples::createModelMaterial;
+using loom::samples::loadObjViewMesh;
+using loom::samples::modelWorldTransform;
+using loom::samples::resolveAsset;
+using loom::samples::setPushConstants;
+using loom::samples::setUniform;
 
 constexpr const char* kDefaultLitModel = "model_viewer/assets/dragon.obj";
 constexpr const char* kDefaultTexturedModel =
@@ -74,94 +79,6 @@ std::string shader(const char* name) {
     return std::string(LOOM_MODEL_VIEWER_SHADER_DIR) + "/" + name;
 }
 
-std::filesystem::path sourceSamplesDir() {
-    std::filesystem::path source = __FILE__;
-    std::error_code error;
-    if (source.is_relative()) {
-        const std::filesystem::path absolute =
-            std::filesystem::absolute(source, error);
-        if (!error) {
-            source = absolute;
-        }
-    }
-    return source.parent_path().parent_path();
-}
-
-std::filesystem::path resolveAsset(const char* relative_path) {
-    std::error_code error;
-    std::vector<std::filesystem::path> roots;
-    roots.push_back(sourceSamplesDir());
-
-    const std::filesystem::path current = std::filesystem::current_path(error);
-    if (!error) {
-        roots.push_back(current / "samples");
-        roots.push_back(current / ".." / "samples");
-    }
-
-    for (const std::filesystem::path& root : roots) {
-        const std::filesystem::path candidate = root / relative_path;
-        if (std::filesystem::exists(candidate, error) && !error) {
-            return candidate;
-        }
-        error.clear();
-    }
-    return roots.front() / relative_path;
-}
-
-struct ModelPushConstants {
-    glm::vec4 light_position{3.0f, 4.0f, 2.0f, 1.0f};
-    glm::vec4 light_color{1.0f, 1.0f, 1.0f, 1.0f};
-    glm::vec4 camera_position{0.0f, 0.0f, 3.0f, 1.0f};
-    glm::vec4 base_color{0.72f, 0.75f, 0.82f, 1.0f};
-};
-
-struct ViewMesh {
-    loom::MeshOwner mesh;
-    glm::vec3 center{0.0f};
-    float scale = 1.0f;
-};
-
-bool loadMesh(loom::Renderer& renderer, const std::string& path,
-              bool import_texcoords, const char* label, ViewMesh& out) {
-    loom::ObjImportOptions options;
-    options.import_texcoords = import_texcoords;
-    auto imported = loom::importObj(path, options);
-    if (!imported) {
-        std::fprintf(stderr, "importObj (%s) failed for '%s': %s\n", label,
-                     path.c_str(), imported.error().message.c_str());
-        return false;
-    }
-
-    loom::MeshData mesh_data = std::move(*imported);
-    const loom::BoundingBox& bounds = mesh_data.local_bounds;
-    out.center = (bounds.min + bounds.max) * 0.5f;
-    const glm::vec3 extent = bounds.max - bounds.min;
-    const float max_extent =
-        std::max({extent.x, extent.y, extent.z, 0.0001f});
-    out.scale = 1.6f / max_extent;
-
-    auto created = renderer.createMesh(std::move(mesh_data));
-    if (!created) {
-        std::fprintf(stderr, "createMesh (%s) failed: %s\n", label,
-                     created.error().message.c_str());
-        return false;
-    }
-    out.mesh = std::move(*created);
-    return true;
-}
-
-bool createMaterial(loom::Renderer& renderer, loom::MaterialDesc desc,
-                    const char* label, loom::MaterialOwner& out) {
-    auto created = renderer.createMaterial(std::move(desc));
-    if (!created) {
-        std::fprintf(stderr, "createMaterial (%s) failed: %s\n", label,
-                     created.error().message.c_str());
-        return false;
-    }
-    out = std::move(*created);
-    return true;
-}
-
 struct ModelViewer {
     loom::Window& window;
     loom::Renderer& renderer;
@@ -186,8 +103,8 @@ struct ModelViewer {
         const std::string primary_path =
             model_path.empty() ? resolveAsset(kDefaultLitModel).string()
                                : model_path;
-        if (!loadMesh(renderer, primary_path, false, "model",
-                      primary_mesh)) {
+        if (!loadObjViewMesh(renderer, primary_path, false, "model",
+                             primary_mesh)) {
             return false;
         }
 
@@ -195,8 +112,8 @@ struct ModelViewer {
         const std::string textured_path =
             model_path.empty() ? resolveAsset(kDefaultTexturedModel).string()
                                : model_path;
-        if (!loadMesh(renderer, textured_path, true, "textured model",
-                      textured)) {
+        if (!loadObjViewMesh(renderer, textured_path, true, "textured model",
+                             textured)) {
             return false;
         }
         textured_mesh = std::move(textured);
@@ -216,7 +133,7 @@ struct ModelViewer {
                       glm::vec3(0.0f, 1.0f, 0.0f));
         renderer.setCamera(&camera);
 
-        if (!createMaterial(
+        if (!createModelMaterial(
                 renderer,
                 loom::MaterialDesc{
                     .vertex_shader = shader("lit.vert.spv"),
@@ -234,7 +151,7 @@ struct ModelViewer {
             return false;
         }
 
-        if (!createMaterial(
+        if (!createModelMaterial(
                 renderer,
                 loom::MaterialDesc{
                     .vertex_shader = shader("toon.vert.spv"),
@@ -249,7 +166,7 @@ struct ModelViewer {
             return false;
         }
 
-        if (!createMaterial(
+        if (!createModelMaterial(
                 renderer,
                 loom::MaterialDesc{
                     .vertex_shader = shader("outline.vert.spv"),
@@ -264,7 +181,7 @@ struct ModelViewer {
             return false;
         }
 
-        if (!createMaterial(
+        if (!createModelMaterial(
                 renderer,
                 loom::MaterialDesc{
                     .vertex_shader = shader("outline_body.vert.spv"),
@@ -305,7 +222,7 @@ struct ModelViewer {
         }
         texture = std::move(*created_texture);
 
-        if (!createMaterial(
+        if (!createModelMaterial(
                 renderer,
                 loom::MaterialDesc{
                     .vertex_shader = shader("textured.vert.spv"),
@@ -340,16 +257,7 @@ struct ModelViewer {
     }
 
     bool setViewProjection(loom::MaterialOwner& material) {
-        const glm::mat4 view_projection = camera.viewProjection();
-        const std::span<const glm::mat4> span(&view_projection, 1);
-        auto written =
-            material.get()->setUniform(2, std::as_bytes(span));
-        if (!written) {
-            std::fprintf(stderr, "setUniform failed: %s\n",
-                         written.error().message.c_str());
-            return false;
-        }
-        return true;
+        return setUniform(material, 2, camera.viewProjection());
     }
 
     bool renderFrame(const loom::FrameContext& context) {
@@ -369,12 +277,9 @@ struct ModelViewer {
         const ViewMesh& active_mesh =
             mode == Mode::Textured ? textured_mesh : primary_mesh;
 
-        glm::mat4 world = glm::rotate(
-            glm::mat4(1.0f),
-            context.frameParams().time_seconds * 0.5f,
-            glm::vec3(0.0f, 1.0f, 0.0f));
-        world = glm::scale(world, glm::vec3(active_mesh.scale));
-        world = glm::translate(world, -active_mesh.center);
+        const glm::mat4 world =
+            modelWorldTransform(active_mesh,
+                                context.frameParams().time_seconds * 0.5f);
 
         switch (mode) {
             case Mode::Lit: {
@@ -384,13 +289,7 @@ struct ModelViewer {
                 ModelPushConstants push_constants;
                 push_constants.camera_position =
                     glm::vec4(camera.position(), 1.0f);
-                const std::span<const ModelPushConstants> push_span(
-                    &push_constants, 1);
-                auto pushed = lit_material.get()->setPushConstants(
-                    std::as_bytes(push_span));
-                if (!pushed) {
-                    std::fprintf(stderr, "setPushConstants failed: %s\n",
-                                 pushed.error().message.c_str());
+                if (!setPushConstants(lit_material, push_constants)) {
                     return false;
                 }
                 renderer.draw(active_mesh.mesh, lit_material, world);

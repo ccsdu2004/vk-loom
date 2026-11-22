@@ -3,17 +3,14 @@
 
 #include <CLI/CLI.hpp>
 
-#include <vulkan/vulkan.h>
-
 #include "../common/FrameLoop.h"
 
-#include "../common/SkinnedAnimation.h"
+#include "../common/SkinnedScene.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -26,7 +23,6 @@ namespace {
 
 using loom::samples::evaluateSkin;
 using loom::samples::kMaxJoints;
-using loom::samples::skinnedBounds;
 
 enum class Mode {
     Single,
@@ -121,51 +117,28 @@ int main(int argc, char** argv) {
     }
     instances = std::clamp(instances, 1, 64);
 
-    auto imported = loom::importSkinnedGLTF(model_path);
-    if (!imported) {
-        std::fprintf(stderr, "importSkinnedGLTF failed: %s\n",
-                     imported.error().message.c_str());
+    loom::samples::SkinnedSceneModel scene;
+    if (!loom::samples::loadSkinnedSceneModel(model_path, scene)) {
         return 1;
     }
-    if (imported->joints.empty()) {
-        std::fprintf(stderr, "model has no joints\n");
-        return 1;
-    }
-    if (imported->joints.size() > kMaxJoints) {
-        std::fprintf(stderr, "model has %zu joints; limit is %zu\n",
-                     imported->joints.size(), kMaxJoints);
-        return 1;
-    }
+    const loom::SkinnedGltfData& imported = scene.data;
 
     const loom::SkinnedGltfAnimation* single_clip =
-        clipAt(*imported, animation_index, false);
+        clipAt(imported, animation_index, false);
     const loom::SkinnedGltfAnimation* clip_a =
-        clipAt(*imported, animation_a, false);
+        clipAt(imported, animation_a, false);
     const loom::SkinnedGltfAnimation* clip_b =
-        clipAt(*imported, animation_b, true);
+        clipAt(imported, animation_b, true);
 
-    if (imported->animations.empty()) {
+    if (imported.animations.empty()) {
         std::printf("model has no animations; rendering bind pose\n");
     } else {
         std::printf("animations: %zu | single: %s | blend: %s <-> %s\n",
-                    imported->animations.size(),
+                    imported.animations.size(),
                     single_clip != nullptr ? single_clip->name.c_str() : "-",
                     clip_a != nullptr ? clip_a->name.c_str() : "-",
                     clip_b != nullptr ? clip_b->name.c_str() : "-");
     }
-
-    std::vector<glm::mat4> bind_joint_matrices;
-    evaluateSkin(*imported, nullptr, 0.0f, bind_joint_matrices);
-    loom::BoundingBox bounds =
-        skinnedBounds(*imported, bind_joint_matrices);
-    if (!bounds.isValid()) {
-        bounds = imported->mesh.local_bounds;
-    }
-    const glm::vec3 center = (bounds.min + bounds.max) * 0.5f;
-    const glm::vec3 extent = bounds.max - bounds.min;
-    const float max_extent =
-        std::max({extent.x, extent.y, extent.z, 0.0001f});
-    const float model_scale = 1.8f / max_extent;
 
     auto window_result = loom::Window::create(loom::WindowDesc{
         .title = "Loom: Skinned Demo",
@@ -197,107 +170,21 @@ int main(int argc, char** argv) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    auto mesh_result = renderer.createMesh(imported->mesh);
-    if (!mesh_result) {
-        std::fprintf(stderr, "createMesh failed: %s\n",
-                     mesh_result.error().message.c_str());
+    loom::samples::SkinnedSceneConfig scene_config;
+    scene_config.shaders.skin_vertex_shader = shaderPath("skin.vert.spv");
+    scene_config.shaders.skin_fragment_shader = shaderPath("skin.frag.spv");
+    scene_config.shaders.instanced_vertex_shader =
+        shaderPath("skin_instanced.vert.spv");
+    scene_config.shaders.instanced_fragment_shader =
+        shaderPath("skin_instanced.frag.spv");
+    scene_config.instance_count = instances;
+
+    loom::samples::SkinnedSceneResources resources;
+    if (!loom::samples::createSkinnedSceneResources(renderer, scene,
+                                                    scene_config,
+                                                    resources)) {
         return 1;
     }
-    auto mesh = std::move(*mesh_result);
-
-    loom::TextureOwner albedo_texture;
-    if (imported->has_base_color_texture) {
-        auto texture = renderer.createTexture(
-            imported->base_color_texture.desc,
-            std::span<const std::byte>(imported->base_color_texture.pixels));
-        if (!texture) {
-            std::fprintf(stderr, "createTexture failed: %s\n",
-                         texture.error().message.c_str());
-            return 1;
-        }
-        albedo_texture = std::move(*texture);
-    } else {
-        const std::array<std::byte, 4> white = {
-            std::byte{0xFF}, std::byte{0xFF}, std::byte{0xFF},
-            std::byte{0xFF}};
-        loom::TextureDesc desc;
-        desc.format = loom::TextureFormat::RGBA8_SRGB;
-        desc.width = 1;
-        desc.height = 1;
-        auto texture = renderer.createTexture(
-            desc, std::span<const std::byte>(white));
-        if (!texture) {
-            std::fprintf(stderr, "createTexture (white) failed: %s\n",
-                         texture.error().message.c_str());
-            return 1;
-        }
-        albedo_texture = std::move(*texture);
-    }
-
-    auto skin_material_result = renderer.createMaterial(loom::MaterialDesc{
-        .vertex_shader = shaderPath("skin.vert.spv"),
-        .fragment_shader = shaderPath("skin.frag.spv"),
-        .uniform_buffers = {
-            {0, static_cast<uint32_t>(kMaxJoints * sizeof(glm::mat4))},
-            {1, static_cast<uint32_t>(sizeof(glm::mat4))},
-            {2, static_cast<uint32_t>(sizeof(glm::mat4))},
-            {3, static_cast<uint32_t>(sizeof(glm::vec4))},
-            {5, static_cast<uint32_t>(sizeof(glm::vec4))}},
-        .image_views = {{4}},
-        .requires_depth = true,
-        .cull_mode = loom::CullMode::None,
-    });
-    if (!skin_material_result) {
-        std::fprintf(stderr, "createMaterial (skin) failed: %s\n",
-                     skin_material_result.error().message.c_str());
-        return 1;
-    }
-    auto skin_material = std::move(*skin_material_result);
-
-    auto instanced_material_result =
-        renderer.createMaterial(loom::MaterialDesc{
-            .vertex_shader = shaderPath("skin_instanced.vert.spv"),
-            .fragment_shader = shaderPath("skin_instanced.frag.spv"),
-            .uniform_buffers = {
-                {1, static_cast<uint32_t>(sizeof(glm::mat4))},
-                {2, static_cast<uint32_t>(sizeof(glm::mat4))},
-                {3, static_cast<uint32_t>(sizeof(glm::vec4))},
-                {5, static_cast<uint32_t>(sizeof(glm::vec4))},
-                {6, static_cast<uint32_t>(sizeof(glm::vec4))}},
-            .storage_buffers = {{0}},
-            .image_views = {{4}},
-            .requires_depth = true,
-            .cull_mode = loom::CullMode::None,
-        });
-    if (!instanced_material_result) {
-        std::fprintf(stderr, "createMaterial (instanced) failed: %s\n",
-                     instanced_material_result.error().message.c_str());
-        return 1;
-    }
-    auto instanced_material = std::move(*instanced_material_result);
-
-    const std::span<const glm::vec4> base_color(
-        &imported->base_color_factor, 1);
-    for (loom::MaterialOwner* material :
-         {&skin_material, &instanced_material}) {
-        (void)material->get()->setTexture(4, albedo_texture.view());
-        (void)material->get()->setUniform(3, std::as_bytes(base_color));
-    }
-
-    const uint64_t joint_buffer_size =
-        static_cast<uint64_t>(instances) * kMaxJoints *
-        sizeof(glm::mat4);
-    auto joint_buffer_result = renderer.createBuffer(
-        loom::BufferDesc{
-            .size_bytes = joint_buffer_size,
-            .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
-    if (!joint_buffer_result) {
-        std::fprintf(stderr, "createBuffer (joints) failed: %s\n",
-                     joint_buffer_result.error().message.c_str());
-        return 1;
-    }
-    auto joint_buffer = std::move(*joint_buffer_result);
-    (void)instanced_material.get()->setStorage(0, joint_buffer.view());
 
     std::vector<glm::mat4> joint_matrices(kMaxJoints, glm::mat4(1.0f));
     std::vector<glm::mat4> skinned_joints;
@@ -315,20 +202,21 @@ int main(int argc, char** argv) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                const loom::Mesh& draw_mesh = *mesh.get();
+                const loom::Mesh& draw_mesh = *resources.mesh.get();
                 command_buffer.bindVertexBuffer(
                     0, draw_mesh.vertexBuffer());
                 command_buffer.bindIndexBuffer(draw_mesh.indexBuffer());
                 if (mode == Mode::Instanced) {
                     command_buffer.bindMaterial(
-                        instanced_material.view(),
+                        resources.instanced_material.view(),
                         draw_mesh.vertexLayout());
                     command_buffer.drawIndexed(
                         static_cast<uint32_t>(draw_mesh.indexCount()),
                         static_cast<uint32_t>(instances));
                 } else {
                     command_buffer.bindMaterial(
-                        skin_material.view(), draw_mesh.vertexLayout());
+                        resources.skin_material.view(),
+                        draw_mesh.vertexLayout());
                     command_buffer.drawIndexed(
                         static_cast<uint32_t>(draw_mesh.indexCount()), 1);
                 }
@@ -391,7 +279,7 @@ int main(int argc, char** argv) {
                         single_clip != nullptr
                             ? std::fmod(time, clipDuration(single_clip))
                             : 0.0f;
-                    evaluateSkin(*imported, single_clip, clip_time,
+                    evaluateSkin(imported, single_clip, clip_time,
                                  skinned_joints);
                     std::fill(joint_matrices.begin(), joint_matrices.end(),
                               glm::mat4(1.0f));
@@ -409,8 +297,8 @@ int main(int argc, char** argv) {
                         phase * clipDuration(clip_a);
                     const float time_b =
                         phase * clipDuration(clip_b);
-                    evaluateSkin(*imported, clip_a, time_a, joints_a);
-                    evaluateSkin(*imported, clip_b, time_b, joints_b);
+                    evaluateSkin(imported, clip_a, time_a, joints_a);
+                    evaluateSkin(imported, clip_b, time_b, joints_b);
                     const float blend =
                         0.5f + 0.5f * std::sin(time * blend_speed);
                     std::fill(joint_matrices.begin(), joint_matrices.end(),
@@ -435,7 +323,7 @@ int main(int argc, char** argv) {
                             std::fmod(time + static_cast<float>(instance) *
                                                  0.7f,
                                       duration);
-                        evaluateSkin(*imported, single_clip, clip_time,
+                        evaluateSkin(imported, single_clip, clip_time,
                                      skinned_joints);
                         const size_t offset =
                             static_cast<size_t>(instance) * kMaxJoints;
@@ -448,14 +336,14 @@ int main(int argc, char** argv) {
                         }
                     }
                     (void)renderer.updateBuffer(
-                        joint_buffer.view(),
+                        resources.joint_buffer.view(),
                         std::as_bytes(
                             std::span<const glm::mat4>(flat_joints)));
                     const glm::vec4 frame_data(
                         time, static_cast<float>(instances), 0.0f, 0.0f);
                     const std::span<const glm::vec4> frame_span(
                         &frame_data, 1);
-                    (void)instanced_material.get()->setUniform(
+                    (void)resources.instanced_material.get()->setUniform(
                         6, std::as_bytes(frame_span));
                     break;
                 }
@@ -479,8 +367,8 @@ int main(int argc, char** argv) {
             }
 
             glm::mat4 world =
-                glm::scale(glm::mat4(1.0f), glm::vec3(model_scale));
-            world = glm::translate(world, -center);
+                glm::scale(glm::mat4(1.0f), glm::vec3(scene.scale));
+            world = glm::translate(world, -scene.center);
             if (mode != Mode::Instanced) {
                 world = glm::rotate(world, yaw,
                                     glm::vec3(0.0f, 1.0f, 0.0f));
@@ -489,8 +377,8 @@ int main(int argc, char** argv) {
             }
 
             loom::Material* active_material =
-                mode == Mode::Instanced ? instanced_material.get()
-                                        : skin_material.get();
+                mode == Mode::Instanced ? resources.instanced_material.get()
+                                        : resources.skin_material.get();
 
             if (mode != Mode::Instanced) {
                 const std::span<const glm::mat4> joint_span(

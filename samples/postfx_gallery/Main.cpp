@@ -1,6 +1,5 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
-#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -8,6 +7,7 @@
 #include "../common/SampleHud.h"
 
 #include "../common/PostProcess.h"
+#include "../common/SceneGallery.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -161,20 +161,6 @@ bool bindTexture(loom::MaterialOwner& material, uint32_t binding,
     return true;
 }
 
-struct SceneObject {
-    bool                sphere = false;
-    loom::MaterialOwner material;
-    glm::vec3           position;
-    glm::vec3           scale{1.0f};
-    float               spin = 0.0f;
-};
-
-struct GlowItem {
-    glm::vec3           position;
-    float               radius = 0.9f;
-    loom::MaterialOwner material;
-};
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -228,56 +214,14 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    loom::SamplerDesc scene_sampler = loom::samples::linearRepeatSampler();
     loom::SamplerDesc color_sampler = loom::samples::linearClampSampler();
     loom::SamplerDesc depth_sampler = loom::samples::nearestClampSampler();
 
-    const auto create_scene_material = [&](glm::vec4 tint) {
-        auto material = renderer.createMaterial(loom::MaterialDesc{
-            .vertex_shader = shader("scene.vert.spv"),
-            .fragment_shader = shader("scene.frag.spv"),
-            .uniform_buffers = {
-                {1, static_cast<uint32_t>(sizeof(glm::mat4))},
-                {2, static_cast<uint32_t>(sizeof(glm::mat4))},
-                {3, static_cast<uint32_t>(sizeof(glm::vec4))}},
-            .image_views = {{0, 1, scene_sampler}},
-            .requires_depth = true,
-            .cull_mode = loom::CullMode::Back,
-        });
-        if (!material) {
-            std::fprintf(stderr, "createMaterial (scene) failed: %s\n",
-                         material.error().message.c_str());
-            return loom::MaterialOwner{};
-        }
-        if (!bindTexture(*material, 0, texture->view())) {
-            return loom::MaterialOwner{};
-        }
-        setUniform(*material, 3, tint);
-        return std::move(*material);
-    };
-
-    const auto create_bloom_scene_material = [&](glm::vec4 tint,
-                                                  glm::vec4 emissive) {
-        auto material = renderer.createMaterial(loom::MaterialDesc{
-            .vertex_shader = shader("bloom_scene.vert.spv"),
-            .fragment_shader = shader("bloom_scene.frag.spv"),
-            .uniform_buffers = {
-                {1, static_cast<uint32_t>(sizeof(glm::mat4))},
-                {2, static_cast<uint32_t>(sizeof(glm::mat4))},
-                {3, static_cast<uint32_t>(sizeof(glm::vec4))},
-                {4, static_cast<uint32_t>(sizeof(glm::vec4))}},
-            .requires_depth = true,
-            .cull_mode = loom::CullMode::Back,
-        });
-        if (!material) {
-            std::fprintf(stderr, "createMaterial (bloom scene) failed: %s\n",
-                         material.error().message.c_str());
-            return loom::MaterialOwner{};
-        }
-        setUniform(*material, 3, tint);
-        setUniform(*material, 4, emissive);
-        return std::move(*material);
-    };
+    loom::samples::SceneGallery scene(
+        renderer, [](const char* name) { return shader(name); });
+    if (!scene.initialize(texture->view(), window.width(), window.height())) {
+        return 1;
+    }
 
     const auto create_fullscreen_material =
         [&](const char* label, const char* fragment,
@@ -298,95 +242,6 @@ int main(int argc, char** argv) {
             }
             return std::move(*material);
         };
-
-    loom::MaterialOwner ground_material = create_scene_material(
-        glm::vec4(0.42f, 0.48f, 0.42f, 1.0f));
-    if (!ground_material) {
-        return 1;
-    }
-
-    auto ground_mesh_result = renderer.createMesh(
-        loom::geometry::makePrimitive(loom::geometry::PrimitiveOptions{
-            .type = loom::geometry::PrimitiveType::Plane,
-            .width = 24.0f,
-            .depth = 24.0f,
-            .segments_x = 4,
-            .segments_z = 4}));
-    auto cube_mesh_result = renderer.createMesh(
-        loom::geometry::makePrimitive(loom::geometry::PrimitiveOptions{
-            .type = loom::geometry::PrimitiveType::Cube}));
-    loom::geometry::PrimitiveOptions sphere_options;
-    sphere_options.type = loom::geometry::PrimitiveType::Sphere;
-    sphere_options.radius = 0.6f;
-    sphere_options.segments = 32;
-    sphere_options.rings = 16;
-    auto sphere_mesh_result = renderer.createMesh(
-        loom::geometry::makePrimitive(sphere_options));
-    if (!ground_mesh_result || !cube_mesh_result || !sphere_mesh_result) {
-        std::fprintf(stderr, "createMesh failed\n");
-        return 1;
-    }
-    auto ground_mesh = std::move(*ground_mesh_result);
-    auto cube_mesh = std::move(*cube_mesh_result);
-    auto sphere_mesh = std::move(*sphere_mesh_result);
-
-    std::vector<SceneObject> objects;
-    const std::array<glm::vec3, 6> positions = {
-        glm::vec3(-3.0f, 0.7f, -1.0f),
-        glm::vec3(0.0f, 0.9f, -2.8f),
-        glm::vec3(3.0f, 0.6f, 0.5f),
-        glm::vec3(-1.5f, 0.6f, 2.5f),
-        glm::vec3(2.0f, 0.8f, 2.8f),
-        glm::vec3(4.2f, 0.7f, -2.6f),
-    };
-    const std::array<glm::vec4, 6> colors = {
-        glm::vec4(0.95f, 0.55f, 0.25f, 1.0f),
-        glm::vec4(0.30f, 0.62f, 0.95f, 1.0f),
-        glm::vec4(0.45f, 0.85f, 0.40f, 1.0f),
-        glm::vec4(0.95f, 0.35f, 0.75f, 1.0f),
-        glm::vec4(0.95f, 0.85f, 0.30f, 1.0f),
-        glm::vec4(0.60f, 0.45f, 0.95f, 1.0f),
-    };
-    for (size_t i = 0; i < positions.size(); ++i) {
-        SceneObject object;
-        object.sphere = i % 2 == 1;
-        object.material = create_scene_material(colors[i]);
-        object.position = positions[i];
-        object.scale = object.sphere ? glm::vec3(1.1f) : glm::vec3(1.3f);
-        object.spin = 0.25f + 0.08f * static_cast<float>(i);
-        if (!object.material) {
-            return 1;
-        }
-        objects.push_back(std::move(object));
-    }
-
-    loom::MaterialOwner bloom_ground_material = create_bloom_scene_material(
-        glm::vec4(0.15f, 0.16f, 0.19f, 1.0f), glm::vec4(0.0f));
-
-    const std::array<glm::vec3, 3> glow_positions = {
-        glm::vec3(-2.8f, 0.15f, 0.0f),
-        glm::vec3(0.0f, 0.35f, -0.6f),
-        glm::vec3(2.8f, 0.05f, 0.4f),
-    };
-    const std::array<glm::vec4, 3> glow_colors = {
-        glm::vec4(1.0f, 0.42f, 0.16f, 1.0f),
-        glm::vec4(0.28f, 0.68f, 1.0f, 1.0f),
-        glm::vec4(1.0f, 0.24f, 0.72f, 1.0f),
-    };
-    const std::array<float, 3> glow_intensities = {4.0f, 3.4f, 3.0f};
-
-    std::vector<GlowItem> glows;
-    glows.reserve(glow_positions.size());
-    for (size_t i = 0; i < glow_positions.size(); ++i) {
-        const glm::vec4 tint = glow_colors[i] * 0.22f;
-        const glm::vec4 emissive(
-            glm::vec3(glow_colors[i]) * glow_intensities[i], 1.0f);
-        GlowItem item;
-        item.position = glow_positions[i];
-        item.radius = 0.9f;
-        item.material = create_bloom_scene_material(tint, emissive);
-        glows.push_back(std::move(item));
-    }
 
     loom::MaterialOwner copy_material = create_fullscreen_material(
         "copy", "copy.frag.spv", {}, {{0, 1, color_sampler}});
@@ -632,14 +487,6 @@ int main(int argc, char** argv) {
         (void)bindTexture(bloom_composite_material, 7, bloom_blur_v);
     }
 
-    const bool bloom_scene_ready =
-        static_cast<bool>(bloom_ground_material) &&
-        !glows.empty() &&
-        std::all_of(glows.begin(), glows.end(),
-                    [](const GlowItem& item) {
-                        return static_cast<bool>(item.material);
-                    });
-
     const auto effectReady = [&](Effect candidate) {
         switch (candidate) {
             case Effect::Copy:
@@ -658,7 +505,7 @@ int main(int argc, char** argv) {
             case Effect::GodRays:
                 return static_cast<bool>(godrays_material);
             case Effect::Bloom:
-                return bloom_scene_ready &&
+                return scene.bloomReady() &&
                        static_cast<bool>(bright_material) &&
                        static_cast<bool>(blur_h_material) &&
                        static_cast<bool>(blur_v_material) &&
@@ -705,14 +552,6 @@ int main(int argc, char** argv) {
         std::printf("effect: %s\n", effectName(effect));
     };
 
-    loom::Camera camera;
-    camera.setPerspective(
-        45.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
-        100.0f);
-    camera.lookAt(glm::vec3(0.0f, 4.0f, 9.0f), glm::vec3(0.0f, 0.8f, 0.0f),
-                  glm::vec3(0.0f, 1.0f, 0.0f));
-    renderer.setCamera(&camera);
-
     return loom::samples::runFrameLoop(
         window, renderer, frames,
         [&](const loom::FrameContext& context) {
@@ -728,36 +567,11 @@ int main(int argc, char** argv) {
             }
 
             const float time = context.frameParams().time_seconds;
-            const float aspect =
-                static_cast<float>(window.width()) /
-                static_cast<float>(window.height());
-            camera.setPerspective(45.0f, aspect, 0.1f, 100.0f);
-            if (effect == Effect::Bloom) {
-                const float orbit = 0.16f * std::sin(time * 0.18f);
-                camera.lookAt(
-                    glm::vec3(std::sin(orbit) * 8.0f, 2.6f,
-                              std::cos(orbit) * 8.0f),
-                    glm::vec3(0.0f, 0.2f, 0.0f),
-                    glm::vec3(0.0f, 1.0f, 0.0f));
-            } else {
-                const float orbit = 0.18f * std::sin(time * 0.18f);
-                camera.lookAt(
-                    glm::vec3(std::sin(orbit) * 9.0f, 4.0f,
-                              std::cos(orbit) * 9.0f),
-                    glm::vec3(0.0f, 0.8f, 0.0f),
-                    glm::vec3(0.0f, 1.0f, 0.0f));
-            }
+            const bool bloom_effect = effect == Effect::Bloom;
+            scene.update(time, window.width(), window.height(),
+                         bloom_effect);
 
-            const glm::mat4 view_projection = camera.viewProjection();
-            setUniform(ground_material, 2, view_projection);
-            for (SceneObject& object : objects) {
-                setUniform(object.material, 2, view_projection);
-            }
-            setUniform(bloom_ground_material, 2, view_projection);
-            for (GlowItem& item : glows) {
-                setUniform(item.material, 2, view_projection);
-            }
-
+            const loom::Camera& camera = scene.camera();
             const glm::mat4 inverse_projection =
                 glm::inverse(camera.projection());
             setUniform(ssao_material, 1, inverse_projection);
@@ -787,37 +601,7 @@ int main(int argc, char** argv) {
             setUniform(blur_h_material, 1, texel_h);
             setUniform(blur_v_material, 1, texel_v);
 
-            if (effect == Effect::Bloom && bloom_scene_ready) {
-                glm::mat4 ground = glm::translate(
-                    glm::mat4(1.0f), glm::vec3(0.0f, -1.0f, 0.0f));
-                ground = glm::scale(ground, glm::vec3(20.0f, 0.1f, 20.0f));
-                renderer.draw(cube_mesh, bloom_ground_material, ground);
-
-                for (size_t i = 0; i < glows.size(); ++i) {
-                    GlowItem& item = glows[i];
-                    const float bob = 0.12f * std::sin(
-                        time * 1.4f + static_cast<float>(i));
-                    glm::mat4 world = glm::translate(
-                        glm::mat4(1.0f),
-                        item.position + glm::vec3(0.0f, bob, 0.0f));
-                    world = glm::scale(
-                        world, glm::vec3(item.radius / 0.6f));
-                    renderer.draw(sphere_mesh, item.material, world);
-                }
-            } else {
-                glm::mat4 ground_world = glm::translate(
-                    glm::mat4(1.0f), glm::vec3(0.0f, -0.02f, 0.0f));
-                renderer.draw(ground_mesh, ground_material, ground_world);
-                for (const SceneObject& object : objects) {
-                    glm::mat4 world = glm::translate(
-                        glm::mat4(1.0f), object.position);
-                    world = glm::rotate(world, time * object.spin,
-                                        glm::vec3(0.0f, 1.0f, 0.0f));
-                    world = glm::scale(world, object.scale);
-                    renderer.draw(object.sphere ? sphere_mesh : cube_mesh,
-                                  object.material, world);
-                }
-            }
+            scene.draw(renderer, bloom_effect, time);
 
             return hud.update(renderer, context, window.width(),
                               window.height(), hud_error);

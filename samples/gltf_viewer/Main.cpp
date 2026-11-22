@@ -28,9 +28,16 @@
 #endif
 
 #include "../common/FrameLoop.h"
+#include "../common/ModelScene.h"
 #include "../common/SampleHud.h"
 
 namespace {
+
+using loom::samples::ModelPushConstants;
+using loom::samples::createModelMaterial;
+using loom::samples::modelWorldTransform;
+using loom::samples::setPushConstants;
+using loom::samples::setUniform;
 
 enum class Mode {
     Basic,
@@ -53,13 +60,6 @@ bool parseMode(const std::string& value, Mode& mode) {
     }
     return false;
 }
-
-struct ModelPushConstants {
-    glm::vec4 light_position{3.0f, 4.0f, 2.0f, 1.0f};
-    glm::vec4 light_color{1.0f, 1.0f, 1.0f, 1.0f};
-    glm::vec4 camera_position{0.0f, 0.0f, 3.0f, 1.0f};
-    glm::vec4 base_color{0.55f, 0.72f, 0.85f, 1.0f};
-};
 
 template <typename Scene>
 int textureImageIndex(const Scene& scene,
@@ -151,25 +151,22 @@ bool setupBasic(loom::Renderer& renderer, const std::string& model_path,
     }
     scene.mesh = std::move(*mesh);
 
-    auto material = renderer.createMaterial(loom::MaterialDesc{
-        .vertex_shader =
-            std::string(LOOM_GLTF_VIEWER_SHADER_DIR) + "/model.vert.spv",
-        .fragment_shader =
-            std::string(LOOM_GLTF_VIEWER_SHADER_DIR) + "/model.frag.spv",
-        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))},
-                            {2, static_cast<uint32_t>(sizeof(glm::mat4))}},
-        .push_constants = {{0, static_cast<uint32_t>(
-                                   sizeof(ModelPushConstants))}},
-        .requires_depth = true,
-        .cull_mode = loom::CullMode::None,
-    });
-    if (!material) {
-        std::fprintf(stderr, "createMaterial failed: %s\n",
-                     material.error().message.c_str());
-        return false;
-    }
-    scene.material = std::move(*material);
-    return true;
+    return createModelMaterial(
+        renderer,
+        loom::MaterialDesc{
+            .vertex_shader =
+                std::string(LOOM_GLTF_VIEWER_SHADER_DIR) + "/model.vert.spv",
+            .fragment_shader =
+                std::string(LOOM_GLTF_VIEWER_SHADER_DIR) + "/model.frag.spv",
+            .uniform_buffers = {
+                {1, static_cast<uint32_t>(sizeof(glm::mat4))},
+                {2, static_cast<uint32_t>(sizeof(glm::mat4))}},
+            .push_constants = {{0, static_cast<uint32_t>(
+                                       sizeof(ModelPushConstants))}},
+            .requires_depth = true,
+            .cull_mode = loom::CullMode::None,
+        },
+        "basic", scene.material);
 }
 
 void updateBasic(BasicScene& scene, float aspect, float time) {
@@ -178,22 +175,14 @@ void updateBasic(BasicScene& scene, float aspect, float time) {
                         glm::vec3(0.0f, 1.0f, 0.0f));
 
     ModelPushConstants push_constants;
+    push_constants.base_color = glm::vec4(0.55f, 0.72f, 0.85f, 1.0f);
     push_constants.camera_position = glm::vec4(scene.camera.position(), 1.0f);
-    const std::span<const ModelPushConstants> push_span(&push_constants, 1);
-    (void)scene.material.get()->setPushConstants(std::as_bytes(push_span));
+    (void)setPushConstants(scene.material, push_constants);
 
-    const glm::mat4 view_projection = scene.camera.viewProjection();
-    const std::span<const glm::mat4> view_projection_span(
-        &view_projection, 1);
-    (void)scene.material.get()->setUniform(
-        2, std::as_bytes(view_projection_span));
-
-    glm::mat4 world = glm::rotate(glm::mat4(1.0f), time * 0.6f,
-                                  glm::vec3(0.0f, 1.0f, 0.0f));
-    world = glm::scale(world, glm::vec3(scene.scale));
-    world = glm::translate(world, -scene.center);
-    const std::span<const glm::mat4> world_span(&world, 1);
-    (void)scene.material.get()->setUniform(1, std::as_bytes(world_span));
+    (void)setUniform(scene.material, 2, scene.camera.viewProjection());
+    (void)setUniform(scene.material, 1,
+                     modelWorldTransform(scene.center, scene.scale,
+                                         time * 0.6f));
 }
 
 void drawBasic(const BasicScene& scene, loom::CommandBuffer& command_buffer) {
@@ -243,7 +232,6 @@ bool setupMaterials(loom::Renderer& renderer, const std::string& model_path,
     scene.mesh = std::move(*mesh);
 
     const glm::mat4 identity(1.0f);
-    const std::span<const glm::mat4> identity_span(&identity, 1);
 
     const auto create_material =
         [&](const loom::GltfMaterial& source)
@@ -294,7 +282,8 @@ bool setupMaterials(loom::Renderer& renderer, const std::string& model_path,
             desc.depth_write = false;
         }
 
-        auto material = renderer.createMaterial(std::move(desc));
+        auto material =
+            createModelMaterial(renderer, std::move(desc));
         if (!material) {
             return material.error();
         }
@@ -361,16 +350,10 @@ bool setupMaterials(loom::Renderer& renderer, const std::string& model_path,
         const glm::vec4 emissive_factor(
             source.emissive_factor, alpha_cutoff);
 
-        const std::span<const glm::vec4> base_span(&base_factor, 1);
-        const std::span<const glm::vec4> params_span(&params, 1);
-        const std::span<const glm::vec4> emissive_span(
-            &emissive_factor, 1);
-        (void)entry.material.get()->setUniform(
-            1, std::as_bytes(identity_span));
-        (void)entry.material.get()->setUniform(3, std::as_bytes(base_span));
-        (void)entry.material.get()->setUniform(4, std::as_bytes(params_span));
-        (void)entry.material.get()->setUniform(5,
-                                               std::as_bytes(emissive_span));
+        (void)setUniform(entry.material, 1, identity);
+        (void)setUniform(entry.material, 3, base_factor);
+        (void)setUniform(entry.material, 4, params);
+        (void)setUniform(entry.material, 5, emissive_factor);
         return entry;
     };
 
@@ -418,21 +401,14 @@ void updateMaterials(MaterialsScene& scene, uint32_t width, uint32_t height,
         scene.center, glm::vec3(0.0f, 1.0f, 0.0f));
 
     const glm::mat4 view_projection = scene.camera.viewProjection();
-    const std::span<const glm::mat4> view_projection_span(
-        &view_projection, 1);
     const glm::vec4 camera_position(scene.camera.position(), 1.0f);
-    const std::span<const glm::vec4> camera_span(&camera_position, 1);
 
     for (MaterialEntry& entry : scene.materials) {
-        (void)entry.material.get()->setUniform(
-            2, std::as_bytes(view_projection_span));
-        (void)entry.material.get()->setUniform(
-            6, std::as_bytes(camera_span));
+        (void)setUniform(entry.material, 2, view_projection);
+        (void)setUniform(entry.material, 6, camera_position);
     }
-    (void)scene.fallback.material.get()->setUniform(
-        2, std::as_bytes(view_projection_span));
-    (void)scene.fallback.material.get()->setUniform(
-        6, std::as_bytes(camera_span));
+    (void)setUniform(scene.fallback.material, 2, view_projection);
+    (void)setUniform(scene.fallback.material, 6, camera_position);
 }
 
 void drawMaterials(const MaterialsScene& scene,
@@ -524,33 +500,33 @@ bool setupSceneGraph(loom::Renderer& renderer, const std::string& model_path,
                            : source.base_color_factor;
         const auto sampler = samplerFor(imported, albedo_info);
 
-        auto material = renderer.createMaterial(loom::MaterialDesc{
-            .vertex_shader =
-                std::string(LOOM_GLTF_VIEWER_SHADER_DIR) +
-                "/scene.vert.spv",
-            .fragment_shader =
-                std::string(LOOM_GLTF_VIEWER_SHADER_DIR) +
-                "/scene.frag.spv",
-            .uniform_buffers = {
-                {1, static_cast<uint32_t>(sizeof(glm::mat4))},
-                {2, static_cast<uint32_t>(sizeof(glm::mat4))},
-                {3, static_cast<uint32_t>(sizeof(glm::vec4))}},
-            .image_views = {{0, 1, sampler}},
-            .requires_depth = true,
-            .cull_mode = source.double_sided ? loom::CullMode::None
-                                             : loom::CullMode::Back,
-        });
-        if (!material) {
-            std::fprintf(stderr, "createMaterial failed: %s\n",
-                         material.error().message.c_str());
+        loom::MaterialOwner material;
+        if (!createModelMaterial(
+                renderer,
+                loom::MaterialDesc{
+                    .vertex_shader =
+                        std::string(LOOM_GLTF_VIEWER_SHADER_DIR) +
+                        "/scene.vert.spv",
+                    .fragment_shader =
+                        std::string(LOOM_GLTF_VIEWER_SHADER_DIR) +
+                        "/scene.frag.spv",
+                    .uniform_buffers = {
+                        {1, static_cast<uint32_t>(sizeof(glm::mat4))},
+                        {2, static_cast<uint32_t>(sizeof(glm::mat4))},
+                        {3, static_cast<uint32_t>(sizeof(glm::vec4))}},
+                    .image_views = {{0, 1, sampler}},
+                    .requires_depth = true,
+                    .cull_mode =
+                        source.double_sided ? loom::CullMode::None
+                                            : loom::CullMode::Back,
+                },
+                "scene", material)) {
             return loom::MaterialOwner{};
         }
         const int image_index = textureImageIndex(imported, albedo_info);
-        (void)material->get()->setTexture(0, texture_for(image_index));
-        const std::span<const glm::vec4> factor_span(&factor, 1);
-        (void)material->get()->setUniform(3,
-                                          std::as_bytes(factor_span));
-        return std::move(*material);
+        (void)material.get()->setTexture(0, texture_for(image_index));
+        (void)setUniform(material, 3, factor);
+        return material;
     };
 
     scene.node_draws.reserve(imported.nodes.size());
@@ -696,16 +672,12 @@ void updateSceneGraph(SceneGraphScene& scene, float time, uint32_t width,
         scene.center, glm::vec3(0.0f, 1.0f, 0.0f));
 
     const glm::mat4 view_projection = scene.camera.viewProjection();
-    const std::span<const glm::mat4> view_projection_span(
-        &view_projection, 1);
     for (const NodeDraw& draw : scene.node_draws) {
-        const std::span<const glm::mat4> world_span(
-            &scene.world_transforms[static_cast<size_t>(draw.node)], 1);
+        const glm::mat4& world =
+            scene.world_transforms[static_cast<size_t>(draw.node)];
         for (const loom::MaterialOwner& material : draw.materials) {
-            (void)material.get()->setUniform(
-                1, std::as_bytes(world_span));
-            (void)material.get()->setUniform(
-                2, std::as_bytes(view_projection_span));
+            (void)setUniform(material, 1, world);
+            (void)setUniform(material, 2, view_projection);
         }
     }
 }
