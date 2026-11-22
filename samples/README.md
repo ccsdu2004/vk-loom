@@ -8,6 +8,7 @@
 `data/fonts` 是 `uwe-fonts` 子模块，`text_demo` 默认使用 `SourceHanSans-Regular.otf`。
 `samples/common/FrameLoop.h` 提供统一的 `pollEvents` / `beginFrame` / `endFrame` 帧循环。
 `samples/common/SceneGallery.h` / `ModelScene.h` / `SkinnedScene.h` 提供合并示例共享的场景、模型与蒙皮资源辅助。
+重复 shader 位于 `samples/common/shaders/`，通过 `loom_compile_shader_as()` 编译为目标原有的 `.spv` 名称。
 `loom_ext/text/Text.h` 提供共享的字形图集、UTF-8 文本布局与 GPU text renderer。
 
 `loom-geometry` 提供 triangle / cube / plane / quad / circle / ellipse / sphere /

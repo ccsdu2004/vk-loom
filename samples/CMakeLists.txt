@@ -15,7 +15,6 @@ if(LOOM_VULKAN_FOUND)
         postfx_gallery/shaders/scene.frag
         postfx_gallery/shaders/bloom_scene.vert
         postfx_gallery/shaders/bloom_scene.frag
-        postfx_gallery/shaders/fullscreen.vert
         postfx_gallery/shaders/copy.frag
         postfx_gallery/shaders/fxaa.frag
         postfx_gallery/shaders/resolve.frag
@@ -28,6 +27,9 @@ if(LOOM_VULKAN_FOUND)
         postfx_gallery/shaders/blur.frag
         postfx_gallery/shaders/bloom_composite.frag
     )
+    loom_compile_shader_as(
+        postfx_gallery LOOM_POSTFX_GALLERY_SHADER_DIR
+        common/shaders/fullscreen.vert fullscreen.vert)
     loom_compile_shaders(
         postfx_gallery LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -39,17 +41,20 @@ if(LOOM_VULKAN_FOUND)
     target_link_libraries(model_viewer PRIVATE loom::loom loom::importer)
     loom_compile_shaders(
         model_viewer LOOM_MODEL_VIEWER_SHADER_DIR
-        model_viewer/shaders/lit.vert
-        model_viewer/shaders/lit.frag
-        model_viewer/shaders/toon.vert
-        model_viewer/shaders/toon.frag
         model_viewer/shaders/outline.vert
         model_viewer/shaders/outline.frag
-        model_viewer/shaders/outline_body.vert
-        model_viewer/shaders/outline_body.frag
         model_viewer/shaders/textured.vert
         model_viewer/shaders/textured.frag
     )
+    loom_compile_shader_as(
+        model_viewer LOOM_MODEL_VIEWER_SHADER_DIR
+        common/shaders/model_world.vert lit.vert)
+    loom_compile_shader_as(
+        model_viewer LOOM_MODEL_VIEWER_SHADER_DIR
+        common/shaders/model_world.vert toon.vert)
+    loom_compile_shader_as(
+        model_viewer LOOM_MODEL_VIEWER_SHADER_DIR
+        common/shaders/model_world.vert outline_body.vert)
 
     # glTF import modes.
     add_executable(gltf_viewer gltf_viewer/Main.cpp)
@@ -57,13 +62,17 @@ if(LOOM_VULKAN_FOUND)
         gltf_viewer PRIVATE loom::loom loom::importer loom::text)
     loom_compile_shaders(
         gltf_viewer LOOM_GLTF_VIEWER_SHADER_DIR
-        gltf_viewer/shaders/model.vert
         gltf_viewer/shaders/model.frag
         gltf_viewer/shaders/material.vert
         gltf_viewer/shaders/material.frag
-        gltf_viewer/shaders/scene.vert
         gltf_viewer/shaders/scene.frag
     )
+    loom_compile_shader_as(
+        gltf_viewer LOOM_GLTF_VIEWER_SHADER_DIR
+        common/shaders/model_world.vert model.vert)
+    loom_compile_shader_as(
+        gltf_viewer LOOM_GLTF_VIEWER_SHADER_DIR
+        common/shaders/model_uv_lit.vert scene.vert)
     loom_compile_shaders(
         gltf_viewer LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -87,14 +96,24 @@ if(LOOM_VULKAN_FOUND)
     target_link_libraries(text_demo PRIVATE loom::loom loom::text)
     loom_compile_shaders(
         text_demo LOOM_TEXT_DEMO_SHADER_DIR
-        text_demo/shaders/text.vert
-        text_demo/shaders/text.frag
-        text_demo/shaders/text_sdf.frag
-        text_demo/shaders/text3d.vert
         text_demo/shaders/text3d.frag
-        text_demo/shaders/cube.vert
         text_demo/shaders/cube.frag
     )
+    loom_compile_shader_as(
+        text_demo LOOM_TEXT_DEMO_SHADER_DIR
+        common/shaders/model_world.vert cube.vert)
+    loom_compile_shader_as(
+        text_demo LOOM_TEXT_DEMO_SHADER_DIR
+        common/shaders/text.vert text.vert)
+    loom_compile_shader_as(
+        text_demo LOOM_TEXT_DEMO_SHADER_DIR
+        common/shaders/text.frag text.frag)
+    loom_compile_shader_as(
+        text_demo LOOM_TEXT_DEMO_SHADER_DIR
+        common/shaders/text_sdf.frag text_sdf.frag)
+    loom_compile_shader_as(
+        text_demo LOOM_TEXT_DEMO_SHADER_DIR
+        common/shaders/textured_world.vert text3d.vert)
 
     # Textures: basic sampling, custom sampler, array and ops.
     add_executable(texture_demo texture_demo/Main.cpp)
@@ -102,15 +121,29 @@ if(LOOM_VULKAN_FOUND)
         texture_demo PRIVATE loom::loom loom::importer loom::effex)
     loom_compile_shaders(
         texture_demo LOOM_TEXTURE_DEMO_SHADER_DIR
-        texture_demo/shaders/quad.vert
-        texture_demo/shaders/quad.frag
-        texture_demo/shaders/sampler.vert
-        texture_demo/shaders/sampler.frag
-        texture_demo/shaders/array.vert
         texture_demo/shaders/array.frag
-        texture_demo/shaders/ops.vert
-        texture_demo/shaders/ops.frag
     )
+    loom_compile_shader_as(
+        texture_demo LOOM_TEXTURE_DEMO_SHADER_DIR
+        common/shaders/textured_world.vert array.vert)
+    loom_compile_shader_as(
+        texture_demo LOOM_TEXTURE_DEMO_SHADER_DIR
+        common/shaders/textured_world.vert ops.vert)
+    loom_compile_shader_as(
+        texture_demo LOOM_TEXTURE_DEMO_SHADER_DIR
+        common/shaders/textured_world.vert quad.vert)
+    loom_compile_shader_as(
+        texture_demo LOOM_TEXTURE_DEMO_SHADER_DIR
+        common/shaders/textured_world.vert sampler.vert)
+    loom_compile_shader_as(
+        texture_demo LOOM_TEXTURE_DEMO_SHADER_DIR
+        common/shaders/textured.frag ops.frag)
+    loom_compile_shader_as(
+        texture_demo LOOM_TEXTURE_DEMO_SHADER_DIR
+        common/shaders/textured.frag quad.frag)
+    loom_compile_shader_as(
+        texture_demo LOOM_TEXTURE_DEMO_SHADER_DIR
+        common/shaders/textured.frag sampler.frag)
 
     # Shadows: single map and cascades.
     add_executable(shadow_demo shadow_demo/Main.cpp)
@@ -118,36 +151,50 @@ if(LOOM_VULKAN_FOUND)
     loom_compile_shaders(
         shadow_demo LOOM_SHADOW_DEMO_SHADER_DIR
         shadow_demo/shaders/single_shadow.vert
-        shadow_demo/shaders/single_shadow.frag
-        shadow_demo/shaders/single_scene.vert
         shadow_demo/shaders/single_scene.frag
         shadow_demo/shaders/cascaded_shadow.vert
-        shadow_demo/shaders/cascaded_shadow.frag
-        shadow_demo/shaders/cascaded_scene.vert
         shadow_demo/shaders/cascaded_scene.frag
     )
+    loom_compile_shader_as(
+        shadow_demo LOOM_SHADOW_DEMO_SHADER_DIR
+        common/shaders/model_world.vert single_scene.vert)
+    loom_compile_shader_as(
+        shadow_demo LOOM_SHADOW_DEMO_SHADER_DIR
+        common/shaders/model_lit.vert cascaded_scene.vert)
+    loom_compile_shader_as(
+        shadow_demo LOOM_SHADOW_DEMO_SHADER_DIR
+        common/shaders/empty.frag single_shadow.frag)
+    loom_compile_shader_as(
+        shadow_demo LOOM_SHADOW_DEMO_SHADER_DIR
+        common/shaders/empty.frag cascaded_shadow.frag)
 
     # PBR: direct lighting and IBL.
     add_executable(pbr_demo pbr_demo/Main.cpp)
     target_link_libraries(pbr_demo PRIVATE loom::loom loom::importer)
     loom_compile_shaders(
         pbr_demo LOOM_PBR_DEMO_SHADER_DIR
-        pbr_demo/shaders/pbr.vert
         pbr_demo/shaders/pbr_direct.frag
         pbr_demo/shaders/pbr_ibl.frag
-        pbr_demo/shaders/environment.vert
         pbr_demo/shaders/environment.frag
     )
+    loom_compile_shader_as(
+        pbr_demo LOOM_PBR_DEMO_SHADER_DIR
+        common/shaders/model_world.vert pbr.vert)
+    loom_compile_shader_as(
+        pbr_demo LOOM_PBR_DEMO_SHADER_DIR
+        common/shaders/environment.vert environment.vert)
 
     # HUD and GPU profiling.
     add_executable(gpu_stats gpu_stats/Main.cpp)
     target_link_libraries(gpu_stats PRIVATE loom::loom loom::text)
     loom_compile_shaders(
         gpu_stats LOOM_GPU_STATS_SHADER_DIR
-        gpu_stats/shaders/scene.vert
         gpu_stats/shaders/scene.frag
         gpu_stats/shaders/work.comp
     )
+    loom_compile_shader_as(
+        gpu_stats LOOM_GPU_STATS_SHADER_DIR
+        common/shaders/model_world.vert scene.vert)
     loom_compile_shaders(
         gpu_stats LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -161,11 +208,15 @@ if(LOOM_VULKAN_FOUND)
         subpass_demo LOOM_SUBPASS_DEMO_SHADER_DIR
         subpass_demo/shaders/input_scene.vert
         subpass_demo/shaders/input_scene.frag
-        subpass_demo/shaders/subpass_scene.vert
         subpass_demo/shaders/subpass_scene.frag
-        subpass_demo/shaders/composite.vert
         subpass_demo/shaders/composite.frag
     )
+    loom_compile_shader_as(
+        subpass_demo LOOM_SUBPASS_DEMO_SHADER_DIR
+        common/shaders/model_world.vert subpass_scene.vert)
+    loom_compile_shader_as(
+        subpass_demo LOOM_SUBPASS_DEMO_SHADER_DIR
+        common/shaders/position.vert composite.vert)
 
     # LOD: sphere levels and chunked terrain.
     add_executable(lod_demo lod_demo/Main.cpp)
@@ -173,13 +224,21 @@ if(LOOM_VULKAN_FOUND)
         lod_demo PRIVATE loom::loom loom::importer loom::text)
     loom_compile_shaders(
         lod_demo LOOM_LOD_DEMO_SHADER_DIR
-        lod_demo/shaders/lod.vert
         lod_demo/shaders/lod.frag
-        lod_demo/shaders/terrain.vert
         lod_demo/shaders/terrain.frag
-        lod_demo/shaders/text.vert
-        lod_demo/shaders/text.frag
     )
+    loom_compile_shader_as(
+        lod_demo LOOM_LOD_DEMO_SHADER_DIR
+        common/shaders/model_uv.vert lod.vert)
+    loom_compile_shader_as(
+        lod_demo LOOM_LOD_DEMO_SHADER_DIR
+        common/shaders/model_uv.vert terrain.vert)
+    loom_compile_shader_as(
+        lod_demo LOOM_LOD_DEMO_SHADER_DIR
+        common/shaders/text.vert text.vert)
+    loom_compile_shader_as(
+        lod_demo LOOM_LOD_DEMO_SHADER_DIR
+        common/shaders/text.frag text.frag)
 
     # Reflections: planar and dynamic cubemap.
     add_executable(reflection_demo reflection_demo/Main.cpp)
@@ -187,15 +246,21 @@ if(LOOM_VULKAN_FOUND)
         reflection_demo PRIVATE loom::loom loom::importer loom::text)
     loom_compile_shaders(
         reflection_demo LOOM_REFLECTION_DEMO_SHADER_DIR
-        reflection_demo/shaders/planar_scene.vert
         reflection_demo/shaders/planar_scene.frag
         reflection_demo/shaders/planar_ground.vert
         reflection_demo/shaders/planar_ground.frag
-        reflection_demo/shaders/cube_scene.vert
         reflection_demo/shaders/cube_scene.frag
-        reflection_demo/shaders/cube_reflect.vert
         reflection_demo/shaders/cube_reflect.frag
     )
+    loom_compile_shader_as(
+        reflection_demo LOOM_REFLECTION_DEMO_SHADER_DIR
+        common/shaders/model_uv.vert cube_scene.vert)
+    loom_compile_shader_as(
+        reflection_demo LOOM_REFLECTION_DEMO_SHADER_DIR
+        common/shaders/model_lit.vert cube_reflect.vert)
+    loom_compile_shader_as(
+        reflection_demo LOOM_REFLECTION_DEMO_SHADER_DIR
+        common/shaders/model_lit.vert planar_scene.vert)
     loom_compile_shaders(
         reflection_demo LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -217,13 +282,18 @@ if(LOOM_VULKAN_FOUND)
     # Pipeline cache, diagnostics and fullscreen DPI.
     add_executable(debug_tools debug_tools/Main.cpp)
     target_link_libraries(debug_tools PRIVATE loom::loom loom::text)
-    loom_compile_shaders(
+    loom_compile_shader_as(
         debug_tools LOOM_DEBUG_TOOLS_SHADER_DIR
-        debug_tools/shaders/object.vert
-        debug_tools/shaders/object.frag
-        debug_tools/shaders/debug.vert
-        debug_tools/shaders/debug.frag
-    )
+        common/shaders/model_lit.vert object.vert)
+    loom_compile_shader_as(
+        debug_tools LOOM_DEBUG_TOOLS_SHADER_DIR
+        common/shaders/model_lit.vert debug.vert)
+    loom_compile_shader_as(
+        debug_tools LOOM_DEBUG_TOOLS_SHADER_DIR
+        common/shaders/debug.frag object.frag)
+    loom_compile_shader_as(
+        debug_tools LOOM_DEBUG_TOOLS_SHADER_DIR
+        common/shaders/debug.frag debug.frag)
     loom_compile_shaders(
         debug_tools LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -234,19 +304,19 @@ if(LOOM_VULKAN_FOUND)
     target_link_libraries(hello_loom PRIVATE loom::loom)
     loom_compile_shaders(
         hello_loom LOOM_HELLO_SHADER_DIR
-        hello_loom/shaders/triangle.vert
         hello_loom/shaders/triangle.frag
         hello_loom/shaders/write_value.comp
     )
+    loom_compile_shader_as(
+        hello_loom LOOM_HELLO_SHADER_DIR
+        common/shaders/position.vert triangle.vert)
 
     add_executable(triangle_pipeline triangle_pipeline/Main.cpp)
     target_link_libraries(
         triangle_pipeline PRIVATE loom::loom loom::geometry loom::cli11)
     loom_compile_shaders(
         triangle_pipeline LOOM_TRIANGLE_PIPELINE_SHADER_DIR
-        triangle_pipeline/shaders/rotating.vert
         triangle_pipeline/shaders/rotating.frag
-        triangle_pipeline/shaders/geom.vert
         triangle_pipeline/shaders/geom.geom
         triangle_pipeline/shaders/geom.frag
         triangle_pipeline/shaders/tess.vert
@@ -254,6 +324,12 @@ if(LOOM_VULKAN_FOUND)
         triangle_pipeline/shaders/tess.tese
         triangle_pipeline/shaders/tess.frag
     )
+    loom_compile_shader_as(
+        triangle_pipeline LOOM_TRIANGLE_PIPELINE_SHADER_DIR
+        common/shaders/position_world.vert rotating.vert)
+    loom_compile_shader_as(
+        triangle_pipeline LOOM_TRIANGLE_PIPELINE_SHADER_DIR
+        common/shaders/position_world.vert geom.vert)
 
     add_executable(scene_benchmark scene_benchmark/Main.cpp)
     target_link_libraries(scene_benchmark PRIVATE loom::loom)
@@ -267,21 +343,25 @@ if(LOOM_VULKAN_FOUND)
     target_link_libraries(multi_pipeline PRIVATE loom::loom)
     loom_compile_shaders(
         multi_pipeline LOOM_MULTI_PIPELINE_SHADER_DIR
-        multi_pipeline/shaders/multi.vert
         multi_pipeline/shaders/multi.frag
         multi_pipeline/shaders/flat.frag
     )
+    loom_compile_shader_as(
+        multi_pipeline LOOM_MULTI_PIPELINE_SHADER_DIR
+        common/shaders/model_world.vert multi.vert)
 
     add_executable(deferred_lighting deferred_lighting/Main.cpp)
     target_link_libraries(
         deferred_lighting PRIVATE loom::loom loom::effex loom::text)
     loom_compile_shaders(
         deferred_lighting LOOM_DEFERRED_SHADER_DIR
-        deferred_lighting/shaders/gbuffer.vert
         deferred_lighting/shaders/gbuffer.frag
         deferred_lighting/shaders/lighting.vert
         deferred_lighting/shaders/lighting.frag
     )
+    loom_compile_shader_as(
+        deferred_lighting LOOM_DEFERRED_SHADER_DIR
+        common/shaders/object_uv.vert gbuffer.vert)
     loom_compile_shaders(
         deferred_lighting LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -310,9 +390,11 @@ if(LOOM_VULKAN_FOUND)
     target_link_libraries(skybox PRIVATE loom::loom loom::importer)
     loom_compile_shaders(
         skybox LOOM_SKYBOX_SHADER_DIR
-        skybox/shaders/skybox.vert
         skybox/shaders/skybox.frag
     )
+    loom_compile_shader_as(
+        skybox LOOM_SKYBOX_SHADER_DIR
+        common/shaders/environment.vert skybox.vert)
 
     add_executable(ui_widgets ui_widgets/Main.cpp)
     target_link_libraries(
@@ -322,9 +404,11 @@ if(LOOM_VULKAN_FOUND)
     target_link_libraries(mouse_control PRIVATE loom::loom)
     loom_compile_shaders(
         mouse_control LOOM_MOUSE_SHADER_DIR
-        mouse_control/shaders/cube.vert
         mouse_control/shaders/cube.frag
     )
+    loom_compile_shader_as(
+        mouse_control LOOM_MOUSE_SHADER_DIR
+        common/shaders/model_world.vert cube.vert)
 
     add_executable(normal_mapping normal_mapping/Main.cpp)
     target_link_libraries(
@@ -347,11 +431,13 @@ if(LOOM_VULKAN_FOUND)
     )
     loom_compile_shaders(
         point_lights LOOM_POINT_LIGHTS_SHADER_DIR
-        point_lights/shaders/lit.vert
         point_lights/shaders/lit.frag
         point_lights/shaders/marker.vert
         point_lights/shaders/marker.frag
     )
+    loom_compile_shader_as(
+        point_lights LOOM_POINT_LIGHTS_SHADER_DIR
+        common/shaders/model_lit.vert lit.vert)
     loom_compile_shaders(
         point_lights LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -398,9 +484,11 @@ if(LOOM_VULKAN_FOUND)
     )
     loom_compile_shaders(
         shader_hot_reload LOOM_HOT_SHADER_DIR
-        shader_hot_reload/shaders/fullscreen.vert
         shader_hot_reload/shaders/hot.frag
     )
+    loom_compile_shader_as(
+        shader_hot_reload LOOM_HOT_SHADER_DIR
+        common/shaders/fullscreen.vert fullscreen.vert)
     loom_compile_shaders(
         shader_hot_reload LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -419,11 +507,13 @@ if(LOOM_VULKAN_FOUND)
     )
     loom_compile_shaders(
         manipulator_demo LOOM_MANIPULATOR_SHADER_DIR
-        manipulator_demo/shaders/object.vert
         manipulator_demo/shaders/object.frag
         manipulator_demo/shaders/earth.vert
         manipulator_demo/shaders/earth.frag
     )
+    loom_compile_shader_as(
+        manipulator_demo LOOM_MANIPULATOR_SHADER_DIR
+        common/shaders/object_uv.vert object.vert)
     loom_compile_shaders(
         manipulator_demo LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -436,9 +526,11 @@ if(LOOM_VULKAN_FOUND)
         water LOOM_WATER_SHADER_DIR
         water/shaders/water.vert
         water/shaders/water.frag
-        water/shaders/scene.vert
         water/shaders/scene.frag
     )
+    loom_compile_shader_as(
+        water LOOM_WATER_SHADER_DIR
+        common/shaders/model_lit.vert scene.vert)
     loom_compile_shaders(
         water LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -480,9 +572,11 @@ if(LOOM_VULKAN_FOUND)
     )
     loom_compile_shaders(
         geometry_gallery LOOM_GALLERY_SHADER_DIR
-        geometry_gallery/shaders/geometry.vert
         geometry_gallery/shaders/geometry.frag
     )
+    loom_compile_shader_as(
+        geometry_gallery LOOM_GALLERY_SHADER_DIR
+        common/shaders/model_uv_lit.vert geometry.vert)
     loom_compile_shaders(
         geometry_gallery LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert

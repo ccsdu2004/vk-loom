@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Windows build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: latest
+          cache: true
+
+      - name: Documentation checks
+        run: python tools/doc_check/doc_check.py --frozen
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -G "Visual Studio 17 2022" -A x64
+          -DLOOM_FETCH_DEPS=OFF
+
+      - name: Build Debug
+        run: cmake --build build --config Debug --parallel
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+  vulkan-tests:
+    name: Vulkan tests (self-hosted)
+    if: ${{ vars.LOOM_ENABLE_GPU_CI == 'true' }}
+    runs-on: [self-hosted, windows, vulkan]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -G "Visual Studio 17 2022" -A x64
+          -DLOOM_FETCH_DEPS=OFF
+
+      - name: Build Debug
+        run: cmake --build build --config Debug --parallel
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      - name: Core tests (Debug)
+        run: ctest --test-dir build -C Debug -L core --output-on-failure
+
+      - name: Sample tests (Debug)
+        run: ctest --test-dir build -C Debug -L samples --output-on-failure
+
+      - name: Core tests (Release)
+        run: ctest --test-dir build -C Release -L core --output-on-failure
+
+      - name: Sample tests (Release)
+        run: ctest --test-dir build -C Release -L samples --output-on-failure

@@ -58,7 +58,15 @@
   - `samples/common/ModelScene.h`：模型 push constants、OBJ 视图网格加载、材质创建与 uniform 辅助、模型世界变换。
   - `samples/common/SkinnedScene.h`：蒙皮模型导入校验、albedo/白纹理、网格/材质/joint buffer 创建与 bind-pose 归一化。
 - 每个合并程序使用独立 `LOOM_<NAME>_SHADER_DIR`，内部 shader 目录保持自包含。
-- 跨程序复用 `common/shaders/text.vert` / `text.frag`；其余 shader 复制到合并程序自身目录。
+- 重复 shader 已收敛到 `samples/common/shaders/`：
+  - `model_world.vert` / `model_lit.vert` / `model_uv.vert` / `model_uv_lit.vert` / `object_uv.vert`
+  - `textured_world.vert` / `textured.frag`
+  - `position.vert` / `position_world.vert` / `fullscreen.vert`
+  - `environment.vert` / `empty.frag` / `debug.frag`
+  - `text.vert` / `text.frag` / `text_sdf.frag`
+- `cmake/LoomShaders.cmake` 提供 `loom_compile_shader_as()`：共享源文件可编译为目标原有 `.spv` 名称，示例运行时代码无需改动。
+- 跨程序复用 `common/shaders/text.vert` / `text.frag`；程序特有 shader 保留在各自目录。
+- 合并后 `samples` 下已无内容完全相同的重复 shader。
 
 ## 14.6 验证
 
@@ -72,6 +80,7 @@ python tools/doc_check/doc_check.py --frozen
 - 合并后的 sample 全部支持 `--frames 1`。
 - 保留 golden 引用：`golden_headless_offscreen`, `golden_async_transfer`, `golden_descriptor_indexing`。
 - `ctest -L samples`：41/41 通过。
+- `.github/workflows/ci.yml`：Windows Debug/Release 构建 + `doc_check`；带 Vulkan 的自托管 runner 可选运行完整 core/samples 测试。
 
 ## 14.7 实施状态
 
