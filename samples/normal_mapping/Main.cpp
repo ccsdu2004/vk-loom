@@ -205,23 +205,30 @@ int main(int argc, char** argv) {
     (void)material.get()->setUniform(3, std::as_bytes(tint_span));
 
     loom::samples::FontAtlas font;
-    std::string font_error;
-    const std::vector<int> font_sizes = {13, 14, 20};
-    if (!font.load(std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf",
-                   std::span<const int>(font_sizes),
-                   "Normal Mapping Tangent-space normal map moving light "
-                   "FPS Test surface bumps",
-                   font_error)) {
-        std::fprintf(stderr, "%s\n", font_error.c_str());
+    loom::samples::FontAtlasOptions atlas_options;
+    atlas_options.sizes = {13, 14, 20};
+    atlas_options.sample_text =
+        "Normal Mapping Tangent-space normal map moving light "
+        "FPS Test surface bumps";
+    auto atlas_result = loom::samples::FontAtlas::load(
+        std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf", atlas_options);
+    if (!atlas_result) {
+        std::fprintf(stderr, "%s\n", atlas_result.error().message.c_str());
         return 1;
     }
+    font = std::move(*atlas_result);
+
     loom::samples::TextRenderer text_renderer;
-    if (!text_renderer.initialize(renderer, font, LOOM_TEXT_SHADER_DIR,
-                                  font_error)) {
-        std::fprintf(stderr, "TextRenderer::initialize failed: %s\n",
-                     font_error.c_str());
+    loom::samples::TextRendererOptions text_options;
+    text_options.shader_dir = LOOM_TEXT_SHADER_DIR;
+    auto text_result =
+        loom::samples::TextRenderer::create(renderer, font, text_options);
+    if (!text_result) {
+        std::fprintf(stderr, "TextRenderer::create failed: %s\n",
+                     text_result.error().message.c_str());
         return 1;
     }
+    text_renderer = std::move(*text_result);
 
     loom::Camera camera;
     camera.setPerspective(
@@ -290,10 +297,12 @@ int main(int argc, char** argv) {
             layout.background_color = glm::vec4(0.03f, 0.04f, 0.06f, 0.78f);
             layout.padding = 8.0f;
             layout.line_gap = 4.0f;
-            if (!text_renderer.update(renderer, lines, window.width(),
-                                      window.height(), font_error, layout)) {
+            if (auto updated = text_renderer.update(
+                    renderer, font, lines, window.width(), window.height(),
+                    layout);
+                !updated) {
                 std::fprintf(stderr, "TextRenderer::update failed: %s\n",
-                             font_error.c_str());
+                             updated.error().message.c_str());
                 return false;
             }
 

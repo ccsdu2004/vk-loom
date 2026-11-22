@@ -373,7 +373,49 @@ public:
 
 ### 6.5 文本适配（`UiText.h`）
 
-`loom-text` 现有 `FontAtlas` + `TextRenderer` 是按“整块文本”上传的，不足以支撑 `UILabel` / `UILineEdit` / `RichText`。UI 侧设计一个适配层，并给 `loom-text` 补最小能力：
+`loom-text` 的 `FontAtlas` + `TextRenderer` 按“整块文本”上传，足以让 UI 适配层复用字形与布局，但不负责控件级批处理。`loom-text` 的公开入口统一为工厂 + `Expected`：
+
+```cpp
+namespace loom::text {
+
+enum class TextErrorCode { /* FontFileNotFound, EmptySizes, InvalidSize, AtlasFull, ... */ };
+struct TextError { TextErrorCode code; std::string message; };
+
+struct FontAtlasOptions {
+    std::vector<int> sizes{32};
+    std::string      sample_text;
+    GlyphRenderMode  render_mode = GlyphRenderMode::Bitmap;
+    bool             preload_ascii = true;
+    uint32_t         atlas_width = 2048;
+    uint32_t         atlas_height = 2048;
+    uint32_t         padding = 2;
+};
+
+static Expected<FontAtlas, TextError> FontAtlas::load(
+    std::string path, const FontAtlasOptions& = {});
+
+struct TextRendererOptions {
+    std::string shader_dir;
+    std::string vertex_shader = "text.vert.spv";
+    std::string fragment_shader = "text.frag.spv";
+    uint32_t    max_vertices = 65536;
+    SamplerDesc sampler;
+};
+
+static Expected<TextRenderer, TextError> TextRenderer::create(
+    Renderer&, const FontAtlas&, const TextRendererOptions& = {});
+
+Expected<TextUpdateStats, TextError> TextRenderer::update(
+    Renderer&, const FontAtlas&, std::span<const TextLine>,
+    uint32_t width, uint32_t height,
+    const TextLayoutOptions& = {});
+
+}  // namespace loom::text
+```
+
+`TextLayoutResult` 保存本次布局使用的 `TextLayoutOptions`，并报告 `missing_glyphs` / `unknown_sizes` / `invalid_utf8`；`TextMeshBuilder::build` 只读取该结果，不再接收第二份 options。`x` 对 Left / Center / Right 都是偏移量；`y` 在 `center_vertically == false` 时是绝对位置，在 `true` 时是垂直居中后的偏移。
+
+UI 侧适配层设计如下：
 
 ```cpp
 namespace loom::ui {

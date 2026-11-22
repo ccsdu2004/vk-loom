@@ -155,14 +155,12 @@ int main(int argc, char** argv) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    loom::geometry::PrimitiveOptions planar_ground_options;
-    planar_ground_options.type = loom::geometry::PrimitiveType::Plane;
-    planar_ground_options.width = 24.0f;
-    planar_ground_options.depth = 24.0f;
-    planar_ground_options.with_normals = false;
-    planar_ground_options.with_texcoords = true;
-    auto planar_ground_result = renderer.createMesh(
-        loom::geometry::makePrimitive(planar_ground_options));
+    auto planar_ground_result = renderer.createMesh(std::move(
+        *loom::geometry::makePlane(loom::geometry::PlaneOptions{
+            .width = 24.0f,
+            .depth = 24.0f,
+            .with_normals = false,
+            .with_texcoords = true})));
     if (!planar_ground_result) {
         std::fprintf(stderr, "createMesh (planar ground) failed: %s\n",
                      planar_ground_result.error().message.c_str());
@@ -170,19 +168,15 @@ int main(int argc, char** argv) {
     }
     auto planar_ground_mesh = std::move(*planar_ground_result);
 
-    loom::geometry::PrimitiveOptions planar_cube_options;
-    planar_cube_options.type = loom::geometry::PrimitiveType::Cube;
-    planar_cube_options.with_texcoords = false;
-    auto planar_cube_result = renderer.createMesh(
-        loom::geometry::makePrimitive(planar_cube_options));
-    loom::geometry::PrimitiveOptions planar_sphere_options;
-    planar_sphere_options.type = loom::geometry::PrimitiveType::Sphere;
-    planar_sphere_options.radius = 0.5f;
-    planar_sphere_options.segments = 32;
-    planar_sphere_options.rings = 16;
-    planar_sphere_options.with_texcoords = false;
-    auto planar_sphere_result = renderer.createMesh(
-        loom::geometry::makePrimitive(planar_sphere_options));
+    auto planar_cube_result = renderer.createMesh(std::move(
+        *loom::geometry::makeCube(loom::geometry::CubeOptions{
+            .with_texcoords = false})));
+    auto planar_sphere_result = renderer.createMesh(std::move(
+        *loom::geometry::makeSphere(loom::geometry::SphereOptions{
+            .radius = 0.5f,
+            .segments = 32,
+            .rings = 16,
+            .with_texcoords = false})));
     if (!planar_cube_result || !planar_sphere_result) {
         std::fprintf(stderr, "createMesh (planar scene) failed\n");
         return 1;
@@ -190,26 +184,20 @@ int main(int argc, char** argv) {
     auto planar_cube_mesh = std::move(*planar_cube_result);
     auto planar_sphere_mesh = std::move(*planar_sphere_result);
 
-    loom::geometry::PrimitiveOptions cube_ground_options;
-    cube_ground_options.type = loom::geometry::PrimitiveType::Plane;
-    cube_ground_options.width = 24.0f;
-    cube_ground_options.depth = 24.0f;
-    cube_ground_options.with_texcoords = true;
-    auto cube_ground_result = renderer.createMesh(
-        loom::geometry::makePrimitive(cube_ground_options));
-    loom::geometry::PrimitiveOptions cube_mesh_options;
-    cube_mesh_options.type = loom::geometry::PrimitiveType::Cube;
-    cube_mesh_options.with_texcoords = true;
-    auto cube_mesh_result = renderer.createMesh(
-        loom::geometry::makePrimitive(cube_mesh_options));
-    loom::geometry::PrimitiveOptions cube_sphere_options;
-    cube_sphere_options.type = loom::geometry::PrimitiveType::Sphere;
-    cube_sphere_options.radius = 1.3f;
-    cube_sphere_options.segments = 48;
-    cube_sphere_options.rings = 24;
-    cube_sphere_options.with_texcoords = false;
-    auto cube_sphere_result = renderer.createMesh(
-        loom::geometry::makePrimitive(cube_sphere_options));
+    auto cube_ground_result = renderer.createMesh(std::move(
+        *loom::geometry::makePlane(loom::geometry::PlaneOptions{
+            .width = 24.0f,
+            .depth = 24.0f,
+            .with_texcoords = true})));
+    auto cube_mesh_result = renderer.createMesh(std::move(
+        *loom::geometry::makeCube(loom::geometry::CubeOptions{
+            .with_texcoords = true})));
+    auto cube_sphere_result = renderer.createMesh(std::move(
+        *loom::geometry::makeSphere(loom::geometry::SphereOptions{
+            .radius = 1.3f,
+            .segments = 48,
+            .rings = 24,
+            .with_texcoords = false})));
     if (!cube_ground_result || !cube_mesh_result || !cube_sphere_result) {
         std::fprintf(stderr, "createMesh (cubemap scene) failed\n");
         return 1;

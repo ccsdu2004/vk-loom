@@ -37,7 +37,7 @@ float lineLeft(TextLayoutOptions::Align align, float width, float text_width,
                float x) {
     switch (align) {
         case TextLayoutOptions::Align::Center:
-            return (width - text_width) * 0.5f;
+            return (width - text_width) * 0.5f + x;
         case TextLayoutOptions::Align::Left:
             return x;
         case TextLayoutOptions::Align::Right:
@@ -53,22 +53,28 @@ TextLayoutResult TextLayout::build(const FontAtlas& atlas,
                                    uint32_t width, uint32_t height,
                                    const TextLayoutOptions& options) {
     TextLayoutResult result;
+    result.options = options;
     if (width == 0 || height == 0) {
         return result;
     }
 
     for (const TextLine& line : lines) {
+        const Utf8DecodeResult decoded = decodeUtf8Result(line.text);
+        result.invalid_utf8 += decoded.invalid_sequences;
         const FontMetrics* metrics = atlas.metrics(line.style.size);
         if (metrics == nullptr) {
+            ++result.unknown_sizes;
             continue;
         }
         TextLineLayout info;
         info.line = &line;
-        info.codepoints = decodeUtf8(line.text);
+        info.codepoints = decoded.codepoints;
         info.metrics = metrics;
         for (uint32_t codepoint : info.codepoints) {
             if (const Glyph* glyph = atlas.glyph(line.style.size, codepoint)) {
                 info.text_width += static_cast<float>(glyph->advance);
+            } else {
+                ++result.missing_glyphs;
             }
         }
         result.total_height += static_cast<float>(metrics->line_height);
@@ -85,7 +91,8 @@ TextLayoutResult TextLayout::build(const FontAtlas& atlas,
                                  result.max_width, options.x);
     result.block_top = options.center_vertically
                            ? (static_cast<float>(height) - result.total_height) *
-                                 0.5f
+                                     0.5f +
+                                 options.y
                            : options.y;
 
     float line_top = result.block_top;
@@ -101,8 +108,7 @@ TextLayoutResult TextLayout::build(const FontAtlas& atlas,
 }
 
 void TextMeshBuilder::build(const FontAtlas& atlas,
-                            const TextLayoutResult& layout,
-                            const TextLayoutOptions& options, uint32_t width,
+                            const TextLayoutResult& layout, uint32_t width,
                             uint32_t height,
                             std::vector<TextVertex>& vertices) {
     vertices.clear();
@@ -110,6 +116,7 @@ void TextMeshBuilder::build(const FontAtlas& atlas,
         return;
     }
 
+    const TextLayoutOptions& options = layout.options;
     if (options.background) {
         appendQuad(vertices, layout.block_left - options.padding,
                    layout.block_top - options.padding,

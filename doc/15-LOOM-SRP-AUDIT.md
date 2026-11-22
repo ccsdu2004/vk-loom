@@ -1,0 +1,91 @@
+# Loom SRP 审计
+
+> 状态：审计完成；文本、几何、导入接口重构已完成；`loom` 核心大文件拆分仍待执行。
+> 范围：`loom`、`loom-text`、`loom-importer`、`loom-geometry`。
+> 目标：一个对象只承担一个稳定职责，一个函数只完成一个可命名的动作。
+
+## 15.1 审计原则
+
+- 解析、校验、数据转换、GPU 资源创建、绘制、I/O 不混在同一对象或函数。
+- 避免 God object、God function、超长 `switch`、多输出参数、`bool + error&` 和半初始化状态。
+- 拆分必须产生明确边界，不为拆而拆；公开契约优先保持行为稳定。
+- 每步重构后运行 core/samples 测试与 `doc_check`。
+
+## 15.2 总体结论
+
+- `loom-text`：已完成接口重构，错误模型、atlas 生命周期、layout/options 重复已收敛。
+- `loom-geometry`：已完成接口重构，选项校验、生成、variant 分发已分离。
+- `loom-importer`：已增加格式检测与统一 mesh/texture 分发；`GltfImporter.cpp` 仍是大文件，后续按 loader/scene/material/skin 拆分。
+- `loom`：核心功能稳定，但若干 device 文件仍同时承担资源、状态、同步与转换职责；这是下一阶段主要 SRP 风险。
+
+## 15.3 模块发现
+
+### loom-text
+
+已处理：
+- `FontAtlas` 仍负责字体加载、glyph 缓存与图集打包，但公开入口改为 `Expected`，加载失败不再产生半初始化对象。
+- `TextRenderer` 不再保存裸 `FontAtlas*`；资源创建与 per-frame update/draw 边界更清晰。
+- `TextLayout` / `TextMeshBuilder` 不再重复解释 layout options；缺失 glyph/size 有显式统计。
+- 后续可继续拆分 `FontAtlas` 内部为 glyph cache 与 atlas packer，但不阻塞当前使用。
+
+### loom-geometry
+
+已处理：
+- 选项校验、图元生成、统一分发已拆开。
+- 扁平 `PrimitiveOptions` 已替换为 `PrimitiveSpec` variant。
+- `makePrimitive` 单次 `std::visit` 分发，不再维护两份 `switch`。
+- `QuadOptions` 独立，生成单格 quad，语义明确。
+- 后续可按图元把 `Primitives.cpp` 拆成多个生成单元，但当前每个生成函数职责已单一。
+
+### loom-importer
+
+已处理：
+- 新增格式检测与 `importMesh` / `importTexture` 分发入口。
+- 纹理调用方不再需要区分 stb 格式与 KTX。
+- 既有 `importObj` / `importGLTF` / `importGltfScene` / `importGltfSceneGraph` / `importSkinnedGLTF` 保留为底层入口。
+
+仍待拆分：
+- `loom-importer/src/GltfImporter.cpp` 约 67KB，建议拆为：
+  - glTF 文件加载与 tinygltf 适配
+  - accessor / buffer view 读取
+  - mesh / primitive 构建
+  - scene graph / node 构建
+  - material / texture / sampler 构建
+  - skin / animation 构建
+  - 公共错误与校验辅助
+
+### loom 核心
+
+重点候选文件：
+
+| 文件 | 当前混合职责 | 建议拆分 | 优先级 |
+| --- | --- | --- | --- |
+| `loom/src/device/VulkanContext.cpp` | instance/device、物理设备选择、队列、swapchain、debug、校验 | 设备创建、swapchain 管理、队列族选择、debug/validation 辅助 | P0 |
+| `loom/src/Renderer.cpp` | 公共 facade、帧循环、资源创建转发、graph、policy、读回 | 保持 facade 薄层；抽帧驱动、资源门面、读回/查询辅助 | P0 |
+| `loom/src/private/loom/internal/ResourceFactory.h` | descriptor pool、uniform arena、sampler、material GPU 数据 | descriptor 分配器、uniform 切片、sampler 缓存、material GPU 资源 | P0 |
+| `loom/src/device/VulkanGraphBackend.cpp` | pass 执行、barrier、pipeline 绑定、subpass、动态/legacy 路径 | barrier 规划、pass 执行、subpass 管理、pipeline 绑定 | P1 |
+| `loom/src/device/VulkanMaterial.cpp` | shader module、pipeline layout、descriptor、sampler、material 创建 | shader/pipeline 构建、descriptor 布局、sampler 转换 | P1 |
+| `loom/src/device/VulkanCommandBuffer.cpp` | 绑定状态、draw/dispatch、query、secondary、动态状态 | 绑定状态、draw/dispatch 命令、query、secondary 录制 | P1 |
+| `loom/src/resource/Material.cpp` | 材质状态、binding、uniform、descriptor 数据 | 材质状态与 binding 校验、descriptor 快照、uniform 数据 | P2 |
+| `loom/src/resource/MeshData.cpp` | 校验、interleaved 组装、索引与 bounds | 校验、组装、bounds 辅助 | P2 |
+
+## 15.4 拆分顺序
+
+1. 先抽取纯函数/内部辅助，不改公开 API。
+2. 再迁移资源所有权与状态，保持行为不变。
+3. 最后调整公开 facade，避免一次改动跨多个层次。
+4. 每步运行 `ctest -L core`、`ctest -L samples`、`doc_check --frozen`。
+5. 不为降低文件行数而拆分无独立语义的代码。
+
+## 15.5 完成标准
+
+- 新增/迁移的对象有单一、可命名的职责。
+- 函数不再同时做解析、校验、转换、上传和绘制。
+- 失败路径统一为 `Expected` 或明确的错误类型，不产生半初始化对象。
+- 测试与 sample 只通过公开契约使用库，不依赖内部实现细节。
+
+## 15.6 当前状态
+
+- 文本、几何、导入 facade 的接口重构已完成。
+- CPU-only CI 覆盖已加入。
+- `loom` 核心大文件拆分按上表 P0/P1 继续。

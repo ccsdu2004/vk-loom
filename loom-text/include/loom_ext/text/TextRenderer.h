@@ -13,6 +13,23 @@ namespace loom::text {
 
 class FontAtlas;
 
+struct TextRendererOptions {
+    std::string shader_dir;
+    std::string vertex_shader = "text.vert.spv";
+    std::string fragment_shader = "text.frag.spv";
+    uint32_t    max_vertices = 65536;
+    loom::SamplerDesc sampler = [] {
+        loom::SamplerDesc desc;
+        desc.min_filter = loom::FilterMode::Linear;
+        desc.mag_filter = loom::FilterMode::Linear;
+        desc.mipmap_mode = loom::MipmapMode::Nearest;
+        desc.address_u = loom::AddressMode::ClampToEdge;
+        desc.address_v = loom::AddressMode::ClampToEdge;
+        desc.address_w = loom::AddressMode::ClampToEdge;
+        return desc;
+    }();
+};
+
 class LOOM_TEXT_API TextRenderer {
 public:
     struct DrawRange {
@@ -27,17 +44,18 @@ public:
     TextRenderer(const TextRenderer&) = delete;
     TextRenderer& operator=(const TextRenderer&) = delete;
 
-    bool initialize(loom::Renderer& renderer, const FontAtlas& atlas,
-                    const std::string& shader_dir, std::string& error,
-                    const std::string& fragment_shader = "text.frag.spv");
+    static loom::Expected<TextRenderer, TextError> create(
+        loom::Renderer& renderer, const FontAtlas& atlas,
+        const TextRendererOptions& options = {});
 
-    bool update(loom::Renderer& renderer, std::span<const TextLine> lines,
-                uint32_t width, uint32_t height, std::string& error,
-                const TextLayoutOptions& layout = {});
+    loom::Expected<TextUpdateStats, TextError> update(
+        loom::Renderer& renderer, const FontAtlas& atlas,
+        std::span<const TextLine> lines, uint32_t width, uint32_t height,
+        const TextLayoutOptions& layout = {});
 
-    bool updateBlocks(loom::Renderer& renderer,
-                      std::span<const TextBlock> blocks, uint32_t width,
-                      uint32_t height, std::string& error);
+    loom::Expected<TextUpdateStats, TextError> updateBlocks(
+        loom::Renderer& renderer, const FontAtlas& atlas,
+        std::span<const TextBlock> blocks, uint32_t width, uint32_t height);
 
     void draw(loom::CommandBuffer& command_buffer) const;
 

@@ -3,103 +3,129 @@
 #include <cmath>
 #include <span>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace loom::geometry {
+namespace {
 
-MeshData triangle() {
-    const glm::vec3 positions[3] = {
+constexpr float kPi = 3.14159265359f;
+
+GeometryError invalid(GeometryErrorCode code, const char* message) {
+    return GeometryError{code, message};
+}
+
+GeometryError meshError(const char* primitive, const Error& error) {
+    return GeometryError{GeometryErrorCode::MeshValidationFailed,
+                         std::string(primitive) + ": " + error.message};
+}
+
+Expected<MeshData, GeometryError> buildMesh(
+    const char* name, std::vector<glm::vec3> positions,
+    std::vector<glm::vec3> normals, std::vector<glm::vec2> texcoords,
+    std::vector<uint32_t> indices, bool with_normals, bool with_texcoords) {
+    Expected<MeshData, Error> built = [&] {
+        if (with_normals && with_texcoords) {
+            return mesh_data::tryFromPositionsNormalsTexcoords(
+                std::span<const glm::vec3>(positions),
+                std::span<const glm::vec3>(normals),
+                std::span<const glm::vec2>(texcoords));
+        }
+        if (with_normals) {
+            return mesh_data::tryFromPositionsNormals(
+                std::span<const glm::vec3>(positions),
+                std::span<const glm::vec3>(normals));
+        }
+        if (with_texcoords) {
+            return mesh_data::tryFromPositionsTexcoords(
+                std::span<const glm::vec3>(positions),
+                std::span<const glm::vec2>(texcoords));
+        }
+        return mesh_data::tryFromPositions(
+            std::span<const glm::vec3>(positions));
+    }();
+
+    if (!built) {
+        return meshError(name, built.error());
+    }
+
+    built->indices = std::move(indices);
+    if (auto valid = built->validate(); !valid) {
+        return meshError(name, valid.error());
+    }
+    return std::move(*built);
+}
+
+}  // namespace
+
+Expected<MeshData, GeometryError> makeTriangle(
+    const TriangleOptions& options) {
+    const std::vector<glm::vec3> positions = {
         {0.0f, -0.5f, 0.0f},
         {0.5f, 0.5f, 0.0f},
         {-0.5f, 0.5f, 0.0f},
     };
-    return mesh_data::fromPositions(std::span<const glm::vec3>(positions, 3));
-}
-
-MeshData cube() {
-    const glm::vec3 positions[24] = {
-        {-0.5f, -0.5f, 0.5f}, {0.5f, -0.5f, 0.5f}, {0.5f, 0.5f, 0.5f}, {-0.5f, 0.5f, 0.5f},
-        {0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f, -0.5f}, {-0.5f, 0.5f, -0.5f}, {0.5f, 0.5f, -0.5f},
-        {0.5f, -0.5f, 0.5f}, {0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, -0.5f}, {0.5f, 0.5f, 0.5f},
-        {-0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f, 0.5f}, {-0.5f, 0.5f, 0.5f}, {-0.5f, 0.5f, -0.5f},
-        {-0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, -0.5f}, {-0.5f, 0.5f, -0.5f},
-        {-0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, 0.5f}, {-0.5f, -0.5f, 0.5f},
+    const std::vector<glm::vec3> normals = {
+        {0.0f, 0.0f, 1.0f},
+        {0.0f, 0.0f, 1.0f},
+        {0.0f, 0.0f, 1.0f},
     };
-
-    const glm::vec3 normals[24] = {
-        {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f},
-        {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f},
-        {1.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f},
-        {-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f},
-        {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
-        {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f},
+    const std::vector<glm::vec2> texcoords = {
+        {0.5f, 0.0f},
+        {1.0f, 1.0f},
+        {0.0f, 1.0f},
     };
-
-    std::vector<uint32_t> indices;
-    indices.reserve(36);
-    for (uint32_t face = 0; face < 6; ++face) {
-        const uint32_t base = face * 4;
-        const uint32_t face_indices[6] = {
-            base, base + 1, base + 2, base, base + 2, base + 3};
-        indices.insert(indices.end(), face_indices, face_indices + 6);
-    }
-
-    MeshData result = mesh_data::fromPositionsNormals(
-        std::span<const glm::vec3>(positions, 24),
-        std::span<const glm::vec3>(normals, 24));
-    result.indices = std::move(indices);
-
-    if (!result.validate()) {
-        return {};
-    }
-    return result;
+    std::vector<uint32_t> indices = {0, 1, 2};
+    return buildMesh("makeTriangle", positions, normals, texcoords,
+                     std::move(indices), options.with_normals,
+                     options.with_texcoords);
 }
 
-
-namespace {
-
-MeshData makeIndexed(std::vector<glm::vec3> positions,
-                     std::vector<glm::vec3> normals,
-                     std::vector<glm::vec2> texcoords,
-                     std::vector<uint32_t> indices, bool with_normals,
-                     bool with_texcoords) {
-    MeshData result;
-    if (with_normals && with_texcoords) {
-        result = mesh_data::fromPositionsNormalsTexcoords(
-            std::span<const glm::vec3>(positions),
-            std::span<const glm::vec3>(normals),
-            std::span<const glm::vec2>(texcoords));
-    } else if (with_normals) {
-        result = mesh_data::fromPositionsNormals(
-            std::span<const glm::vec3>(positions),
-            std::span<const glm::vec3>(normals));
-    } else if (with_texcoords) {
-        result = mesh_data::fromPositionsTexcoords(
-            std::span<const glm::vec3>(positions),
-            std::span<const glm::vec2>(texcoords));
-    } else {
-        result = mesh_data::fromPositions(
-            std::span<const glm::vec3>(positions));
+Expected<MeshData, GeometryError> makeQuad(const QuadOptions& options) {
+    if (options.width <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidWidth,
+                       "QuadOptions::width must be > 0");
     }
-    result.indices = std::move(indices);
-    if (!result.validate()) {
-        return {};
+    if (options.depth <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidDepth,
+                       "QuadOptions::depth must be > 0");
     }
-    return result;
+
+    const float half_width = options.width * 0.5f;
+    const float half_depth = options.depth * 0.5f;
+    const std::vector<glm::vec3> positions = {
+        {-half_width, 0.0f, -half_depth},
+        {half_width, 0.0f, -half_depth},
+        {-half_width, 0.0f, half_depth},
+        {half_width, 0.0f, half_depth},
+    };
+    const std::vector<glm::vec3> normals = {
+        {0.0f, 1.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f},
+    };
+    const std::vector<glm::vec2> texcoords = {
+        {0.0f, 0.0f},
+        {1.0f, 0.0f},
+        {0.0f, 1.0f},
+        {1.0f, 1.0f},
+    };
+    std::vector<uint32_t> indices = {0, 2, 1, 0, 3, 2};
+    return buildMesh("makeQuad", positions, normals, texcoords,
+                     std::move(indices), options.with_normals,
+                     options.with_texcoords);
 }
 
-constexpr float kPi = 3.14159265359f;
-
-}  // namespace
-
-MeshData makeCube(const CubeOptions& options) {
+Expected<MeshData, GeometryError> makeCube(const CubeOptions& options) {
     if (options.size <= 0.0f) {
-        return {};
+        return invalid(GeometryErrorCode::InvalidSize,
+                       "CubeOptions::size must be > 0");
     }
 
     const float h = options.size * 0.5f;
-    const glm::vec3 positions[24] = {
+    const std::vector<glm::vec3> positions = {
         {-h, -h, h}, {h, -h, h}, {h, h, h}, {-h, h, h},
         {h, -h, -h}, {-h, -h, -h}, {-h, h, -h}, {h, h, -h},
         {h, -h, h}, {h, -h, -h}, {h, h, -h}, {h, h, h},
@@ -107,7 +133,7 @@ MeshData makeCube(const CubeOptions& options) {
         {-h, h, h}, {h, h, h}, {h, h, -h}, {-h, h, -h},
         {-h, -h, -h}, {h, -h, -h}, {h, -h, h}, {-h, -h, h},
     };
-    const glm::vec3 normals[24] = {
+    const std::vector<glm::vec3> normals = {
         {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f},
         {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f},
         {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f},
@@ -121,7 +147,7 @@ MeshData makeCube(const CubeOptions& options) {
         {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f},
         {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f},
     };
-    const glm::vec2 texcoords[24] = {
+    const std::vector<glm::vec2> texcoords = {
         {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
         {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
         {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
@@ -139,28 +165,27 @@ MeshData makeCube(const CubeOptions& options) {
         indices.insert(indices.end(), face_indices, face_indices + 6);
     }
 
-    MeshData result;
-    if (options.with_texcoords) {
-        result = mesh_data::fromPositionsNormalsTexcoords(
-            std::span<const glm::vec3>(positions, 24),
-            std::span<const glm::vec3>(normals, 24),
-            std::span<const glm::vec2>(texcoords, 24));
-    } else {
-        result = mesh_data::fromPositionsNormals(
-            std::span<const glm::vec3>(positions, 24),
-            std::span<const glm::vec3>(normals, 24));
-    }
-    result.indices = std::move(indices);
-    if (!result.validate()) {
-        return {};
-    }
-    return result;
+    return buildMesh("makeCube", positions, normals, texcoords,
+                     std::move(indices), options.with_normals,
+                     options.with_texcoords);
 }
 
-MeshData makePlane(const PlaneOptions& options) {
-    if (options.width <= 0.0f || options.depth <= 0.0f ||
-        options.segments_x == 0 || options.segments_z == 0) {
-        return {};
+Expected<MeshData, GeometryError> makePlane(const PlaneOptions& options) {
+    if (options.width <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidWidth,
+                       "PlaneOptions::width must be > 0");
+    }
+    if (options.depth <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidDepth,
+                       "PlaneOptions::depth must be > 0");
+    }
+    if (options.segments_x == 0) {
+        return invalid(GeometryErrorCode::InvalidSegmentsX,
+                       "PlaneOptions::segments_x must be >= 1");
+    }
+    if (options.segments_z == 0) {
+        return invalid(GeometryErrorCode::InvalidSegmentsZ,
+                       "PlaneOptions::segments_z must be >= 1");
     }
 
     const uint32_t cols = options.segments_x + 1;
@@ -178,9 +203,8 @@ MeshData makePlane(const PlaneOptions& options) {
         for (uint32_t x = 0; x < cols; ++x) {
             const float u = static_cast<float>(x) /
                             static_cast<float>(options.segments_x);
-            positions.emplace_back(
-                (u - 0.5f) * options.width, 0.0f,
-                (v - 0.5f) * options.depth);
+            positions.emplace_back((u - 0.5f) * options.width, 0.0f,
+                                   (v - 0.5f) * options.depth);
             normals.emplace_back(0.0f, 1.0f, 0.0f);
             texcoords.emplace_back(u, v);
         }
@@ -198,18 +222,20 @@ MeshData makePlane(const PlaneOptions& options) {
             indices.insert(indices.end(), quad, quad + 6);
         }
     }
-    return makeIndexed(std::move(positions), std::move(normals),
-                       std::move(texcoords), std::move(indices),
-                       options.with_normals, options.with_texcoords);
+
+    return buildMesh("makePlane", positions, normals, texcoords,
+                     std::move(indices), options.with_normals,
+                     options.with_texcoords);
 }
 
-MeshData makeQuad(const QuadOptions& options) {
-    return makePlane(options);
-}
-
-MeshData makeCircle(const CircleOptions& options) {
-    if (options.radius <= 0.0f || options.segments < 3) {
-        return {};
+Expected<MeshData, GeometryError> makeCircle(const CircleOptions& options) {
+    if (options.radius <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidRadius,
+                       "CircleOptions::radius must be > 0");
+    }
+    if (options.segments < 3) {
+        return invalid(GeometryErrorCode::InvalidSegments,
+                       "CircleOptions::segments must be >= 3");
     }
 
     std::vector<glm::vec3> positions;
@@ -242,15 +268,24 @@ MeshData makeCircle(const CircleOptions& options) {
         indices.push_back(next);
         indices.push_back(current);
     }
-    return makeIndexed(std::move(positions), std::move(normals),
-                       std::move(texcoords), std::move(indices), true,
-                       true);
+
+    return buildMesh("makeCircle", positions, normals, texcoords,
+                     std::move(indices), options.with_normals,
+                     options.with_texcoords);
 }
 
-MeshData makeEllipse(const EllipseOptions& options) {
-    if (options.radius_x <= 0.0f || options.radius_z <= 0.0f ||
-        options.segments < 3) {
-        return {};
+Expected<MeshData, GeometryError> makeEllipse(const EllipseOptions& options) {
+    if (options.radius_x <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidRadiusX,
+                       "EllipseOptions::radius_x must be > 0");
+    }
+    if (options.radius_z <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidRadiusZ,
+                       "EllipseOptions::radius_z must be > 0");
+    }
+    if (options.segments < 3) {
+        return invalid(GeometryErrorCode::InvalidSegments,
+                       "EllipseOptions::segments must be >= 3");
     }
 
     std::vector<glm::vec3> positions;
@@ -283,14 +318,24 @@ MeshData makeEllipse(const EllipseOptions& options) {
         indices.push_back(next);
         indices.push_back(current);
     }
-    return makeIndexed(std::move(positions), std::move(normals),
-                       std::move(texcoords), std::move(indices), true, true);
+
+    return buildMesh("makeEllipse", positions, normals, texcoords,
+                     std::move(indices), options.with_normals,
+                     options.with_texcoords);
 }
 
-MeshData makeSphere(const SphereOptions& options) {
-    if (options.radius <= 0.0f || options.segments < 3 ||
-        options.rings < 2) {
-        return {};
+Expected<MeshData, GeometryError> makeSphere(const SphereOptions& options) {
+    if (options.radius <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidRadius,
+                       "SphereOptions::radius must be > 0");
+    }
+    if (options.segments < 3) {
+        return invalid(GeometryErrorCode::InvalidSegments,
+                       "SphereOptions::segments must be >= 3");
+    }
+    if (options.rings < 2) {
+        return invalid(GeometryErrorCode::InvalidRings,
+                       "SphereOptions::rings must be >= 2");
     }
 
     std::vector<glm::vec3> positions;
@@ -331,15 +376,25 @@ MeshData makeSphere(const SphereOptions& options) {
             indices.insert(indices.end(), quad, quad + 6);
         }
     }
-    return makeIndexed(std::move(positions), std::move(normals),
-                       std::move(texcoords), std::move(indices), true,
-                       options.with_texcoords);
+
+    return buildMesh("makeSphere", positions, normals, texcoords,
+                     std::move(indices), options.with_normals,
+                     options.with_texcoords);
 }
 
-MeshData makeCylinder(const CylinderOptions& options) {
-    if (options.radius <= 0.0f || options.height <= 0.0f ||
-        options.segments < 3) {
-        return {};
+Expected<MeshData, GeometryError> makeCylinder(
+    const CylinderOptions& options) {
+    if (options.radius <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidRadius,
+                       "CylinderOptions::radius must be > 0");
+    }
+    if (options.height <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidHeight,
+                       "CylinderOptions::height must be > 0");
+    }
+    if (options.segments < 3) {
+        return invalid(GeometryErrorCode::InvalidSegments,
+                       "CylinderOptions::segments must be >= 3");
     }
 
     std::vector<glm::vec3> positions;
@@ -347,7 +402,8 @@ MeshData makeCylinder(const CylinderOptions& options) {
     std::vector<glm::vec2> texcoords;
     const float half_height = options.height * 0.5f;
     const uint32_t side_cols = options.segments + 1;
-    positions.reserve(side_cols * 2 + (options.caps ? options.segments * 2 + 2 : 0));
+    positions.reserve(side_cols * 2 +
+                      (options.caps ? options.segments * 2 + 2 : 0));
     normals.reserve(positions.capacity());
     texcoords.reserve(positions.capacity());
 
@@ -429,15 +485,23 @@ MeshData makeCylinder(const CylinderOptions& options) {
         }
     }
 
-    return makeIndexed(std::move(positions), std::move(normals),
-                       std::move(texcoords), std::move(indices), true,
-                       options.with_texcoords);
+    return buildMesh("makeCylinder", positions, normals, texcoords,
+                     std::move(indices), options.with_normals,
+                     options.with_texcoords);
 }
 
-MeshData makeCone(const ConeOptions& options) {
-    if (options.radius <= 0.0f || options.height <= 0.0f ||
-        options.segments < 3) {
-        return {};
+Expected<MeshData, GeometryError> makeCone(const ConeOptions& options) {
+    if (options.radius <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidRadius,
+                       "ConeOptions::radius must be > 0");
+    }
+    if (options.height <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidHeight,
+                       "ConeOptions::height must be > 0");
+    }
+    if (options.segments < 3) {
+        return invalid(GeometryErrorCode::InvalidSegments,
+                       "ConeOptions::segments must be >= 3");
     }
 
     std::vector<glm::vec3> positions;
@@ -505,15 +569,31 @@ MeshData makeCone(const ConeOptions& options) {
         }
     }
 
-    return makeIndexed(std::move(positions), std::move(normals),
-                       std::move(texcoords), std::move(indices), true,
-                       options.with_texcoords);
+    return buildMesh("makeCone", positions, normals, texcoords,
+                     std::move(indices), options.with_normals,
+                     options.with_texcoords);
 }
 
-MeshData makeTorus(const TorusOptions& options) {
-    if (options.major_radius <= 0.0f || options.minor_radius <= 0.0f ||
-        options.major_segments < 3 || options.minor_segments < 3) {
-        return {};
+Expected<MeshData, GeometryError> makeTorus(const TorusOptions& options) {
+    if (options.major_radius <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidMajorRadius,
+                       "TorusOptions::major_radius must be > 0");
+    }
+    if (options.minor_radius <= 0.0f) {
+        return invalid(GeometryErrorCode::InvalidMinorRadius,
+                       "TorusOptions::minor_radius must be > 0");
+    }
+    if (options.minor_radius >= options.major_radius) {
+        return invalid(GeometryErrorCode::InvalidMinorRadius,
+                       "TorusOptions::minor_radius must be < major_radius");
+    }
+    if (options.major_segments < 3) {
+        return invalid(GeometryErrorCode::InvalidMajorSegments,
+                       "TorusOptions::major_segments must be >= 3");
+    }
+    if (options.minor_segments < 3) {
+        return invalid(GeometryErrorCode::InvalidMinorSegments,
+                       "TorusOptions::minor_segments must be >= 3");
     }
 
     std::vector<glm::vec3> positions;
@@ -561,215 +641,67 @@ MeshData makeTorus(const TorusOptions& options) {
         }
     }
 
-    return makeIndexed(std::move(positions), std::move(normals),
-                       std::move(texcoords), std::move(indices), true,
-                       options.with_texcoords);
+    return buildMesh("makeTorus", positions, normals, texcoords,
+                     std::move(indices), options.with_normals,
+                     options.with_texcoords);
 }
 
-
-namespace {
-
-Expected<MeshData, Error> checkedMesh(MeshData data, const char* name) {
-    if (data.layout.attributes.empty() || data.vertex_data.empty()) {
-        return Error{Error::Code::InvalidMeshLayout,
-                     std::string(name) + " produced an empty mesh"};
-    }
-    return data;
+PrimitiveType primitiveType(const PrimitiveSpec& spec) {
+    return std::visit(
+        [](const auto& options) -> PrimitiveType {
+            using Options = std::decay_t<decltype(options)>;
+            if constexpr (std::is_same_v<Options, TriangleOptions>) {
+                return PrimitiveType::Triangle;
+            } else if constexpr (std::is_same_v<Options, QuadOptions>) {
+                return PrimitiveType::Quad;
+            } else if constexpr (std::is_same_v<Options, CubeOptions>) {
+                return PrimitiveType::Cube;
+            } else if constexpr (std::is_same_v<Options, PlaneOptions>) {
+                return PrimitiveType::Plane;
+            } else if constexpr (std::is_same_v<Options, CircleOptions>) {
+                return PrimitiveType::Circle;
+            } else if constexpr (std::is_same_v<Options, EllipseOptions>) {
+                return PrimitiveType::Ellipse;
+            } else if constexpr (std::is_same_v<Options, SphereOptions>) {
+                return PrimitiveType::Sphere;
+            } else if constexpr (std::is_same_v<Options, CylinderOptions>) {
+                return PrimitiveType::Cylinder;
+            } else if constexpr (std::is_same_v<Options, ConeOptions>) {
+                return PrimitiveType::Cone;
+            } else {
+                return PrimitiveType::Torus;
+            }
+        },
+        spec);
 }
 
-}  // namespace
-
-Expected<MeshData, Error> tryMakeCube(const CubeOptions& options) {
-    return checkedMesh(makeCube(options), "makeCube");
-}
-
-Expected<MeshData, Error> tryMakePlane(const PlaneOptions& options) {
-    return checkedMesh(makePlane(options), "makePlane");
-}
-
-Expected<MeshData, Error> tryMakeQuad(const QuadOptions& options) {
-    return checkedMesh(makeQuad(options), "makeQuad");
-}
-
-Expected<MeshData, Error> tryMakeCircle(const CircleOptions& options) {
-    return checkedMesh(makeCircle(options), "makeCircle");
-}
-
-Expected<MeshData, Error> tryMakeEllipse(const EllipseOptions& options) {
-    return checkedMesh(makeEllipse(options), "makeEllipse");
-}
-
-Expected<MeshData, Error> tryMakeSphere(const SphereOptions& options) {
-    return checkedMesh(makeSphere(options), "makeSphere");
-}
-
-Expected<MeshData, Error> tryMakeCylinder(const CylinderOptions& options) {
-    return checkedMesh(makeCylinder(options), "makeCylinder");
-}
-
-Expected<MeshData, Error> tryMakeCone(const ConeOptions& options) {
-    return checkedMesh(makeCone(options), "makeCone");
-}
-
-Expected<MeshData, Error> tryMakeTorus(const TorusOptions& options) {
-    return checkedMesh(makeTorus(options), "makeTorus");
-}
-
-Expected<MeshData, Error> tryMakePrimitive(PrimitiveType type) {
-    PrimitiveOptions options;
-    options.type = type;
-    return tryMakePrimitive(options);
-}
-
-Expected<MeshData, Error> tryMakePrimitive(const PrimitiveOptions& options) {
-    switch (options.type) {
-        case PrimitiveType::Triangle:
-            return checkedMesh(triangle(), "triangle");
-        case PrimitiveType::Cube:
-            return tryMakeCube(CubeOptions{1.0f, options.with_texcoords});
-        case PrimitiveType::Quad:
-            return tryMakeQuad(PlaneOptions{
-                options.width, options.depth, 1, 1, options.with_normals,
-                options.with_texcoords});
-        case PrimitiveType::Plane: {
-            PlaneOptions plane;
-            plane.width = options.width;
-            plane.depth = options.depth;
-            plane.segments_x = options.segments_x;
-            plane.segments_z = options.segments_z;
-            plane.with_normals = options.with_normals;
-            plane.with_texcoords = options.with_texcoords;
-            return tryMakePlane(plane);
-        }
-        case PrimitiveType::Circle: {
-            CircleOptions circle;
-            circle.radius = options.radius;
-            circle.segments = options.segments;
-            return tryMakeCircle(circle);
-        }
-        case PrimitiveType::Ellipse: {
-            EllipseOptions ellipse;
-            ellipse.radius_x = options.radius_x;
-            ellipse.radius_z = options.radius_z;
-            ellipse.segments = options.segments;
-            return tryMakeEllipse(ellipse);
-        }
-        case PrimitiveType::Sphere: {
-            SphereOptions sphere;
-            sphere.radius = options.radius;
-            sphere.segments = options.segments;
-            sphere.rings = options.rings;
-            sphere.with_texcoords = options.with_texcoords;
-            return tryMakeSphere(sphere);
-        }
-        case PrimitiveType::Cylinder: {
-            CylinderOptions cylinder;
-            cylinder.radius = options.radius;
-            cylinder.height = options.height;
-            cylinder.segments = options.segments;
-            cylinder.caps = options.caps;
-            cylinder.with_texcoords = options.with_texcoords;
-            return tryMakeCylinder(cylinder);
-        }
-        case PrimitiveType::Cone: {
-            ConeOptions cone;
-            cone.radius = options.radius;
-            cone.height = options.height;
-            cone.segments = options.segments;
-            cone.caps = options.caps;
-            cone.with_texcoords = options.with_texcoords;
-            return tryMakeCone(cone);
-        }
-        case PrimitiveType::Torus: {
-            TorusOptions torus;
-            torus.major_radius = options.major_radius;
-            torus.minor_radius = options.minor_radius;
-            torus.major_segments = options.major_segments;
-            torus.minor_segments = options.minor_segments;
-            torus.with_texcoords = options.with_texcoords;
-            return tryMakeTorus(torus);
-        }
-    }
-    return Error{Error::Code::InvalidMeshLayout, "unknown primitive type"};
-}
-
-MeshData makePrimitive(PrimitiveType type) {
-    PrimitiveOptions options;
-    options.type = type;
-    return makePrimitive(options);
-}
-
-MeshData makePrimitive(const PrimitiveOptions& options) {
-    switch (options.type) {
-        case PrimitiveType::Triangle:
-            return triangle();
-        case PrimitiveType::Cube:
-            return makeCube(
-                CubeOptions{1.0f, options.with_texcoords});
-        case PrimitiveType::Quad:
-            return makeQuad(PlaneOptions{
-                options.width, options.depth, 1, 1, options.with_normals,
-                options.with_texcoords});
-        case PrimitiveType::Plane: {
-            PlaneOptions plane;
-            plane.width = options.width;
-            plane.depth = options.depth;
-            plane.segments_x = options.segments_x;
-            plane.segments_z = options.segments_z;
-            plane.with_normals = options.with_normals;
-            plane.with_texcoords = options.with_texcoords;
-            return makePlane(plane);
-        }
-        case PrimitiveType::Circle: {
-            CircleOptions circle;
-            circle.radius = options.radius;
-            circle.segments = options.segments;
-            return makeCircle(circle);
-        }
-        case PrimitiveType::Ellipse: {
-            EllipseOptions ellipse;
-            ellipse.radius_x = options.radius_x;
-            ellipse.radius_z = options.radius_z;
-            ellipse.segments = options.segments;
-            return makeEllipse(ellipse);
-        }
-        case PrimitiveType::Sphere: {
-            SphereOptions sphere;
-            sphere.radius = options.radius;
-            sphere.segments = options.segments;
-            sphere.rings = options.rings;
-            sphere.with_texcoords = options.with_texcoords;
-            return makeSphere(sphere);
-        }
-        case PrimitiveType::Cylinder: {
-            CylinderOptions cylinder;
-            cylinder.radius = options.radius;
-            cylinder.height = options.height;
-            cylinder.segments = options.segments;
-            cylinder.caps = options.caps;
-            cylinder.with_texcoords = options.with_texcoords;
-            return makeCylinder(cylinder);
-        }
-        case PrimitiveType::Cone: {
-            ConeOptions cone;
-            cone.radius = options.radius;
-            cone.height = options.height;
-            cone.segments = options.segments;
-            cone.caps = options.caps;
-            cone.with_texcoords = options.with_texcoords;
-            return makeCone(cone);
-        }
-        case PrimitiveType::Torus: {
-            TorusOptions torus;
-            torus.major_radius = options.major_radius;
-            torus.minor_radius = options.minor_radius;
-            torus.major_segments = options.major_segments;
-            torus.minor_segments = options.minor_segments;
-            torus.with_texcoords = options.with_texcoords;
-            return makeTorus(torus);
-        }
-    }
-    return {};
+Expected<MeshData, GeometryError> makePrimitive(const PrimitiveSpec& spec) {
+    return std::visit(
+        [](const auto& options) -> Expected<MeshData, GeometryError> {
+            using Options = std::decay_t<decltype(options)>;
+            if constexpr (std::is_same_v<Options, TriangleOptions>) {
+                return makeTriangle(options);
+            } else if constexpr (std::is_same_v<Options, QuadOptions>) {
+                return makeQuad(options);
+            } else if constexpr (std::is_same_v<Options, CubeOptions>) {
+                return makeCube(options);
+            } else if constexpr (std::is_same_v<Options, PlaneOptions>) {
+                return makePlane(options);
+            } else if constexpr (std::is_same_v<Options, CircleOptions>) {
+                return makeCircle(options);
+            } else if constexpr (std::is_same_v<Options, EllipseOptions>) {
+                return makeEllipse(options);
+            } else if constexpr (std::is_same_v<Options, SphereOptions>) {
+                return makeSphere(options);
+            } else if constexpr (std::is_same_v<Options, CylinderOptions>) {
+                return makeCylinder(options);
+            } else if constexpr (std::is_same_v<Options, ConeOptions>) {
+                return makeCone(options);
+            } else {
+                return makeTorus(options);
+            }
+        },
+        spec);
 }
 
 }  // namespace loom::geometry

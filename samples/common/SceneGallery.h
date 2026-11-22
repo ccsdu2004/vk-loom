@@ -45,23 +45,18 @@ public:
             return false;
         }
 
-        auto ground_mesh_result = renderer_.createMesh(
-            geometry::makePrimitive(geometry::PrimitiveOptions{
-                .type = geometry::PrimitiveType::Plane,
+        auto ground_mesh_result = renderer_.createMesh(std::move(
+            *geometry::makePlane(geometry::PlaneOptions{
                 .width = 24.0f,
                 .depth = 24.0f,
                 .segments_x = 4,
-                .segments_z = 4}));
-        auto cube_mesh_result = renderer_.createMesh(
-            geometry::makePrimitive(geometry::PrimitiveOptions{
-                .type = geometry::PrimitiveType::Cube}));
-        geometry::PrimitiveOptions sphere_options;
-        sphere_options.type = geometry::PrimitiveType::Sphere;
-        sphere_options.radius = 0.6f;
-        sphere_options.segments = 32;
-        sphere_options.rings = 16;
-        auto sphere_mesh_result = renderer_.createMesh(
-            geometry::makePrimitive(sphere_options));
+                .segments_z = 4})));
+        auto cube_mesh_result =
+            renderer_.createMesh(std::move(*geometry::makeCube(
+                geometry::CubeOptions{})));
+        auto sphere_mesh_result = renderer_.createMesh(std::move(
+            *geometry::makeSphere(geometry::SphereOptions{
+                .radius = 0.6f, .segments = 32, .rings = 16})));
         if (!ground_mesh_result || !cube_mesh_result || !sphere_mesh_result) {
             std::fprintf(stderr, "createMesh failed\n");
             return false;

@@ -40,6 +40,13 @@ jobs:
       - name: Build Debug
         run: cmake --build build --config Debug --parallel
 
+      - name: CPU/core tests without a Vulkan device
+        run: |
+          $icd = Join-Path $env:RUNNER_TEMP "invalid-vulkan-icd.json"
+          '{"file_format_version":"1.0.0","ICD":{"library_path":"missing_vulkan_driver.dll","api_version":"1.0.0"}}' | Set-Content -LiteralPath $icd -Encoding ascii
+          $env:VK_ICD_FILENAMES = $icd
+          ctest --test-dir build -C Debug -L cpu --output-on-failure
+
       - name: Build Release
         run: cmake --build build --config Release --parallel
 

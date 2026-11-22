@@ -123,12 +123,26 @@ public:
             title_ + "\n" + hint_ +
             "\nFPS 000.0\nmode cache diagnostics fullscreen "
             "pipeline(s) bytes pass ms unavailable";
-        const std::vector<int> sizes = {13, 20};
-        if (!font_.load(font_path, std::span<const int>(sizes), preload,
-                        error)) {
+        loom::text::FontAtlasOptions atlas_options;
+        atlas_options.sizes = {13, 20};
+        atlas_options.sample_text = preload;
+        auto atlas = loom::text::FontAtlas::load(font_path, atlas_options);
+        if (!atlas) {
+            error = atlas.error().message;
             return false;
         }
-        return text_.initialize(renderer, font_, shader_dir, error);
+        font_ = std::move(*atlas);
+
+        loom::text::TextRendererOptions renderer_options;
+        renderer_options.shader_dir = shader_dir;
+        auto text =
+            loom::text::TextRenderer::create(renderer, font_, renderer_options);
+        if (!text) {
+            error = text.error().message;
+            return false;
+        }
+        text_ = std::move(*text);
+        return true;
     }
 
     bool update(loom::Renderer& renderer, const loom::FrameContext& context,
@@ -168,7 +182,13 @@ public:
         layout.background_color = glm::vec4(0.03f, 0.04f, 0.06f, 0.78f);
         layout.padding = 8.0f;
         layout.line_gap = 4.0f;
-        return text_.update(renderer, lines, width, height, error, layout);
+        auto updated =
+            text_.update(renderer, font_, lines, width, height, layout);
+        if (!updated) {
+            error = updated.error().message;
+            return false;
+        }
+        return true;
     }
 
     void draw(loom::CommandBuffer& command_buffer) const {
@@ -242,7 +262,7 @@ int main(int argc, char** argv) {
                     loaded.error().message.c_str());
     }
 
-    auto mesh_result = renderer.createMesh(loom::geometry::cube());
+    auto mesh_result = renderer.createMesh(*loom::geometry::makeCube(loom::geometry::CubeOptions{}));
     if (!mesh_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      mesh_result.error().message.c_str());

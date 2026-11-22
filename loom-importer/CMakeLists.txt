@@ -1,6 +1,7 @@
 add_library(loom-importer ${LOOM_LIBRARY_TYPE}
     src/GltfImporter.cpp
     src/ImageImporter.cpp
+    src/ImportDispatcher.cpp
     src/KtxImporter.cpp
     src/ObjImporter.cpp
 )

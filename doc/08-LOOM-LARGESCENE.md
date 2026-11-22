@@ -76,7 +76,7 @@ large_scene/
 | `loom::Camera` | `include/loom/Camera.h`；07 §4.2 | 视图 / 投影 |
 | `loom::RenderItem` / `BoundingBox` / `transformBounds` | `include/loom/RenderItem.h`；07 §3.1、§1.3 | 场景数据 |
 | `loom::MeshHandle` / `MaterialHandle` / `MeshOwner` / `MaterialOwner` | 07 §3.2 | 资源引用与所有者 |
-| `loom::MeshData` / `geometry::cube()` | 07 §1.4、§1.6 | 几何 |
+| `loom::MeshData` / `geometry::makeCube(...)` | 07 §1.4、§1.6 | 几何 |
 | `loom::MaterialDesc` / `Material::setUniform` | 07 §2.1、§3.3 | 相机 UBO |
 | `loom::FrameContext` | `include/loom/FrameContext.h`；07 §4.4 | 时间线、帧号、删除队列 |
 | `loom::DeletionQueue` | 07 §5.5 | 显式延迟销毁 |
@@ -215,7 +215,8 @@ int main() {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto mesh_result = renderer.create_mesh(loom::geometry::cube());
+    auto mesh_result = renderer.create_mesh(std::move(
+        *loom::geometry::makeCube(loom::geometry::CubeOptions{})));
     if (!mesh_result) {
         std::cerr << "create_mesh failed: " << mesh_result.error().message << "\n";
         return 1;

@@ -35,7 +35,14 @@ int main(int argc, char** argv) {
     std::printf("async_transfer: dedicated transfer queue = %s\n",
                 capabilities.dedicated_transfer_queue ? "yes" : "no");
 
-    loom::MeshData mesh_data = loom::geometry::triangle();
+    auto mesh_result = loom::geometry::makeTriangle(
+        loom::geometry::TriangleOptions{});
+    if (!mesh_result) {
+        std::fprintf(stderr, "makeTriangle failed: %s\n",
+                     mesh_result.error().message.c_str());
+        return 1;
+    }
+    loom::MeshData mesh_data = std::move(*mesh_result);
     const std::span<const std::byte> vertex_bytes(mesh_data.vertex_data);
 
     auto vertex_upload = renderer.uploadBufferAsync(

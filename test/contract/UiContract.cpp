@@ -286,12 +286,16 @@ TEST(UiContract, ManagerStoresResourceRegistry) {
 
 TEST(UiContract, TextMeasuresAndWraps) {
     loom::text::FontAtlas atlas;
-    std::string error;
-    const std::array<int, 1> sizes = {20};
-    if (!atlas.load(std::string(LOOM_UI_TEST_FONT_DIR) + "/arial.ttf",
-                    std::span<const int>(sizes), "Hello World", error)) {
-        GTEST_SKIP() << "font atlas unavailable: " << error;
+    loom::text::FontAtlasOptions atlas_options;
+    atlas_options.sizes = {20};
+    atlas_options.sample_text = "Hello World";
+    auto loaded = loom::text::FontAtlas::load(
+        std::string(LOOM_UI_TEST_FONT_DIR) + "/arial.ttf", atlas_options);
+    if (!loaded) {
+        GTEST_SKIP() << "font atlas unavailable: "
+                     << loaded.error().message;
     }
+    atlas = std::move(*loaded);
 
     auto renderer = loom::Renderer::createHeadless(
         64, 64, loom::Profile::Simple());
@@ -319,12 +323,16 @@ TEST(UiContract, TextMeasuresAndWraps) {
 
 TEST(UiContract, LabelUsesManagerTextRenderer) {
     loom::text::FontAtlas atlas;
-    std::string error;
-    const std::array<int, 1> sizes = {20};
-    if (!atlas.load(std::string(LOOM_UI_TEST_FONT_DIR) + "/arial.ttf",
-                    std::span<const int>(sizes), "Hello World", error)) {
-        GTEST_SKIP() << "font atlas unavailable: " << error;
+    loom::text::FontAtlasOptions atlas_options;
+    atlas_options.sizes = {20};
+    atlas_options.sample_text = "Hello World";
+    auto loaded = loom::text::FontAtlas::load(
+        std::string(LOOM_UI_TEST_FONT_DIR) + "/arial.ttf", atlas_options);
+    if (!loaded) {
+        GTEST_SKIP() << "font atlas unavailable: "
+                     << loaded.error().message;
     }
+    atlas = std::move(*loaded);
 
     auto renderer = loom::Renderer::createHeadless(
         64, 64, loom::Profile::Simple());

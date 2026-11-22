@@ -59,7 +59,7 @@ gtest_discover_tests(
     loom_core_tests
     TEST_LIST core_tests_nodisplay
     TEST_FILTER "-Window.*:${LOOM_DISPLAY_RENDERER_EXCLUDE}"
-    PROPERTIES LABELS "core")
+    PROPERTIES LABELS "core;cpu")
 gtest_discover_tests(
     loom_core_tests
     TEST_LIST core_tests_window
@@ -83,25 +83,36 @@ if(LOOM_BUILD_MANIPULATOR)
     add_executable(manipulator_contract contract/ManipulatorContract.cpp)
     target_link_libraries(
         manipulator_contract PRIVATE loom::manipulator loom::gtest)
-    gtest_discover_tests(manipulator_contract)
+    gtest_discover_tests(manipulator_contract
+                         PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_BUILD_WORLD)
     add_executable(world_contract contract/WorldContract.cpp)
     target_link_libraries(world_contract PRIVATE loom::world loom::gtest)
-    gtest_discover_tests(world_contract)
+    gtest_discover_tests(world_contract PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_BUILD_EFFEX)
     add_executable(effex_contract contract/EffexContract.cpp)
     target_link_libraries(effex_contract PRIVATE loom::effex loom::gtest)
-    gtest_discover_tests(effex_contract)
+    gtest_discover_tests(effex_contract PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_BUILD_TEXT)
     add_executable(text_contract contract/TextContract.cpp)
     target_link_libraries(text_contract PRIVATE loom::text loom::gtest)
-    gtest_discover_tests(text_contract)
+    target_compile_definitions(
+        text_contract PRIVATE
+        LOOM_TEST_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf")
+    if(LOOM_VULKAN_FOUND)
+        target_compile_definitions(text_contract PRIVATE LOOM_TEST_HAS_VULKAN=1)
+        loom_compile_shaders(
+            text_contract LOOM_TEST_TEXT_SHADER_DIR
+            ../samples/common/shaders/text.vert
+            ../samples/common/shaders/text.frag)
+    endif()
+    gtest_discover_tests(text_contract PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
@@ -110,7 +121,7 @@ if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
     target_compile_definitions(
         ui_contract PRIVATE
         LOOM_UI_TEST_FONT_DIR="${CMAKE_SOURCE_DIR}/data/fonts")
-    gtest_discover_tests(ui_contract)
+    gtest_discover_tests(ui_contract PROPERTIES LABELS "cpu")
     add_test(NAME ui_contract_legacy COMMAND ui_contract)
     set_tests_properties(
         ui_contract_legacy
@@ -125,7 +136,7 @@ if(LOOM_BUILD_INPUT AND LOOM_BUILD_ANIM AND LOOM_BUILD_SCENE)
         library_contract PRIVATE
         loom::input loom::animation loom::scene loom::gtest
     )
-    gtest_discover_tests(library_contract)
+    gtest_discover_tests(library_contract PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)

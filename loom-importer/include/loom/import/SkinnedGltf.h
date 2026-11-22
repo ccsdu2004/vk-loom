@@ -57,4 +57,10 @@ struct SkinnedGltfData {
 
 Expected<SkinnedGltfData, ImportError> importSkinnedGLTF(const std::string& path);
 
+// Canonical-style alias. Lower-level entry point preserved above.
+inline Expected<SkinnedGltfData, ImportError> importSkinnedGltf(
+    const std::string& path) {
+    return importSkinnedGLTF(path);
+}
+
 }  // namespace loom

@@ -61,7 +61,7 @@
 3. **`CommandBuffer` 是胖接口且允许静默空实现**：compute、indirect、query、secondary、debug、viewport/scissor 全在一个接口里，多个方法默认什么都不做；调用方无法区分“后端支持但没写”和“后端不支持”。这同时违反 ISP 和 LSP。
 4. **生命周期存在两套机制**：`OwnedResource` 走 `ResourceManager` / `DeletionQueue`，`LifetimePolicy` 另有 `acquire` / `retire` / `collectGarbage`；但 `Renderer` 基本只调用 `collectGarbage`。策略接口承诺与实际使用不一致。
 5. **内部头文件被当作公开头文件安装**：`include/loom/internal/*` 暴露了 `void*` GPU 快照、`ResourceFactory`、backend 接口等实现细节，削弱了 pimpl 和封装带来的隔离。
-6. **描述结构过宽**：`MaterialDesc`、`Material::Binding`、`PrimitiveOptions`、`GltfSceneData` 等把多个能力塞进一个聚合体，容易产生非法组合和后续兼容负担。
+6. **描述结构过宽**：`MaterialDesc`、`Material::Binding`、`GltfSceneData` 等把多个能力塞进一个聚合体，容易产生非法组合和后续兼容负担。
 7. **辅助库内聚度不均**：`anim`、`effex` 基本单一；`text`、`scene`、`input`、`world`、`manipulator` 都有不同程度的“一个类做多件事”。
 
 ### 2.3 模块评分

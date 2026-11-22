@@ -23,10 +23,14 @@ struct TextLineLayout {
 
 struct TextLayoutResult {
     std::vector<TextLineLayout> lines;
+    TextLayoutOptions           options;
     float                       max_width = 0.0f;
     float                       total_height = 0.0f;
     float                       block_left = 0.0f;
     float                       block_top = 0.0f;
+    uint32_t                    missing_glyphs = 0;
+    uint32_t                    unknown_sizes = 0;
+    uint32_t                    invalid_utf8 = 0;
 };
 
 class LOOM_TEXT_API TextLayout {
@@ -40,8 +44,7 @@ public:
 class LOOM_TEXT_API TextMeshBuilder {
 public:
     static void build(const FontAtlas& atlas,
-                      const TextLayoutResult& layout,
-                      const TextLayoutOptions& options, uint32_t width,
+                      const TextLayoutResult& layout, uint32_t width,
                       uint32_t height, std::vector<TextVertex>& vertices);
 };
 

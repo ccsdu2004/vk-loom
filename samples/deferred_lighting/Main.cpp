@@ -78,19 +78,20 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto sphere_a = renderer.createMesh(loom::geometry::makeSphere(
-        loom::geometry::SphereOptions{
-            .radius = 1.0f, .segments = 48, .rings = 24}));
-    auto sphere_b = renderer.createMesh(loom::geometry::makeSphere(
-        loom::geometry::SphereOptions{
-            .radius = 1.0f, .segments = 48, .rings = 24}));
-    auto sphere_c = renderer.createMesh(loom::geometry::makeSphere(
-        loom::geometry::SphereOptions{
-            .radius = 1.0f, .segments = 48, .rings = 24}));
-    auto cube_mesh = renderer.createMesh(loom::geometry::makeCube());
-    auto plane_mesh = renderer.createMesh(loom::geometry::makePlane(
-        loom::geometry::PlaneOptions{
-            .width = 14.0f, .depth = 14.0f}));
+    auto sphere_a = renderer.createMesh(std::move(
+        *loom::geometry::makeSphere(loom::geometry::SphereOptions{
+            .radius = 1.0f, .segments = 48, .rings = 24})));
+    auto sphere_b = renderer.createMesh(std::move(
+        *loom::geometry::makeSphere(loom::geometry::SphereOptions{
+            .radius = 1.0f, .segments = 48, .rings = 24})));
+    auto sphere_c = renderer.createMesh(std::move(
+        *loom::geometry::makeSphere(loom::geometry::SphereOptions{
+            .radius = 1.0f, .segments = 48, .rings = 24})));
+    auto cube_mesh = renderer.createMesh(std::move(
+        *loom::geometry::makeCube(loom::geometry::CubeOptions{})));
+    auto plane_mesh = renderer.createMesh(std::move(
+        *loom::geometry::makePlane(loom::geometry::PlaneOptions{
+            .width = 14.0f, .depth = 14.0f})));
     if (!sphere_a || !sphere_b || !sphere_c || !cube_mesh || !plane_mesh) {
         std::fprintf(stderr, "createMesh failed\n");
         return 1;

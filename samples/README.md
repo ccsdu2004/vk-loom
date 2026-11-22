@@ -10,10 +10,14 @@
 `samples/common/SceneGallery.h` / `ModelScene.h` / `SkinnedScene.h` 提供合并示例共享的场景、模型与蒙皮资源辅助。
 重复 shader 位于 `samples/common/shaders/`，通过 `loom_compile_shader_as()` 编译为目标原有的 `.spv` 名称。
 `loom_ext/text/Text.h` 提供共享的字形图集、UTF-8 文本布局与 GPU text renderer。
+`FontAtlas::load(path, FontAtlasOptions)` / `TextRenderer::create(renderer, atlas, TextRendererOptions)`
+返回 `Expected<..., TextError>`；`update` / `updateBlocks` 显式传入 atlas，并报告顶点数、
+缺失字形与未知字号。`FontAtlas` 是只读资源，布局结果保存自己的 `TextLayoutOptions`。
 
 `loom-geometry` 提供 triangle / cube / plane / quad / circle / ellipse / sphere /
-cylinder / cone / torus 基础几何；通过 `make*` / `tryMake*` 与统一
-`PrimitiveType` / `PrimitiveOptions` 生成。
+cylinder / cone / torus 基础几何；所有 `make*` 返回
+`Expected<MeshData, GeometryError>`，并通过 `PrimitiveSpec` / `makePrimitive`
+统一分发。
 
 相似场景已合并为模式切换程序，例如 `postfx_gallery`、`model_viewer`、
 `gltf_viewer`、`text_demo`、`texture_demo`、`shadow_demo`、`pbr_demo`、
@@ -31,8 +35,8 @@ cylinder / cone / torus 基础几何；通过 `make*` / `tryMake*` 与统一
 | `model_viewer` | OBJ 模型的光照、卡通、描边与纹理模式 | `--mode lit\|toon\|outline\|textured`、`importObj()`、`MaterialDesc` | 模型数据与渲染风格分离；风格差异留在 shader / culling |
 | `gltf_viewer` | glTF / GLB 基础导入、材质与场景图 | `--mode basic\|materials\|scene`、`importGLTF`、`importGltfScene`、`importGltfSceneGraph` | 导入器只给几何 / 材质 / 节点契约 |
 | `skinned_demo` | 蒙皮动画、双 clip 混合与实例化蒙皮 | `--mode single\|blend\|instanced`、`importSkinnedGLTF`、joint storage buffer | 蒙皮在 vertex shader；混合是 CPU 关节数据混合 |
-| `text_demo` | FreeType 样式、排版、SDF 与世界空间文字 | `--mode styles\|layout\|sdf\|3d`、`FreeTypeText::TextBlock`、`GlyphRenderMode::Sdf` | 字体只提供 glyph；布局、样式与 3D 顶点生成留在示例 |
-| `texture_demo` | 基础纹理、自定义 sampler、纹理数组与 copy/readback | `--mode basic\|custom\|array\|ops`、`SamplerDesc`、`sampler2DArray`、`readTexture` | 导入、上传、采样状态与资源操作分层 |
+| `text_demo` | FreeType 样式、排版、SDF 与世界空间文字 | `--mode styles\|layout\|sdf\|3d`、`FontAtlasOptions` / `TextRendererOptions`、`GlyphRenderMode::Sdf` | 字体只提供 glyph；布局、样式与 3D 顶点生成留在示例 |
+| `texture_demo` | 基础纹理、自定义 sampler、纹理数组与 copy/readback | `--mode basic\|custom\|array\|ops`、`importTexture`（自动分发 KTX）、`SamplerDesc`、`sampler2DArray`、`readTexture` | 导入、上传、采样状态与资源操作分层 |
 | `shadow_demo` | 单级 shadow map 与 3 级联阴影 | `--mode single\|cascaded`、depth-only pass、级联 split、PCF | 阴影是独立 pass；光照 pass 只消费 shadow texture |
 | `pbr_demo` | metallic-roughness PBR 直射光与 IBL | `--mode direct\|ibl`、`toIblMode`、`sampler2DArray` 环境图、GGX + ACES | 环境光是材质输入；采样与 BRDF 在 shader 内 |
 | `subpass_demo` | input attachment 与单 render pass 多 subpass | `--mode input\|subpasses`、`PassBuilder::inputAttachment`、`SubpassDesc` | 输入附件与 subpass 依赖是 pass 契约；仅 legacy render pass |
@@ -58,14 +62,16 @@ cylinder / cone / torus 基础几何；通过 `make*` / `tryMake*` 与统一
 | `water` | 多层正弦波水面、解析法线、Fresnel 与深水混合 | 顶点位移、透明混合、`SampleHud` | 水面是材质动画 |
 | `morph_target` | 3 个 morph target delta 按动态权重混合 | target storage buffer、权重 uniform、纹理 | 变形目标作为数据 |
 | `multiview` | 3 个 viewport 同时显示同一物体不同视角 | `viewport_count`、`setViewports` / `setScissors`、`gl_ViewportIndex` | 多视口是 pipeline/viewport 状态 |
-| `geometry_gallery` | 统一接口创建 quad / cube / circle / sphere / cylinder / cone | `PrimitiveType` / `PrimitiveOptions`、`makePrimitive` | 几何种类是数据 |
+| `geometry_gallery` | 统一接口创建 quad / cube / circle / sphere / cylinder / cone | `PrimitiveSpec` / `makePrimitive`、`Expected` | 几何种类是数据 |
 | `headless_offscreen` | 无窗口 headless renderer + 离屏纹理读回 | `Renderer::createHeadless`、`readTexture` | 测试渲染不需要窗口 / swapchain |
 | `async_transfer` | 独立 transfer queue 异步上传 buffer + 纹理 | `uploadBufferAsync` / `uploadTextureAsync`、`waitAsyncUpload` | 上传与渲染解耦 |
 | `async_compute` | compute pass 提交到独立 compute queue | `PassBuilder::setComputeQueue`、跨队列 semaphore | graph 只声明依赖，队列与同步由 Renderer 负责 |
 | `descriptor_indexing` | runtime sampler array + 非均匀索引 | `ImageViewDesc::runtime_array`、`element_samplers` | descriptor 能力显式门控 |
 
-使用 `importObj` / `importGLTF` / `importTexture` / `importKTX` 的示例需要
+使用 `importObj` / `importGLTF` / `importMesh` / `importTexture` 的示例需要
 `#include <loom/LoomImport.h>` 并链接 `loom::importer`；`Loom.h` 不再聚合 importer。
+`importMesh` 按 magic / 扩展名自动分发 OBJ / glTF / GLB；`importTexture` 自动分发
+stb_image 格式与 KTX，`importKTX` 仅作为底层入口保留。
 
 ## 运行
 
@@ -125,6 +131,7 @@ build\samples\Debug\descriptor_indexing.exe --frames 2
 这些 sample 只作为“可运行的需求说明”，不在示例中新增公共 API。后续可根据需要抽取：
 
 - `importObj()` 已抽取为公共接口（`include/loom/import/Obj.h`）；后续可扩展 UV 通道与材质导入。
+- `importMesh()` / `detectImportFormat()` 已作为统一 facade（`include/loom/import/Import.h`）；OBJ / glTF / GLB 自动分发，`importTexture()` 自动处理 KTX。
 - `Camera` 的 view-projection 辅助与默认相机：减少每个示例手写 `projection() * view()`。
 - shader 资产路径 / 预编译规则：目前由各 sample 的 CMake 宏传入目录，后续可收敛为统一资源定位。
 - 时间驱动参数已统一通过 `FrameContext::frameParams().time_seconds` 获取；后续可考虑把相机 view-projection 也纳入 `FrameParams` 的显式访问。

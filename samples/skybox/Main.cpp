@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
     auto texture = std::move(*texture_result);
 
     auto mesh_result =
-        renderer.createMesh(loom::geometry::triangle());
+        renderer.createMesh(*loom::geometry::makeTriangle(loom::geometry::TriangleOptions{}));
     if (!mesh_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      mesh_result.error().message.c_str());

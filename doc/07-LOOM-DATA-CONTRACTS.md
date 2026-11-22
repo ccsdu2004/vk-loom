@@ -273,78 +273,66 @@ MeshData fromInterleavedIndexed(std::span<const V> vertices,
 | `sizeof(V) > layout.stride`  | **返回空 `MeshData`**（视为非法输入） |
 
 - 输入数组长度不一致时（如 `positions.size() != normals.size()`），返回空 `MeshData`。
-- **例外说明**：`mesh_data::from_*` 与 `loom::geometry` 图元工厂是纯值构造工具，失败返回空 `MeshData`，**不返回 `Expected`**；同时提供 `tryMake*` 返回 `Expected`。这是 §5.1 "所有可能失败的公开 API 返回 `Expected`" 的例外之一（见 §5.1）。
+- **例外说明**：`mesh_data::from_*` 是纯值构造工具，失败返回空 `MeshData`，**不返回 `Expected`**；`mesh_data::tryFrom_*` 提供 `Expected`。`loom::geometry` 图元工厂不在此例外内：它们统一返回 `Expected<MeshData, GeometryError>`（见 §1.6）。
 
 ### 1.6 `loom::geometry`
 
-图元生成已从核心库析出到 `loom-geometry` 辅助库；核心只保留 `MeshData` 输入契约。旧头文件 `<loom_ext/geometry/Primitives.h>` 作为兼容层转发到 `<loom_ext/geometry/Primitives.h>`。
+图元生成已从核心库析出到 `loom-geometry` 辅助库；核心只保留 `MeshData` 输入契约。公开头文件为 `<loom_ext/geometry/Primitives.h>`；旧的 `<loom/builtin/Meshes.h>` 仅保留命名空间别名，不提供旧函数入口。
 
 ```
 namespace loom::geometry {
 
-MeshData triangle();
-MeshData cube();
+enum class GeometryErrorCode : uint8_t { /* field-specific */ };
 
-struct CubeOptions { float size = 1.0f; bool with_texcoords = true; };
+struct GeometryError {
+    GeometryErrorCode code;
+    std::string        message;
+};
+
+struct TriangleOptions { bool with_normals = true; bool with_texcoords = true; };
+struct QuadOptions { float width = 1.0f; float depth = 1.0f; bool with_normals = true; bool with_texcoords = true; };
+struct CubeOptions { float size = 1.0f; bool with_normals = true; bool with_texcoords = true; };
 struct PlaneOptions { float width = 1.0f; float depth = 1.0f; uint32_t segments_x = 1; uint32_t segments_z = 1; bool with_normals = true; bool with_texcoords = true; };
-using QuadOptions = PlaneOptions;
-struct CircleOptions { float radius = 0.5f; uint32_t segments = 32; };
-struct EllipseOptions { float radius_x = 0.5f; float radius_z = 0.5f; uint32_t segments = 32; };
-struct SphereOptions { float radius = 0.5f; uint32_t segments = 32; uint32_t rings = 16; bool with_texcoords = true; };
-struct CylinderOptions { float radius = 0.5f; float height = 1.0f; uint32_t segments = 32; bool caps = true; bool with_texcoords = true; };
-struct ConeOptions { float radius = 0.5f; float height = 1.0f; uint32_t segments = 32; bool caps = true; bool with_texcoords = true; };
-struct TorusOptions { float major_radius = 0.5f; float minor_radius = 0.2f; uint32_t major_segments = 48; uint32_t minor_segments = 24; bool with_texcoords = true; };
+struct CircleOptions { float radius = 0.5f; uint32_t segments = 32; bool with_normals = true; bool with_texcoords = true; };
+struct EllipseOptions { float radius_x = 0.5f; float radius_z = 0.5f; uint32_t segments = 32; bool with_normals = true; bool with_texcoords = true; };
+struct SphereOptions { float radius = 0.5f; uint32_t segments = 32; uint32_t rings = 16; bool with_normals = true; bool with_texcoords = true; };
+struct CylinderOptions { float radius = 0.5f; float height = 1.0f; uint32_t segments = 32; bool caps = true; bool with_normals = true; bool with_texcoords = true; };
+struct ConeOptions { float radius = 0.5f; float height = 1.0f; uint32_t segments = 32; bool caps = true; bool with_normals = true; bool with_texcoords = true; };
+struct TorusOptions { float major_radius = 0.5f; float minor_radius = 0.2f; uint32_t major_segments = 48; uint32_t minor_segments = 24; bool with_normals = true; bool with_texcoords = true; };
 
-MeshData makeCube(const CubeOptions& options = {});
-MeshData makePlane(const PlaneOptions& options = {});
-MeshData makeQuad(const QuadOptions& options = {});
-MeshData makeCircle(const CircleOptions& options = {});
-MeshData makeEllipse(const EllipseOptions& options = {});
-MeshData makeSphere(const SphereOptions& options = {});
-MeshData makeCylinder(const CylinderOptions& options = {});
-MeshData makeCone(const ConeOptions& options = {});
-MeshData makeTorus(const TorusOptions& options = {});
+Expected<MeshData, GeometryError> makeTriangle(const TriangleOptions&);
+Expected<MeshData, GeometryError> makeQuad(const QuadOptions&);
+Expected<MeshData, GeometryError> makeCube(const CubeOptions&);
+Expected<MeshData, GeometryError> makePlane(const PlaneOptions&);
+Expected<MeshData, GeometryError> makeCircle(const CircleOptions&);
+Expected<MeshData, GeometryError> makeEllipse(const EllipseOptions&);
+Expected<MeshData, GeometryError> makeSphere(const SphereOptions&);
+Expected<MeshData, GeometryError> makeCylinder(const CylinderOptions&);
+Expected<MeshData, GeometryError> makeCone(const ConeOptions&);
+Expected<MeshData, GeometryError> makeTorus(const TorusOptions&);
 
 enum class PrimitiveType : uint8_t {
     Triangle, Quad, Cube, Plane, Circle, Ellipse, Sphere, Cylinder, Cone, Torus,
 };
 
-struct PrimitiveOptions {
-    PrimitiveType type = PrimitiveType::Cube;
-    float width = 1.0f;
-    float depth = 1.0f;
-    float radius = 0.5f;
-    float radius_x = 0.5f;
-    float radius_z = 0.5f;
-    float height = 1.0f;
-    float major_radius = 0.5f;
-    float minor_radius = 0.2f;
-    uint32_t segments = 32;
-    uint32_t rings = 16;
-    uint32_t major_segments = 48;
-    uint32_t minor_segments = 24;
-    uint32_t segments_x = 1;
-    uint32_t segments_z = 1;
-    bool caps = true;
-    bool with_normals = true;
-    bool with_texcoords = true;
-};
+using PrimitiveSpec = std::variant<TriangleOptions, QuadOptions, CubeOptions,
+                                   PlaneOptions, CircleOptions, EllipseOptions,
+                                   SphereOptions, CylinderOptions, ConeOptions,
+                                   TorusOptions>;
 
-MeshData makePrimitive(const PrimitiveOptions& options);
-MeshData makePrimitive(PrimitiveType type);
-Expected<MeshData, Error> tryMakePrimitive(const PrimitiveOptions& options);
-Expected<MeshData, Error> tryMakePrimitive(PrimitiveType type);
+PrimitiveType primitiveType(const PrimitiveSpec& spec);
+Expected<MeshData, GeometryError> makePrimitive(const PrimitiveSpec& spec);
 
 } // namespace loom::geometry
 ```
 
 **契约**：
 
-- `triangle()` 等价于 `mesh_data::fromPositions({...})`，顶点布局与 `createMesh` 兼容。
-- `cube()` 使用逐面法线（24 顶点），不是共享顶点平滑法线。
-- `makePrimitive` 按 `PrimitiveType` 统一分发到上述构造器；`Cube` 使用 `makeCube`，默认带 UV；类型无关选项会被忽略。
-- `makePlane` / `makeCircle` / `makeSphere` / `makeCylinder` / `makeCone` 默认输出 `position(0)` / `normal(1)` / `texcoord(2)` 布局，带索引；`with_normals` / `with_texcoords` 可按需裁剪属性。
-- 选项结构体可扩展；半径/尺寸/分段非法时返回空 `MeshData`（`layout.attributes` 为空）。
+- 所有 `make*` 统一返回 `Expected<MeshData, GeometryError>`；非法字段返回具体 `GeometryErrorCode` 与字段名消息。
+- `makeTriangle` / `makeCube` 等必须显式传入 options；不再提供无 options 的 `triangle()` / `cube()` 或 `tryMake*` 双轨入口。
+- `makePrimitive` 通过 `std::visit` 对 `PrimitiveSpec` 单次分发；`primitiveType(spec)` 返回 variant 对应的 `PrimitiveType`。
+- `QuadOptions` 独立于 `PlaneOptions`，没有 segments；`makeQuad` 恒为 4 顶点、6 索引的单格。
+- 各图元默认输出 `position(0)` / `normal(1)` / `texcoord(2)` 布局，带索引；`with_normals` / `with_texcoords` 可按需裁剪属性。
 - `builtin::` 命名空间只提供示例/测试友好的基础几何，不替代完整资源导入；复杂资产仍走 `loom-importer`。
 
 ### 1.7 `importObj`
@@ -415,8 +403,10 @@ Expected<TextureImage, Error> importTexture(const std::string& path);
 
 **契约**：
 
+- 统一入口：优先按内容 magic 检测 KTX，命中时内部转交 `importKTX`；普通图片（PNG/JPEG/BMP/TGA/PPM 等）由 stb_image 解码。调用方不需要区分 `importTexture` / `importKTX`。
 - 文件不存在或无法打开时返回 `TextureFileNotFound`；解码失败返回 `TextureImportFailed`。
-- 输出固定为 `RGBA8_SRGB`、`mip_levels = 1`、`array_layers = 1`；`pixels` 紧排布，大小为 `width * height * 4`。
+- 普通图片输出固定为 `RGBA8_SRGB`、`mip_levels = 1`、`array_layers = 1`；`pixels` 紧排布，大小为 `width * height * 4`。
+- KTX 输入保留其 `RGBA8_UNORM` / `RGBA8_SRGB`、`mip_levels` 与 `array_layers`，每个数组层按 `width * height * 4` 紧排布。`importKTX` 仍作为底层入口保留。
 - 结果可直接传给 `Renderer::createTexture(desc, pixels)`，不涉及 GPU 资源所有权。
 
 ### 1.10 `importSkinnedGLTF`
@@ -542,6 +532,37 @@ Expected<GltfSceneGraphData, Error> importGltfSceneGraph(
 - `meshes` 每个元素保存一个 glTF mesh 的局部空间 `MeshData`（position/normal/texcoord）与 primitive 区间；节点通过 `GltfNode::mesh` 引用。
 - 调用方递归计算世界变换：`world = parent_world * local_transform`；动画节点变换由调用方叠加。
 - 文件不存在返回 `MeshFileNotFound`；解析失败、非三角 primitive 或空几何返回 `MeshImportFailed` / `NotImplemented`。
+
+### 1.13 统一导入 facade
+
+```
+namespace loom {
+
+enum class ImportFormat : uint8_t {
+    Unknown, Obj, Gltf, Glb, Png, Jpeg, Bmp, Tga, Ppm, Ktx,
+};
+
+ImportFormat detectImportFormat(std::string_view path);
+
+struct MeshImportOptions {
+    bool triangulate = true;
+    bool import_texcoords = false;
+    bool apply_node_transforms = true;
+};
+
+Expected<MeshData, ImportError> importMesh(
+    std::string_view path, const MeshImportOptions& options = {});
+
+} // namespace loom
+```
+
+**契约**：
+
+- `detectImportFormat` 优先读取内容 magic：GLB `glTF`、KTX `«KTX 11»` / `«KTX 20»`、PNG、JPEG、BMP、TGA（footer / header）、PPM（`P1`–`P6`），以及文本 glTF JSON 启发式（`"asset"` + `"version"`）。
+- 内容无法判定时回退到大小写不敏感的扩展名（`.obj`、`.gltf`、`.glb`、`.png`、`.jpg` / `.jpeg`、`.bmp`、`.tga`、`.ppm`、`.ktx` / `.ktx2` 等）；都无法判定返回 `Unknown`。
+- magic 与扩展名冲突时以 magic 为准，例如把 GLB 内容改名为 `.png` 仍识别为 `Glb`，`importMesh` 仍按 GLB 导入。
+- `importMesh` 只分发 OBJ / glTF / GLB，并把 `MeshImportOptions` 映射到 `ObjImportOptions` / `GltfImportOptions`：`triangulate` 仅影响 OBJ；`import_texcoords` 与 `apply_node_transforms` 映射到 glTF。非网格格式返回 `Unsupported`，文件不存在返回 `FileNotFound`。
+- 高级能力继续使用明确入口：`importGltfScene` / `importGltfSceneGraph` / `importSkinnedGLTF`。规范化别名 `importGltf` / `importSkinnedGltf` 与原名并存。
 
 ------
 
@@ -1995,7 +2016,7 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `BoundingBox::fromPositions` 计算 min/max                 | §1.3 | 同上                                       | `BoundingBoxFromPositionsComputesMinMax` |
 | `transformBounds` 变换后重新计算 AABB                     | §1.3 | 同上                                       | `BoundingBoxTransformRecomputesAabb`  |
 | `transformBounds` 对空盒返回空盒                          | §1.3 | 同上                                       | `BoundingBoxTransformEmptyStaysEmpty` |
-| `geometry::triangle` 等价于 `fromPositions`        | §1.6 | `test/contract/BuiltinMeshesContract.h`  | `TriangleEquivalentToFromPositions`   |
+| `geometry::makeTriangle` 返回 `Expected` 且默认带法线/UV | §1.6 | `test/contract/BuiltinMeshesContract.h`  | `TriangleDefaultsToNormalsAndTexcoords`   |
 | `importObj` 缺文件返回 `MeshFileNotFound`                 | §1.7 | `test/contract/MeshImporterContract.h`    | `MissingFileReturnsNotFound`          |
 | `importObj` 三角化四边形                                  | §1.7 | 同上                                       | `ImportsTriangulatedQuad`             |
 | `importObj` 关闭三角化时拒绝多边形                        | §1.7 | 同上                                       | `RejectsPolygonsWhenTriangulationDisabled` |
@@ -2012,16 +2033,24 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `importGltfScene` 导入材质、纹理、sampler 与 tangent | §1.11 | 同上 | `ImportsMaterialTexturesAndTangents` |
 | `importGltfSceneGraph` 缺文件返回 `MeshFileNotFound` | §1.12 | `test/contract/GltfSceneGraphImporterContract.h` | `MissingFileReturnsNotFound` |
 | `importGltfSceneGraph` 保留节点层级与局部变换 | §1.12 | 同上 | `PreservesNodeHierarchyAndLocalTransforms` |
-| `importTexture` 输出 RGBA8 与正确尺寸                     | §1.8 | 同上                                       | `ImportsPpmAsRgba8`                   |
-| `geometry::cube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
+| `detectImportFormat` 识别 OBJ / GLB / PNG / KTX / PPM / 大写扩展名 / 未知 | §1.13 | `test/contract/ImportDispatcherContract.h` | `DetectsObjFromExtension` / `DetectsGlbFromMagic` / `DetectsPngFromMagic` / `DetectsKtxFromMagic` / `DetectsPpmFromMagic` / `DetectsUppercaseExtension` / `DetectsUnknownFormat` |
+| `detectImportFormat` 使用文本 glTF JSON 启发式 | §1.13 | 同上 | `DetectsGltfJsonFromContent` |
+| `importMesh` 分发 OBJ / GLB 并映射选项 | §1.13 | 同上 | `ImportsObjMesh` / `ImportsGlbMesh` / `MapsMeshOptions` |
+| `detectImportFormat` / `importMesh` 在扩展名与 magic 冲突时以 magic 为准 | §1.13 | 同上 | `MagicOverridesExtension` |
+| `importMesh` 拒绝非网格格式与缺文件 | §1.13 | 同上 | `ImportMeshRejectsNonMeshFormat` / `ImportMeshMissingFileReturnsNotFound` |
+| `importTexture` 自动分发 KTX | §1.9 / §1.13 | 同上 | `ImportTextureDispatchesKtx` / `ImportTextureUsesMagicForKtx` |
+| `importTexture` 输出 RGBA8 与正确尺寸                     | §1.9 | `test/contract/ImageImporterContract.h`   | `ImportsPpmAsRgba8`                   |
+| `geometry::makeCube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
 | `geometry::makePlane` 网格与 UV | §1.6 | `test/contract/BuiltinMeshesContract.h` | `PlaneHasGridAndTexcoords` |
 | `geometry::makeCircle` 扇形拓扑 | §1.6 | 同上 | `CircleHasFanTopology` |
 | `geometry::makeSphere` 拓扑与包围盒 | §1.6 | 同上 | `SphereHasExpectedTopology` |
 | `geometry::makeCylinder` / `makeCone` 校验 | §1.6 | 同上 | `CylinderAndConeValidate` |
-| `geometry` 非法选项返回空 | §1.6 | 同上 | `InvalidOptionsReturnEmptyMesh` |
-| `geometry::makePrimitive` 统一创建 cube/circle | §1.6 | 同上 | `UnifiedFactoryCreatesCubeAndCircle` |
-| `geometry::makePrimitive` 统一创建 sphere/cylinder/cone | §1.6 | 同上 | `UnifiedFactoryCreatesSphereCylinderAndCone` |
-| `geometry::makePrimitive` 拒绝未知类型 | §1.6 | 同上 | `UnifiedFactoryRejectsUnknownType` |
+| `geometry` 非法选项返回字段级 `GeometryError` | §1.6 | 同上 | `InvalidOptionsReturnFieldSpecificErrors` |
+| `geometry::PrimitiveSpec` / `primitiveType` 映射 | §1.6 | 同上 | `PrimitiveTypeMatchesVariantAlternative` |
+| `geometry::makePrimitive` 分发 variant | §1.6 | 同上 | `UnifiedFactoryDispatchesVariant` |
+| `geometry::makePrimitive` 报告非法字段 | §1.6 | 同上 | `UnifiedFactoryReportsInvalidFields` |
+| `geometry::makeQuad` 恒为单格 | §1.6 | 同上 | `QuadIsExactlyOneCell` |
+| `geometry::makeTorus` 拓扑与包围盒 | §1.6 | 同上 | `TorusHasExpectedTopologyAndBounds` |
 | `Camera::setPerspective` 设置投影矩阵                     | §4.2 | `test/contract/CameraContract.h`           | `CameraPerspectiveSetsProjection`     |
 | `Camera::lookAt` 设置视图与位置                           | §4.2 | 同上                                       | `CameraLookAtSetsViewAndPosition`     |
 | `Camera::viewProjection` 等于 `projection * view`          | §4.2 | 同上                                       | `ViewProjectionCombinesMatrices`      |
@@ -2126,7 +2155,7 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `RenderGraph::clear()` / `addPass` / `execute` / `exportDot` | §7.2           |
 | `MaterialDesc`                                               | §2.1           |
 | `MeshData` / `VertexLayout` / `mesh_data::fromPositions` / `fromInterleaved` | §1             |
-| `geometry::triangle()` / `cube()`                     | §1.6           |
+| `geometry::makeTriangle()` / `makeCube()` / `makePrimitive(PrimitiveSpec)` | §1.6           |
 | `FrameContext::elapsedTime()` / `timelineValue()` / `swapchainImageIndex()` | §4.4           |
 | `Profile::Simple()` / `PresentPolicy` / `SubmitPolicy`       | §8 + §9        |
 

@@ -33,22 +33,26 @@ int main(int argc, char** argv) {
     CLI11_PARSE(app, argc, argv);
 
     using loom::samples::FontAtlas;
+    using loom::samples::FontAtlasOptions;
     using loom::samples::TextLayoutOptions;
     using loom::samples::TextLine;
     using loom::samples::TextRenderer;
+    using loom::samples::TextRendererOptions;
     using loom::samples::TextStyle;
 
     FontAtlas atlas;
-    std::string error;
-    const std::vector<int> sizes = {20, 28};
-    if (!atlas.load(font_path, std::span<const int>(sizes),
-                    "GPU Stats FPS GPU ms Frame Draws Instances Pipelines "
-                    "Capture CSV on off export cull scene_hud forward "
-                    "work text E 0123456789",
-                    error)) {
-        std::fprintf(stderr, "%s\n", error.c_str());
+    FontAtlasOptions atlas_options;
+    atlas_options.sizes = {20, 28};
+    atlas_options.sample_text =
+        "GPU Stats FPS GPU ms Frame Draws Instances Pipelines "
+        "Capture CSV on off export cull scene_hud forward "
+        "work text E 0123456789";
+    auto atlas_result = FontAtlas::load(font_path, atlas_options);
+    if (!atlas_result) {
+        std::fprintf(stderr, "%s\n", atlas_result.error().message.c_str());
         return 1;
     }
+    atlas = std::move(*atlas_result);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
         .title = "Loom: GPU Stats",
@@ -73,14 +77,17 @@ int main(int argc, char** argv) {
     auto renderer = std::move(*renderer_result);
 
     TextRenderer text_renderer;
-    if (!text_renderer.initialize(renderer, atlas, LOOM_TEXT_SHADER_DIR,
-                                  error)) {
-        std::fprintf(stderr, "TextRenderer::initialize failed: %s\n",
-                     error.c_str());
+    TextRendererOptions text_options;
+    text_options.shader_dir = LOOM_TEXT_SHADER_DIR;
+    auto text_result = TextRenderer::create(renderer, atlas, text_options);
+    if (!text_result) {
+        std::fprintf(stderr, "TextRenderer::create failed: %s\n",
+                     text_result.error().message.c_str());
         return 1;
     }
+    text_renderer = std::move(*text_result);
 
-    auto mesh_result = renderer.createMesh(loom::geometry::cube());
+    auto mesh_result = renderer.createMesh(*loom::geometry::makeCube(loom::geometry::CubeOptions{}));
     if (!mesh_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      mesh_result.error().message.c_str());
@@ -296,10 +303,12 @@ int main(int argc, char** argv) {
             layout.background = true;
             layout.background_color = glm::vec4(0.03f, 0.04f, 0.06f, 0.78f);
             layout.padding = 14.0f;
-            if (!text_renderer.update(renderer, lines, window.width(),
-                                      window.height(), error, layout)) {
+            if (auto updated = text_renderer.update(
+                    renderer, atlas, lines, window.width(),
+                    window.height(), layout);
+                !updated) {
                 std::fprintf(stderr, "TextRenderer::update failed: %s\n",
-                             error.c_str());
+                             updated.error().message.c_str());
                 return false;
             }
 

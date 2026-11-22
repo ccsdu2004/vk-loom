@@ -265,9 +265,9 @@ bool setupCustom(loom::Renderer& renderer, const SampleOptions& options,
 bool setupArray(loom::Renderer& renderer, const SampleOptions& options,
                 ModeResources& target) {
     const std::string path = texturePathFor(Mode::Array, options);
-    auto imported = loom::importKTX(path);
+    auto imported = loom::importTexture(path);
     if (!imported) {
-        std::fprintf(stderr, "importKTX failed (%s): %s\n", path.c_str(),
+        std::fprintf(stderr, "importTexture failed (%s): %s\n", path.c_str(),
                      imported.error().message.c_str());
         return false;
     }

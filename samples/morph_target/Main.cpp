@@ -108,14 +108,12 @@ int main(int argc, char** argv) {
     sampler.address_u = loom::AddressMode::Repeat;
     sampler.address_v = loom::AddressMode::Repeat;
 
-    loom::geometry::PrimitiveOptions plane;
-    plane.type = loom::geometry::PrimitiveType::Plane;
-    plane.width = kSize;
-    plane.depth = kSize;
-    plane.segments_x = kSegments;
-    plane.segments_z = kSegments;
-    auto mesh_result = renderer.createMesh(
-        loom::geometry::makePrimitive(plane));
+    auto mesh_result = renderer.createMesh(std::move(
+        *loom::geometry::makePlane(loom::geometry::PlaneOptions{
+            .width = kSize,
+            .depth = kSize,
+            .segments_x = kSegments,
+            .segments_z = kSegments})));
     if (!mesh_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      mesh_result.error().message.c_str());

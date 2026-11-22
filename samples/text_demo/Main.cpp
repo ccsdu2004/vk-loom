@@ -261,11 +261,13 @@ int main(int argc, char** argv) {
     }
 
     using loom::samples::FontAtlas;
+    using loom::samples::FontAtlasOptions;
     using loom::samples::GlyphRenderMode;
     using loom::samples::TextBlock;
     using loom::samples::TextLayoutOptions;
     using loom::samples::TextLine;
     using loom::samples::TextRenderer;
+    using loom::samples::TextRendererOptions;
     using loom::samples::TextStyle;
 
     const std::string layout_title = "Text Layout";
@@ -331,21 +333,34 @@ int main(int argc, char** argv) {
 
     const std::vector<int> sdf_sizes = {36, 48, 96};
 
-    std::string error;
     FontAtlas bitmap_atlas;
-    if (!bitmap_atlas.load(font_path, std::span<const int>(bitmap_sizes),
-                           bitmap_preload, error, GlyphRenderMode::Bitmap,
-                           true)) {
-        std::fprintf(stderr, "%s\n", error.c_str());
+    FontAtlasOptions bitmap_atlas_options;
+    bitmap_atlas_options.sizes = bitmap_sizes;
+    bitmap_atlas_options.sample_text = bitmap_preload;
+    bitmap_atlas_options.render_mode = GlyphRenderMode::Bitmap;
+    bitmap_atlas_options.preload_ascii = true;
+    auto bitmap_atlas_result =
+        FontAtlas::load(font_path, bitmap_atlas_options);
+    if (!bitmap_atlas_result) {
+        std::fprintf(stderr, "%s\n",
+                     bitmap_atlas_result.error().message.c_str());
         return 1;
     }
+    bitmap_atlas = std::move(*bitmap_atlas_result);
 
     FontAtlas sdf_atlas;
-    if (!sdf_atlas.load(font_path, std::span<const int>(sdf_sizes), sdf_text,
-                        error, GlyphRenderMode::Sdf, false)) {
-        std::fprintf(stderr, "%s\n", error.c_str());
+    FontAtlasOptions sdf_atlas_options;
+    sdf_atlas_options.sizes = sdf_sizes;
+    sdf_atlas_options.sample_text = sdf_text;
+    sdf_atlas_options.render_mode = GlyphRenderMode::Sdf;
+    sdf_atlas_options.preload_ascii = false;
+    auto sdf_atlas_result = FontAtlas::load(font_path, sdf_atlas_options);
+    if (!sdf_atlas_result) {
+        std::fprintf(stderr, "%s\n",
+                     sdf_atlas_result.error().message.c_str());
         return 1;
     }
+    sdf_atlas = std::move(*sdf_atlas_result);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
         .title = "Loom: Text Demo",
@@ -378,21 +393,29 @@ int main(int argc, char** argv) {
     }
 
     TextRenderer bitmap_renderer;
-    if (!bitmap_renderer.initialize(renderer, bitmap_atlas,
-                                    LOOM_TEXT_DEMO_SHADER_DIR, error)) {
-        std::fprintf(stderr, "TextRenderer::initialize failed: %s\n",
-                     error.c_str());
+    TextRendererOptions bitmap_renderer_options;
+    bitmap_renderer_options.shader_dir = LOOM_TEXT_DEMO_SHADER_DIR;
+    auto bitmap_renderer_result =
+        TextRenderer::create(renderer, bitmap_atlas, bitmap_renderer_options);
+    if (!bitmap_renderer_result) {
+        std::fprintf(stderr, "TextRenderer::create failed: %s\n",
+                     bitmap_renderer_result.error().message.c_str());
         return 1;
     }
+    bitmap_renderer = std::move(*bitmap_renderer_result);
 
     TextRenderer sdf_renderer;
-    if (!sdf_renderer.initialize(renderer, sdf_atlas,
-                                 LOOM_TEXT_DEMO_SHADER_DIR, error,
-                                 "text_sdf.frag.spv")) {
-        std::fprintf(stderr, "TextRenderer::initialize (SDF) failed: %s\n",
-                     error.c_str());
+    TextRendererOptions sdf_renderer_options;
+    sdf_renderer_options.shader_dir = LOOM_TEXT_DEMO_SHADER_DIR;
+    sdf_renderer_options.fragment_shader = "text_sdf.frag.spv";
+    auto sdf_renderer_result =
+        TextRenderer::create(renderer, sdf_atlas, sdf_renderer_options);
+    if (!sdf_renderer_result) {
+        std::fprintf(stderr, "TextRenderer::create (SDF) failed: %s\n",
+                     sdf_renderer_result.error().message.c_str());
         return 1;
     }
+    sdf_renderer = std::move(*sdf_renderer_result);
 
     loom::TextureDesc atlas_desc;
     atlas_desc.format = loom::TextureFormat::R8_UNORM;
@@ -467,7 +490,7 @@ int main(int argc, char** argv) {
     }
     auto cube_material = std::move(*cube_material_result);
 
-    auto cube_mesh_result = renderer.createMesh(loom::geometry::cube());
+    auto cube_mesh_result = renderer.createMesh(*loom::geometry::makeCube(loom::geometry::CubeOptions{}));
     auto billboard_mesh_result = renderer.createMesh(
         buildTextMesh(bitmap_atlas, billboard_text, 64, 0.012f));
     auto left_mesh_result = renderer.createMesh(
@@ -537,12 +560,13 @@ int main(int argc, char** argv) {
                         {"Frame " + std::to_string(context.frameIndex()),
                          TextStyle{24, glm::vec4(0.62f, 0.68f, 0.78f, 1.0f),
                                    false, false, false, false}});
-                    if (!bitmap_renderer.update(renderer, frame_lines,
-                                                window.width(),
-                                                window.height(), error)) {
+                    if (auto updated = bitmap_renderer.update(
+                            renderer, bitmap_atlas, frame_lines,
+                            window.width(), window.height());
+                        !updated) {
                         std::fprintf(stderr,
                                      "TextRenderer::update failed: %s\n",
-                                     error.c_str());
+                                     updated.error().message.c_str());
                         return false;
                     }
                     break;
@@ -622,13 +646,14 @@ int main(int argc, char** argv) {
                         glm::vec4(0.6f, 0.66f, 0.76f, 1.0f),
                         footer_layout));
 
-                    if (!bitmap_renderer.updateBlocks(
-                            renderer, blocks, window.width(),
-                            window.height(), error)) {
+                    if (auto updated = bitmap_renderer.updateBlocks(
+                            renderer, bitmap_atlas, blocks, window.width(),
+                            window.height());
+                        !updated) {
                         std::fprintf(
                             stderr,
                             "TextRenderer::updateBlocks failed: %s\n",
-                            error.c_str());
+                            updated.error().message.c_str());
                         return false;
                     }
                     break;
@@ -648,13 +673,14 @@ int main(int argc, char** argv) {
                          TextStyle{36,
                                    glm::vec4(0.8f, 0.84f, 0.92f, 1.0f)}},
                     };
-                    if (!sdf_renderer.update(renderer, sdf_lines,
-                                             window.width(),
-                                             window.height(), error)) {
+                    if (auto updated = sdf_renderer.update(
+                            renderer, sdf_atlas, sdf_lines, window.width(),
+                            window.height());
+                        !updated) {
                         std::fprintf(stderr,
                                      "TextRenderer::update (SDF) failed: "
                                      "%s\n",
-                                     error.c_str());
+                                     updated.error().message.c_str());
                         return false;
                     }
                     break;

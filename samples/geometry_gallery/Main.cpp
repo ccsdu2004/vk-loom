@@ -145,11 +145,12 @@ int main(int argc, char** argv) {
     if (!ground_material) {
         return 1;
     }
-    auto ground_mesh_result =
-        renderer.createMesh(loom::geometry::makePlane(
-            loom::geometry::PlaneOptions{
-                .width = 24.0f, .depth = 24.0f, .segments_x = 4,
-                .segments_z = 4}));
+    auto ground_mesh_result = renderer.createMesh(std::move(
+        *loom::geometry::makePlane(loom::geometry::PlaneOptions{
+            .width = 24.0f,
+            .depth = 24.0f,
+            .segments_x = 4,
+            .segments_z = 4})));
     if (!ground_mesh_result) {
         std::fprintf(stderr, "createMesh (ground) failed: %s\n",
                      ground_mesh_result.error().message.c_str());
@@ -191,71 +192,69 @@ int main(int argc, char** argv) {
         return true;
     };
 
-    using loom::geometry::PrimitiveOptions;
-    using loom::geometry::PrimitiveType;
+    using loom::geometry::PrimitiveSpec;
 
-    PrimitiveOptions quad;
-    quad.type = PrimitiveType::Plane;
-    quad.width = 1.6f;
-    quad.depth = 1.6f;
-    if (!add_item(loom::geometry::makePrimitive(quad),
-                  glm::vec3(-4.0f, 1.0f, 0.0f), glm::vec3(1.0f),
-                  glm::rotate(glm::mat4(1.0f), 1.5707963f,
-                              glm::vec3(1.0f, 0.0f, 0.0f)),
-                  0.35f, 0)) {
+    const auto add_primitive =
+        [&](const PrimitiveSpec& spec, glm::vec3 position, glm::vec3 scale,
+            glm::mat4 rotation, float spin, size_t color_index) {
+            auto mesh = loom::geometry::makePrimitive(spec);
+            if (!mesh) {
+                std::fprintf(stderr, "makePrimitive failed: %s\n",
+                             mesh.error().message.c_str());
+                return false;
+            }
+            return add_item(std::move(*mesh), position, std::move(scale),
+                            std::move(rotation), spin, color_index);
+        };
+
+    if (!add_primitive(
+            PrimitiveSpec{loom::geometry::PlaneOptions{
+                .width = 1.6f, .depth = 1.6f}},
+            glm::vec3(-4.0f, 1.0f, 0.0f), glm::vec3(1.0f),
+            glm::rotate(glm::mat4(1.0f), 1.5707963f,
+                        glm::vec3(1.0f, 0.0f, 0.0f)),
+            0.35f, 0)) {
         return 1;
     }
 
-    PrimitiveOptions cube;
-    cube.type = PrimitiveType::Cube;
-    if (!add_item(loom::geometry::makePrimitive(cube),
-                  glm::vec3(-2.4f, 1.0f, 0.0f), glm::vec3(1.5f),
-                  glm::mat4(1.0f), -0.30f, 1)) {
+    if (!add_primitive(
+            PrimitiveSpec{loom::geometry::CubeOptions{}},
+            glm::vec3(-2.4f, 1.0f, 0.0f), glm::vec3(1.5f),
+            glm::mat4(1.0f), -0.30f, 1)) {
         return 1;
     }
 
-    PrimitiveOptions circle;
-    circle.type = PrimitiveType::Circle;
-    circle.radius = 0.9f;
-    circle.segments = 48;
-    if (!add_item(loom::geometry::makePrimitive(circle),
-                  glm::vec3(-0.8f, 1.2f, 0.0f), glm::vec3(1.0f),
-                  glm::rotate(glm::mat4(1.0f), 1.5707963f,
-                              glm::vec3(1.0f, 0.0f, 0.0f)),
-                  0.28f, 2)) {
+    if (!add_primitive(
+            PrimitiveSpec{loom::geometry::CircleOptions{
+                .radius = 0.9f, .segments = 48}},
+            glm::vec3(-0.8f, 1.2f, 0.0f), glm::vec3(1.0f),
+            glm::rotate(glm::mat4(1.0f), 1.5707963f,
+                        glm::vec3(1.0f, 0.0f, 0.0f)),
+            0.28f, 2)) {
         return 1;
     }
 
-    PrimitiveOptions sphere;
-    sphere.type = PrimitiveType::Sphere;
-    sphere.radius = 0.9f;
-    sphere.segments = 40;
-    sphere.rings = 20;
-    if (!add_item(loom::geometry::makePrimitive(sphere),
-                  glm::vec3(0.8f, 1.0f, 0.0f), glm::vec3(1.0f),
-                  glm::mat4(1.0f), 0.32f, 3)) {
+    if (!add_primitive(
+            PrimitiveSpec{loom::geometry::SphereOptions{
+                .radius = 0.9f, .segments = 40, .rings = 20}},
+            glm::vec3(0.8f, 1.0f, 0.0f), glm::vec3(1.0f),
+            glm::mat4(1.0f), 0.32f, 3)) {
         return 1;
     }
 
-    PrimitiveOptions cylinder;
-    cylinder.type = PrimitiveType::Cylinder;
-    cylinder.radius = 0.7f;
-    cylinder.height = 1.7f;
-    cylinder.segments = 40;
-    if (!add_item(loom::geometry::makePrimitive(cylinder),
-                  glm::vec3(2.4f, 0.95f, 0.0f), glm::vec3(1.0f),
-                  glm::mat4(1.0f), -0.26f, 4)) {
+    if (!add_primitive(
+            PrimitiveSpec{loom::geometry::CylinderOptions{
+                .radius = 0.7f, .height = 1.7f, .segments = 40}},
+            glm::vec3(2.4f, 0.95f, 0.0f), glm::vec3(1.0f),
+            glm::mat4(1.0f), -0.26f, 4)) {
         return 1;
     }
 
-    PrimitiveOptions cone;
-    cone.type = PrimitiveType::Cone;
-    cone.radius = 0.8f;
-    cone.height = 1.8f;
-    cone.segments = 40;
-    if (!add_item(loom::geometry::makePrimitive(cone),
-                  glm::vec3(4.0f, 1.0f, 0.0f), glm::vec3(1.0f),
-                  glm::mat4(1.0f), 0.30f, 5)) {
+    if (!add_primitive(
+            PrimitiveSpec{loom::geometry::ConeOptions{
+                .radius = 0.8f, .height = 1.8f, .segments = 40}},
+            glm::vec3(4.0f, 1.0f, 0.0f), glm::vec3(1.0f),
+            glm::mat4(1.0f), 0.30f, 5)) {
         return 1;
     }
 

@@ -280,13 +280,11 @@ int main(int argc, char** argv) {
 
     std::array<LodLevel, 3> levels;
     for (size_t i = 0; i < levels.size(); ++i) {
-        loom::geometry::PrimitiveOptions sphere;
-        sphere.type = loom::geometry::PrimitiveType::Sphere;
-        sphere.radius = 0.75f;
-        sphere.segments = lod_resolution[i][0];
-        sphere.rings = lod_resolution[i][1];
-        auto mesh = renderer.createMesh(
-            loom::geometry::makePrimitive(sphere));
+        auto mesh = renderer.createMesh(std::move(
+            *loom::geometry::makeSphere(loom::geometry::SphereOptions{
+                .radius = 0.75f,
+                .segments = lod_resolution[i][0],
+                .rings = lod_resolution[i][1]})));
         if (!mesh) {
             std::fprintf(stderr, "createMesh failed: %s\n",
                          mesh.error().message.c_str());
@@ -295,12 +293,9 @@ int main(int argc, char** argv) {
         levels[i].mesh = std::move(*mesh);
     }
 
-    loom::geometry::PrimitiveOptions ground;
-    ground.type = loom::geometry::PrimitiveType::Plane;
-    ground.width = 24.0f;
-    ground.depth = 24.0f;
-    auto ground_result = renderer.createMesh(
-        loom::geometry::makePrimitive(ground));
+    auto ground_result = renderer.createMesh(std::move(
+        *loom::geometry::makePlane(loom::geometry::PlaneOptions{
+            .width = 24.0f, .depth = 24.0f})));
     if (!ground_result) {
         std::fprintf(stderr, "createMesh (ground) failed: %s\n",
                      ground_result.error().message.c_str());

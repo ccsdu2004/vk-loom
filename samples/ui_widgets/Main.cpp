@@ -48,15 +48,17 @@ int main(int argc, char** argv) {
     CLI11_PARSE(app, argc, argv);
 
     loom::text::FontAtlas atlas;
-    std::string error;
-    const std::vector<int> sizes = {14, 16, 18, 24, 32};
-    if (!atlas.load(font_path, std::span<const int>(sizes),
-                    "Loom UI Widgets Layout Labels Pictures Grid Row Column "
-                    "Theme Style Panel Card Hover Focus",
-                    error)) {
-        std::fprintf(stderr, "%s\n", error.c_str());
+    loom::text::FontAtlasOptions atlas_options;
+    atlas_options.sizes = {14, 16, 18, 24, 32};
+    atlas_options.sample_text =
+        "Loom UI Widgets Layout Labels Pictures Grid Row Column "
+        "Theme Style Panel Card Hover Focus";
+    auto atlas_result = loom::text::FontAtlas::load(font_path, atlas_options);
+    if (!atlas_result) {
+        std::fprintf(stderr, "%s\n", atlas_result.error().message.c_str());
         return 1;
     }
+    atlas = std::move(*atlas_result);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
         .title = "Loom: UI Widgets",
@@ -134,6 +136,7 @@ int main(int argc, char** argv) {
     ui_manager.setResourceRegistry(&ui.textures());
     ui_manager.setTextRenderer(&ui_text);
     loom::ui::UiTheme theme;
+    std::string error;
     if (theme.loadFile(std::string(LOOM_DATA_DIR) + "/ui/theme.xml", error)) {
         theme.apply(ui_manager);
     } else {

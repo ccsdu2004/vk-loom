@@ -129,8 +129,8 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto cube_result =
-        renderer.createMesh(loom::geometry::makeCube());
+    auto cube_result = renderer.createMesh(std::move(
+        *loom::geometry::makeCube(loom::geometry::CubeOptions{})));
     if (!cube_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      cube_result.error().message.c_str());

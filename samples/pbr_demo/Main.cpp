@@ -225,7 +225,7 @@ int main(int argc, char** argv) {
     }
     auto sphere = std::move(*sphere_result);
 
-    auto cube_result = renderer.createMesh(loom::geometry::cube());
+    auto cube_result = renderer.createMesh(*loom::geometry::makeCube(loom::geometry::CubeOptions{}));
     if (!cube_result) {
         std::fprintf(stderr, "createMesh (cube) failed: %s\n",
                      cube_result.error().message.c_str());
@@ -234,7 +234,7 @@ int main(int argc, char** argv) {
     auto cube = std::move(*cube_result);
 
     auto background_mesh_result =
-        renderer.createMesh(loom::geometry::triangle());
+        renderer.createMesh(*loom::geometry::makeTriangle(loom::geometry::TriangleOptions{}));
     if (!background_mesh_result) {
         std::fprintf(stderr, "createMesh (background) failed: %s\n",
                      background_mesh_result.error().message.c_str());

@@ -81,13 +81,9 @@ int main(int argc, char** argv) {
     sampler.address_u = loom::AddressMode::Repeat;
     sampler.address_v = loom::AddressMode::Repeat;
 
-    auto mesh_result = renderer.createMesh(
-        loom::geometry::makePrimitive(
-            loom::geometry::PrimitiveOptions{
-                .type = loom::geometry::PrimitiveType::Cylinder,
-                .radius = 1.0f,
-                .height = 2.4f,
-                .segments = 48}));
+    auto mesh_result = renderer.createMesh(std::move(
+        *loom::geometry::makeCylinder(loom::geometry::CylinderOptions{
+            .radius = 1.0f, .height = 2.4f, .segments = 48})));
     if (!mesh_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      mesh_result.error().message.c_str());

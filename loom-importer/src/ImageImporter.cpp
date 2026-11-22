@@ -1,5 +1,8 @@
 #include <loom/import/Image.h>
 
+#include <loom/import/Import.h>
+#include <loom/import/Ktx.h>
+
 #include <stb_image.h>
 
 #include <fstream>
@@ -10,6 +13,10 @@
 namespace loom {
 
 Expected<TextureImage, ImportError> importTexture(const std::string& path) {
+    if (detectImportFormat(path) == ImportFormat::Ktx) {
+        return importKTX(path);
+    }
+
     std::ifstream file(path, std::ios::binary);
     if (!file) {
         return Error{Error::Code::TextureFileNotFound,

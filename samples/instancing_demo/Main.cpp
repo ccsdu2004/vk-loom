@@ -85,7 +85,8 @@ int main(int argc, char** argv) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    auto cube_mesh_result = renderer.createMesh(loom::geometry::cube());
+    auto cube_mesh_result = renderer.createMesh(std::move(
+        *loom::geometry::makeCube(loom::geometry::CubeOptions{})));
     if (!cube_mesh_result) {
         std::fprintf(stderr, "createMesh(cube) failed: %s\n",
                      cube_mesh_result.error().message.c_str());
@@ -93,14 +94,10 @@ int main(int argc, char** argv) {
     }
     auto cube_mesh = std::move(*cube_mesh_result);
 
-    loom::geometry::PrimitiveOptions quad_options;
-    quad_options.type = loom::geometry::PrimitiveType::Plane;
-    quad_options.width = 1.0f;
-    quad_options.depth = 1.0f;
-    quad_options.with_normals = false;
-    quad_options.with_texcoords = true;
-    auto quad_mesh_result =
-        renderer.createMesh(loom::geometry::makePrimitive(quad_options));
+    auto quad_mesh_result = renderer.createMesh(std::move(
+        *loom::geometry::makePlane(loom::geometry::PlaneOptions{
+            .width = 1.0f, .depth = 1.0f, .with_normals = false,
+            .with_texcoords = true})));
     if (!quad_mesh_result) {
         std::fprintf(stderr, "createMesh(plane) failed: %s\n",
                      quad_mesh_result.error().message.c_str());

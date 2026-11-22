@@ -171,25 +171,17 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    auto ground_mesh_result = renderer.createMesh(
-        loom::geometry::makePrimitive(
-            loom::geometry::PrimitiveOptions{
-                .type = loom::geometry::PrimitiveType::Plane,
-                .width = 24.0f,
-                .depth = 24.0f,
-                .segments_x = 4,
-                .segments_z = 4}));
-    auto cube_mesh_result = renderer.createMesh(
-        loom::geometry::makePrimitive(
-            loom::geometry::PrimitiveOptions{
-                .type = loom::geometry::PrimitiveType::Cube}));
-    loom::geometry::PrimitiveOptions sphere_options;
-    sphere_options.type = loom::geometry::PrimitiveType::Sphere;
-    sphere_options.radius = 0.55f;
-    sphere_options.segments = 32;
-    sphere_options.rings = 16;
-    auto sphere_mesh_result = renderer.createMesh(
-        loom::geometry::makePrimitive(sphere_options));
+    auto ground_mesh_result = renderer.createMesh(std::move(
+        *loom::geometry::makePlane(loom::geometry::PlaneOptions{
+            .width = 24.0f,
+            .depth = 24.0f,
+            .segments_x = 4,
+            .segments_z = 4})));
+    auto cube_mesh_result = renderer.createMesh(std::move(
+        *loom::geometry::makeCube(loom::geometry::CubeOptions{})));
+    auto sphere_mesh_result = renderer.createMesh(std::move(
+        *loom::geometry::makeSphere(loom::geometry::SphereOptions{
+            .radius = 0.55f, .segments = 32, .rings = 16})));
     if (!ground_mesh_result || !cube_mesh_result || !sphere_mesh_result) {
         std::fprintf(stderr, "createMesh failed\n");
         return 1;

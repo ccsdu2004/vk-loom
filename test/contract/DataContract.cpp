@@ -6,6 +6,7 @@
 #include "GltfSceneGraphImporterContract.h"
 #include "GltfSceneImporterContract.h"
 #include "ImageImporterContract.h"
+#include "ImportDispatcherContract.h"
 #include "KtxImporterContract.h"
 #include "MeshDataContract.h"
 #include "MeshImporterContract.h"

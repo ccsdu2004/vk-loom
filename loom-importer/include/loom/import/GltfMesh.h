@@ -16,4 +16,10 @@ namespace loom {
 Expected<MeshData, ImportError> importGLTF(
     const std::string& path, const GltfImportOptions& options = {});
 
+// Canonical-style alias. Lower-level entry point preserved above.
+inline Expected<MeshData, ImportError> importGltf(
+    const std::string& path, const GltfImportOptions& options = {}) {
+    return importGLTF(path, options);
+}
+
 }  // namespace loom

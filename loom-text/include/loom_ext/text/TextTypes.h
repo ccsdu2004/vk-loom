@@ -11,6 +11,30 @@
 
 namespace loom::text {
 
+enum class TextErrorCode : uint8_t {
+    FontFileNotFound,
+    FontInitFailed,
+    EmptySizes,
+    InvalidSize,
+    InvalidAtlasSize,
+    GlyphLoadFailed,
+    UnsupportedGlyphFormat,
+    AtlasFull,
+    TextureCreationFailed,
+    InvalidMaxVertices,
+    ShaderNotFound,
+    MaterialCreationFailed,
+    TextureBindingFailed,
+    BufferCreationFailed,
+    BufferUpdateFailed,
+    TextTooLong,
+};
+
+struct TextError {
+    TextErrorCode code;
+    std::string   message;
+};
+
 struct TextVertex {
     glm::vec2 position;
     glm::vec2 uv;
@@ -74,6 +98,22 @@ enum class GlyphRenderMode {
     Sdf,
 };
 
+struct TextUpdateStats {
+    uint32_t vertex_count = 0;
+    uint32_t draw_ranges = 0;
+    uint32_t missing_glyphs = 0;
+    uint32_t unknown_sizes = 0;
+    uint32_t invalid_utf8 = 0;
+};
+
+struct Utf8DecodeResult {
+    std::vector<uint32_t> codepoints;
+    // Number of malformed byte sequences. Invalid input is replaced with '?'
+    // in `codepoints`, so callers can either inspect the count or the text.
+    uint32_t invalid_sequences = 0;
+};
+
+LOOM_TEXT_API Utf8DecodeResult decodeUtf8Result(std::string_view text);
 LOOM_TEXT_API std::vector<uint32_t> decodeUtf8(std::string_view text);
 
 inline uint64_t glyphKey(int size, uint32_t codepoint) {

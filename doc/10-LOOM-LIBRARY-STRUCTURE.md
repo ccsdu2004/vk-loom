@@ -314,6 +314,8 @@ loom-field
 | `loom-field` | 设计稿（暂不开发） | 场数据读取、映射、色标、等值面、体积、流线、时间步 | `loom`、`loom-importer`、`loom-effex`、`loom-text`、`loom-ui` |
 | 外部游戏层 | 外部 | 物理、音频、网络、脚本、编辑器、业务逻辑 | 应用层自行组合 |
 
+`loom-geometry` 的图元工厂统一返回 `Expected<MeshData, GeometryError>`；`PrimitiveSpec = std::variant<...>` 与 `makePrimitive` 是唯一分发入口，`primitiveType(spec)` 返回对应的 `PrimitiveType`。不再提供 `tryMake*`、扁平 `PrimitiveOptions` 或无 options 的 `triangle()` / `cube()`。
+
 ### 6.1 几何 / 场数据 / 大尺度世界的能力落位
 
 > 本节中“几何”和“场数据”两列是设计边界：`loom-geometry` 已落地基础图元生成，`loom-field` 仍为设计稿；领域几何（导入/选择/测量/标注/剖切）与场数据暂不实现。

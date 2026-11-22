@@ -95,8 +95,22 @@ std::unique_ptr<MaterialHolder> makeTransformStorageMaterialHolder(
 }
 
 std::unique_ptr<MeshHolder> makeMeshHolder(bool indexed) {
-    const loom::MeshData data =
-        indexed ? loom::geometry::cube() : loom::geometry::triangle();
+    loom::MeshData data;
+    if (indexed) {
+        auto cube = loom::geometry::makeCube(loom::geometry::CubeOptions{});
+        if (!cube) {
+            return nullptr;
+        }
+        data = std::move(*cube);
+    } else {
+        const glm::vec3 positions[3] = {
+            {0.0f, -0.5f, 0.0f},
+            {0.5f, 0.5f, 0.0f},
+            {-0.5f, 0.5f, 0.0f},
+        };
+        data = loom::mesh_data::fromPositions(
+            std::span<const glm::vec3>(positions, 3));
+    }
     auto created = loom::detail::ResourceFactory::makeMesh(data);
     if (!created) {
         return nullptr;

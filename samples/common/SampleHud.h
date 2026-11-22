@@ -24,12 +24,26 @@ public:
         test_point_ = std::string(test_point);
 
         std::string preload = title_ + "\n" + test_point_ + "\nFPS";
-        const std::vector<int> sizes = {13, 20};
-        if (!font_.load(std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf",
-                        std::span<const int>(sizes), preload, error)) {
+        FontAtlasOptions atlas_options;
+        atlas_options.sizes = {13, 20};
+        atlas_options.sample_text = preload;
+        auto atlas = FontAtlas::load(
+            std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf", atlas_options);
+        if (!atlas) {
+            error = atlas.error().message;
             return false;
         }
-        return text_.initialize(renderer, font_, shader_dir, error);
+        font_ = std::move(*atlas);
+
+        TextRendererOptions renderer_options;
+        renderer_options.shader_dir = shader_dir;
+        auto text = TextRenderer::create(renderer, font_, renderer_options);
+        if (!text) {
+            error = text.error().message;
+            return false;
+        }
+        text_ = std::move(*text);
+        return true;
     }
 
     bool update(Renderer& renderer, const FrameContext& context,
@@ -62,7 +76,13 @@ public:
         layout.background_color = glm::vec4(0.03f, 0.04f, 0.06f, 0.78f);
         layout.padding = 8.0f;
         layout.line_gap = 4.0f;
-        return text_.update(renderer, lines, width, height, error, layout);
+        auto updated =
+            text_.update(renderer, font_, lines, width, height, layout);
+        if (!updated) {
+            error = updated.error().message;
+            return false;
+        }
+        return true;
     }
 
     void draw(CommandBuffer& command_buffer) const {

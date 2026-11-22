@@ -113,7 +113,7 @@ loom/
 │   └── glfw/                     # vendored GLFW 3.5.1 WIN64 静态库
 ├── include/loom/                 # 公开头文件
 │   ├── Loom.h                    # 聚合头：App / Renderer / RenderGraph / RenderItem / Profile
-│  ├── LoomImport.h             # import 聚合头：Obj / Gltf / Image / Ktx
+│  ├── LoomImport.h             # import 聚合头：Import facade / Obj / Gltf / Image / Ktx
 │   ├── Predef.h                  # 统一前置声明（所有跨模块 class/struct/模板）
 │   ├── Error.h                   # Error / Expected
 │   ├── DeletionQueue.h           # 延迟删除队列
@@ -181,6 +181,8 @@ loom/
 ```
 
 本节只描述 `loom` 核心库内部的目录布局；核心库与 `loom-importer`、`loom-effex`、`loom-scene`、`loom-world`、`loom-geometry`、`loom-field` 等辅助库的拆分原则、依赖矩阵与构建规则见 `10-LOOM-LIBRARY-STRUCTURE.md`。
+
+`loom-geometry` 的图元工厂统一返回 `Expected<MeshData, GeometryError>`，并以 `PrimitiveSpec`（`std::variant`）与 `makePrimitive` 作为唯一分发入口；不再提供 `tryMake*`、扁平 `PrimitiveOptions` 或无 options 的 `triangle()` / `cube()`。
 
 **依赖来源**：`glm` / `stb_image` / `tinyobjloader` / `libktx` 以源码 vendored 在 `third_party/`；GLFW 3.5.1 的 Windows 64-bit 静态库 vendored 在 `third_party/glfw`；VMA 优先使用 Vulkan SDK 的 `Include/vma`，系统找不到时由 CMake FetchContent 拉取；Vulkan 来自使用者安装的 SDK。目标名与版本表见 `third_party/README.md`。
 
