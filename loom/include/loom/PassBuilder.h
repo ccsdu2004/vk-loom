@@ -37,8 +37,16 @@ struct SubpassDesc {
     std::function<void(CommandBuffer&, const FrameParams&)> callback;
 };
 
+// Valid only for the duration of the RenderGraph::addPass() declaration
+// callback. It points at a stack-owned declaration state and cannot be copied,
+// moved or retained.
 class PassBuilder {
 public:
+    PassBuilder(const PassBuilder&) = delete;
+    PassBuilder& operator=(const PassBuilder&) = delete;
+    PassBuilder(PassBuilder&&) = delete;
+    PassBuilder& operator=(PassBuilder&&) = delete;
+
     TextureHandle createTexture(std::string_view name, TextureDesc desc);
     TextureHandle createDepth(std::string_view name, DepthDesc desc);
     BufferHandle  createBuffer(std::string_view name, BufferDesc desc);

@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -265,6 +266,14 @@ loom::RenderGraph makeGraph(CountingSubmitPolicy& policy,
 }
 
 }  // namespace
+
+TEST(PassBuilder, CannotOutliveDeclarationCallback) {
+    static_assert(!std::is_copy_constructible_v<loom::PassBuilder>);
+    static_assert(!std::is_copy_assignable_v<loom::PassBuilder>);
+    static_assert(!std::is_move_constructible_v<loom::PassBuilder>);
+    static_assert(!std::is_move_assignable_v<loom::PassBuilder>);
+    EXPECT_TRUE(true);
+}
 
 TEST(PassBuilder, ApiIsDeclared) {
     static_assert(HasPassBuilderApi<loom::PassBuilder>);

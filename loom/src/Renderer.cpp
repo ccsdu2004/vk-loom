@@ -709,6 +709,16 @@ struct Renderer::Impl {
         profile.lifetime->collectGarbage(resource_manager->deletionQueue(),
                                          completed_retire_value);
 
+        // Drop expired GPU-resource registrations so long-running renderers do
+        // not accumulate one weak entry per mesh/material ever created.
+        gpu_resources.erase(
+            std::remove_if(
+                gpu_resources.begin(), gpu_resources.end(),
+                [](const std::weak_ptr<GpuResourceLifetime>& resource) {
+                    return resource.expired();
+                }),
+            gpu_resources.end());
+
         active_command_buffer.reset();
         frame_command_buffer = VK_NULL_HANDLE;
         frame_state.command_buffer = nullptr;

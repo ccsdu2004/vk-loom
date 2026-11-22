@@ -276,7 +276,8 @@ public:
     Expected<void, Error> setPushConstants(std::span<const std::byte> data);
 
     PipelineHandle pipeline() const noexcept;
-    std::span<const std::byte> pushConstantData() const noexcept;
+    // Returns a deep copy that remains valid after later material mutations.
+    std::vector<std::byte> pushConstantData() const;
 
     // True when `binding` is declared as a uniform buffer in MaterialDesc.
     bool declaresUniform(uint32_t binding) const noexcept;
@@ -288,19 +289,20 @@ public:
     uint32_t samplerCapacity(uint32_t binding) const noexcept;
 
     struct Binding {
-        uint32_t                       binding;
-        ResourceHandle                 resource;
-        std::span<const std::byte>     uniform_data;
-        std::span<const TextureHandle> textures;
-        BufferViewHandle               buffer_view;
-        bool                           input_attachment = false;
-        bool                           storage_image = false;
+        uint32_t                    binding = 0;
+        ResourceHandle              resource;
+        std::vector<std::byte>      uniform_data;
+        std::vector<TextureHandle>  textures;
+        BufferViewHandle            buffer_view;
+        bool                        input_attachment = false;
+        bool                        storage_image = false;
     };
 
-    std::span<const Binding> bindings() const noexcept;
+    // Returns a deep copy that remains valid after later material mutations.
+    std::vector<Binding> bindings() const;
 
     // Backend-facing deep snapshot. Safe to retain after the internal lock is
-    // released, unlike `bindings()` / `pushConstantData()`.
+    // released.
     struct BindingSnapshot {
         uint32_t                 binding = 0;
         ResourceHandle           resource;

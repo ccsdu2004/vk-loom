@@ -11,12 +11,13 @@
 - [ ] `Manual`/`Auto` lifetime 行为相同，`RefCount` 对资源不可达
 - [x] `LifetimeTokenTracker` / `CommandPoolPolicy::pools_` 加锁；新增并发契约测试
 - [ ] `setAllocatorPolicy` 默认 VMA 下永久拒绝，实际不可用
-- [ ] `Material::bindings()/pushConstantData()` 返回锁外 span，易悬垂
-- [ ] `PassBuilder` 可拷贝但指向栈上 state，回调外使用即悬垂
+- [x] `Material::bindings()/pushConstantData()` 改为返回深拷贝（`Binding` 持有 vector），新增稳定性测试
+- [x] `PassBuilder` 禁止拷贝/移动，明确仅在 `addPass` 回调内有效；新增编译期测试
 - [ ] `MeshData` / `builtin::meshes` 失败静默返回空网格，无法区分失败
 - [ ] 外部资源无法入图；单 pass 多 color 只取第一个；`writeSwapchain` 覆盖 `write(texture)`；`setSubpasses` 分支跳过 callback/draws
 - [ ] 纹理传输/回读假定源纹理在 `SHADER_READ_ONLY_OPTIMAL`；对刚作为颜色附件的 graph texture 调用 `readTexture` 会触发 layout 校验错误（`TextureService.cpp`）
-- [ ] 性能：每个资源销毁/回读 `vkDeviceWaitIdle`；`gpu_resources` 弱引用表只增不减；每 bind 堆分配 + 全局互斥
+- [x] `gpu_resources` 弱引用表在 `finalizeFrame` 清理失效项
+- [ ] 性能：剩余资源销毁/回读 `vkDeviceWaitIdle`；每 bind 堆分配 + 全局互斥
 - [ ] 错误吞掉：`RenderGraph::compile()` 返回 bool、`execute()` 返回 void，失败仅 `fprintf` 且仍 present
 
 ### 测试缺口

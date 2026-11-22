@@ -125,8 +125,7 @@ struct Material::Impl {
                     view.resource = entry.textures.empty()
                                         ? entry.texture
                                         : entry.textures.front();
-                    view.textures = std::span<const TextureHandle>(
-                        entry.textures.data(), entry.textures.size());
+                    view.textures = entry.textures;
                     break;
                 case EntryKind::InputAttachment:
                     view.resource = entry.texture;
@@ -136,8 +135,7 @@ struct Material::Impl {
                     view.resource = entry.textures.empty()
                                         ? entry.texture
                                         : entry.textures.front();
-                    view.textures = std::span<const TextureHandle>(
-                        entry.textures.data(), entry.textures.size());
+                    view.textures = entry.textures;
                     view.storage_image = true;
                     break;
                 case EntryKind::Storage:
@@ -147,8 +145,7 @@ struct Material::Impl {
                     view.buffer_view = entry.buffer_view;
                     break;
                 case EntryKind::Uniform:
-                    view.uniform_data = std::span<const std::byte>(
-                        entry.data.data(), entry.data.size());
+                    view.uniform_data = entry.data;
                     break;
             }
             bindings.push_back(view);
@@ -450,13 +447,12 @@ Expected<void, Error> Material::setPushConstants(
     return {};
 }
 
-std::span<const std::byte> Material::pushConstantData() const noexcept {
+std::vector<std::byte> Material::pushConstantData() const {
     if (impl_ == nullptr) {
         return {};
     }
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    return std::span<const std::byte>(impl_->push_constant_data.data(),
-                                      impl_->push_constant_data.size());
+    return impl_->push_constant_data;
 }
 
 bool Material::declaresUniform(uint32_t binding) const noexcept {
@@ -479,12 +475,12 @@ PipelineHandle Material::pipeline() const noexcept {
     return PipelineHandle(borrowed);
 }
 
-std::span<const Material::Binding> Material::bindings() const noexcept {
+std::vector<Material::Binding> Material::bindings() const {
     if (impl_ == nullptr) {
         return {};
     }
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    return std::span<const Binding>(impl_->bindings.data(), impl_->bindings.size());
+    return impl_->bindings;
 }
 
 uint32_t Material::samplerCapacity(uint32_t binding) const noexcept {
