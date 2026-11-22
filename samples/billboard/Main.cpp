@@ -1,6 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -80,14 +80,14 @@ int main(int argc, char** argv) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    loom::builtin::meshes::PrimitiveOptions quad_options;
-    quad_options.type = loom::builtin::meshes::PrimitiveType::Plane;
+    loom::geometry::PrimitiveOptions quad_options;
+    quad_options.type = loom::geometry::PrimitiveType::Plane;
     quad_options.width = 1.0f;
     quad_options.depth = 1.0f;
     quad_options.with_normals = false;
     quad_options.with_texcoords = true;
     auto mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(quad_options));
+        loom::geometry::makePrimitive(quad_options));
     if (!mesh_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      mesh_result.error().message.c_str());

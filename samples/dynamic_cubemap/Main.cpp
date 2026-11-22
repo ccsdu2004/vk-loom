@@ -1,6 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -126,26 +126,26 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    loom::builtin::meshes::PrimitiveOptions sphere_options;
-    sphere_options.type = loom::builtin::meshes::PrimitiveType::Sphere;
+    loom::geometry::PrimitiveOptions sphere_options;
+    sphere_options.type = loom::geometry::PrimitiveType::Sphere;
     sphere_options.radius = 1.3f;
     sphere_options.segments = 48;
     sphere_options.rings = 24;
     sphere_options.with_texcoords = false;
     auto sphere_mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(sphere_options));
-    loom::builtin::meshes::PrimitiveOptions cube_options;
-    cube_options.type = loom::builtin::meshes::PrimitiveType::Cube;
+        loom::geometry::makePrimitive(sphere_options));
+    loom::geometry::PrimitiveOptions cube_options;
+    cube_options.type = loom::geometry::PrimitiveType::Cube;
     cube_options.with_texcoords = true;
     auto cube_mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(cube_options));
-    loom::builtin::meshes::PrimitiveOptions ground_options;
-    ground_options.type = loom::builtin::meshes::PrimitiveType::Plane;
+        loom::geometry::makePrimitive(cube_options));
+    loom::geometry::PrimitiveOptions ground_options;
+    ground_options.type = loom::geometry::PrimitiveType::Plane;
     ground_options.width = 24.0f;
     ground_options.depth = 24.0f;
     ground_options.with_texcoords = true;
     auto ground_mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(ground_options));
+        loom::geometry::makePrimitive(ground_options));
     if (!sphere_mesh_result || !cube_mesh_result || !ground_mesh_result) {
         std::fprintf(stderr, "createMesh failed\n");
         return 1;

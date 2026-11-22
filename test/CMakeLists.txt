@@ -1,5 +1,9 @@
 include(GoogleTest)
 
+if(NOT LOOM_BUILD_GEOMETRY)
+    message(FATAL_ERROR "LOOM_BUILD_TESTS requires LOOM_BUILD_GEOMETRY")
+endif()
+
 # Contract tests may inspect internal headers; keep them out of the public
 # include tree.
 include_directories(${CMAKE_SOURCE_DIR}/loom/src/private)
@@ -29,7 +33,8 @@ endif()
 
 add_executable(loom_core_tests core_main.cpp ${LOOM_CORE_TEST_SOURCES})
 target_link_libraries(
-    loom_core_tests PRIVATE loom::loom loom::importer loom::glfw GTest::gtest)
+    loom_core_tests PRIVATE loom::loom loom::geometry loom::importer loom::glfw
+    GTest::gtest)
 if(LOOM_VULKAN_FOUND)
     target_link_libraries(loom_core_tests PRIVATE Vulkan::Vulkan)
 endif()

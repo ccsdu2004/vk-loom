@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 #include <loom/internal/Buffer.h>
 #include <loom/internal/FrameContextState.h>
 #include <loom/internal/ResourceFactory.h>
@@ -96,7 +96,7 @@ std::unique_ptr<MaterialHolder> makeTransformStorageMaterialHolder(
 
 std::unique_ptr<MeshHolder> makeMeshHolder(bool indexed) {
     const loom::MeshData data =
-        indexed ? loom::builtin::meshes::cube() : loom::builtin::meshes::triangle();
+        indexed ? loom::geometry::cube() : loom::geometry::triangle();
     auto created = loom::detail::ResourceFactory::makeMesh(data);
     if (!created) {
         return nullptr;

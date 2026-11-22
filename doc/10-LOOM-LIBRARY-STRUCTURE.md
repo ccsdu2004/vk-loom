@@ -41,7 +41,7 @@
 ```text
 应用层 / 游戏逻辑 / 几何业务流程 / 场数据业务流程
         │
-        ├── loom-geometry(设计稿) loom-field(设计稿) loom-world
+        ├── loom-geometry loom-field(设计稿) loom-world
         │        │               │               │
         │        └──────┬────────┴──────┬────────┘
         │               │               │
@@ -222,7 +222,7 @@ loom-field
 
 - 核心契约测试只依赖核心；
 - 辅助库测试可以依赖核心与自己的下层辅助库；
-- 核心测试不得为了构造场景而链接 `loom-importer` / `loom-scene` / `loom-geometry`；
+- 核心测试不得为了构造场景而链接 `loom-importer` / `loom-scene`；`loom-geometry` 仅允许测试图元生成与 Renderer 集成测试临时使用。
 - 辅助库必须具备至少一个“从领域数据到 `RenderItem` / 核心资源”的集成测试；
 - `doc_check`、层依赖检查、目标依赖检查纳入 CI。
 
@@ -310,13 +310,13 @@ loom-field
 | `loom-scene` | 已存在（首个切片） | 基于 EnTT 的 ECS 实体/组件、`Parent` 层级、双精度变换、`RenderItem` 提取；LOD/分页后续扩展 | `loom`（EnTT 为第三方） |
 | `loom-world` | 已存在（首个切片） | double 高度场、双线性采样/法线、分块网格与 scene 包装；LOD/分页/碰撞/cube-sphere 后续扩展 | `loom`、`loom-scene`、可选 `loom-effex` / `loom-text` |
 | `loom-manipulator` | 已存在（首个切片） | translate / rotate / scale / universal / uniform-scale 操纵器，射线拾取、轴/平面/环手柄与变换增量 | `loom`、`loom-input`、`loom-scene` |
-| `loom-geometry` | 设计稿（暂不开发） | 几何导入/三角化、拓扑映射、选择、测量、标注、剖切 UI | `loom`、`loom-importer`、`loom-text`、`loom-ui` |
+| `loom-geometry` | 已实现（图元生成子集） | 基础图元生成：triangle / quad / plane / cube / circle / ellipse / sphere / cylinder / cone / torus；导入、拓扑、选择、测量、标注等待扩展 | `loom`、`loom-importer`（未来）、`loom-text`（未来）、`loom-ui`（未来） |
 | `loom-field` | 设计稿（暂不开发） | 场数据读取、映射、色标、等值面、体积、流线、时间步 | `loom`、`loom-importer`、`loom-effex`、`loom-text`、`loom-ui` |
 | 外部游戏层 | 外部 | 物理、音频、网络、脚本、编辑器、业务逻辑 | 应用层自行组合 |
 
 ### 6.1 几何 / 场数据 / 大尺度世界的能力落位
 
-> 本节中“几何”和“场数据”两列是设计稿：用于约束未来边界与核心机制，不代表当前开发计划。`loom-geometry` / `loom-field` 暂不实现；当前只推进 `loom-world` 及通用底座。
+> 本节中“几何”和“场数据”两列是设计边界：`loom-geometry` 已落地基础图元生成，`loom-field` 仍为设计稿；领域几何（导入/选择/测量/标注/剖切）与场数据暂不实现。
 
 | 需求 | 核心提供 | 辅助库实现 |
 | --- | --- | --- |
@@ -372,7 +372,7 @@ ECS 只替代“场景组织”，不替代以下能力：
 | P1* | `loom-animation` | 游戏动画运行时；只做静态模型或导入动画时可后置 |
 | P2 | 外部游戏层 | 物理、音频、网络、脚本、编辑器；不属于 Loom 子库 |
 
-`loom-geometry` / `loom-field` 当前只保留设计稿，不进入 P0/P1 排期，详见 §6.3。
+`loom-geometry` 已提供基础图元生成；`loom-field` 当前只保留设计稿，不进入 P0/P1 排期，详见 §6.3。
 
 **实施顺序**：
 
@@ -389,7 +389,7 @@ ECS 只替代“场景组织”，不替代以下能力：
 
 | 子库 | 状态 | 恢复条件 |
 | --- | --- | --- |
-| `loom-geometry` | 设计稿（暂不开发） | 需要边线/选择/测量/标注/剖切等几何能力时，先补核心 line/point 拓扑、stencil、depth bias、clip plane、ID buffer |
+| `loom-geometry` | 已实现图元生成 | 领域几何能力（边线/选择/测量/标注/剖切）扩展时，先补核心 line/point 拓扑、stencil、depth bias、clip plane、ID buffer |
 | `loom-field` | 设计稿（暂不开发） | 需要场数据/体积/等值面/流线时，先补核心 3D texture、R32F、MRT、动态网格、异步上传 |
 
 ------
@@ -415,7 +415,7 @@ ECS 只替代“场景组织”，不替代以下能力：
 约定：
 
 - `loom-world` 对 `loom-effex` / `loom-text` 的依赖是可选的；不构建这些扩展时，地形仍可渲染基础材质。
-- `loom-geometry` / `loom-field` 行为设计稿，不参与当前构建；矩阵只保留未来边界，恢复开发时必须重新确认依赖。
+- `loom-geometry` 已进入构建；`loom-field` 仍为设计稿，不参与当前构建。恢复 `loom-field` 开发时必须重新确认依赖。
 - `loom-manipulator` 依赖 `loom` / `loom-input` / `loom-scene`；不依赖具体 UI 或渲染扩展。
 - `loom-geometry` 不依赖 `loom-scene`；如果未来需要，必须先在 §7 显式加入并证明不形成环。
 - `loom-field` 不依赖 `loom-scene`；分页/流式由 `loom-field` 自己的数据层或应用层负责。
@@ -524,13 +524,13 @@ loom/
 - 每个库的 `CMakeLists.txt` 位于 `loom-<module>/` 根目录，源码使用相对该目录的路径。
 - 核心目标 `loom` 只链接第三方与平台依赖；不得链接任何辅助库。
 - 辅助库目标以 `loom-<module>` 命名，别名 `loom::<module>`，链接核心和 §7 允许的依赖。
-- 每个辅助库提供独立 CMake 选项，例如 `LOOM_BUILD_IMPORT`、`LOOM_BUILD_SCENE`、`LOOM_BUILD_WORLD`。`loom-geometry` / `loom-field` 处于设计稿阶段，不生成 target、不提供构建选项；恢复开发时再补 `LOOM_BUILD_GEOMETRY` / `LOOM_BUILD_FIELD`。
+- 每个辅助库提供独立 CMake 选项，例如 `LOOM_BUILD_IMPORT`、`LOOM_BUILD_GEOMETRY`、`LOOM_BUILD_SCENE`、`LOOM_BUILD_WORLD`。`loom-field` 仍处于设计稿阶段，不生成 target、不提供构建选项；恢复开发时再补 `LOOM_BUILD_FIELD`。
 - 辅助库的 samples 与 tests 也按模块拆分，避免打开某个领域库时被迫构建其他领域的示例。
 - 安装/导出时，核心与辅助库使用独立 export set；应用可以选择只依赖核心。
 - 依赖检查至少覆盖：
   - 核心源文件/头文件不 include 辅助库；
   - CMake target 图无环；
-  - 核心测试不链接辅助库；
+  - 核心测试不链接辅助库（`loom-geometry` 仅限图元/Renderer 集成测试的显式例外）；
   - `Loom.h` 不 include 辅助库聚合头。
 
 ------

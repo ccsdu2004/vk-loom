@@ -1,6 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -104,14 +104,14 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    loom::builtin::meshes::PrimitiveOptions ground_options;
-    ground_options.type = loom::builtin::meshes::PrimitiveType::Plane;
+    loom::geometry::PrimitiveOptions ground_options;
+    ground_options.type = loom::geometry::PrimitiveType::Plane;
     ground_options.width = 24.0f;
     ground_options.depth = 24.0f;
     ground_options.segments_x = 4;
     ground_options.segments_z = 4;
     auto ground_mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(ground_options));
+        loom::geometry::makePrimitive(ground_options));
     if (!ground_mesh_result) {
         std::fprintf(stderr, "createMesh (ground) failed: %s\n",
                      ground_mesh_result.error().message.c_str());
@@ -119,17 +119,17 @@ int main(int argc, char** argv) {
     }
     auto ground_mesh = std::move(*ground_mesh_result);
 
-    loom::builtin::meshes::PrimitiveOptions cube_options;
-    cube_options.type = loom::builtin::meshes::PrimitiveType::Cube;
+    loom::geometry::PrimitiveOptions cube_options;
+    cube_options.type = loom::geometry::PrimitiveType::Cube;
     auto cube_mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(cube_options));
-    loom::builtin::meshes::PrimitiveOptions sphere_options;
-    sphere_options.type = loom::builtin::meshes::PrimitiveType::Sphere;
+        loom::geometry::makePrimitive(cube_options));
+    loom::geometry::PrimitiveOptions sphere_options;
+    sphere_options.type = loom::geometry::PrimitiveType::Sphere;
     sphere_options.radius = 0.6f;
     sphere_options.segments = 32;
     sphere_options.rings = 16;
     auto sphere_mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(sphere_options));
+        loom::geometry::makePrimitive(sphere_options));
     if (!cube_mesh_result || !sphere_mesh_result) {
         std::fprintf(stderr, "createMesh failed\n");
         return 1;

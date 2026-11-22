@@ -1,6 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 

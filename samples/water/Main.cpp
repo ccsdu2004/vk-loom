@@ -1,6 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -86,8 +86,8 @@ int main(int argc, char** argv) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    loom::builtin::meshes::PrimitiveOptions water_options;
-    water_options.type = loom::builtin::meshes::PrimitiveType::Plane;
+    loom::geometry::PrimitiveOptions water_options;
+    water_options.type = loom::geometry::PrimitiveType::Plane;
     water_options.width = 24.0f;
     water_options.depth = 24.0f;
     water_options.segments_x = 128;
@@ -95,7 +95,7 @@ int main(int argc, char** argv) {
     water_options.with_normals = false;
     water_options.with_texcoords = false;
     auto water_mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(water_options));
+        loom::geometry::makePrimitive(water_options));
     if (!water_mesh_result) {
         std::fprintf(stderr, "createMesh (water) failed: %s\n",
                      water_mesh_result.error().message.c_str());
@@ -103,15 +103,15 @@ int main(int argc, char** argv) {
     }
     auto water_mesh = std::move(*water_mesh_result);
 
-    loom::builtin::meshes::PrimitiveOptions ground_options;
-    ground_options.type = loom::builtin::meshes::PrimitiveType::Plane;
+    loom::geometry::PrimitiveOptions ground_options;
+    ground_options.type = loom::geometry::PrimitiveType::Plane;
     ground_options.width = 26.0f;
     ground_options.depth = 26.0f;
     ground_options.segments_x = 2;
     ground_options.segments_z = 2;
     ground_options.with_texcoords = false;
     auto ground_mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(ground_options));
+        loom::geometry::makePrimitive(ground_options));
     if (!ground_mesh_result) {
         std::fprintf(stderr, "createMesh (ground) failed: %s\n",
                      ground_mesh_result.error().message.c_str());
@@ -119,11 +119,11 @@ int main(int argc, char** argv) {
     }
     auto ground_mesh = std::move(*ground_mesh_result);
 
-    loom::builtin::meshes::PrimitiveOptions cube_options;
-    cube_options.type = loom::builtin::meshes::PrimitiveType::Cube;
+    loom::geometry::PrimitiveOptions cube_options;
+    cube_options.type = loom::geometry::PrimitiveType::Cube;
     cube_options.with_texcoords = false;
     auto cube_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(cube_options));
+        loom::geometry::makePrimitive(cube_options));
     if (!cube_result) {
         std::fprintf(stderr, "createMesh (cube) failed: %s\n",
                      cube_result.error().message.c_str());

@@ -1,6 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -82,9 +82,9 @@ int main(int argc, char** argv) {
     sampler.address_v = loom::AddressMode::Repeat;
 
     auto mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(
-            loom::builtin::meshes::PrimitiveOptions{
-                .type = loom::builtin::meshes::PrimitiveType::Cylinder,
+        loom::geometry::makePrimitive(
+            loom::geometry::PrimitiveOptions{
+                .type = loom::geometry::PrimitiveType::Cylinder,
                 .radius = 1.0f,
                 .height = 2.4f,
                 .segments = 48}));

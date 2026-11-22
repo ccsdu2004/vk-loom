@@ -1,5 +1,5 @@
 #include <loom/Loom.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 #include <loom_ext/input/Input.h>
 #include <loom_ext/manipulator/Manipulator.h>
 #include <loom_ext/scene/Scene.h>
@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
     auto renderer = std::move(*renderer_result);
 
     auto cube_result =
-        renderer.createMesh(loom::builtin::meshes::makeCube());
+        renderer.createMesh(loom::geometry::makeCube());
     if (!cube_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      cube_result.error().message.c_str());

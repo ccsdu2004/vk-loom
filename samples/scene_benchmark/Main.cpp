@@ -1,5 +1,5 @@
 #include <loom/Loom.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 #include <loom/policy/PresentPolicy.h>
 
 #include <CLI/CLI.hpp>
@@ -71,7 +71,7 @@ bool runBenchmark(loom::Window& window, loom::Profile profile,
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    auto mesh_result = renderer.createMesh(loom::builtin::meshes::cube());
+    auto mesh_result = renderer.createMesh(loom::geometry::cube());
     if (!mesh_result) {
         std::fprintf(stderr, "%s: createMesh failed: %s\n", label,
                      mesh_result.error().message.c_str());

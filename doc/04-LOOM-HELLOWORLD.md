@@ -56,7 +56,7 @@ hello_loom/
 | `loom::RenderGraph::clear()` / `add_pass` / `compile` / `execute` / `export_dot` | `include/loom/RenderGraph.h`；契约 §7.2 |
 | `loom::MaterialDesc`（`vertex_shader` / `fragment_shader` / `uniform_buffers` / `image_views` / `requires_depth` / `depth_test` / `depth_write` / `blend_mode` / `cull_mode`） | `include/loom/Material.h`；契约 §2.1 |
 | `loom::MeshData` / `loom::VertexLayout` / `loom::mesh_data::fromPositions` / `fromInterleaved` | `include/loom/MeshData.h`；契约 §1 |
-| `loom::builtin::meshes::triangle()` / `cube()` | `include/loom/builtin/Meshes.h`；契约 §1.6 |
+| `loom::geometry::triangle()` / `cube()` | `include/loom/builtin/Meshes.h`；契约 §1.6 |
 | `loom::FrameContext::elapsedTime()` / `timelineValue()` / `swapchainImageIndex()` | `include/loom/FrameContext.h`；契约 §4.4 |
 | `loom::Profile::Simple()` / `PresentPolicy` / `SubmitPolicy` | `include/loom/Profile.h` + `include/loom/policy/*.h`；契约 §8、`06-LOOM-CHOICE-POINTS.md` |
 
@@ -114,11 +114,11 @@ glslangValidator -V shaders/triangle.frag -o shaders/triangle.frag.spv
 ```
 #include <loom/Loom.h>
 #include <loom/MeshData.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 int main() {
     auto app = loom::App::create("Hello Loom");
-    auto mesh = app.create_mesh(loom::builtin::meshes::triangle());
+    auto mesh = app.create_mesh(loom::geometry::triangle());
     auto material = app.create_material({
         .vertex_shader   = "shaders/triangle.vert.spv",
         .fragment_shader = "shaders/triangle.frag.spv",
@@ -140,7 +140,7 @@ int main() {
 #include <loom/Window.h>
 #include <loom/Renderer.h>
 #include <loom/MeshData.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 int main() {
     auto window_result = loom::Window::create({
@@ -161,7 +161,7 @@ int main() {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto mesh_result = renderer.create_mesh(loom::builtin::meshes::triangle());
+    auto mesh_result = renderer.create_mesh(loom::geometry::triangle());
     if (!mesh_result) {
         std::cerr << "create_mesh failed: " << mesh_result.error().message << "\n";
         return 1;
@@ -197,7 +197,7 @@ int main() {
 
 ### 5.3 自定义顶点数据版
 
-不使用 `builtin::meshes::triangle()`，自己提供顶点数据：
+不使用 `geometry::triangle()`，自己提供顶点数据：
 
 ```
 #include <array>
@@ -283,7 +283,7 @@ int main() {
 | --------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------ |
 | `loom::Window::create({...})`                       | 平台层 `Window`                            | 创建 GLFW 窗口，注册 resize/close 回调。**不碰 Vulkan，也不向 `Renderer` 通知 resize**；只更新 `width()` / `height()` [ADR-009] |
 | `loom::Renderer::create(window, profile)`           | 门面层 `Renderer`                          | 依次创建 `Device`（Instance / Surface / 物理逻辑设备 / 队列）、`SwapChain`、按 `Profile::Simple` 装配策略（Timeline + Auto + CpuSorted + DynamicRendering + VMA + Frustum + PerFrame + VSync），注入默认 `forward` pass；非法组合返回 `Expected` 错误 |
-| `renderer.create_mesh(builtin::meshes::triangle())` | 资源层 `MeshData` → `MeshOwner`            | 接收值语义 `MeshData`；创建 staging buffer 上传顶点；创建 device-local vertex buffer；返回 `Expected<OwnedResource<Mesh>, Error>`。**用户不调用任何 `vkCreateBuffer`。** |
+| `renderer.create_mesh(geometry::triangle())` | 资源层 `MeshData` → `MeshOwner`            | 接收值语义 `MeshData`；创建 staging buffer 上传顶点；创建 device-local vertex buffer；返回 `Expected<OwnedResource<Mesh>, Error>`。**用户不调用任何 `vkCreateBuffer`。** |
 | `renderer.create_material({...})`                   | 资源层 `MaterialDesc` → `MaterialOwner`    | 加载两个 SPIR-V 文件创建 `VkShaderModule`；**不解析 reflection**（ADR-003），descriptor 绑定完全依赖 `MaterialDesc` 的显式声明；无 binding 声明时跳过 descriptor 系统；`requires_depth` 只影响默认 forward pass [ADR-006]；创建 `VkPipelineLayout`（空）和 `VkPipeline`（动态 viewport/scissor） |
 | `window.isOpen()` / `pollEvents()`                | 平台层 `Window`                            | 返回 `!glfwWindowShouldClose`；调用 `glfwPollEvents`；resize 后仅更新尺寸，`Renderer::begin_frame` 在下一帧主动检测并重建 swapchain |
 | `renderer.begin_frame()`                            | 门面层 `Renderer` + `FrameContext`         | 等待当前帧的 `FrameSync`；`vkAcquireNextImageKHR`；更新 `FrameContext`（时间线值、image index、帧号、命令缓冲、elapsed time）；把时间线值注入 `ResourceManager::currentRetireValue()` 并执行 `LifetimePolicy::collectGarbage()` |
@@ -327,11 +327,11 @@ MeshData{
 
 **`vertex_data` 是连续字节，`create_mesh` 直接 `memcpy` 上传**，不逐元素序列化。**没有 `VertexBase\*`、没有虚函数、没有指针追逐。**
 
-### 🎯 决策 5：`builtin::meshes`
+### 🎯 决策 5：`geometry`
 
 
 ```
-namespace loom::builtin::meshes {
+namespace loom::geometry {
     MeshData triangle();   // 纯位置，3 个顶点，无索引
     MeshData cube();       // 带法线，24 个顶点 + 36 个索引
 }
@@ -535,7 +535,7 @@ renderer.graph().add_pass("forward", [&](loom::PassBuilder& p) {
 框架在所有资源创建接口上返回 `Expected<T, Error>`（类型定义在 `07-LOOM-DATA-CONTRACTS.md` 的"错误处理"章节）：
 
 ```
-auto mesh_result = renderer.create_mesh(loom::builtin::meshes::triangle());
+auto mesh_result = renderer.create_mesh(loom::geometry::triangle());
 if (!mesh_result) {
     std::cerr << "create_mesh failed: " << mesh_result.error().message << "\n";
     return 1;
@@ -555,7 +555,7 @@ auto mesh = std::move(*mesh_result);   // Owner 是 move-only
 
 这个样例跑通后，下一个验收样本应该是：
 
-1. **带纹理的立方体**：验证 descriptor 系统激活、`MaterialDesc::image_views` 路径、`builtin::meshes::cube()` 的索引绘制；
+1. **带纹理的立方体**：验证 descriptor 系统激活、`MaterialDesc::image_views` 路径、`geometry::cube()` 的索引绘制；
 2. **两个 pass（shadow + forward）**：验证 `RenderGraph` 的依赖分析、资源别名、屏障插入、`write_swapchain()` 与 per-pass 材质覆盖（ADR-014 / ADR-015）；
 3. **自定义 `SyncPolicy`**：验证策略替换和契约测试；
 4. **1000 个物体的性能对比**：验证 `CpuSorted` vs `GpuDriven` 的切换。

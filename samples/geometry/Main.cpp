@@ -1,5 +1,5 @@
 #include <loom/Loom.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto mesh_result = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh_result = renderer.createMesh(loom::geometry::triangle());
     if (!mesh_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      mesh_result.error().message.c_str());

@@ -1,6 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -108,14 +108,14 @@ int main(int argc, char** argv) {
     sampler.address_u = loom::AddressMode::Repeat;
     sampler.address_v = loom::AddressMode::Repeat;
 
-    loom::builtin::meshes::PrimitiveOptions plane;
-    plane.type = loom::builtin::meshes::PrimitiveType::Plane;
+    loom::geometry::PrimitiveOptions plane;
+    plane.type = loom::geometry::PrimitiveType::Plane;
     plane.width = kSize;
     plane.depth = kSize;
     plane.segments_x = kSegments;
     plane.segments_z = kSegments;
     auto mesh_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(plane));
+        loom::geometry::makePrimitive(plane));
     if (!mesh_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      mesh_result.error().message.c_str());

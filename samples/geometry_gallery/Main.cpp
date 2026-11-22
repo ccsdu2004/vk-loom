@@ -1,6 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -146,8 +146,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     auto ground_mesh_result =
-        renderer.createMesh(loom::builtin::meshes::makePlane(
-            loom::builtin::meshes::PlaneOptions{
+        renderer.createMesh(loom::geometry::makePlane(
+            loom::geometry::PlaneOptions{
                 .width = 24.0f, .depth = 24.0f, .segments_x = 4,
                 .segments_z = 4}));
     if (!ground_mesh_result) {
@@ -191,14 +191,14 @@ int main(int argc, char** argv) {
         return true;
     };
 
-    using loom::builtin::meshes::PrimitiveOptions;
-    using loom::builtin::meshes::PrimitiveType;
+    using loom::geometry::PrimitiveOptions;
+    using loom::geometry::PrimitiveType;
 
     PrimitiveOptions quad;
     quad.type = PrimitiveType::Plane;
     quad.width = 1.6f;
     quad.depth = 1.6f;
-    if (!add_item(loom::builtin::meshes::makePrimitive(quad),
+    if (!add_item(loom::geometry::makePrimitive(quad),
                   glm::vec3(-4.0f, 1.0f, 0.0f), glm::vec3(1.0f),
                   glm::rotate(glm::mat4(1.0f), 1.5707963f,
                               glm::vec3(1.0f, 0.0f, 0.0f)),
@@ -208,7 +208,7 @@ int main(int argc, char** argv) {
 
     PrimitiveOptions cube;
     cube.type = PrimitiveType::Cube;
-    if (!add_item(loom::builtin::meshes::makePrimitive(cube),
+    if (!add_item(loom::geometry::makePrimitive(cube),
                   glm::vec3(-2.4f, 1.0f, 0.0f), glm::vec3(1.5f),
                   glm::mat4(1.0f), -0.30f, 1)) {
         return 1;
@@ -218,7 +218,7 @@ int main(int argc, char** argv) {
     circle.type = PrimitiveType::Circle;
     circle.radius = 0.9f;
     circle.segments = 48;
-    if (!add_item(loom::builtin::meshes::makePrimitive(circle),
+    if (!add_item(loom::geometry::makePrimitive(circle),
                   glm::vec3(-0.8f, 1.2f, 0.0f), glm::vec3(1.0f),
                   glm::rotate(glm::mat4(1.0f), 1.5707963f,
                               glm::vec3(1.0f, 0.0f, 0.0f)),
@@ -231,7 +231,7 @@ int main(int argc, char** argv) {
     sphere.radius = 0.9f;
     sphere.segments = 40;
     sphere.rings = 20;
-    if (!add_item(loom::builtin::meshes::makePrimitive(sphere),
+    if (!add_item(loom::geometry::makePrimitive(sphere),
                   glm::vec3(0.8f, 1.0f, 0.0f), glm::vec3(1.0f),
                   glm::mat4(1.0f), 0.32f, 3)) {
         return 1;
@@ -242,7 +242,7 @@ int main(int argc, char** argv) {
     cylinder.radius = 0.7f;
     cylinder.height = 1.7f;
     cylinder.segments = 40;
-    if (!add_item(loom::builtin::meshes::makePrimitive(cylinder),
+    if (!add_item(loom::geometry::makePrimitive(cylinder),
                   glm::vec3(2.4f, 0.95f, 0.0f), glm::vec3(1.0f),
                   glm::mat4(1.0f), -0.26f, 4)) {
         return 1;
@@ -253,7 +253,7 @@ int main(int argc, char** argv) {
     cone.radius = 0.8f;
     cone.height = 1.8f;
     cone.segments = 40;
-    if (!add_item(loom::builtin::meshes::makePrimitive(cone),
+    if (!add_item(loom::geometry::makePrimitive(cone),
                   glm::vec3(4.0f, 1.0f, 0.0f), glm::vec3(1.0f),
                   glm::mat4(1.0f), 0.30f, 5)) {
         return 1;

@@ -273,41 +273,40 @@ MeshData fromInterleavedIndexed(std::span<const V> vertices,
 | `sizeof(V) > layout.stride`  | **返回空 `MeshData`**（视为非法输入） |
 
 - 输入数组长度不一致时（如 `positions.size() != normals.size()`），返回空 `MeshData`。
-- **例外说明**：`mesh_data::from_*` 与 `builtin::meshes` 是纯值构造工具，失败返回空 `MeshData`，**不返回 `Expected`**。这是 §5.1 "所有可能失败的公开 API 返回 `Expected`" 的例外之一（见 §5.1）。
+- **例外说明**：`mesh_data::from_*` 与 `loom::geometry` 图元工厂是纯值构造工具，失败返回空 `MeshData`，**不返回 `Expected`**；同时提供 `tryMake*` 返回 `Expected`。这是 §5.1 "所有可能失败的公开 API 返回 `Expected`" 的例外之一（见 §5.1）。
 
-### 1.6 `builtin::meshes`
+### 1.6 `loom::geometry`
+
+图元生成已从核心库析出到 `loom-geometry` 辅助库；核心只保留 `MeshData` 输入契约。旧头文件 `<loom_ext/geometry/Primitives.h>` 作为兼容层转发到 `<loom_ext/geometry/Primitives.h>`。
 
 ```
-namespace loom::builtin::meshes {
+namespace loom::geometry {
 
 MeshData triangle();
 MeshData cube();
 
 struct CubeOptions { float size = 1.0f; bool with_texcoords = true; };
-
-struct PlaneOptions {
-    float width = 1.0f;
-    float depth = 1.0f;
-    uint32_t segments_x = 1;
-    uint32_t segments_z = 1;
-    bool with_normals = true;
-    bool with_texcoords = true;
-};
-
+struct PlaneOptions { float width = 1.0f; float depth = 1.0f; uint32_t segments_x = 1; uint32_t segments_z = 1; bool with_normals = true; bool with_texcoords = true; };
+using QuadOptions = PlaneOptions;
 struct CircleOptions { float radius = 0.5f; uint32_t segments = 32; };
+struct EllipseOptions { float radius_x = 0.5f; float radius_z = 0.5f; uint32_t segments = 32; };
 struct SphereOptions { float radius = 0.5f; uint32_t segments = 32; uint32_t rings = 16; bool with_texcoords = true; };
 struct CylinderOptions { float radius = 0.5f; float height = 1.0f; uint32_t segments = 32; bool caps = true; bool with_texcoords = true; };
 struct ConeOptions { float radius = 0.5f; float height = 1.0f; uint32_t segments = 32; bool caps = true; bool with_texcoords = true; };
+struct TorusOptions { float major_radius = 0.5f; float minor_radius = 0.2f; uint32_t major_segments = 48; uint32_t minor_segments = 24; bool with_texcoords = true; };
 
 MeshData makeCube(const CubeOptions& options = {});
 MeshData makePlane(const PlaneOptions& options = {});
+MeshData makeQuad(const QuadOptions& options = {});
 MeshData makeCircle(const CircleOptions& options = {});
+MeshData makeEllipse(const EllipseOptions& options = {});
 MeshData makeSphere(const SphereOptions& options = {});
 MeshData makeCylinder(const CylinderOptions& options = {});
 MeshData makeCone(const ConeOptions& options = {});
+MeshData makeTorus(const TorusOptions& options = {});
 
 enum class PrimitiveType : uint8_t {
-    Triangle, Cube, Plane, Circle, Sphere, Cylinder, Cone,
+    Triangle, Quad, Cube, Plane, Circle, Ellipse, Sphere, Cylinder, Cone, Torus,
 };
 
 struct PrimitiveOptions {
@@ -315,9 +314,15 @@ struct PrimitiveOptions {
     float width = 1.0f;
     float depth = 1.0f;
     float radius = 0.5f;
+    float radius_x = 0.5f;
+    float radius_z = 0.5f;
     float height = 1.0f;
+    float major_radius = 0.5f;
+    float minor_radius = 0.2f;
     uint32_t segments = 32;
     uint32_t rings = 16;
+    uint32_t major_segments = 48;
+    uint32_t minor_segments = 24;
     uint32_t segments_x = 1;
     uint32_t segments_z = 1;
     bool caps = true;
@@ -327,8 +332,10 @@ struct PrimitiveOptions {
 
 MeshData makePrimitive(const PrimitiveOptions& options);
 MeshData makePrimitive(PrimitiveType type);
+Expected<MeshData, Error> tryMakePrimitive(const PrimitiveOptions& options);
+Expected<MeshData, Error> tryMakePrimitive(PrimitiveType type);
 
-} // namespace loom::builtin::meshes
+} // namespace loom::geometry
 ```
 
 **契约**：
@@ -1153,7 +1160,7 @@ public:
 - `Expected<T, Error>` 的 API 与 `std::expected<T, Error>` 语义一致。若编译器支持 C++23，用 `std::expected`；否则用上面的简化实现。
 - `operator*` / `operator->` / `error()` 在前提不满足时是未定义行为（debug 模式断言）。
 - **所有可能失败的公开 API 返回 `Expected<T, Error>`**，创建失败不崩溃。
-- **四个经过论证的例外**：① `mesh_data::from_*` / `builtin::meshes` 失败返回空 `MeshData`（§1.5）；② `RenderGraph::compile()` 返回 `bool`，定义期错误通过日志输出（§7.2）；③ `App` 的 `create*` 是原型入口，失败时打印并退出（§6.2）；④ `Material::set_*` 的线程安全是运行时保证，不是可测契约（§3.3）。其余失败路径一律返回 `Expected`。
+- **四个经过论证的例外**：① `mesh_data::from_*` / `geometry` 失败返回空 `MeshData`（§1.5）；② `RenderGraph::compile()` 返回 `bool`，定义期错误通过日志输出（§7.2）；③ `App` 的 `create*` 是原型入口，失败时打印并退出（§6.2）；④ `Material::set_*` 的线程安全是运行时保证，不是可测契约（§3.3）。其余失败路径一律返回 `Expected`。
 - `Error::message` 必须包含足够定位问题的信息（文件路径、Vulkan 错误码、binding 编号等）。
 
 ### 5.2 `OwnedResource<T>`
@@ -1988,7 +1995,7 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `BoundingBox::fromPositions` 计算 min/max                 | §1.3 | 同上                                       | `BoundingBoxFromPositionsComputesMinMax` |
 | `transformBounds` 变换后重新计算 AABB                     | §1.3 | 同上                                       | `BoundingBoxTransformRecomputesAabb`  |
 | `transformBounds` 对空盒返回空盒                          | §1.3 | 同上                                       | `BoundingBoxTransformEmptyStaysEmpty` |
-| `builtin::meshes::triangle` 等价于 `fromPositions`        | §1.6 | `test/contract/BuiltinMeshesContract.h`  | `TriangleEquivalentToFromPositions`   |
+| `geometry::triangle` 等价于 `fromPositions`        | §1.6 | `test/contract/BuiltinMeshesContract.h`  | `TriangleEquivalentToFromPositions`   |
 | `importObj` 缺文件返回 `MeshFileNotFound`                 | §1.7 | `test/contract/MeshImporterContract.h`    | `MissingFileReturnsNotFound`          |
 | `importObj` 三角化四边形                                  | §1.7 | 同上                                       | `ImportsTriangulatedQuad`             |
 | `importObj` 关闭三角化时拒绝多边形                        | §1.7 | 同上                                       | `RejectsPolygonsWhenTriangulationDisabled` |
@@ -2006,15 +2013,15 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `importGltfSceneGraph` 缺文件返回 `MeshFileNotFound` | §1.12 | `test/contract/GltfSceneGraphImporterContract.h` | `MissingFileReturnsNotFound` |
 | `importGltfSceneGraph` 保留节点层级与局部变换 | §1.12 | 同上 | `PreservesNodeHierarchyAndLocalTransforms` |
 | `importTexture` 输出 RGBA8 与正确尺寸                     | §1.8 | 同上                                       | `ImportsPpmAsRgba8`                   |
-| `builtin::meshes::cube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
-| `builtin::meshes::makePlane` 网格与 UV | §1.6 | `test/contract/BuiltinMeshesContract.h` | `PlaneHasGridAndTexcoords` |
-| `builtin::meshes::makeCircle` 扇形拓扑 | §1.6 | 同上 | `CircleHasFanTopology` |
-| `builtin::meshes::makeSphere` 拓扑与包围盒 | §1.6 | 同上 | `SphereHasExpectedTopology` |
-| `builtin::meshes::makeCylinder` / `makeCone` 校验 | §1.6 | 同上 | `CylinderAndConeValidate` |
-| `builtin::meshes` 非法选项返回空 | §1.6 | 同上 | `InvalidOptionsReturnEmptyMesh` |
-| `builtin::meshes::makePrimitive` 统一创建 cube/circle | §1.6 | 同上 | `UnifiedFactoryCreatesCubeAndCircle` |
-| `builtin::meshes::makePrimitive` 统一创建 sphere/cylinder/cone | §1.6 | 同上 | `UnifiedFactoryCreatesSphereCylinderAndCone` |
-| `builtin::meshes::makePrimitive` 拒绝未知类型 | §1.6 | 同上 | `UnifiedFactoryRejectsUnknownType` |
+| `geometry::cube` 使用逐面法线                      | §1.6 | 同上                                       | `CubeHasPerFaceNormals`               |
+| `geometry::makePlane` 网格与 UV | §1.6 | `test/contract/BuiltinMeshesContract.h` | `PlaneHasGridAndTexcoords` |
+| `geometry::makeCircle` 扇形拓扑 | §1.6 | 同上 | `CircleHasFanTopology` |
+| `geometry::makeSphere` 拓扑与包围盒 | §1.6 | 同上 | `SphereHasExpectedTopology` |
+| `geometry::makeCylinder` / `makeCone` 校验 | §1.6 | 同上 | `CylinderAndConeValidate` |
+| `geometry` 非法选项返回空 | §1.6 | 同上 | `InvalidOptionsReturnEmptyMesh` |
+| `geometry::makePrimitive` 统一创建 cube/circle | §1.6 | 同上 | `UnifiedFactoryCreatesCubeAndCircle` |
+| `geometry::makePrimitive` 统一创建 sphere/cylinder/cone | §1.6 | 同上 | `UnifiedFactoryCreatesSphereCylinderAndCone` |
+| `geometry::makePrimitive` 拒绝未知类型 | §1.6 | 同上 | `UnifiedFactoryRejectsUnknownType` |
 | `Camera::setPerspective` 设置投影矩阵                     | §4.2 | `test/contract/CameraContract.h`           | `CameraPerspectiveSetsProjection`     |
 | `Camera::lookAt` 设置视图与位置                           | §4.2 | 同上                                       | `CameraLookAtSetsViewAndPosition`     |
 | `Camera::viewProjection` 等于 `projection * view`          | §4.2 | 同上                                       | `ViewProjectionCombinesMatrices`      |
@@ -2119,7 +2126,7 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | `RenderGraph::clear()` / `addPass` / `execute` / `exportDot` | §7.2           |
 | `MaterialDesc`                                               | §2.1           |
 | `MeshData` / `VertexLayout` / `mesh_data::fromPositions` / `fromInterleaved` | §1             |
-| `builtin::meshes::triangle()` / `cube()`                     | §1.6           |
+| `geometry::triangle()` / `cube()`                     | §1.6           |
 | `FrameContext::elapsedTime()` / `timelineValue()` / `swapchainImageIndex()` | §4.4           |
 | `Profile::Simple()` / `PresentPolicy` / `SubmitPolicy`       | §8 + §9        |
 

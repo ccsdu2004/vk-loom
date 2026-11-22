@@ -1,5 +1,5 @@
 #include <loom/Loom.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 #include <loom_ext/effex/PostProcess.h>
 
 #include <CLI/CLI.hpp>
@@ -78,18 +78,18 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto sphere_a = renderer.createMesh(loom::builtin::meshes::makeSphere(
-        loom::builtin::meshes::SphereOptions{
+    auto sphere_a = renderer.createMesh(loom::geometry::makeSphere(
+        loom::geometry::SphereOptions{
             .radius = 1.0f, .segments = 48, .rings = 24}));
-    auto sphere_b = renderer.createMesh(loom::builtin::meshes::makeSphere(
-        loom::builtin::meshes::SphereOptions{
+    auto sphere_b = renderer.createMesh(loom::geometry::makeSphere(
+        loom::geometry::SphereOptions{
             .radius = 1.0f, .segments = 48, .rings = 24}));
-    auto sphere_c = renderer.createMesh(loom::builtin::meshes::makeSphere(
-        loom::builtin::meshes::SphereOptions{
+    auto sphere_c = renderer.createMesh(loom::geometry::makeSphere(
+        loom::geometry::SphereOptions{
             .radius = 1.0f, .segments = 48, .rings = 24}));
-    auto cube_mesh = renderer.createMesh(loom::builtin::meshes::makeCube());
-    auto plane_mesh = renderer.createMesh(loom::builtin::meshes::makePlane(
-        loom::builtin::meshes::PlaneOptions{
+    auto cube_mesh = renderer.createMesh(loom::geometry::makeCube());
+    auto plane_mesh = renderer.createMesh(loom::geometry::makePlane(
+        loom::geometry::PlaneOptions{
             .width = 14.0f, .depth = 14.0f}));
     if (!sphere_a || !sphere_b || !sphere_c || !cube_mesh || !plane_mesh) {
         std::fprintf(stderr, "createMesh failed\n");

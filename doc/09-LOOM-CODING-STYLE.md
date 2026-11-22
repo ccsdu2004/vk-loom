@@ -16,7 +16,7 @@
 | 局部变量 / 参数 | snake_case | `frame_index`、`world_transform`、`override_material` |
 | 数据成员 | snake_case + 尾随 `_` | `handle_`、`width_`、`has_error_` |
 | 全局变量 | `g_` + snake_case（尽量避免） | `g_window_count`、`g_glfw_mutex` |
-| 命名空间 | 小写，可嵌套 | `loom`、`loom::builtin::meshes` |
+| 命名空间 | 小写，可嵌套 | `loom`、`loom::geometry` |
 | 枚举类型 | PascalCase | `Error::Code`、`DepthFormat` |
 | 枚举值 | PascalCase | `D32`、`RGBA8_SRGB`、`PlatformInitFailed` |
 | 编译期常量 | `k` + PascalCase | `kMaxFramesInFlight` |

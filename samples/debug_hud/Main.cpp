@@ -1,5 +1,5 @@
 #include <loom/Loom.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -71,7 +71,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    auto mesh_result = renderer.createMesh(loom::builtin::meshes::cube());
+    auto mesh_result = renderer.createMesh(loom::geometry::cube());
     if (!mesh_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      mesh_result.error().message.c_str());

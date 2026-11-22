@@ -1,5 +1,5 @@
 #include <loom/Loom.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 #include <loom/policy/SubmitPolicy.h>
 
 #include <CLI/CLI.hpp>
@@ -224,7 +224,7 @@ int main(int argc, char** argv) {
     }
     auto cube_material = std::move(*cube_material_result);
 
-    auto cube_mesh_result = renderer.createMesh(loom::builtin::meshes::cube());
+    auto cube_mesh_result = renderer.createMesh(loom::geometry::cube());
     auto billboard_mesh_result = renderer.createMesh(
         buildTextMesh(atlas, billboard_text, 64, 0.012f));
     auto left_mesh_result =

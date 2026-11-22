@@ -1,6 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -132,13 +132,13 @@ int main(int argc, char** argv) {
 
     std::array<LodLevel, 3> levels;
     for (size_t i = 0; i < levels.size(); ++i) {
-        loom::builtin::meshes::PrimitiveOptions sphere;
-        sphere.type = loom::builtin::meshes::PrimitiveType::Sphere;
+        loom::geometry::PrimitiveOptions sphere;
+        sphere.type = loom::geometry::PrimitiveType::Sphere;
         sphere.radius = 0.75f;
         sphere.segments = lod_resolution[i][0];
         sphere.rings = lod_resolution[i][1];
         auto mesh = renderer.createMesh(
-            loom::builtin::meshes::makePrimitive(sphere));
+            loom::geometry::makePrimitive(sphere));
         if (!mesh) {
             std::fprintf(stderr, "createMesh failed: %s\n",
                          mesh.error().message.c_str());
@@ -147,12 +147,12 @@ int main(int argc, char** argv) {
         levels[i].mesh = std::move(*mesh);
     }
 
-    loom::builtin::meshes::PrimitiveOptions ground;
-    ground.type = loom::builtin::meshes::PrimitiveType::Plane;
+    loom::geometry::PrimitiveOptions ground;
+    ground.type = loom::geometry::PrimitiveType::Plane;
     ground.width = 24.0f;
     ground.depth = 24.0f;
     auto ground_result = renderer.createMesh(
-        loom::builtin::meshes::makePrimitive(ground));
+        loom::geometry::makePrimitive(ground));
     if (!ground_result) {
         std::fprintf(stderr, "createMesh (ground) failed: %s\n",
                      ground_result.error().message.c_str());

@@ -9,7 +9,7 @@
 
 ## 规划中
 
-- [ ] 从 `loom` 析出独立几何创建库 `loom-geometry`，与 `loom-animation` 平级（顶层目录 `loom-geometry/`、CMake 目标 `loom::geometry`、公开头 `include/loom_ext/geometry/`）。
+- [x] 从 `loom` 析出独立几何创建库 `loom-geometry`，与 `loom-animation` 平级（顶层目录 `loom-geometry/`、CMake 目标 `loom::geometry`、公开头 `include/loom_ext/geometry/`）。
   - 迁出现有 `loom/include/loom/builtin/Meshes.h` / `src/resource/BuiltinMeshes.cpp` 的图元工厂，核心不再内置几何生成器。
   - 覆盖：三角形、四边形/平面、圆、椭圆、球、圆锥、圆柱、圆环（torus）等，并保留统一 `PrimitiveType` / `PrimitiveOptions` 入口。
   - 保留 `MeshData` 作为核心输入契约；几何库只依赖核心，不反向污染 `loom`。

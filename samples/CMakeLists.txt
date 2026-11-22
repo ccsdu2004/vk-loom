@@ -981,6 +981,15 @@ if(LOOM_VULKAN_FOUND)
     )
 endif()
 
+# Geometry primitives live in the loom-geometry helper library.
+if(TARGET loom::geometry)
+    foreach(sample_target IN LISTS loom_sample_targets)
+        if(TARGET ${sample_target})
+            target_link_libraries(${sample_target} PRIVATE loom::geometry)
+        endif()
+    endforeach()
+endif()
+
 # Golden-image test: deterministic headless render compared with tolerance.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_FOUND)

@@ -1,6 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -154,7 +154,7 @@ int main(int argc, char** argv) {
     }
     auto sphere = std::move(*sphere_result);
 
-    auto cube_result = renderer.createMesh(loom::builtin::meshes::cube());
+    auto cube_result = renderer.createMesh(loom::geometry::cube());
     if (!cube_result) {
         std::fprintf(stderr, "createMesh (cube) failed: %s\n",
                      cube_result.error().message.c_str());
@@ -163,7 +163,7 @@ int main(int argc, char** argv) {
     auto cube = std::move(*cube_result);
 
     auto background_mesh_result =
-        renderer.createMesh(loom::builtin::meshes::triangle());
+        renderer.createMesh(loom::geometry::triangle());
     if (!background_mesh_result) {
         std::fprintf(stderr, "createMesh (background) failed: %s\n",
                      background_mesh_result.error().message.c_str());

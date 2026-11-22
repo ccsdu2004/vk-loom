@@ -4,7 +4,7 @@
 
 #include <loom/Camera.h>
 #include <loom/Loom.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 #include <loom/internal/Buffer.h>
 #include <loom/internal/GpuDriven.h>
 #include <loom/internal/RendererDiagnostics.h>
@@ -199,7 +199,7 @@ TEST(Renderer, SimpleProfileRunsFrames) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
 
     auto material = renderer.createMaterial(loom::MaterialDesc{
@@ -227,7 +227,7 @@ TEST(Renderer, FenceArrayProfileRunsFrames) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -253,7 +253,7 @@ TEST(Renderer, SwitchSyncPolicyTimelineToFenceArray) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -288,7 +288,7 @@ TEST(Renderer, DepthMaterialRunsFrames) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -320,7 +320,7 @@ TEST(Renderer, GraphTextureFeedsMaterialDescriptor) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
 
     loom::TextureHandle source;
@@ -362,7 +362,7 @@ TEST(Renderer, CustomDepthFormatRunsFrames) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -398,7 +398,7 @@ TEST(Renderer, ReportsGpuFrameTimeWhenSupported) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -452,7 +452,7 @@ TEST(Renderer, CreateTextureUploadsPixels) {
     EXPECT_EQ(short_data.error().code,
               loom::Error::Code::InvalidAllocationRequest);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -498,7 +498,7 @@ TEST(Renderer, OcclusionQueryReadback) {
     });
     ASSERT_TRUE(pool);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -727,7 +727,7 @@ TEST(Renderer, InputAttachmentReadsPreviousPassTexture) {
     loom::Renderer renderer = std::move(*renderer_result);
     ASSERT_TRUE(renderer.capabilities().subpass_input);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -801,7 +801,7 @@ TEST(Renderer, MultiSubpassReadsPreviousSubpassOutput) {
     loom::Renderer renderer = std::move(*renderer_result);
     ASSERT_TRUE(renderer.capabilities().subpass_input);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -885,7 +885,7 @@ TEST(Renderer, MultipleMultiSubpassPassesCoexistInFrame) {
         GTEST_SKIP() << "legacy subpass input is not available";
     }
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -988,7 +988,7 @@ TEST(Renderer, LoadOpPreservesAttachmentContents) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -1054,7 +1054,7 @@ TEST(Renderer, MultiColorAttachmentsWriteEachOutput) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -1165,7 +1165,7 @@ TEST(Renderer, InstancedDrawUsesInstanceBuffer) {
         .instance_layout = instance_layout,
     });
     ASSERT_TRUE(material);
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
 
     std::vector<glm::mat4> transforms(4, glm::mat4(1.0f));
@@ -1195,7 +1195,7 @@ TEST(Renderer, ReportsPerPassGpuTimings) {
         GTEST_SKIP() << "GPU timestamps are not available";
     }
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -1472,7 +1472,7 @@ TEST(Renderer, CustomBlendStateRunsFrames) {
     blend.src_alpha = loom::BlendFactor::One;
     blend.dst_alpha = loom::BlendFactor::OneMinusSrcAlpha;
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -1498,7 +1498,7 @@ TEST(Renderer, PushDescriptorMaterialRunsFrames) {
         GTEST_SKIP() << "VK_KHR_push_descriptor is not available";
     }
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -1546,7 +1546,7 @@ TEST(Renderer, TexelBufferViewBindsToMaterial) {
     ASSERT_TRUE(material);
     ASSERT_TRUE(material->get()->setBufferView(4, view->view()));
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
 
     renderer.beginFrame();
@@ -1562,7 +1562,7 @@ TEST(Renderer, MeshUploadsVertexBuffer) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    const loom::MeshData data = loom::builtin::meshes::triangle();
+    const loom::MeshData data = loom::geometry::triangle();
     auto mesh = renderer.createMesh(data);
     ASSERT_TRUE(mesh);
 
@@ -1588,7 +1588,7 @@ TEST(Renderer, MeshUploadsIndexedBuffers) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    const loom::MeshData data = loom::builtin::meshes::cube();
+    const loom::MeshData data = loom::geometry::cube();
     auto mesh = renderer.createMesh(data);
     ASSERT_TRUE(mesh);
 
@@ -1617,7 +1617,7 @@ TEST(Renderer, MeshDestroyAfterRendererIsSafe) {
         }
         loom::Renderer renderer = std::move(*renderer_result);
 
-        auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+        auto mesh = renderer.createMesh(loom::geometry::triangle());
         ASSERT_TRUE(mesh);
         mesh_owner = std::move(*mesh);
     }
@@ -1679,7 +1679,7 @@ TEST(Renderer, DefaultForwardPassSubmitsItems) {
     auto replaced = renderer.setSubmitPolicy(std::move(policy));
     ASSERT_TRUE(replaced);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
 
     auto material = renderer.createMaterial(loom::MaterialDesc{
@@ -1786,7 +1786,7 @@ TEST(Renderer, LargeSceneRunsGpuDrivenFrames) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    loom::MeshData indexed = loom::builtin::meshes::triangle();
+    loom::MeshData indexed = loom::geometry::triangle();
     indexed.indices = {0, 1, 2};
     ASSERT_TRUE(indexed.validate());
     auto mesh = renderer.createMesh(std::move(indexed));
@@ -1829,7 +1829,7 @@ TEST(Renderer, GpuDrivenReadbackReflectsCulling) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    loom::MeshData indexed = loom::builtin::meshes::triangle();
+    loom::MeshData indexed = loom::geometry::triangle();
     indexed.indices = {0, 1, 2};
     ASSERT_TRUE(indexed.validate());
     auto mesh = renderer.createMesh(std::move(indexed));
@@ -1909,7 +1909,7 @@ TEST(Renderer, GpuDrivenMergesVisibleRunIntoMultiInstanceCommand) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    loom::MeshData indexed = loom::builtin::meshes::triangle();
+    loom::MeshData indexed = loom::geometry::triangle();
     indexed.indices = {0, 1, 2};
     ASSERT_TRUE(indexed.validate());
     auto mesh = renderer.createMesh(std::move(indexed));
@@ -1974,7 +1974,7 @@ TEST(Renderer, GpuDrivenFallsBackWhenRunIsPartiallyCulled) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    loom::MeshData indexed = loom::builtin::meshes::triangle();
+    loom::MeshData indexed = loom::geometry::triangle();
     indexed.indices = {0, 1, 2};
     ASSERT_TRUE(indexed.validate());
     auto mesh = renderer.createMesh(std::move(indexed));
@@ -2042,7 +2042,7 @@ TEST(Renderer, MaterialSupportsStorageBufferAndPushConstants) {
         builder.submitItems();
     });
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -2079,7 +2079,7 @@ TEST(Renderer, MaterialSupportsGeometryShader) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -2110,7 +2110,7 @@ TEST(Renderer, MaterialSupportsTessellationShaders) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -2149,7 +2149,7 @@ TEST(Renderer, VulkanBuffersUseAllocatorPolicy) {
     }
 
     const size_t before = loom::detail::rendererPolicyAllocationCount(renderer);
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     EXPECT_GT(loom::detail::rendererPolicyAllocationCount(renderer), before);
 
@@ -2197,7 +2197,7 @@ TEST(Renderer, MaterialUsesPerItemTransformStorage) {
     auto no_cull = renderer.setCullPolicy(loom::createNoneCullPolicy());
     ASSERT_TRUE(no_cull);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("transform_storage.vert.spv"),
@@ -2244,7 +2244,7 @@ TEST(Renderer, SharedMaterialUsesPerDrawUniformSlices) {
     auto no_cull = renderer.setCullPolicy(loom::createNoneCullPolicy());
     ASSERT_TRUE(no_cull);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = testShader("triangle.vert.spv"),
@@ -2594,7 +2594,7 @@ TEST(Renderer, StorageImageRuntimeArrayFeedsGraphicsPass) {
         .cull_mode = loom::CullMode::None,
     });
     ASSERT_TRUE(graphics_material);
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
 
     loom::TextureHandle target;
@@ -2688,7 +2688,7 @@ TEST(Renderer, SharedMaterialKeepsPerDrawTextureBindings) {
         .cull_mode = loom::CullMode::None,
     });
     ASSERT_TRUE(material);
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
 
     const auto make_texture = [&renderer](std::uint8_t red, std::uint8_t green,
@@ -3080,7 +3080,7 @@ TEST(Renderer, SetAllocatorPolicyWithLiveAllocations) {
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
     EXPECT_GT(loom::detail::rendererPolicyAllocationCount(renderer), 0u);
     auto replaced =
@@ -3187,7 +3187,7 @@ TEST(Renderer, RuntimeArrayTexturesRenderFallbackWithoutDescriptorIndexing) {
         .cull_mode = loom::CullMode::None,
     });
     ASSERT_TRUE(material);
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
 
     const auto make_texture = [&renderer](std::uint8_t red,
@@ -3350,7 +3350,7 @@ TEST(Renderer, FinalizeFrameDropsExpiredGpuRegistrations) {
     EXPECT_EQ(loom::detail::rendererGpuResourceRegistrationCount(renderer), 0u);
 
     {
-        auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+        auto mesh = renderer.createMesh(loom::geometry::triangle());
         auto material = renderer.createMaterial(loom::MaterialDesc{
             .vertex_shader = testShader("triangle.vert.spv"),
             .fragment_shader = testShader("triangle.frag.spv"),
@@ -3435,7 +3435,7 @@ TEST(Renderer, TextureLayoutRestoredAfterReadbackAndReuse) {
         .cull_mode = loom::CullMode::None,
     });
     ASSERT_TRUE(material);
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
 
     loom::TextureHandle sampled;
@@ -3606,7 +3606,7 @@ TEST(Renderer, ExternalTextureCanBeImportedIntoGraph) {
         .cull_mode = loom::CullMode::None,
     });
     ASSERT_TRUE(material);
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
 
     loom::TextureHandle target;
@@ -3662,7 +3662,7 @@ TEST(Renderer, SinglePassWritesAllColorAttachments) {
         .cull_mode = loom::CullMode::None,
     });
     ASSERT_TRUE(material);
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    auto mesh = renderer.createMesh(loom::geometry::triangle());
     ASSERT_TRUE(mesh);
 
     loom::TextureHandle first;

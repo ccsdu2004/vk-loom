@@ -1,4 +1,4 @@
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <cmath>
 #include <span>
@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace loom::builtin::meshes {
+namespace loom::geometry {
 
 MeshData triangle() {
     const glm::vec3 positions[3] = {
@@ -203,6 +203,10 @@ MeshData makePlane(const PlaneOptions& options) {
                        options.with_normals, options.with_texcoords);
 }
 
+MeshData makeQuad(const QuadOptions& options) {
+    return makePlane(options);
+}
+
 MeshData makeCircle(const CircleOptions& options) {
     if (options.radius <= 0.0f || options.segments < 3) {
         return {};
@@ -241,6 +245,46 @@ MeshData makeCircle(const CircleOptions& options) {
     return makeIndexed(std::move(positions), std::move(normals),
                        std::move(texcoords), std::move(indices), true,
                        true);
+}
+
+MeshData makeEllipse(const EllipseOptions& options) {
+    if (options.radius_x <= 0.0f || options.radius_z <= 0.0f ||
+        options.segments < 3) {
+        return {};
+    }
+
+    std::vector<glm::vec3> positions;
+    std::vector<glm::vec3> normals;
+    std::vector<glm::vec2> texcoords;
+    positions.reserve(options.segments + 1);
+    normals.reserve(options.segments + 1);
+    texcoords.reserve(options.segments + 1);
+
+    positions.emplace_back(0.0f, 0.0f, 0.0f);
+    normals.emplace_back(0.0f, 1.0f, 0.0f);
+    texcoords.emplace_back(0.5f, 0.5f);
+    for (uint32_t i = 0; i < options.segments; ++i) {
+        const float angle = 2.0f * kPi * static_cast<float>(i) /
+                            static_cast<float>(options.segments);
+        const float x = std::cos(angle);
+        const float z = std::sin(angle);
+        positions.emplace_back(x * options.radius_x, 0.0f,
+                               z * options.radius_z);
+        normals.emplace_back(0.0f, 1.0f, 0.0f);
+        texcoords.emplace_back(0.5f + 0.5f * x, 0.5f + 0.5f * z);
+    }
+
+    std::vector<uint32_t> indices;
+    indices.reserve(options.segments * 3);
+    for (uint32_t i = 0; i < options.segments; ++i) {
+        const uint32_t current = i + 1;
+        const uint32_t next = (i + 1) % options.segments + 1;
+        indices.push_back(0);
+        indices.push_back(next);
+        indices.push_back(current);
+    }
+    return makeIndexed(std::move(positions), std::move(normals),
+                       std::move(texcoords), std::move(indices), true, true);
 }
 
 MeshData makeSphere(const SphereOptions& options) {
@@ -466,6 +510,62 @@ MeshData makeCone(const ConeOptions& options) {
                        options.with_texcoords);
 }
 
+MeshData makeTorus(const TorusOptions& options) {
+    if (options.major_radius <= 0.0f || options.minor_radius <= 0.0f ||
+        options.major_segments < 3 || options.minor_segments < 3) {
+        return {};
+    }
+
+    std::vector<glm::vec3> positions;
+    std::vector<glm::vec3> normals;
+    std::vector<glm::vec2> texcoords;
+    const uint32_t major_count = options.major_segments + 1;
+    const uint32_t minor_count = options.minor_segments + 1;
+    positions.reserve(major_count * minor_count);
+    normals.reserve(major_count * minor_count);
+    texcoords.reserve(major_count * minor_count);
+
+    for (uint32_t major = 0; major < major_count; ++major) {
+        const float u = static_cast<float>(major) /
+                        static_cast<float>(options.major_segments);
+        const float theta = 2.0f * kPi * u;
+        const float cos_theta = std::cos(theta);
+        const float sin_theta = std::sin(theta);
+        for (uint32_t minor = 0; minor < minor_count; ++minor) {
+            const float v = static_cast<float>(minor) /
+                            static_cast<float>(options.minor_segments);
+            const float phi = 2.0f * kPi * v;
+            const float cos_phi = std::cos(phi);
+            const float sin_phi = std::sin(phi);
+            const float ring = options.major_radius +
+                               options.minor_radius * cos_phi;
+            positions.emplace_back(ring * cos_theta,
+                                   options.minor_radius * sin_phi,
+                                   ring * sin_theta);
+            normals.emplace_back(cos_phi * cos_theta, sin_phi,
+                                 cos_phi * sin_theta);
+            texcoords.emplace_back(u, v);
+        }
+    }
+
+    std::vector<uint32_t> indices;
+    indices.reserve(options.major_segments * options.minor_segments * 6);
+    for (uint32_t major = 0; major < options.major_segments; ++major) {
+        for (uint32_t minor = 0; minor < options.minor_segments; ++minor) {
+            const uint32_t a = major * minor_count + minor;
+            const uint32_t b = a + 1;
+            const uint32_t c = a + minor_count;
+            const uint32_t d = c + 1;
+            const uint32_t quad[6] = {a, c, b, b, c, d};
+            indices.insert(indices.end(), quad, quad + 6);
+        }
+    }
+
+    return makeIndexed(std::move(positions), std::move(normals),
+                       std::move(texcoords), std::move(indices), true,
+                       options.with_texcoords);
+}
+
 
 namespace {
 
@@ -487,8 +587,16 @@ Expected<MeshData, Error> tryMakePlane(const PlaneOptions& options) {
     return checkedMesh(makePlane(options), "makePlane");
 }
 
+Expected<MeshData, Error> tryMakeQuad(const QuadOptions& options) {
+    return checkedMesh(makeQuad(options), "makeQuad");
+}
+
 Expected<MeshData, Error> tryMakeCircle(const CircleOptions& options) {
     return checkedMesh(makeCircle(options), "makeCircle");
+}
+
+Expected<MeshData, Error> tryMakeEllipse(const EllipseOptions& options) {
+    return checkedMesh(makeEllipse(options), "makeEllipse");
 }
 
 Expected<MeshData, Error> tryMakeSphere(const SphereOptions& options) {
@@ -503,6 +611,10 @@ Expected<MeshData, Error> tryMakeCone(const ConeOptions& options) {
     return checkedMesh(makeCone(options), "makeCone");
 }
 
+Expected<MeshData, Error> tryMakeTorus(const TorusOptions& options) {
+    return checkedMesh(makeTorus(options), "makeTorus");
+}
+
 Expected<MeshData, Error> tryMakePrimitive(PrimitiveType type) {
     PrimitiveOptions options;
     options.type = type;
@@ -515,6 +627,10 @@ Expected<MeshData, Error> tryMakePrimitive(const PrimitiveOptions& options) {
             return checkedMesh(triangle(), "triangle");
         case PrimitiveType::Cube:
             return tryMakeCube(CubeOptions{1.0f, options.with_texcoords});
+        case PrimitiveType::Quad:
+            return tryMakeQuad(PlaneOptions{
+                options.width, options.depth, 1, 1, options.with_normals,
+                options.with_texcoords});
         case PrimitiveType::Plane: {
             PlaneOptions plane;
             plane.width = options.width;
@@ -530,6 +646,13 @@ Expected<MeshData, Error> tryMakePrimitive(const PrimitiveOptions& options) {
             circle.radius = options.radius;
             circle.segments = options.segments;
             return tryMakeCircle(circle);
+        }
+        case PrimitiveType::Ellipse: {
+            EllipseOptions ellipse;
+            ellipse.radius_x = options.radius_x;
+            ellipse.radius_z = options.radius_z;
+            ellipse.segments = options.segments;
+            return tryMakeEllipse(ellipse);
         }
         case PrimitiveType::Sphere: {
             SphereOptions sphere;
@@ -557,6 +680,15 @@ Expected<MeshData, Error> tryMakePrimitive(const PrimitiveOptions& options) {
             cone.with_texcoords = options.with_texcoords;
             return tryMakeCone(cone);
         }
+        case PrimitiveType::Torus: {
+            TorusOptions torus;
+            torus.major_radius = options.major_radius;
+            torus.minor_radius = options.minor_radius;
+            torus.major_segments = options.major_segments;
+            torus.minor_segments = options.minor_segments;
+            torus.with_texcoords = options.with_texcoords;
+            return tryMakeTorus(torus);
+        }
     }
     return Error{Error::Code::InvalidMeshLayout, "unknown primitive type"};
 }
@@ -574,6 +706,10 @@ MeshData makePrimitive(const PrimitiveOptions& options) {
         case PrimitiveType::Cube:
             return makeCube(
                 CubeOptions{1.0f, options.with_texcoords});
+        case PrimitiveType::Quad:
+            return makeQuad(PlaneOptions{
+                options.width, options.depth, 1, 1, options.with_normals,
+                options.with_texcoords});
         case PrimitiveType::Plane: {
             PlaneOptions plane;
             plane.width = options.width;
@@ -589,6 +725,13 @@ MeshData makePrimitive(const PrimitiveOptions& options) {
             circle.radius = options.radius;
             circle.segments = options.segments;
             return makeCircle(circle);
+        }
+        case PrimitiveType::Ellipse: {
+            EllipseOptions ellipse;
+            ellipse.radius_x = options.radius_x;
+            ellipse.radius_z = options.radius_z;
+            ellipse.segments = options.segments;
+            return makeEllipse(ellipse);
         }
         case PrimitiveType::Sphere: {
             SphereOptions sphere;
@@ -616,8 +759,17 @@ MeshData makePrimitive(const PrimitiveOptions& options) {
             cone.with_texcoords = options.with_texcoords;
             return makeCone(cone);
         }
+        case PrimitiveType::Torus: {
+            TorusOptions torus;
+            torus.major_radius = options.major_radius;
+            torus.minor_radius = options.minor_radius;
+            torus.major_segments = options.major_segments;
+            torus.minor_segments = options.minor_segments;
+            torus.with_texcoords = options.with_texcoords;
+            return makeTorus(torus);
+        }
     }
     return {};
 }
 
-}  // namespace loom::builtin::meshes
+}  // namespace loom::geometry

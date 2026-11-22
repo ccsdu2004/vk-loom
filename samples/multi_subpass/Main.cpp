@@ -1,5 +1,5 @@
 #include <loom/Loom.h>
-#include <loom/builtin/Meshes.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
     renderer.setCamera(&camera);
 
     auto scene_mesh_result =
-        renderer.createMesh(loom::builtin::meshes::cube());
+        renderer.createMesh(loom::geometry::cube());
     if (!scene_mesh_result) {
         std::fprintf(stderr, "createMesh (scene) failed: %s\n",
                      scene_mesh_result.error().message.c_str());
