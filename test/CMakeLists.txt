@@ -41,10 +41,19 @@ target_compile_definitions(
 # Window and Renderer tests require a display/Vulkan device. Keep them
 # discoverable as individual ctest entries but label them so headless CI can
 # skip them with `ctest -LE requires_display`.
+set(LOOM_DISPLAY_RENDERER_TESTS
+    "Renderer.PresentPolicyResolveModeSelectsSwapchainMode"
+    "Renderer.CompileFailureSkipsPresentAndRecovers"
+    "Renderer.RecoversFromInjectedFrameFailures")
+string(REPLACE ";" ":" LOOM_DISPLAY_RENDERER_FILTER
+       "${LOOM_DISPLAY_RENDERER_TESTS}")
+string(REPLACE ";" ":" LOOM_DISPLAY_RENDERER_EXCLUDE
+       "${LOOM_DISPLAY_RENDERER_TESTS}")
+
 gtest_discover_tests(
     loom_core_tests
     TEST_LIST core_tests_nodisplay
-    TEST_FILTER "-Window.*:Renderer.*"
+    TEST_FILTER "-Window.*:${LOOM_DISPLAY_RENDERER_EXCLUDE}"
     PROPERTIES LABELS "core")
 gtest_discover_tests(
     loom_core_tests
@@ -55,7 +64,7 @@ if(LOOM_VULKAN_FOUND)
     gtest_discover_tests(
         loom_core_tests
         TEST_LIST core_tests_renderer
-        TEST_FILTER "Renderer.*"
+        TEST_FILTER "${LOOM_DISPLAY_RENDERER_FILTER}"
         PROPERTIES LABELS "core;requires_display")
     add_test(NAME renderer_contract_legacy COMMAND loom_core_tests --unit Renderer)
     set_tests_properties(

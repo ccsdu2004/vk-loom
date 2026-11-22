@@ -1225,24 +1225,12 @@ Expected<void, Error> Renderer::updateMaterialSamplers(
     if (!entry->element_samplers) {
         entry->element_samplers = std::make_shared<std::vector<void*>>();
     }
-    std::shared_ptr<std::vector<void*>> previous = entry->element_samplers;
-    entry->element_samplers =
-        std::make_shared<std::vector<void*>>(std::move(created));
-    if (previous && !previous->empty()) {
-        std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
-        impl_->resource_manager->deletionQueue().push(
-            [weak_context, previous] {
-                auto locked = weak_context.lock();
-                if (!locked) {
-                    return;
-                }
-                for (void* sampler : *previous) {
-                    vkDestroySampler(
-                        locked->device(),
-                        reinterpret_cast<VkSampler>(sampler), nullptr);
-                }
-            });
+    (void)impl_->context->waitIdle();
+    for (void* existing : *entry->element_samplers) {
+        vkDestroySampler(impl_->context->device(),
+                         reinterpret_cast<VkSampler>(existing), nullptr);
     }
+    entry->element_samplers->assign(created.begin(), created.end());
     return {};
 }
 

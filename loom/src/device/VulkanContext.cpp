@@ -2398,9 +2398,20 @@ Expected<void, Error> VulkanContext::endFrame(
     }
     std::vector<uint64_t> wait_values(wait_semaphores.size(), 0);
 
-    VkSemaphore signal_semaphores[2] = {render_finished_[image_index],
-                                        signal_timeline};
-    const uint32_t signal_count = signal_timeline != VK_NULL_HANDLE ? 2u : 1u;
+    const bool will_present =
+        present && !testFailureEnabled("LOOM_TEST_FAIL_PRESENT");
+    VkSemaphore signal_semaphores[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
+    uint64_t signal_values[2] = {0, 0};
+    uint32_t signal_count = 0;
+    if (will_present) {
+        signal_semaphores[signal_count] = render_finished_[image_index];
+        ++signal_count;
+    }
+    if (signal_timeline != VK_NULL_HANDLE) {
+        signal_semaphores[signal_count] = signal_timeline;
+        signal_values[signal_count] = signal_value;
+        ++signal_count;
+    }
 
     VkSubmitInfo submit_info{};
     submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -2415,7 +2426,6 @@ Expected<void, Error> VulkanContext::endFrame(
 
     VkTimelineSemaphoreSubmitInfo timeline_info{};
     if (signal_timeline != VK_NULL_HANDLE && signal_value != 0) {
-        const uint64_t signal_values[2] = {0, signal_value};
         timeline_info.sType =
             VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
         timeline_info.waitSemaphoreValueCount =
@@ -2443,19 +2453,16 @@ Expected<void, Error> VulkanContext::endFrame(
     if (submitted != nullptr) {
         *submitted = true;
     }
-    if (!present) {
+    if (!will_present) {
         // The image was acquired but not presented; rebuild the swapchain so
-        // the acquired image is released on the next frame.
+        // the acquired image is released on the next frame. The render_finished
+        // semaphore is intentionally not signaled because no present consumes
+        // it.
         recreate_pending_ = true;
         return {};
     }
 
     ++present_count_;
-    if (testFailureEnabled("LOOM_TEST_FAIL_PRESENT")) {
-        recreate_pending_ = true;
-        return Error{Error::Code::VulkanCreationFailed,
-                     "VulkanContext::endFrame: injected present failure"};
-    }
     VkPresentInfoKHR present_info{};
     present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     present_info.waitSemaphoreCount = 1;

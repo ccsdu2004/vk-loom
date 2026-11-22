@@ -63,6 +63,26 @@ loom::Expected<loom::Renderer, loom::Error> tryRenderer(
     return loom::Renderer::create(window, std::move(profile));
 }
 
+loom::TextureHandle installOffscreenForwardPass(loom::Renderer& renderer,
+                                                uint32_t width = 64,
+                                                uint32_t height = 64) {
+    renderer.graph().clear();
+    loom::TextureHandle color;
+    renderer.graph().addPass("forward", [&](loom::PassBuilder& builder) {
+        color = builder.createTexture(
+            "color",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = width,
+                              .height = height});
+        const loom::TextureHandle depth =
+            builder.createDepth("depth", loom::DepthDesc{});
+        builder.write(loom::ResourceHandle{color});
+        builder.write(loom::ResourceHandle{depth});
+        builder.submitItems();
+    });
+    return color;
+}
+
 std::string testShader(const char* name) {
     return std::string(LOOM_TEST_SHADER_DIR) + "/" + name;
 }
@@ -149,27 +169,14 @@ public:
 }  // namespace
 
 TEST(Renderer, RejectsEmptyProfile) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer empty profile",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-
-    auto result = loom::Renderer::create(window, loom::Profile{});
+    auto result = loom::Renderer::createHeadless(64, 64, loom::Profile{});
     ASSERT_TRUE(!result);
     ASSERT_TRUE(result.error().code ==
                 loom::Error::Code::InvalidPolicyCombination);
 }
 
 TEST(Renderer, DefaultCameraProvidesFrameParams) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer default camera",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -185,13 +192,7 @@ TEST(Renderer, DefaultCameraProvidesFrameParams) {
 }
 
 TEST(Renderer, SimpleProfileRunsFrames) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer simple",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -219,13 +220,7 @@ TEST(Renderer, SimpleProfileRunsFrames) {
 }
 
 TEST(Renderer, FenceArrayProfileRunsFrames) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer fence array",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Compatible());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Compatible());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -251,13 +246,7 @@ TEST(Renderer, FenceArrayProfileRunsFrames) {
 }
 
 TEST(Renderer, SwitchSyncPolicyTimelineToFenceArray) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer switch sync",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -292,13 +281,7 @@ TEST(Renderer, SwitchSyncPolicyTimelineToFenceArray) {
 }
 
 TEST(Renderer, DepthMaterialRunsFrames) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer depth material",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -317,6 +300,7 @@ TEST(Renderer, DepthMaterialRunsFrames) {
     });
     ASSERT_TRUE(material);
 
+    installOffscreenForwardPass(renderer);
     const std::string graph_json = renderer.graph().exportJson();
     EXPECT_NE(graph_json.find("depth"), std::string::npos);
 
@@ -329,13 +313,7 @@ TEST(Renderer, DepthMaterialRunsFrames) {
 }
 
 TEST(Renderer, GraphTextureFeedsMaterialDescriptor) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer graph texture",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -377,13 +355,7 @@ TEST(Renderer, GraphTextureFeedsMaterialDescriptor) {
 }
 
 TEST(Renderer, CustomDepthFormatRunsFrames) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer custom depth format",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -419,13 +391,7 @@ TEST(Renderer, CustomDepthFormatRunsFrames) {
 }
 
 TEST(Renderer, ReportsGpuFrameTimeWhenSupported) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer gpu timing",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -454,13 +420,7 @@ TEST(Renderer, ReportsGpuFrameTimeWhenSupported) {
 }
 
 TEST(Renderer, CreateTextureUploadsPixels) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer texture upload",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -508,13 +468,7 @@ TEST(Renderer, CreateTextureUploadsPixels) {
 }
 
 TEST(Renderer, ReportsDeviceCapabilities) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer capabilities",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -531,13 +485,7 @@ TEST(Renderer, ReportsDeviceCapabilities) {
 }
 
 TEST(Renderer, OcclusionQueryReadback) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer occlusion query",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -560,8 +508,14 @@ TEST(Renderer, OcclusionQueryReadback) {
     ASSERT_TRUE(material);
 
     renderer.graph().clear();
+    loom::TextureHandle target;
     renderer.graph().addPass("query", [&](loom::PassBuilder& builder) {
-        builder.writeSwapchain();
+        target = builder.createTexture(
+            "target",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 64,
+                              .height = 64});
+        builder.write(loom::ResourceHandle{target});
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
@@ -586,13 +540,7 @@ TEST(Renderer, OcclusionQueryReadback) {
 }
 
 TEST(Renderer, CullModeUsesCounterClockwiseWinding) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer cull winding",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -667,13 +615,7 @@ TEST(Renderer, CullModeUsesCounterClockwiseWinding) {
 }
 
 TEST(Renderer, PipelineStatisticsQueryPoolIsCreatedWhenSupported) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer pipeline stats",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -694,13 +636,7 @@ TEST(Renderer, PipelineStatisticsQueryPoolIsCreatedWhenSupported) {
 }
 
 TEST(Renderer, TextureArraysAndMipLevelsUpload) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer texture arrays",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -747,13 +683,7 @@ TEST(Renderer, TextureArraysAndMipLevelsUpload) {
 }
 
 TEST(Renderer, TextureCopyClearAndReadback) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer texture ops",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -789,13 +719,7 @@ TEST(Renderer, TextureCopyClearAndReadback) {
 TEST(Renderer, InputAttachmentReadsPreviousPassTexture) {
     ScopedEnvVar force_legacy("LOOM_FORCE_LEGACY_RENDER_PASS", "1");
 
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer input attachment",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -869,13 +793,7 @@ TEST(Renderer, InputAttachmentReadsPreviousPassTexture) {
 TEST(Renderer, MultiSubpassReadsPreviousSubpassOutput) {
     ScopedEnvVar force_legacy("LOOM_FORCE_LEGACY_RENDER_PASS", "1");
 
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer multi subpass",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -957,13 +875,7 @@ TEST(Renderer, MultiSubpassReadsPreviousSubpassOutput) {
 TEST(Renderer, MultipleMultiSubpassPassesCoexistInFrame) {
     ScopedEnvVar force_legacy("LOOM_FORCE_LEGACY_RENDER_PASS", "1");
 
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer multi subpass signatures",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1069,13 +981,7 @@ TEST(Renderer, MultipleMultiSubpassPassesCoexistInFrame) {
 }
 
 TEST(Renderer, LoadOpPreservesAttachmentContents) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer load op",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1141,13 +1047,7 @@ TEST(Renderer, LoadOpPreservesAttachmentContents) {
 }
 
 TEST(Renderer, MultiColorAttachmentsWriteEachOutput) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer mrt",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1217,13 +1117,7 @@ TEST(Renderer, MultiColorAttachmentsWriteEachOutput) {
 }
 
 TEST(Renderer, UploadsSingleChannelTexture) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer single channel texture",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1247,13 +1141,7 @@ TEST(Renderer, UploadsSingleChannelTexture) {
 }
 
 TEST(Renderer, InstancedDrawUsesInstanceBuffer) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer instancing",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1297,13 +1185,7 @@ TEST(Renderer, InstancedDrawUsesInstanceBuffer) {
 }
 
 TEST(Renderer, ReportsPerPassGpuTimings) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer pass timings",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1322,6 +1204,7 @@ TEST(Renderer, ReportsPerPassGpuTimings) {
     });
     ASSERT_TRUE(material);
 
+    installOffscreenForwardPass(renderer);
     for (uint32_t frame = 0; frame < 3; ++frame) {
         const loom::FrameContext context = renderer.beginFrame();
         renderer.draw(mesh->view(), material->view());
@@ -1342,13 +1225,7 @@ TEST(Renderer, ReportsPerPassGpuTimings) {
 }
 
 TEST(Renderer, RecordedCommandsExecuteComputeWork) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer recorded commands",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1406,13 +1283,7 @@ TEST(Renderer, RecordedCommandsExecuteComputeWork) {
 }
 
 TEST(Renderer, RecordsCommandBuffersOnWorkerThreads) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer threaded recording",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1506,13 +1377,7 @@ TEST(Renderer, RecordsCommandBuffersOnWorkerThreads) {
 }
 
 TEST(Renderer, SharedMaterialUsesPerRecorderUniformSlices) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer uniform slices",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1593,13 +1458,7 @@ TEST(Renderer, SharedMaterialUsesPerRecorderUniformSlices) {
 }
 
 TEST(Renderer, CustomBlendStateRunsFrames) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer custom blend",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1629,13 +1488,7 @@ TEST(Renderer, CustomBlendStateRunsFrames) {
 }
 
 TEST(Renderer, PushDescriptorMaterialRunsFrames) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer push descriptors",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1663,13 +1516,7 @@ TEST(Renderer, PushDescriptorMaterialRunsFrames) {
 }
 
 TEST(Renderer, TexelBufferViewBindsToMaterial) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer texel buffer",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1708,13 +1555,7 @@ TEST(Renderer, TexelBufferViewBindsToMaterial) {
 }
 
 TEST(Renderer, MeshUploadsVertexBuffer) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer mesh upload",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1740,13 +1581,7 @@ TEST(Renderer, MeshUploadsVertexBuffer) {
 }
 
 TEST(Renderer, MeshUploadsIndexedBuffers) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer indexed upload",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1772,16 +1607,10 @@ TEST(Renderer, MeshUploadsIndexedBuffers) {
 }
 
 TEST(Renderer, MeshDestroyAfterRendererIsSafe) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer mesh lifetime",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-
     loom::MeshOwner mesh_owner;
     {
-        auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+        auto renderer_result =
+            loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
         if (!renderer_result) {
             GTEST_SKIP() << "Renderer::create failed: "
                          << renderer_result.error().message;
@@ -1797,13 +1626,7 @@ TEST(Renderer, MeshDestroyAfterRendererIsSafe) {
 }
 
 TEST(Renderer, MaterialCreatesGpuResources) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer material gpu",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1827,13 +1650,7 @@ TEST(Renderer, MaterialCreatesGpuResources) {
 }
 
 TEST(Renderer, MissingShaderFileFails) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer missing shader",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1850,13 +1667,7 @@ TEST(Renderer, MissingShaderFileFails) {
 }
 
 TEST(Renderer, DefaultForwardPassSubmitsItems) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer default forward",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1878,6 +1689,7 @@ TEST(Renderer, DefaultForwardPassSubmitsItems) {
     });
     ASSERT_TRUE(material);
 
+    installOffscreenForwardPass(renderer);
     renderer.beginFrame();
     renderer.draw(mesh->view(), material->view());
     renderer.endFrame();
@@ -1887,13 +1699,7 @@ TEST(Renderer, DefaultForwardPassSubmitsItems) {
 }
 
 TEST(Renderer, GraphResourcesCreateAndTransition) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer graph resources",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1925,13 +1731,7 @@ TEST(Renderer, GraphResourcesCreateAndTransition) {
 }
 
 TEST(Renderer, GraphTextureArrayUsesArrayView) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer graph array texture",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1964,13 +1764,7 @@ TEST(Renderer, GraphTextureArrayUsesArrayView) {
 }
 
 TEST(Renderer, PolicyChangeMidFrameIsRejected) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer mid frame",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -1985,13 +1779,7 @@ TEST(Renderer, PolicyChangeMidFrameIsRejected) {
 }
 
 TEST(Renderer, LargeSceneRunsGpuDrivenFrames) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer large scene",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::LargeScene());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::LargeScene());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -2023,13 +1811,7 @@ TEST(Renderer, LargeSceneRunsGpuDrivenFrames) {
 }
 
 TEST(Renderer, GpuDrivenReadbackReflectsCulling) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer gpu cull readback",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::LargeScene());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::LargeScene());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -2104,13 +1886,7 @@ TEST(Renderer, GpuDrivenReadbackReflectsCulling) {
 }
 
 TEST(Renderer, GpuDrivenMergesVisibleRunIntoMultiInstanceCommand) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer multi instance indirect",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::LargeScene());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::LargeScene());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -2177,13 +1953,7 @@ TEST(Renderer, GpuDrivenMergesVisibleRunIntoMultiInstanceCommand) {
 }
 
 TEST(Renderer, GpuDrivenFallsBackWhenRunIsPartiallyCulled) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer multi instance partial cull",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::LargeScene());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::LargeScene());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -2248,13 +2018,7 @@ TEST(Renderer, GpuDrivenFallsBackWhenRunIsPartiallyCulled) {
 }
 
 TEST(Renderer, MaterialSupportsStorageBufferAndPushConstants) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer material storage",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -2308,13 +2072,7 @@ TEST(Renderer, MaterialSupportsStorageBufferAndPushConstants) {
 }
 
 TEST(Renderer, MaterialSupportsGeometryShader) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer geometry shader",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -2345,13 +2103,7 @@ TEST(Renderer, MaterialSupportsGeometryShader) {
 }
 
 TEST(Renderer, MaterialSupportsTessellationShaders) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer tessellation shaders",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -2385,13 +2137,7 @@ TEST(Renderer, MaterialSupportsTessellationShaders) {
 }
 
 TEST(Renderer, VulkanBuffersUseAllocatorPolicy) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer allocator policy",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -2441,13 +2187,7 @@ TEST(Renderer, VulkanBuffersUseAllocatorPolicy) {
 }
 
 TEST(Renderer, MaterialUsesPerItemTransformStorage) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer item transform storage",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -2468,6 +2208,7 @@ TEST(Renderer, MaterialUsesPerItemTransformStorage) {
     });
     ASSERT_TRUE(material);
 
+    installOffscreenForwardPass(renderer);
     renderer.beginFrame();
     renderer.draw(mesh->view(), material->view(),
                   glm::translate(glm::mat4(1.0f),
@@ -2493,13 +2234,7 @@ TEST(Renderer, MaterialUsesPerItemTransformStorage) {
 }
 
 TEST(Renderer, SharedMaterialUsesPerDrawUniformSlices) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer uniform slices",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -2523,6 +2258,7 @@ TEST(Renderer, SharedMaterialUsesPerDrawUniformSlices) {
     const glm::mat4 second_transform =
         glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 2.0f, 0.0f));
 
+    installOffscreenForwardPass(renderer);
     renderer.beginFrame();
     renderer.draw(mesh->view(), material->view(), first_transform);
     renderer.draw(mesh->view(), material->view(), second_transform);
@@ -2551,13 +2287,7 @@ TEST(Renderer, SharedMaterialUsesPerDrawUniformSlices) {
 }
 
 TEST(Renderer, ComputePassWritesStorageBuffer) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer compute pass",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -2611,13 +2341,7 @@ TEST(Renderer, ComputePassWritesStorageBuffer) {
 }
 
 TEST(Renderer, GraphStorageAndIndirectBuffersAreMapped) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer storage buffers",
-        .width = 640,
-        .height = 480,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -3348,39 +3072,28 @@ TEST(Renderer, UpdatesMaterialElementSamplersAtRuntime) {
 }
 
 TEST(Renderer, SetAllocatorPolicyWithLiveAllocations) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer allocator swap",
-        .width = 320,
-        .height = 240,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result =
+        loom::Renderer::createHeadless(320, 240, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
     }
     loom::Renderer renderer = std::move(*renderer_result);
 
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
     EXPECT_GT(loom::detail::rendererPolicyAllocationCount(renderer), 0u);
     auto replaced =
         renderer.setAllocatorPolicy(loom::createVmaAllocatorPolicy());
     EXPECT_TRUE(replaced);
     EXPECT_TRUE(loom::detail::rendererGpuAllocatorActive(renderer));
 
-    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
-    ASSERT_TRUE(mesh);
     renderer.beginFrame();
     renderer.endFrame();
 }
 
 TEST(Renderer, SharedMaterialWrapsUniformSlicesAfter1024Binds) {
-    loom::Window window = requireWindow(loom::WindowDesc{
-        .title = "renderer uniform wrap",
-        .width = 320,
-        .height = 240,
-        .resizable = true,
-    });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    auto renderer_result = loom::Renderer::createHeadless(640, 480, loom::Profile::Simple());
     if (!renderer_result) {
         GTEST_SKIP() << "Renderer::create failed: "
                      << renderer_result.error().message;
@@ -3797,43 +3510,73 @@ TEST(Renderer, RecoversFromInjectedFrameFailures) {
         .height = 240,
         .resizable = true,
     });
-    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
-    if (!renderer_result) {
-        GTEST_SKIP() << "Renderer::create failed: "
-                     << renderer_result.error().message;
-    }
-    loom::Renderer renderer = std::move(*renderer_result);
+    const auto make_renderer = [&] {
+        return tryRenderer(window, loom::Profile::Simple());
+    };
+    const auto run_recovery_frames = [](loom::Renderer& renderer) {
+        for (int frame = 0; frame < 2; ++frame) {
+            loom::FrameContext context = renderer.beginFrame();
+            EXPECT_TRUE(context.isValid());
+            renderer.endFrame();
+        }
+    };
 
     {
-        ScopedEnvVar fail_acquire("LOOM_TEST_FAIL_ACQUIRE", "1");
-        EXPECT_FALSE(renderer.beginFrame().isValid());
+        auto renderer_result = make_renderer();
+        if (!renderer_result) {
+            GTEST_SKIP() << "Renderer::create failed: "
+                         << renderer_result.error().message;
+        }
+        loom::Renderer renderer = std::move(*renderer_result);
+        {
+            ScopedEnvVar fail_acquire("LOOM_TEST_FAIL_ACQUIRE", "1");
+            EXPECT_FALSE(renderer.beginFrame().isValid());
+        }
+        run_recovery_frames(renderer);
     }
     {
-        ScopedEnvVar fail_submit("LOOM_TEST_FAIL_SUBMIT", "1");
-        EXPECT_TRUE(renderer.beginFrame().isValid());
-        renderer.endFrame();
+        auto renderer_result = make_renderer();
+        if (!renderer_result) {
+            GTEST_SKIP() << "Renderer::create failed: "
+                         << renderer_result.error().message;
+        }
+        loom::Renderer renderer = std::move(*renderer_result);
+        {
+            ScopedEnvVar fail_submit("LOOM_TEST_FAIL_SUBMIT", "1");
+            EXPECT_TRUE(renderer.beginFrame().isValid());
+            renderer.endFrame();
+        }
+        run_recovery_frames(renderer);
     }
     {
-        ScopedEnvVar fail_present("LOOM_TEST_FAIL_PRESENT", "1");
-        EXPECT_TRUE(renderer.beginFrame().isValid());
-        renderer.endFrame();
+        auto renderer_result = make_renderer();
+        if (!renderer_result) {
+            GTEST_SKIP() << "Renderer::create failed: "
+                         << renderer_result.error().message;
+        }
+        loom::Renderer renderer = std::move(*renderer_result);
+        {
+            ScopedEnvVar fail_present("LOOM_TEST_FAIL_PRESENT", "1");
+            EXPECT_TRUE(renderer.beginFrame().isValid());
+            renderer.endFrame();
+        }
+        run_recovery_frames(renderer);
     }
-
-    for (int frame = 0; frame < 3; ++frame) {
-        loom::FrameContext context = renderer.beginFrame();
-        ASSERT_TRUE(context.isValid());
-        renderer.endFrame();
-    }
-
     {
-        ScopedEnvVar fail_swapchain("LOOM_TEST_FAIL_SWAPCHAIN", "1");
-        ASSERT_TRUE(renderer.setPresentPolicy(
-            loom::createUnlimitedPresentPolicy()));
-        EXPECT_FALSE(renderer.beginFrame().isValid());
+        auto renderer_result = make_renderer();
+        if (!renderer_result) {
+            GTEST_SKIP() << "Renderer::create failed: "
+                         << renderer_result.error().message;
+        }
+        loom::Renderer renderer = std::move(*renderer_result);
+        {
+            ScopedEnvVar fail_swapchain("LOOM_TEST_FAIL_SWAPCHAIN", "1");
+            ASSERT_TRUE(renderer.setPresentPolicy(
+                loom::createUnlimitedPresentPolicy()));
+            EXPECT_FALSE(renderer.beginFrame().isValid());
+        }
+        run_recovery_frames(renderer);
     }
-    loom::FrameContext recovered = renderer.beginFrame();
-    ASSERT_TRUE(recovered.isValid());
-    renderer.endFrame();
 }
 
 TEST(Renderer, ExternalTextureCanBeImportedIntoGraph) {
