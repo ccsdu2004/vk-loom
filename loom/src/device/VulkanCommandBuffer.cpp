@@ -629,8 +629,11 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     }
 
     const Material& material_ref = *material.get();
-    const auto bindings = material_ref.bindingSnapshot();
-    const auto push_constants = material_ref.pushConstantsSnapshot();
+    material_ref.bindingSnapshot(bindings_scratch_);
+    material_ref.pushConstantsSnapshot(push_constants_scratch_);
+    const std::span<const Material::BindingSnapshot> bindings =
+        bindings_scratch_;
+    const std::span<const std::byte> push_constants = push_constants_scratch_;
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
     if (!gpu.bind_mutex) {
@@ -704,8 +707,11 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     }
 
     const Material& material_ref = *material.get();
-    const auto bindings = material_ref.bindingSnapshot();
-    const auto push_constants = material_ref.pushConstantsSnapshot();
+    material_ref.bindingSnapshot(bindings_scratch_);
+    material_ref.pushConstantsSnapshot(push_constants_scratch_);
+    const std::span<const Material::BindingSnapshot> bindings =
+        bindings_scratch_;
+    const std::span<const std::byte> push_constants = push_constants_scratch_;
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
     if (!gpu.bind_mutex) {

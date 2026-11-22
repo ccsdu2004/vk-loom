@@ -45,9 +45,11 @@ public:
 
     static Expected<std::unique_ptr<VulkanContext>, Error> create(
         void* native_window, uint32_t width, uint32_t height,
-        PresentMode present_mode);
+        const PresentPolicy* present_policy,
+        bool force_legacy_render_pass = false);
     static Expected<std::unique_ptr<VulkanContext>, Error> createHeadless(
-        uint32_t width, uint32_t height, PresentMode present_mode);
+        uint32_t width, uint32_t height, const PresentPolicy* present_policy,
+        bool force_legacy_render_pass = false);
     ~VulkanContext();
 
     VulkanContext(const VulkanContext&) = delete;
@@ -160,6 +162,13 @@ public:
     void setAllocatorPolicy(AllocatorPolicy* policy) noexcept {
         allocator_ = policy;
     }
+    // Keeps a replaced policy alive while allocations created by it remain in
+    // policy_buffers_ / policy_images_.
+    void retireAllocatorPolicy(std::unique_ptr<AllocatorPolicy> policy) {
+        if (policy != nullptr) {
+            retired_allocators_.push_back(std::move(policy));
+        }
+    }
     size_t policyAllocationCount() const noexcept {
         return policy_buffers_.size() + policy_images_.size();
     }
@@ -175,7 +184,16 @@ public:
 
     Expected<void, Error> recreate(uint32_t width, uint32_t height,
                                    bool* recreated = nullptr);
-    void setPresentMode(PresentMode mode) noexcept { present_mode_ = mode; }
+    void setPresentPolicy(const PresentPolicy* policy) noexcept {
+        present_policy_ = policy;
+        if (policy != nullptr) {
+            present_mode_ = policy->preferredMode();
+        }
+    }
+    PresentMode presentMode() const noexcept { return present_mode_; }
+    PresentMode resolvedPresentMode() const noexcept {
+        return resolved_present_mode_;
+    }
     void requestRecreate() noexcept { recreate_pending_ = true; }
 
     Expected<uint32_t, Error> beginFrame(
@@ -189,7 +207,8 @@ public:
         VkFence signal_fence = VK_NULL_HANDLE,
         VkCommandBuffer command_buffer = VK_NULL_HANDLE,
         std::span<const VkSemaphore> extra_waits = {},
-        bool* submitted = nullptr);
+        bool* submitted = nullptr, bool present = true);
+    uint64_t presentCount() const noexcept { return present_count_; }
 
     Expected<BufferAllocation, Error> uploadBuffer(
         std::span<const std::byte> data, VkBufferUsageFlags usage);
@@ -319,13 +338,16 @@ private:
     float                   last_gpu_frame_time_seconds_ = 0.0f;
     std::array<bool, kMaxFramesInFlight> timestamp_written_{};
 
-    PresentMode present_mode_ = PresentMode::Fifo;
-    bool        headless_ = false;
+    const PresentPolicy* present_policy_ = nullptr;
+    PresentMode          present_mode_ = PresentMode::Fifo;
+    PresentMode          resolved_present_mode_ = PresentMode::Fifo;
+    bool                 headless_ = false;
     uint32_t    width_ = 0;
     uint32_t    height_ = 0;
     uint32_t    current_frame_slot_ = 0;
     bool        recreate_pending_ = false;
     bool        dynamic_rendering_ = false;
+    bool        prefer_legacy_render_pass_ = false;
     bool        timeline_semaphore_ = false;
     bool        compute_capable_ = false;
     bool        multi_draw_indirect_ = false;
@@ -348,12 +370,14 @@ private:
     float       max_sampler_anisotropy_ = 1.0f;
     float       max_line_width_ = 1.0f;
     bool        timestamp_supported_ = false;
+    uint64_t    present_count_ = 0;
     bool        geometry_shader_ = false;
     bool        tessellation_shader_ = false;
 #if defined(LOOM_VMA_FOUND)
     VmaAllocator vma_allocator_ = VK_NULL_HANDLE;
 #endif
     AllocatorPolicy* allocator_ = nullptr;
+    std::vector<std::unique_ptr<AllocatorPolicy>> retired_allocators_;
     std::unordered_map<VkBuffer, PolicyAllocation> policy_buffers_;
     std::unordered_map<VkImage, PolicyAllocation> policy_images_;
     PFN_vkCmdBeginRenderingKHR begin_rendering_ = nullptr;

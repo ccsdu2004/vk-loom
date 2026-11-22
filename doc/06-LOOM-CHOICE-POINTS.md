@@ -54,7 +54,7 @@
 | 组合约束 | 与 `ExternalSyncPolicy` + `AutoLifetimePolicy` 不兼容；与 `ManualLifetimePolicy` 可组合（见 2.0） |
 | 与所有权的关系 | `AutoLifetimePolicy` 只管理框架拥有的资源；`BorrowedResource` / `SharedResource` / `ExternalSemaphore` 不走此策略 |
 
-`AutoLifetimePolicy` 的依赖分析由 `Renderer` 的提交/图执行阶段完成；策略本身只做 token 跟踪与延迟销毁，`retire` 的调用时机由框架决定。`ManualLifetimePolicy` 由使用者显式调用 `retire`。
+`AutoLifetimePolicy` 的依赖分析由 `Renderer` 的提交/图执行阶段完成；策略本身只做 token 跟踪与延迟销毁，`retire` 的调用时机由框架决定。`ManualLifetimePolicy` 由使用者显式 retire；`OwnedResource` 析构只把 token/删除器交给 `ResourceManager`，显式 retire 通过把 owner 移动赋值为空 owner 完成，未显式 retire 的资源在 `Renderer` 销毁时释放。`RefCountLifetimePolicy` 的共享引用语义仍不接入 `Texture` / `Buffer`（[ADR-023]）。
 
 ## 2.3 SubmitPolicy（绘制提交策略）
 

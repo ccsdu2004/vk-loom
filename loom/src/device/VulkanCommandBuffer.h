@@ -120,6 +120,8 @@ private:
     std::vector<VkFormat> color_attachment_formats_;
     VkRenderPass         active_render_pass_ = VK_NULL_HANDLE;
     uint32_t             active_subpass_ = 0;
+    std::vector<Material::BindingSnapshot> bindings_scratch_;
+    std::vector<std::byte>                 push_constants_scratch_;
 };
 
 }  // namespace loom::detail

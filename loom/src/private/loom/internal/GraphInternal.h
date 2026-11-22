@@ -70,6 +70,7 @@ struct RenderGraph::Impl {
         ResourceKind kind = ResourceKind::Texture;
         void*        pointer = nullptr;
         bool         is_depth = false;
+        bool         external = false;
         bool         backend_created = false;
         TextureDesc  texture_desc;
         DepthDesc    depth_desc;
@@ -195,6 +196,52 @@ struct RenderGraph::Impl {
         return id;
     }
 
+    uint32_t importTexture(std::string_view name, TextureHandle texture) {
+        Texture* raw = texture.get();
+        if (raw == nullptr) {
+            return kInvalidResource;
+        }
+        const auto existing = resource_ids.find(raw);
+        if (existing != resource_ids.end()) {
+            return existing->second;
+        }
+
+        ResourceRecord record;
+        record.name = std::string(name);
+        record.kind = ResourceKind::Texture;
+        record.pointer = raw;
+        record.external = true;
+        record.texture_desc = raw->desc();
+
+        const uint32_t id = static_cast<uint32_t>(resources.size());
+        resources.push_back(std::move(record));
+        resource_ids[raw] = id;
+        return id;
+    }
+
+    uint32_t importBuffer(std::string_view name, BufferHandle buffer) {
+        Buffer* raw = buffer.get();
+        if (raw == nullptr) {
+            return kInvalidResource;
+        }
+        const auto existing = resource_ids.find(raw);
+        if (existing != resource_ids.end()) {
+            return existing->second;
+        }
+
+        ResourceRecord record;
+        record.name = std::string(name);
+        record.kind = ResourceKind::Buffer;
+        record.pointer = raw;
+        record.external = true;
+        record.buffer_desc.size_bytes = raw->sizeBytes();
+
+        const uint32_t id = static_cast<uint32_t>(resources.size());
+        resources.push_back(std::move(record));
+        resource_ids[raw] = id;
+        return id;
+    }
+
     uint32_t resolve(const ResourceHandle& resource) const {
         const auto found = resource_ids.find(graphResourcePointer(resource));
         return found == resource_ids.end() ? kInvalidResource : found->second;
@@ -294,14 +341,18 @@ struct RenderGraph::Impl {
             }
             bool created = false;
             if (resource.kind == ResourceKind::Buffer) {
-                created = backend->createBuffer(resource.pointer,
-                                                resource.buffer_desc);
+                created = resource.external
+                              ? backend->importBuffer(resource.pointer)
+                              : backend->createBuffer(resource.pointer,
+                                                      resource.buffer_desc);
             } else if (resource.is_depth) {
                 created = backend->createDepth(resource.pointer,
                                                resource.depth_desc);
             } else {
-                created = backend->createTexture(resource.pointer,
-                                                 resource.texture_desc);
+                created = resource.external
+                              ? backend->importTexture(resource.pointer)
+                              : backend->createTexture(resource.pointer,
+                                                       resource.texture_desc);
             }
             if (!created) {
                 std::fprintf(stderr,

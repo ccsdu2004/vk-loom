@@ -50,6 +50,8 @@ void rendererWaitIdle(Renderer& renderer);
 std::size_t rendererPolicyAllocationCount(Renderer& renderer);
 bool rendererGpuAllocatorActive(Renderer& renderer);
 bool rendererSupportsDrawIndirectFirstInstance(Renderer& renderer);
+std::size_t rendererGpuResourceRegistrationCount(Renderer& renderer);
+uint64_t rendererPresentCount(Renderer& renderer);
 }  // namespace detail
 
 class Renderer {
@@ -210,6 +212,9 @@ private:
     friend bool detail::rendererGpuAllocatorActive(Renderer& renderer);
     friend bool detail::rendererSupportsDrawIndirectFirstInstance(
         Renderer& renderer);
+    friend std::size_t
+    detail::rendererGpuResourceRegistrationCount(Renderer& renderer);
+    friend uint64_t detail::rendererPresentCount(Renderer& renderer);
 
     std::unique_ptr<Impl> impl_;
 };

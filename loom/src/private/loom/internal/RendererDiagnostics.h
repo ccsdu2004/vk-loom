@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
 namespace loom {
 class Renderer;
@@ -19,6 +20,16 @@ bool rendererGpuAllocatorActive(Renderer& renderer);
 
 // Device capability queries used by contract tests.
 bool rendererSupportsDrawIndirectFirstInstance(Renderer& renderer);
+
+// Number of entries in the renderer-level weak GPU resource table.
+std::size_t rendererGpuResourceRegistrationCount(Renderer& renderer);
+
+// Number of vkQueuePresentKHR calls made by the renderer.
+uint64_t rendererPresentCount(Renderer& renderer);
+
+// Process-wide Vulkan validation warning/error counter.
+uint64_t validationIssueCount();
+void resetValidationIssueCount();
 
 }  // namespace loom::detail
 

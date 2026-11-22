@@ -529,6 +529,42 @@ std::vector<std::byte> Material::pushConstantsSnapshot() const {
     return impl_->push_constant_data;
 }
 
+void Material::bindingSnapshot(std::vector<BindingSnapshot>& out) const {
+    if (impl_ == nullptr) {
+        out.clear();
+        return;
+    }
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    const size_t count = impl_->bindings.size();
+    out.resize(count);
+    size_t index = 0;
+    for (const Binding& binding : impl_->bindings) {
+        BindingSnapshot& copy = out[index++];
+        copy.binding = binding.binding;
+        copy.resource = binding.resource;
+        copy.uniform_data.assign(binding.uniform_data.begin(),
+                                 binding.uniform_data.end());
+        copy.textures.assign(binding.textures.begin(),
+                             binding.textures.end());
+        copy.buffer_view = binding.buffer_view;
+        copy.input_attachment = binding.input_attachment;
+        copy.storage_image = binding.storage_image;
+    }
+    for (size_t stale = count; stale < out.size(); ++stale) {
+        out[stale] = BindingSnapshot{};
+    }
+}
+
+void Material::pushConstantsSnapshot(std::vector<std::byte>& out) const {
+    if (impl_ == nullptr) {
+        out.clear();
+        return;
+    }
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    out.assign(impl_->push_constant_data.begin(),
+               impl_->push_constant_data.end());
+}
+
 namespace detail {
 
 Expected<std::unique_ptr<Material>, Error> ResourceFactory::makeMaterial(

@@ -315,6 +315,11 @@ public:
     std::vector<BindingSnapshot> bindingSnapshot() const;
     std::vector<std::byte> pushConstantsSnapshot() const;
 
+    // Backend-facing reuse overloads. Element storage is retained across
+    // calls so per-bind paths avoid allocating a fresh snapshot.
+    void bindingSnapshot(std::vector<BindingSnapshot>& out) const;
+    void pushConstantsSnapshot(std::vector<std::byte>& out) const;
+
 private:
     struct Impl;
 

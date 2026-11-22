@@ -10,6 +10,7 @@
 #include <loom/internal/RendererDiagnostics.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/internal/Texture.h>
+#include <loom/policy/PresentPolicy.h>
 #include <loom/policy/SubmitPolicy.h>
 
 #include <vulkan/vulkan.h>
@@ -117,6 +118,32 @@ public:
 
     int    calls = 0;
     size_t items = 0;
+};
+
+class CountingFifoPresentPolicy final : public loom::PresentPolicy {
+public:
+    const char* name() const noexcept override {
+        return "CountingFifoPresentPolicy";
+    }
+
+    loom::PresentMode preferredMode() const noexcept override {
+        return loom::PresentMode::Fifo;
+    }
+
+    loom::PresentMode resolveMode(
+        std::span<const loom::PresentMode> supported) const noexcept override {
+        ++resolve_calls;
+        for (loom::PresentMode mode : supported) {
+            if (mode == loom::PresentMode::Fifo) {
+                return mode;
+            }
+        }
+        return loom::PresentMode::Fifo;
+    }
+
+    uint32_t frameRateLimit() const noexcept override { return 0; }
+
+    mutable int resolve_calls = 0;
 };
 
 }  // namespace
@@ -3025,6 +3052,57 @@ TEST(Renderer, SharedMaterialKeepsPerDrawTextureBindings) {
     EXPECT_LT(second_pixel[0], 100);
 }
 
+TEST(Renderer, BackendPolicySelectsRenderPathAtCreation) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(8, 8, loom::Profile::Compatible());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    EXPECT_FALSE(renderer.capabilities().dynamic_rendering);
+    EXPECT_TRUE(renderer.capabilities().subpass_input);
+
+    auto path_change = renderer.setBackendPolicy(
+        loom::createDynamicRenderingBackend());
+    EXPECT_FALSE(path_change);
+    EXPECT_EQ(path_change.error().code,
+              loom::Error::Code::InvalidPolicyCombination);
+}
+
+TEST(Renderer, PresentPolicyResolveModeSelectsSwapchainMode) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer present policy",
+        .width = 640,
+        .height = 480,
+        .resizable = true,
+    });
+
+    auto policy = std::make_unique<CountingFifoPresentPolicy>();
+    CountingFifoPresentPolicy* observer = policy.get();
+    loom::Profile profile = loom::Profile::Simple();
+    profile.present = std::move(policy);
+
+    auto renderer_result = tryRenderer(window, std::move(profile));
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    EXPECT_GT(observer->resolve_calls, 0);
+
+    auto replacement = std::make_unique<CountingFifoPresentPolicy>();
+    CountingFifoPresentPolicy* replacement_observer = replacement.get();
+    auto replaced = renderer.setPresentPolicy(std::move(replacement));
+    ASSERT_TRUE(replaced);
+
+    const int calls_before = replacement_observer->resolve_calls;
+    loom::FrameContext context = renderer.beginFrame();
+    ASSERT_TRUE(context.isValid());
+    renderer.endFrame();
+    EXPECT_GT(replacement_observer->resolve_calls, calls_before);
+}
+
 TEST(Renderer, FrameContextValidityTracksFrame) {
     auto renderer_result =
         loom::Renderer::createHeadless(8, 8, loom::Profile::Simple());
@@ -3267,4 +3345,622 @@ TEST(Renderer, UpdatesMaterialElementSamplersAtRuntime) {
     EXPECT_FALSE(renderer.updateMaterialSamplers(
         material->view(), 7,
         std::span<const loom::SamplerDesc>(replacements)));
+}
+
+TEST(Renderer, SetAllocatorPolicyWithLiveAllocations) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer allocator swap",
+        .width = 320,
+        .height = 240,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    EXPECT_GT(loom::detail::rendererPolicyAllocationCount(renderer), 0u);
+    auto replaced =
+        renderer.setAllocatorPolicy(loom::createVmaAllocatorPolicy());
+    EXPECT_TRUE(replaced);
+    EXPECT_TRUE(loom::detail::rendererGpuAllocatorActive(renderer));
+
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+    renderer.beginFrame();
+    renderer.endFrame();
+}
+
+TEST(Renderer, SharedMaterialWrapsUniformSlicesAfter1024Binds) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer uniform wrap",
+        .width = 320,
+        .height = 240,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    constexpr uint32_t kCount = 1025;
+    auto output_result = renderer.createBuffer(loom::BufferDesc{
+        .size_bytes = kCount * sizeof(uint32_t),
+        .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+    });
+    ASSERT_TRUE(output_result);
+    auto output = std::move(output_result);
+
+    auto material_result = renderer.createMaterial(loom::MaterialDesc{
+        .compute_shader = testShader("uniform_value.comp.spv"),
+        .uniform_buffers = {{0, static_cast<uint32_t>(sizeof(uint32_t))}},
+        .storage_buffers = {{1}},
+        .push_constants = {{0, static_cast<uint32_t>(sizeof(uint32_t))}},
+    });
+    ASSERT_TRUE(material_result);
+    auto material = std::move(material_result);
+    ASSERT_TRUE(material->get()->setStorage(1, output->view()));
+
+    auto commands = renderer.createRecordedCommands();
+    ASSERT_TRUE(commands);
+    ASSERT_TRUE(renderer.recordCommands(
+        commands->view(),
+        [&](loom::CommandBuffer& command_buffer,
+            const loom::FrameParams&) {
+            for (uint32_t index = 0; index < kCount; ++index) {
+                const uint32_t value =
+                    index + 1 == kCount ? 0xDEADBEEFu : index + 1;
+                ASSERT_TRUE(material->get()->setUniform(
+                    0, std::as_bytes(std::span<const uint32_t>(&value, 1))));
+                ASSERT_TRUE(material->get()->setPushConstants(
+                    std::as_bytes(std::span<const uint32_t>(&index, 1))));
+                computeOf(command_buffer).bindComputeMaterial(
+                    material->view());
+                computeOf(command_buffer).dispatch(1, 1, 1);
+            }
+        }));
+
+    renderer.graph().clear();
+    renderer.graph().addPass("secondary", [&](loom::PassBuilder& builder) {
+        builder.setCallback(
+            [&](loom::CommandBuffer& command_buffer,
+                const loom::FrameParams&) {
+                secondaryOf(command_buffer).executeCommands(commands->view());
+            });
+    });
+    renderer.graph().addPass("present", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+    });
+
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+
+    const auto* values =
+        static_cast<const uint32_t*>((*output)->mappedData());
+    ASSERT_NE(values, nullptr);
+    EXPECT_EQ(values[0], 0xDEADBEEFu);
+    EXPECT_EQ(values[1], 2u);
+    EXPECT_EQ(values[1023], 1024u);
+    EXPECT_EQ(values[1024], 0xDEADBEEFu);
+}
+
+TEST(Renderer, RuntimeArrayTexturesRenderFallbackWithoutDescriptorIndexing) {
+    ScopedEnvVar disable_indexing("LOOM_DISABLE_DESCRIPTOR_INDEXING", "1");
+    ScopedEnvVar disable_push("LOOM_DISABLE_PUSH_DESCRIPTOR", "1");
+
+    auto renderer_result =
+        loom::Renderer::createHeadless(8, 8, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    ASSERT_FALSE(renderer.capabilities().runtime_descriptor_array);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("texture_array_sample.frag.spv"),
+        .image_views = {{.binding = 0,
+                         .descriptor_count = 2,
+                         .runtime_array = true,
+                         .max_descriptors = 4}},
+        .depth_test = false,
+        .depth_write = false,
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+
+    const auto make_texture = [&renderer](std::uint8_t red,
+                                          std::uint8_t green) {
+        const std::array<std::byte, 4> pixels{
+            std::byte{red}, std::byte{green}, std::byte{0}, std::byte{255}};
+        return renderer.createTexture(
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 1,
+                              .height = 1},
+            std::span<const std::byte>(pixels));
+    };
+    auto red = make_texture(255, 0);
+    auto green = make_texture(0, 255);
+    ASSERT_TRUE(red);
+    ASSERT_TRUE(green);
+
+    const loom::TextureHandle textures[2] = {red->view(), green->view()};
+    ASSERT_TRUE(material->get()->setTextures(
+        0, std::span<const loom::TextureHandle>(textures)));
+    const loom::TextureHandle three[3] = {red->view(), green->view(),
+                                          red->view()};
+    EXPECT_FALSE(material->get()->setTextures(
+        0, std::span<const loom::TextureHandle>(three)));
+
+    loom::TextureHandle target;
+    renderer.graph().clear();
+    renderer.graph().addPass("draw", [&](loom::PassBuilder& builder) {
+        target = builder.createTexture(
+            "target",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 8,
+                              .height = 8});
+        builder.write(loom::ResourceHandle{target});
+        builder.setCallback([&](loom::CommandBuffer& command_buffer,
+                                const loom::FrameParams&) {
+            const loom::Mesh& draw_mesh = *mesh->get();
+            command_buffer.bindVertexBuffer(0, draw_mesh.vertexBuffer());
+            command_buffer.bindMaterial(material->view(),
+                                        draw_mesh.vertexLayout());
+            command_buffer.draw(
+                static_cast<uint32_t>(draw_mesh.vertexCount()));
+        });
+    });
+
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+
+    auto readback = renderer.readTexture(target);
+    ASSERT_TRUE(readback);
+    const std::size_t center = (4u * 8u + 4u) * 4u;
+    ASSERT_GT(readback->size(), center + 2);
+    EXPECT_GT(std::to_integer<int>((*readback)[center]), 150);
+    EXPECT_GT(std::to_integer<int>((*readback)[center + 1]), 150);
+}
+
+TEST(Renderer, ConcurrentBindAndUpdateMaterialSamplers) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    std::vector<std::byte> pixels(4);
+    auto first = renderer.createTexture(
+        loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 1,
+                          .height = 1},
+        std::span<const std::byte>(pixels));
+    auto second = renderer.createTexture(
+        loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 1,
+                          .height = 1},
+        std::span<const std::byte>(pixels));
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(second);
+
+    auto output = renderer.createBuffer(loom::BufferDesc{
+        .size_bytes = sizeof(uint32_t),
+        .usage_flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+    });
+    ASSERT_TRUE(output);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .compute_shader = testShader("write_value.comp.spv"),
+        .storage_buffers = {{0}},
+        .image_views = {{.binding = 2,
+                         .descriptor_count = 2,
+                         .element_samplers = {loom::SamplerDesc{},
+                                              loom::SamplerDesc{}}}},
+        .push_constants = {{0, static_cast<uint32_t>(sizeof(uint32_t))}},
+    });
+    ASSERT_TRUE(material);
+    ASSERT_TRUE(material->get()->setStorage(0, output->view()));
+    const loom::TextureHandle textures[2] = {first->view(), second->view()};
+    ASSERT_TRUE(material->get()->setTextures(
+        2, std::span<const loom::TextureHandle>(textures)));
+
+    constexpr int kThreads = 4;
+    constexpr int kIterations = 60;
+    std::vector<loom::RecordedCommandsOwner> commands;
+    commands.reserve(kThreads);
+    for (int index = 0; index < kThreads; ++index) {
+        auto created = renderer.createRecordedCommands();
+        ASSERT_TRUE(created);
+        commands.push_back(std::move(*created));
+    }
+
+    std::atomic<int> failures{0};
+    std::vector<std::thread> threads;
+    threads.reserve(kThreads);
+    for (int index = 0; index < kThreads; ++index) {
+        threads.emplace_back([&, index] {
+            for (int iteration = 0; iteration < kIterations; ++iteration) {
+                auto recorded = renderer.recordCommands(
+                    commands[static_cast<std::size_t>(index)].view(),
+                    [&](loom::CommandBuffer& command_buffer,
+                        const loom::FrameParams&) {
+                        computeOf(command_buffer).bindComputeMaterial(
+                            material->view());
+                    });
+                if (!recorded) {
+                    ++failures;
+                }
+            }
+        });
+    }
+
+    const loom::SamplerDesc replacements[2] = {
+        loom::SamplerDesc{.mag_filter = loom::FilterMode::Nearest,
+                          .min_filter = loom::FilterMode::Nearest},
+        loom::SamplerDesc{.mag_filter = loom::FilterMode::Linear,
+                          .min_filter = loom::FilterMode::Linear},
+    };
+    for (int iteration = 0; iteration < kIterations; ++iteration) {
+        auto updated = renderer.updateMaterialSamplers(
+            material->view(), 2,
+            std::span<const loom::SamplerDesc>(replacements));
+        if (!updated) {
+            ++failures;
+        }
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    EXPECT_EQ(failures.load(), 0);
+}
+
+TEST(Renderer, FinalizeFrameDropsExpiredGpuRegistrations) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(16, 16, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    EXPECT_EQ(loom::detail::rendererGpuResourceRegistrationCount(renderer), 0u);
+
+    {
+        auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+        auto material = renderer.createMaterial(loom::MaterialDesc{
+            .vertex_shader = testShader("triangle.vert.spv"),
+            .fragment_shader = testShader("triangle.frag.spv"),
+        });
+        ASSERT_TRUE(mesh);
+        ASSERT_TRUE(material);
+        EXPECT_EQ(loom::detail::rendererGpuResourceRegistrationCount(renderer),
+                  2u);
+        renderer.beginFrame();
+        renderer.endFrame();
+        EXPECT_EQ(loom::detail::rendererGpuResourceRegistrationCount(renderer),
+                  2u);
+    }
+
+    for (int frame = 0; frame < 4; ++frame) {
+        renderer.beginFrame();
+        renderer.endFrame();
+    }
+    loom::detail::rendererWaitIdle(renderer);
+    EXPECT_EQ(loom::detail::rendererGpuResourceRegistrationCount(renderer), 0u);
+}
+
+TEST(Renderer, TextureLayoutRestoredAfterReadbackAndReuse) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(8, 8, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    const auto layout = [](loom::TextureHandle texture) {
+        return static_cast<VkImageLayout>(texture.get()->imageLayout());
+    };
+
+    const std::array<std::byte, 16> pixels{
+        std::byte{0}, std::byte{255}, std::byte{0}, std::byte{255},
+        std::byte{0}, std::byte{255}, std::byte{0}, std::byte{255},
+        std::byte{0}, std::byte{255}, std::byte{0}, std::byte{255},
+        std::byte{0}, std::byte{255}, std::byte{0}, std::byte{255}};
+    auto uploaded = renderer.createTexture(
+        loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 2,
+                          .height = 2},
+        std::span<const std::byte>(pixels));
+    ASSERT_TRUE(uploaded);
+    EXPECT_EQ(layout(uploaded->view()),
+              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    auto copied = renderer.copyTexture(uploaded->view());
+    ASSERT_TRUE(copied);
+    EXPECT_EQ(layout(copied->view()),
+              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+    loom::TextureHandle color;
+    renderer.graph().clear();
+    renderer.graph().addPass("write", [&](loom::PassBuilder& builder) {
+        color = builder.createTexture(
+            "color",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 8,
+                              .height = 8});
+        builder.write(loom::ResourceHandle{color});
+        builder.setLoadOp(loom::LoadOp::Load, loom::LoadOp::Load);
+    });
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+    EXPECT_EQ(layout(color), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+    auto first_readback = renderer.readTexture(color);
+    ASSERT_TRUE(first_readback);
+    EXPECT_EQ(layout(color), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    ASSERT_TRUE(renderer.clearTexture(color, glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)));
+    EXPECT_EQ(layout(color), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("storage_sample.frag.spv"),
+        .image_views = {{0}},
+        .depth_test = false,
+        .depth_write = false,
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+
+    loom::TextureHandle sampled;
+    renderer.graph().addPass("sample", [&](loom::PassBuilder& builder) {
+        sampled = builder.createTexture(
+            "sampled",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 8,
+                              .height = 8});
+        builder.read(loom::ResourceHandle{color});
+        builder.write(loom::ResourceHandle{sampled});
+        builder.setCallback([&](loom::CommandBuffer& command_buffer,
+                                const loom::FrameParams&) {
+            material->get()->setTexture(0, color);
+            const loom::Mesh& draw_mesh = *mesh->get();
+            command_buffer.bindVertexBuffer(0, draw_mesh.vertexBuffer());
+            command_buffer.bindMaterial(material->view(),
+                                        draw_mesh.vertexLayout());
+            command_buffer.draw(
+                static_cast<uint32_t>(draw_mesh.vertexCount()));
+        });
+    });
+
+    loom::detail::resetValidationIssueCount();
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+    EXPECT_EQ(loom::detail::validationIssueCount(), 0u);
+
+    auto sampled_readback = renderer.readTexture(sampled);
+    ASSERT_TRUE(sampled_readback);
+    const std::size_t center = (4u * 8u + 4u) * 4u;
+    ASSERT_GT(sampled_readback->size(), center + 1);
+    EXPECT_GT(std::to_integer<int>((*sampled_readback)[center + 1]), 150);
+}
+
+TEST(Renderer, CompileFailureSkipsPresentAndRecovers) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer failed frame",
+        .width = 320,
+        .height = 240,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    renderer.graph().clear();
+    renderer.graph().addPass("invalid", [](loom::PassBuilder&) {});
+    const uint64_t before = loom::detail::rendererPresentCount(renderer);
+    renderer.beginFrame();
+    renderer.endFrame();
+    EXPECT_FALSE(renderer.graph().lastError().empty());
+    EXPECT_EQ(loom::detail::rendererPresentCount(renderer), before);
+
+    renderer.graph().clear();
+    renderer.graph().addPass("present", [](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+    });
+    renderer.beginFrame();
+    renderer.endFrame();
+    EXPECT_GT(loom::detail::rendererPresentCount(renderer), before);
+}
+
+TEST(Renderer, RecoversFromInjectedFrameFailures) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "renderer injected failures",
+        .width = 320,
+        .height = 240,
+        .resizable = true,
+    });
+    auto renderer_result = tryRenderer(window, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    {
+        ScopedEnvVar fail_acquire("LOOM_TEST_FAIL_ACQUIRE", "1");
+        EXPECT_FALSE(renderer.beginFrame().isValid());
+    }
+    {
+        ScopedEnvVar fail_submit("LOOM_TEST_FAIL_SUBMIT", "1");
+        EXPECT_TRUE(renderer.beginFrame().isValid());
+        renderer.endFrame();
+    }
+    {
+        ScopedEnvVar fail_present("LOOM_TEST_FAIL_PRESENT", "1");
+        EXPECT_TRUE(renderer.beginFrame().isValid());
+        renderer.endFrame();
+    }
+
+    for (int frame = 0; frame < 3; ++frame) {
+        loom::FrameContext context = renderer.beginFrame();
+        ASSERT_TRUE(context.isValid());
+        renderer.endFrame();
+    }
+
+    {
+        ScopedEnvVar fail_swapchain("LOOM_TEST_FAIL_SWAPCHAIN", "1");
+        ASSERT_TRUE(renderer.setPresentPolicy(
+            loom::createUnlimitedPresentPolicy()));
+        EXPECT_FALSE(renderer.beginFrame().isValid());
+    }
+    loom::FrameContext recovered = renderer.beginFrame();
+    ASSERT_TRUE(recovered.isValid());
+    renderer.endFrame();
+}
+
+TEST(Renderer, ExternalTextureCanBeImportedIntoGraph) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(8, 8, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    const std::array<std::byte, 4> pixels{
+        std::byte{255}, std::byte{0}, std::byte{0}, std::byte{255}};
+    auto external = renderer.createTexture(
+        loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                          .width = 1,
+                          .height = 1},
+        std::span<const std::byte>(pixels));
+    ASSERT_TRUE(external);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("storage_sample.frag.spv"),
+        .image_views = {{0}},
+        .depth_test = false,
+        .depth_write = false,
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+
+    loom::TextureHandle target;
+    loom::TextureHandle imported;
+    renderer.graph().clear();
+    renderer.graph().addPass("import", [&](loom::PassBuilder& builder) {
+        imported = builder.importTexture("external", external->view());
+        target = builder.createTexture(
+            "target",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 8,
+                              .height = 8});
+        builder.read(loom::ResourceHandle{imported});
+        builder.write(loom::ResourceHandle{target});
+        builder.setCallback([&](loom::CommandBuffer& command_buffer,
+                                const loom::FrameParams&) {
+            material->get()->setTexture(0, imported);
+            const loom::Mesh& draw_mesh = *mesh->get();
+            command_buffer.bindVertexBuffer(0, draw_mesh.vertexBuffer());
+            command_buffer.bindMaterial(material->view(),
+                                        draw_mesh.vertexLayout());
+            command_buffer.draw(
+                static_cast<uint32_t>(draw_mesh.vertexCount()));
+        });
+    });
+
+    ASSERT_TRUE(renderer.graph().compile()) << renderer.graph().lastError();
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+
+    auto readback = renderer.readTexture(target);
+    ASSERT_TRUE(readback);
+    const std::size_t center = (4u * 8u + 4u) * 4u;
+    ASSERT_GT(readback->size(), center);
+    EXPECT_GT(std::to_integer<int>((*readback)[center]), 150);
+}
+
+TEST(Renderer, SinglePassWritesAllColorAttachments) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(8, 8, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::createHeadless failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("mrt.frag.spv"),
+        .depth_test = false,
+        .depth_write = false,
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+    auto mesh = renderer.createMesh(loom::builtin::meshes::triangle());
+    ASSERT_TRUE(mesh);
+
+    loom::TextureHandle first;
+    loom::TextureHandle second;
+    renderer.graph().clear();
+    renderer.graph().addPass("mrt", [&](loom::PassBuilder& builder) {
+        first = builder.createTexture(
+            "first",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 8,
+                              .height = 8});
+        second = builder.createTexture(
+            "second",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 8,
+                              .height = 8});
+        builder.write(loom::ResourceHandle{first});
+        builder.write(loom::ResourceHandle{second});
+        builder.setCallback([&](loom::CommandBuffer& command_buffer,
+                                const loom::FrameParams&) {
+            const loom::Mesh& draw_mesh = *mesh->get();
+            command_buffer.bindVertexBuffer(0, draw_mesh.vertexBuffer());
+            command_buffer.bindMaterial(material->view(),
+                                        draw_mesh.vertexLayout());
+            command_buffer.draw(
+                static_cast<uint32_t>(draw_mesh.vertexCount()));
+        });
+    });
+
+    ASSERT_TRUE(renderer.graph().compile()) << renderer.graph().lastError();
+    renderer.beginFrame();
+    renderer.endFrame();
+    loom::detail::rendererWaitIdle(renderer);
+
+    auto first_readback = renderer.readTexture(first);
+    auto second_readback = renderer.readTexture(second);
+    ASSERT_TRUE(first_readback);
+    ASSERT_TRUE(second_readback);
+    const std::size_t center = (4u * 8u + 4u) * 4u;
+    ASSERT_GT(first_readback->size(), center + 2);
+    ASSERT_GT(second_readback->size(), center + 2);
+    EXPECT_GT(std::to_integer<int>((*first_readback)[center]), 150);
+    EXPECT_GT(std::to_integer<int>((*second_readback)[center + 2]), 150);
 }

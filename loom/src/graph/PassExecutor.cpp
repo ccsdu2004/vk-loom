@@ -1,5 +1,6 @@
 #include <loom/internal/GraphInternal.h>
 
+#include <algorithm>
 #include <cstdio>
 
 namespace loom::detail {
@@ -45,32 +46,49 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
             }
         };
 
-        const void* color_attachment = nullptr;
+        std::vector<const void*> color_attachments;
+        color_attachments.reserve(pass.writes.size() +
+                                  pass.read_writes.size());
+        const auto addColors = [&](const std::vector<uint32_t>& resources) {
+            for (uint32_t resource : resources) {
+                const RenderGraph::Impl::ResourceRecord& record =
+                    graph.resources[resource];
+                if (record.kind !=
+                        RenderGraph::Impl::ResourceKind::Texture ||
+                    record.is_depth) {
+                    continue;
+                }
+                if (std::find(color_attachments.begin(),
+                              color_attachments.end(),
+                              record.pointer) == color_attachments.end()) {
+                    color_attachments.push_back(record.pointer);
+                }
+            }
+        };
+        addColors(pass.writes);
+        addColors(pass.read_writes);
+        const void* first_color =
+            color_attachments.empty() ? nullptr : color_attachments.front();
+
         const void* depth_attachment = nullptr;
         for (uint32_t resource : pass.writes) {
-            const RenderGraph::Impl::ResourceRecord& record = graph.resources[resource];
-            if (record.kind != RenderGraph::Impl::ResourceKind::Texture) {
-                continue;
-            }
-            if (record.is_depth) {
-                if (depth_attachment == nullptr) {
-                    depth_attachment = record.pointer;
-                }
-            } else if (color_attachment == nullptr) {
-                color_attachment = record.pointer;
+            const RenderGraph::Impl::ResourceRecord& record =
+                graph.resources[resource];
+            if (record.kind == RenderGraph::Impl::ResourceKind::Texture &&
+                record.is_depth) {
+                depth_attachment = record.pointer;
+                break;
             }
         }
-        for (uint32_t resource : pass.read_writes) {
-            const RenderGraph::Impl::ResourceRecord& record = graph.resources[resource];
-            if (record.kind != RenderGraph::Impl::ResourceKind::Texture) {
-                continue;
-            }
-            if (record.is_depth) {
-                if (depth_attachment == nullptr) {
+        if (depth_attachment == nullptr) {
+            for (uint32_t resource : pass.read_writes) {
+                const RenderGraph::Impl::ResourceRecord& record =
+                    graph.resources[resource];
+                if (record.kind == RenderGraph::Impl::ResourceKind::Texture &&
+                    record.is_depth) {
                     depth_attachment = record.pointer;
+                    break;
                 }
-            } else if (color_attachment == nullptr) {
-                color_attachment = record.pointer;
             }
         }
 
@@ -119,10 +137,35 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
             graph.pass_timing(pass_index, pass.name, true);
         }
 
+        const auto recordPassWork = [&] {
+            if (pass.callback) {
+                pass.callback(command_buffer, pass_params);
+            }
+
+            if (graph.submit_policy == nullptr) {
+                return;
+            }
+            for (const MaterialHandle& override_material :
+                 pass.submit_batches) {
+                SubmitContext context{command_buffer, pass_params, frame,
+                                      items, override_material};
+                context.indirect_commands = graph.indirect_commands;
+                context.indirect_stride = graph.indirect_stride;
+                context.gpu_culled = graph.indirect_enabled;
+                context.item_transforms = graph.item_transforms;
+                context.supports_multi_draw_indirect =
+                    graph.supports_multi_draw_indirect;
+                context.supports_draw_indirect_first_instance =
+                    graph.supports_draw_indirect_first_instance;
+                graph.submit_policy->submit(context);
+            }
+        };
+
         if (!pass.subpasses.empty() && graph.backend != nullptr) {
             std::vector<detail::SubpassBeginInfo> subpass_infos;
             subpass_infos.reserve(pass.subpasses.size());
-            for (const RenderGraph::Impl::Pass::Subpass& subpass : pass.subpasses) {
+            for (const RenderGraph::Impl::Pass::Subpass& subpass :
+                 pass.subpasses) {
                 detail::SubpassBeginInfo info;
                 info.swapchain = subpass.write_swapchain;
                 info.color_load_op = subpass.color_load_op;
@@ -140,6 +183,17 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
                 subpass_infos.push_back(std::move(info));
             }
 
+            if (pass.write_swapchain) {
+                const bool has_swapchain =
+                    std::any_of(subpass_infos.begin(), subpass_infos.end(),
+                                [](const detail::SubpassBeginInfo& info) {
+                                    return info.swapchain;
+                                });
+                if (!has_swapchain) {
+                    subpass_infos.front().swapchain = true;
+                }
+            }
+
             const bool rendering = graph.backend->beginMultiPass(
                 command_buffer, subpass_infos, depth_attachment);
             for (size_t index = 0; index < pass.subpasses.size(); ++index) {
@@ -151,6 +205,32 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
                                                    pass_params);
                 }
             }
+            recordPassWork();
+            if (rendering) {
+                graph.backend->endPass(command_buffer);
+            }
+            if (graph.pass_timing) {
+                graph.pass_timing(pass_index, pass.name, false);
+            }
+            continue;
+        }
+
+        const bool needs_multi_pass =
+            color_attachments.size() > 1 ||
+            (pass.write_swapchain && !color_attachments.empty());
+        if (needs_multi_pass && graph.backend != nullptr) {
+            detail::SubpassBeginInfo info;
+            info.swapchain = pass.write_swapchain;
+            info.colors = std::move(color_attachments);
+            info.inputs = std::move(input_attachments);
+            info.color_load_op = pass.color_load_op;
+            info.depth_load_op = pass.depth_load_op;
+
+            const bool rendering = graph.backend->beginMultiPass(
+                command_buffer, std::span<const detail::SubpassBeginInfo>(
+                                    &info, 1),
+                depth_attachment);
+            recordPassWork();
             if (rendering) {
                 graph.backend->endPass(command_buffer);
             }
@@ -163,31 +243,12 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
         bool rendering = false;
         if (graph.backend != nullptr) {
             rendering = graph.backend->beginPass(
-                command_buffer, pass.write_swapchain, color_attachment,
+                command_buffer, pass.write_swapchain, first_color,
                 depth_attachment, input_attachments, pass.color_load_op,
                 pass.depth_load_op);
         }
 
-        if (pass.callback) {
-            pass.callback(command_buffer, pass_params);
-        }
-
-        if (graph.submit_policy != nullptr) {
-            for (const MaterialHandle& override_material :
-                 pass.submit_batches) {
-                SubmitContext context{command_buffer, pass_params, frame,
-                                      items, override_material};
-                context.indirect_commands = graph.indirect_commands;
-                context.indirect_stride = graph.indirect_stride;
-                context.gpu_culled = graph.indirect_enabled;
-                context.item_transforms = graph.item_transforms;
-                context.supports_multi_draw_indirect =
-                    graph.supports_multi_draw_indirect;
-                context.supports_draw_indirect_first_instance =
-                    graph.supports_draw_indirect_first_instance;
-                graph.submit_policy->submit(context);
-            }
-        }
+        recordPassWork();
 
         if (rendering) {
             graph.backend->endPass(command_buffer);

@@ -4,7 +4,11 @@
 #include <loom/ResourceHandle.h>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <mutex>
+#include <utility>
+#include <vector>
 
 namespace loom {
 
@@ -35,15 +39,31 @@ public:
         return lifetime_policy_;
     }
 
+    // Manual lifetime policies leave the retire point to the caller. Resource
+    // owners that are released without an explicit retirement are held here
+    // until the manager is torn down.
+    void deferRetirement(LifetimeToken token,
+                         std::function<void()> deleter);
+
     // Framework-only factory: ownership is transferred to the returned handle.
     template <typename T>
     OwnedResource<T> adopt(T* handle) {
-        return OwnedResource<T>(weak_from_this(), handle, [handle] { delete handle; });
+        const std::weak_ptr<ResourceManager> manager = weak_from_this();
+        return OwnedResource<T>(manager, handle,
+                                [handle] { delete handle; },
+                                detail::acquireLifetimeHandle(manager));
     }
 
 private:
+    struct DeferredRetirement {
+        LifetimeToken         token = kInvalidLifetimeToken;
+        std::function<void()> deleter;
+    };
+
     DeletionQueue      deletion_queue_;
     LifetimePolicy*    lifetime_policy_ = nullptr;
+    std::mutex         deferred_mutex_;
+    std::vector<DeferredRetirement> deferred_retirements_;
 };
 
 }  // namespace loom

@@ -50,6 +50,10 @@ public:
     TextureHandle createTexture(std::string_view name, TextureDesc desc);
     TextureHandle createDepth(std::string_view name, DepthDesc desc);
     BufferHandle  createBuffer(std::string_view name, BufferDesc desc);
+    // Imports a caller-owned texture/buffer into the graph. The resource is
+    // not destroyed by the graph and must outlive clear()/graph destruction.
+    TextureHandle importTexture(std::string_view name, TextureHandle texture);
+    BufferHandle  importBuffer(std::string_view name, BufferHandle buffer);
 
     void read(ResourceHandle resource);
     void write(ResourceHandle resource);

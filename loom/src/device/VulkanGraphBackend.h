@@ -28,6 +28,8 @@ public:
     bool createTexture(const void* token, const TextureDesc& desc) override;
     bool createDepth(const void* token, const DepthDesc& desc) override;
     bool createBuffer(const void* token, const BufferDesc& desc) override;
+    bool importTexture(const void* token) override;
+    bool importBuffer(const void* token) override;
     void destroyTexture(const void* token) noexcept override;
     void destroyBuffer(const void* token) noexcept override;
 
@@ -63,6 +65,7 @@ private:
         uint32_t           height = 0;
         bool               depth = false;
         bool               follow_swapchain = false;
+        bool               imported = false;
         TextureDesc        texture_desc;
         DepthDesc          depth_desc;
         GraphResourceUsage last_usage = GraphResourceUsage::Undefined;
@@ -70,6 +73,7 @@ private:
 
     struct BufferData {
         BufferAllocation   allocation;
+        bool               imported = false;
         GraphResourceUsage last_usage = GraphResourceUsage::Undefined;
     };
 

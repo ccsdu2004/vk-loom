@@ -1,6 +1,7 @@
 #pragma once
 
 #include <loom/Predef.h>
+#include <loom/policy/LifetimePolicy.h>
 
 #include <functional>
 #include <memory>
@@ -11,8 +12,17 @@ namespace loom {
 
 namespace detail {
 
-void retireResource(std::weak_ptr<ResourceManager> manager,
-                    std::function<void()> deleter);
+struct LifetimeHandle {
+    LifetimeToken token = kInvalidLifetimeToken;
+    bool          managed = false;
+};
+
+LifetimeHandle acquireLifetimeHandle(
+    const std::weak_ptr<ResourceManager>& manager);
+
+Expected<void, Error> retireLifetimeHandle(
+    const std::weak_ptr<ResourceManager>& manager, LifetimeHandle handle,
+    std::function<void()> deleter, bool defer_manual);
 
 }  // namespace detail
 
@@ -35,22 +45,26 @@ template <typename T>
 class OwnedResource {
 public:
     OwnedResource() noexcept = default;
-    ~OwnedResource() { reset(); }
+    ~OwnedResource() { release(true); }
 
     OwnedResource(OwnedResource&& other) noexcept
         : manager_(std::move(other.manager_)),
           handle_(other.handle_),
-          deleter_(std::move(other.deleter_)) {
+          deleter_(std::move(other.deleter_)),
+          lifetime_(other.lifetime_) {
         other.handle_ = nullptr;
+        other.lifetime_ = {};
     }
 
     OwnedResource& operator=(OwnedResource&& other) noexcept {
         if (this != &other) {
-            reset();
+            release(false);
             manager_ = std::move(other.manager_);
             handle_ = other.handle_;
             deleter_ = std::move(other.deleter_);
+            lifetime_ = other.lifetime_;
             other.handle_ = nullptr;
+            other.lifetime_ = {};
         }
         return *this;
     }
@@ -68,22 +82,30 @@ private:
 
     OwnedResource(std::weak_ptr<ResourceManager> manager,
                   T* handle,
-                  std::function<void()> deleter) noexcept
-        : manager_(std::move(manager)), handle_(handle), deleter_(std::move(deleter)) {}
+                  std::function<void()> deleter,
+                  detail::LifetimeHandle lifetime) noexcept
+        : manager_(std::move(manager)),
+          handle_(handle),
+          deleter_(std::move(deleter)),
+          lifetime_(lifetime) {}
 
-    void reset() noexcept {
+    void release(bool defer_manual) noexcept {
         if (handle_ == nullptr) {
             return;
         }
         if (deleter_) {
-            detail::retireResource(manager_, std::move(deleter_));
+            (void)detail::retireLifetimeHandle(manager_, lifetime_,
+                                               std::move(deleter_),
+                                               defer_manual);
         }
         handle_ = nullptr;
+        lifetime_ = {};
     }
 
     std::weak_ptr<ResourceManager> manager_;
     T* handle_ = nullptr;
     std::function<void()> deleter_;
+    detail::LifetimeHandle lifetime_;
 };
 
 template <typename T>

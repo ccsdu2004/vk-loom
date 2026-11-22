@@ -129,6 +129,26 @@ VkAccessFlags accessFor(GraphResourceUsage usage, bool depth) noexcept {
     return 0;
 }
 
+GraphResourceUsage usageForLayout(VkImageLayout layout) noexcept {
+    switch (layout) {
+        case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+            return GraphResourceUsage::ColorAttachment;
+        case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+        case VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL:
+            return GraphResourceUsage::DepthAttachment;
+        case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+            return GraphResourceUsage::Sampled;
+        case VK_IMAGE_LAYOUT_GENERAL:
+            return GraphResourceUsage::ShaderReadWrite;
+        case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+            return GraphResourceUsage::TransferSrc;
+        case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+            return GraphResourceUsage::TransferDst;
+        default:
+            return GraphResourceUsage::Undefined;
+    }
+}
+
 }  // namespace
 
 VulkanGraphBackend::VulkanGraphBackend(VulkanContext& context) noexcept
@@ -433,6 +453,62 @@ bool VulkanGraphBackend::createBuffer(const void* token,
     return true;
 }
 
+bool VulkanGraphBackend::importTexture(const void* token) {
+    if (token == nullptr) {
+        return false;
+    }
+    auto* texture = static_cast<Texture*>(const_cast<void*>(token));
+    if (texture->nativeView() == nullptr ||
+        texture->nativeImage() == nullptr) {
+        return false;
+    }
+
+    const TextureDesc& desc = texture->desc();
+    const uint32_t width =
+        desc.width == 0 ? context_.extent().width : desc.width;
+    const uint32_t height =
+        desc.height == 0 ? context_.extent().height : desc.height;
+    if (width == 0 || height == 0) {
+        return false;
+    }
+
+    TextureData data;
+    data.imported = true;
+    data.allocation.image =
+        reinterpret_cast<VkImage>(texture->nativeImage());
+    data.view = reinterpret_cast<VkImageView>(texture->nativeView());
+    data.layout = static_cast<VkImageLayout>(texture->imageLayout());
+    data.last_usage = usageForLayout(data.layout);
+    data.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+    data.format = toVulkanFormat(desc.format);
+    data.width = width;
+    data.height = height;
+    data.texture_desc = desc;
+    textures_[token] = data;
+    return true;
+}
+
+bool VulkanGraphBackend::importBuffer(const void* token) {
+    if (token == nullptr) {
+        return false;
+    }
+    auto* buffer = static_cast<Buffer*>(const_cast<void*>(token));
+    if (buffer->nativeHandle() == nullptr) {
+        return false;
+    }
+
+    BufferData data;
+    data.imported = true;
+    data.allocation.buffer =
+        reinterpret_cast<VkBuffer>(buffer->nativeHandle());
+    data.allocation.memory =
+        reinterpret_cast<VkDeviceMemory>(buffer->nativeMemory());
+    data.allocation.mapped = buffer->mappedData();
+    data.allocation.size = buffer->sizeBytes();
+    buffers_[token] = data;
+    return true;
+}
+
 void VulkanGraphBackend::destroyTextureData(TextureData& data) noexcept {
     if (data.view != VK_NULL_HANDLE) {
         vkDestroyImageView(context_.device(), data.view, nullptr);
@@ -456,6 +532,10 @@ void VulkanGraphBackend::destroyTexture(const void* token) noexcept {
     }
     destroyFramebuffers();
     destroyMultiFramebuffers();
+    if (found->second.imported) {
+        textures_.erase(found);
+        return;
+    }
     if (token != nullptr) {
         auto* texture = static_cast<Texture*>(const_cast<void*>(token));
         texture->setNativeView(nullptr);
@@ -473,6 +553,10 @@ void VulkanGraphBackend::destroyBuffer(const void* token) noexcept {
     }
     if (context_.device() != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(context_.device());
+    }
+    if (found->second.imported) {
+        buffers_.erase(found);
+        return;
     }
     if (token != nullptr) {
         auto* buffer = static_cast<Buffer*>(const_cast<void*>(token));
@@ -798,7 +882,12 @@ bool VulkanGraphBackend::beginMultiPass(
         swapchain_layouts_.resize(context_.imageCount(),
                                   VK_IMAGE_LAYOUT_UNDEFINED);
     }
-    if (current_image_ >= context_.imageCount()) {
+    const bool needs_swapchain =
+        std::any_of(subpasses.begin(), subpasses.end(),
+                    [](const SubpassBeginInfo& info) {
+                        return info.swapchain;
+                    });
+    if (needs_swapchain && current_image_ >= context_.imageCount()) {
         return false;
     }
 

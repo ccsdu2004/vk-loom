@@ -1190,7 +1190,8 @@ private:
 
 **契约**：
 
-- 析构**只做一件事**：把 `handle_` 推入 `ResourceManager` 的 `DeletionQueue`。**不查询任何同步状态**（见 `05-LOOM-ARCHITECTURE.md` R6）。推入时使用 `ResourceManager::currentRetireValue()`（由胶水层每帧设置），因此仍不需要访问 `SyncPolicy`。
+- 析构**只做一件事**：把 `handle_` 推入 `ResourceManager` 的 `DeletionQueue`（`ManualLifetimePolicy` 见下条）。**不查询任何同步状态**（见 `05-LOOM-ARCHITECTURE.md` R6）。推入时使用 `ResourceManager::currentRetireValue()`（由胶水层每帧设置），因此仍不需要访问 `SyncPolicy`。
+- **`ManualLifetimePolicy`**：析构不立即 retire，而是把 token 与删除器留给 `ResourceManager`；资源在显式 retire 或 `Renderer` 销毁时释放。把 owner 移动赋值为空 owner（`owned = MeshOwner{}`）即显式 retire。`AutoLifetimePolicy` / `RefCountLifetimePolicy` 仍在 owner 析构时立即走 `retire` / `release`。
 - 移动后，源对象的 `handle_` 为 `nullptr`，`operator bool()` 返回 `false`。
 - `get()` / `operator->` 返回的指针在所有者析构前有效；不要保存它超过所有者的生命周期。
 - `view()` 返回 `ResourceView<T>`，可安全地交给 `RenderItem` 或 `Material::set_*`。
@@ -1550,6 +1551,9 @@ public:
     TextureHandle createTexture(std::string_view name, TextureDesc);
     TextureHandle createDepth(std::string_view name, DepthDesc);
     BufferHandle  createBuffer(std::string_view name, BufferDesc);
+    // 导入调用方拥有的资源；图不销毁它
+    TextureHandle importTexture(std::string_view name, TextureHandle);
+    BufferHandle  importBuffer(std::string_view name, BufferHandle);
 
     // 依赖声明
     void read(ResourceHandle);
@@ -1585,6 +1589,9 @@ public:
 - `createTexture` / `createDepth` / `createBuffer` 返回的句柄**归 `RenderGraph` 所有**。句柄的生命周期从 `create_*` 调用开始，到 `RenderGraph::clear()` 或 `Renderer` 销毁时结束。**`compile()` 不会使句柄失效**；`clear()` 之后所有句柄失效，需重新 `addPass`。
 - 跨 pass 引用资源时，在 `addPass` 之前声明句柄变量，由先执行的 `addPass` lambda 赋值、后执行的 lambda 读取（定义期按声明顺序执行，见 §7.2）。
 - `writeSwapchain()` [ADR-014]：声明当前帧的 swapchain 图像是本 pass 的颜色附件，且本 pass 是图的呈现源。每个图**恰好一个** pass 调用它；零个或多个 → `compile()` 返回 `false`。不返回句柄，swapchain 图像不可被 `read()` / `write()` / 采样。声明与 swapchain 图像索引无关，resize / 重建后无需重新 `addPass`。
+- 一个普通 pass 可多次调用 `write()` 声明多个颜色附件；执行时按声明顺序作为 MRT 附件。`write(texture)` 与 `writeSwapchain()` 组合时 swapchain 固定为附件 0，其余颜色附件依次跟随，不再丢弃 `write(texture)`。
+- `setSubpasses()` 的 pass 级 `setCallback()` / `submitItems()` 在最后一个 subpass 内执行一次；若 pass 级调用了 `writeSwapchain()` 而所有 subpass 都未声明，则第一个 subpass 自动写入 swapchain。
+- `importTexture` / `importBuffer` 把调用方拥有的资源登记进图；图只借用原生 image/view/buffer，不销毁它们，资源必须活到 `clear()` 或图销毁。
 - `submitItems()` [ADR-015]：消费本帧经 `CullPolicy` 过滤后的 items，用当前 `SubmitPolicy` 提交。items 由 `RenderGraph::execute` 的第三个参数提供，**不通过 `Renderer` 反查**。
 - `submitItems(override_material)` [ADR-015]：`override_material` 非空时，本次调用中的所有 item 都以它绘制；空视图时逐个使用 `item.material`。只影响材质绑定，不改变 items 的集合、数量、顺序或内容。同一 pass 可多次调用，每次是独立批次。
 - 覆盖材质必须与 mesh 的 `VertexLayout` 兼容；若当前 `SubmitPolicy` 写入逐 item `world_transform`（ADR-016），覆盖材质必须声明同一 binding。

@@ -481,7 +481,6 @@ RendererResourceService::readQueryPool(QueryPoolHandle pool) {
                      "Renderer::readQueryPool: query pool has no queries"};
     }
 
-    (void)context_->waitIdle();
     std::vector<uint64_t> values(
         static_cast<size_t>(count) * values_per_query, 0);
     const VkResult result = vkGetQueryPoolResults(

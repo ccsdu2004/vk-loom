@@ -6,6 +6,7 @@
 #include <loom/ResourceHandle.h>
 #include <loom/ExternalSemaphore.h>
 #include <loom/internal/ResourceManager.h>
+#include <loom/policy/LifetimePolicy.h>
 
 #include <atomic>
 #include <cstdint>
@@ -59,6 +60,61 @@ TEST(Resource, DestructorPushesToQueue) {
     manager->deletionQueue().process(5);
     ASSERT_TRUE(TestResource::destroyed == 1);
     ASSERT_TRUE(manager->deletionQueue().size() == 0);
+}
+
+TEST(Resource, AutoLifetimeRetiresOnOwnerRelease) {
+    TestResource::destroyed = 0;
+    auto policy = loom::createAutoLifetimePolicy();
+    ASSERT_TRUE(policy);
+    auto manager = makeManager();
+    manager->setLifetimePolicy(policy.get());
+
+    {
+        auto owned = manager->adopt(new TestResource);
+        ASSERT_TRUE(manager->deletionQueue().size() == 0);
+    }
+
+    ASSERT_TRUE(manager->deletionQueue().size() == 1);
+    manager->deletionQueue().process(std::numeric_limits<uint64_t>::max());
+    ASSERT_TRUE(TestResource::destroyed == 1);
+}
+
+TEST(Resource, ManualLifetimeDefersImplicitRelease) {
+    TestResource::destroyed = 0;
+    auto policy = loom::createManualLifetimePolicy();
+    ASSERT_TRUE(policy);
+    auto manager = makeManager();
+    manager->setLifetimePolicy(policy.get());
+
+    {
+        auto owned = manager->adopt(new TestResource);
+    }
+
+    EXPECT_EQ(manager->deletionQueue().size(), 0u);
+    manager->deletionQueue().process(std::numeric_limits<uint64_t>::max());
+    EXPECT_EQ(TestResource::destroyed, 0);
+
+    manager.reset();
+    EXPECT_EQ(TestResource::destroyed, 1);
+}
+
+TEST(Resource, ManualLifetimeRetiresOnMoveAssignment) {
+    TestResource::destroyed = 0;
+    auto policy = loom::createManualLifetimePolicy();
+    ASSERT_TRUE(policy);
+    auto manager = makeManager();
+    manager->setLifetimePolicy(policy.get());
+
+    {
+        auto owned = manager->adopt(new TestResource);
+        owned = loom::OwnedResource<TestResource>{};
+        EXPECT_EQ(manager->deletionQueue().size(), 1u);
+        manager->deletionQueue().process(
+            std::numeric_limits<uint64_t>::max());
+        EXPECT_EQ(TestResource::destroyed, 1);
+    }
+
+    EXPECT_EQ(TestResource::destroyed, 1);
 }
 
 TEST(Resource, MovedFromIsEmpty) {

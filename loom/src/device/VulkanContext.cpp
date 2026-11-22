@@ -7,15 +7,19 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <utility>
 
 namespace loom::detail {
 namespace {
+
+std::atomic<uint64_t> validation_issue_count{0};
 
 Error vulkanError(const char* operation, VkResult result) {
     return Error{Error::Code::VulkanCreationFailed,
@@ -61,12 +65,18 @@ bool supportsExtension(const std::vector<VkExtensionProperties>& extensions,
     return false;
 }
 
+bool testFailureEnabled(const char* name) {
+    const char* value = std::getenv(name);
+    return value != nullptr && value[0] != '\0' && value[0] != '0';
+}
+
 #ifdef LOOM_VULKAN_VALIDATION_ENABLED
 VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
     VkDebugUtilsMessageSeverityFlagBitsEXT severity,
     VkDebugUtilsMessageTypeFlagsEXT,
     const VkDebugUtilsMessengerCallbackDataEXT* data, void*) {
     if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) {
+        validation_issue_count.fetch_add(1, std::memory_order_relaxed);
         std::fprintf(stderr, "loom: Vulkan validation: %s\n",
                      data != nullptr && data->pMessage != nullptr
                          ? data->pMessage
@@ -78,18 +88,27 @@ VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
 
 }  // namespace
 
+uint64_t validationIssueCount() {
+    return validation_issue_count.load(std::memory_order_relaxed);
+}
+
+void resetValidationIssueCount() {
+    validation_issue_count.store(0, std::memory_order_relaxed);
+}
+
 Expected<std::unique_ptr<VulkanContext>, Error> VulkanContext::create(
     void* native_window, uint32_t width, uint32_t height,
-    PresentMode present_mode) {
+    const PresentPolicy* present_policy, bool force_legacy_render_pass) {
     if (native_window == nullptr || width == 0 || height == 0) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::create: invalid window or extent"};
     }
 
     std::unique_ptr<VulkanContext> context(new VulkanContext());
-    context->present_mode_ = present_mode;
+    context->setPresentPolicy(present_policy);
     context->width_ = width;
     context->height_ = height;
+    context->prefer_legacy_render_pass_ = force_legacy_render_pass;
 
     if (auto result = context->createInstance(); !result) {
         return result.error();
@@ -117,7 +136,8 @@ Expected<std::unique_ptr<VulkanContext>, Error> VulkanContext::create(
 }
 
 Expected<std::unique_ptr<VulkanContext>, Error> VulkanContext::createHeadless(
-    uint32_t width, uint32_t height, PresentMode present_mode) {
+    uint32_t width, uint32_t height, const PresentPolicy* present_policy,
+    bool force_legacy_render_pass) {
     if (width == 0 || height == 0) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::createHeadless: invalid extent"};
@@ -125,7 +145,8 @@ Expected<std::unique_ptr<VulkanContext>, Error> VulkanContext::createHeadless(
 
     std::unique_ptr<VulkanContext> context(new VulkanContext());
     context->headless_ = true;
-    context->present_mode_ = present_mode;
+    context->setPresentPolicy(present_policy);
+    context->prefer_legacy_render_pass_ = force_legacy_render_pass;
     context->width_ = width;
     context->height_ = height;
     context->extent_ = VkExtent2D{width, height};
@@ -235,6 +256,7 @@ void VulkanContext::destroy() noexcept {
     }
     policy_images_.clear();
     allocator_ = nullptr;
+    retired_allocators_.clear();
 
     if (timestamp_pool_ != VK_NULL_HANDLE) {
         vkDestroyQueryPool(device_, timestamp_pool_, nullptr);
@@ -714,6 +736,7 @@ Expected<void, Error> VulkanContext::createDevice() {
     multi_viewport_ = features.features.multiViewport == VK_TRUE;
 
     const bool force_legacy =
+        prefer_legacy_render_pass_ ||
         std::getenv("LOOM_FORCE_LEGACY_RENDER_PASS") != nullptr;
     const bool has_dynamic_rendering =
         !force_legacy &&
@@ -1788,7 +1811,25 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
                            result);
     }
 
-    const VkPresentModeKHR desired = toVulkan(present_mode_);
+    const PresentMode available_modes[] = {
+        PresentMode::Fifo, PresentMode::FifoRelaxed, PresentMode::Mailbox,
+        PresentMode::Immediate};
+    std::vector<PresentMode> supported_modes;
+    supported_modes.reserve(std::size(available_modes));
+    for (PresentMode mode : available_modes) {
+        if (std::find(modes.begin(), modes.end(), toVulkan(mode)) !=
+            modes.end()) {
+            supported_modes.push_back(mode);
+        }
+    }
+
+    const PresentMode resolved =
+        present_policy_ != nullptr
+            ? present_policy_->resolveMode(supported_modes)
+            : present_mode_;
+    resolved_present_mode_ = resolved;
+
+    const VkPresentModeKHR desired = toVulkan(resolved);
     VkPresentModeKHR selected_mode = VK_PRESENT_MODE_FIFO_KHR;
     for (VkPresentModeKHR mode : modes) {
         if (mode == desired) {
@@ -1797,10 +1838,11 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
         }
     }
     if (selected_mode != desired) {
+        resolved_present_mode_ = PresentMode::Fifo;
         std::fprintf(stderr,
                      "loom: present mode %s is unsupported; falling back to "
                      "Fifo\n",
-                     modeName(present_mode_));
+                     modeName(resolved));
     }
 
     uint32_t image_count = capabilities.minImageCount + 1;
@@ -1849,6 +1891,10 @@ Expected<void, Error> VulkanContext::createSwapchain(uint32_t width,
     create_info.oldSwapchain = swapchain_;
 
     VkSwapchainKHR new_swapchain = VK_NULL_HANDLE;
+    if (testFailureEnabled("LOOM_TEST_FAIL_SWAPCHAIN")) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::createSwapchain: injected failure"};
+    }
     result = vkCreateSwapchainKHR(device_, &create_info, nullptr,
                                   &new_swapchain);
     if (result != VK_SUCCESS) {
@@ -2127,10 +2173,6 @@ Expected<void, Error> VulkanContext::recreate(uint32_t width,
         if (width == width_ && height == height_ && !recreate_pending_) {
             return {};
         }
-        const VkResult idle = vkDeviceWaitIdle(device_);
-        if (idle != VK_SUCCESS) {
-            return vulkanError("vkDeviceWaitIdle", idle);
-        }
         width_ = width;
         height_ = height;
         extent_ = VkExtent2D{width, height};
@@ -2192,6 +2234,11 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
     uint32_t image_index = 0;
     bool acquired = false;
     if (!headless_) {
+        if (testFailureEnabled("LOOM_TEST_FAIL_ACQUIRE")) {
+            recreate_pending_ = true;
+            return Error{Error::Code::VulkanCreationFailed,
+                         "VulkanContext::beginFrame: injected acquire failure"};
+        }
         result = vkAcquireNextImageKHR(
             device_, swapchain_, std::numeric_limits<uint64_t>::max(),
             image_available_[slot], VK_NULL_HANDLE, &image_index);
@@ -2207,6 +2254,12 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
             recreate_pending_ = true;
         }
         acquired = true;
+    }
+
+    if (acquired && testFailureEnabled("LOOM_TEST_FAIL_AFTER_ACQUIRE")) {
+        recoverAcquiredImage(slot);
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::beginFrame: injected post-acquire failure"};
     }
 
     VkCommandPool pool = command_pool != VK_NULL_HANDLE
@@ -2256,7 +2309,8 @@ Expected<void, Error> VulkanContext::endFrame(
     uint32_t slot, uint32_t image_index, VkSemaphore signal_timeline,
     uint64_t signal_value, VkFence signal_fence,
     VkCommandBuffer command_buffer,
-    std::span<const VkSemaphore> extra_waits, bool* submitted) {
+    std::span<const VkSemaphore> extra_waits, bool* submitted,
+    bool present) {
     if (submitted != nullptr) {
         *submitted = false;
     }
@@ -2372,6 +2426,12 @@ Expected<void, Error> VulkanContext::endFrame(
         submit_info.pNext = &timeline_info;
     }
 
+    if (testFailureEnabled("LOOM_TEST_FAIL_SUBMIT")) {
+        recoverAcquiredImage(slot);
+        recoverFrameSlot(slot, frame_fence);
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::endFrame: injected submit failure"};
+    }
     result = vkQueueSubmit(graphics_queue_, 1, &submit_info, frame_fence);
     if (result != VK_SUCCESS) {
         recoverFrameSlot(slot, frame_fence);
@@ -2383,7 +2443,19 @@ Expected<void, Error> VulkanContext::endFrame(
     if (submitted != nullptr) {
         *submitted = true;
     }
+    if (!present) {
+        // The image was acquired but not presented; rebuild the swapchain so
+        // the acquired image is released on the next frame.
+        recreate_pending_ = true;
+        return {};
+    }
 
+    ++present_count_;
+    if (testFailureEnabled("LOOM_TEST_FAIL_PRESENT")) {
+        recreate_pending_ = true;
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::endFrame: injected present failure"};
+    }
     VkPresentInfoKHR present_info{};
     present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     present_info.waitSemaphoreCount = 1;

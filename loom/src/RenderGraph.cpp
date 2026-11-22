@@ -186,6 +186,24 @@ BufferHandle PassBuilder::createBuffer(std::string_view name, BufferDesc desc) {
     return makeView(static_cast<Buffer*>(state_->graph->resources[id].pointer));
 }
 
+TextureHandle PassBuilder::importTexture(std::string_view name,
+                                         TextureHandle texture) {
+    const uint32_t id = state_->graph->importTexture(name, texture);
+    if (id == RenderGraph::Impl::kInvalidResource) {
+        return {};
+    }
+    return texture;
+}
+
+BufferHandle PassBuilder::importBuffer(std::string_view name,
+                                       BufferHandle buffer) {
+    const uint32_t id = state_->graph->importBuffer(name, buffer);
+    if (id == RenderGraph::Impl::kInvalidResource) {
+        return {};
+    }
+    return buffer;
+}
+
 void PassBuilder::read(ResourceHandle resource) {
     state_->graph->recordAccess(state_->pass_index, resource, nullptr,
                                 &RenderGraph::Impl::Pass::reads);

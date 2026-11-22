@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <thread>
 #include <cstdio>
 #include <functional>
 #include <limits>
@@ -178,13 +179,11 @@ struct Renderer::Impl {
         gpu_resources.clear();
 
         if (context != nullptr && item_transform_token) {
-            (void)context->waitIdle();
             context->destroyBuffer(item_transform_allocation);
             item_transform_token.reset();
         }
 
         if (context != nullptr && pass_timestamp_pool != VK_NULL_HANDLE) {
-            (void)context->waitIdle();
             vkDestroyQueryPool(context->device(), pass_timestamp_pool,
                                nullptr);
             pass_timestamp_pool = VK_NULL_HANDLE;
@@ -229,8 +228,14 @@ struct Renderer::Impl {
         }
 
         if (item_transform_token) {
-            (void)context->waitIdle();
-            context->destroyBuffer(item_transform_allocation);
+            detail::BufferAllocation previous = item_transform_allocation;
+            std::weak_ptr<detail::VulkanContext> weak_context = context;
+            resource_manager->deletionQueue().push(
+                [weak_context, previous]() mutable {
+                    if (auto locked = weak_context.lock()) {
+                        locked->destroyBuffer(previous);
+                    }
+                });
         }
         item_transform_allocation = *created;
         item_transform_capacity = capacity;
@@ -621,9 +626,16 @@ struct Renderer::Impl {
             });
         }
 
-        if (graph.compile()) {
+        const bool compiled = graph.compile();
+        if (compiled) {
             graph.execute(*active_command_buffer, frame_params, visible_items,
                           &resource_manager->deletionQueue());
+        }
+        frame_failed = !compiled || !graph.lastError().empty();
+        if (frame_failed) {
+            std::fprintf(stderr,
+                         "loom: Renderer::endFrame: graph frame failed: %s\n",
+                         graph.lastError().c_str());
         }
         graph.setPassTimingCallback({});
         if (timing_buffer != VK_NULL_HANDLE &&
@@ -631,7 +643,7 @@ struct Renderer::Impl {
             pass_timing_valid[slot] = true;
         }
 
-        if (!context->headless()) {
+        if (!context->headless() && !frame_failed) {
             backend->preparePresent(*active_command_buffer, image_index);
         }
     }
@@ -671,7 +683,7 @@ struct Renderer::Impl {
         bool frame_submitted = false;
         auto submitted = context->endFrame(
             slot, image_index, signal_timeline, signal_value, signal_fence,
-            command_buffer, extra_waits, &frame_submitted);
+            command_buffer, extra_waits, &frame_submitted, !frame_failed);
         if (frame_submitted) {
             // The GPU submission happened. This is also the case when only
             // presentation failed, so keep the frame sync and mark the command
@@ -822,6 +834,8 @@ struct Renderer::Impl {
     std::vector<AsyncWait> pending_upload_waits;
 
     std::chrono::steady_clock::time_point start_time;
+    std::chrono::steady_clock::time_point last_frame_time{};
+    bool                                  has_last_frame_time = false;
     uint32_t frame_index = 0;
     uint64_t retire_value = 0;
     uint64_t frame_timeline_value = 0;
@@ -832,6 +846,7 @@ struct Renderer::Impl {
     uint32_t image_index = 0;
     bool     in_frame = false;
     bool     frame_begun = false;
+    bool     frame_failed = false;
 };
 
 Renderer::Renderer(std::unique_ptr<Impl> impl) noexcept : impl_(std::move(impl)) {}
@@ -854,10 +869,11 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
         return validation.error();
     }
 
-    const PresentMode present_mode = profile.present->preferredMode();
+    const bool force_legacy = !profile.backend->supportsDynamicRendering();
 
     auto context = detail::VulkanContext::create(
-        window.nativeHandle(), window.width(), window.height(), present_mode);
+        window.nativeHandle(), window.width(), window.height(),
+        profile.present.get(), force_legacy);
     if (!context) {
         return context.error();
     }
@@ -964,9 +980,9 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
         return validation.error();
     }
 
-    const PresentMode present_mode = profile.present->preferredMode();
+    const bool force_legacy = !profile.backend->supportsDynamicRendering();
     auto context = detail::VulkanContext::createHeadless(
-        width, height, present_mode);
+        width, height, profile.present.get(), force_legacy);
     if (!context) {
         return context.error();
     }
@@ -1209,12 +1225,24 @@ Expected<void, Error> Renderer::updateMaterialSamplers(
     if (!entry->element_samplers) {
         entry->element_samplers = std::make_shared<std::vector<void*>>();
     }
-    (void)impl_->context->waitIdle();
-    for (void* existing : *entry->element_samplers) {
-        vkDestroySampler(impl_->context->device(),
-                         reinterpret_cast<VkSampler>(existing), nullptr);
+    std::shared_ptr<std::vector<void*>> previous = entry->element_samplers;
+    entry->element_samplers =
+        std::make_shared<std::vector<void*>>(std::move(created));
+    if (previous && !previous->empty()) {
+        std::weak_ptr<detail::VulkanContext> weak_context = impl_->context;
+        impl_->resource_manager->deletionQueue().push(
+            [weak_context, previous] {
+                auto locked = weak_context.lock();
+                if (!locked) {
+                    return;
+                }
+                for (void* sampler : *previous) {
+                    vkDestroySampler(
+                        locked->device(),
+                        reinterpret_cast<VkSampler>(sampler), nullptr);
+                }
+            });
     }
-    entry->element_samplers->assign(created.begin(), created.end());
     return {};
 }
 
@@ -1562,6 +1590,22 @@ Expected<void, Error> Renderer::setBackendPolicy(
         return Error{Error::Code::InvalidPolicyCombination,
                      "Renderer::setBackendPolicy: renderer is empty"};
     }
+    if (!policy) {
+        return Error{Error::Code::InvalidPolicyCombination,
+                     "Renderer::setBackendPolicy: policy is null"};
+    }
+    if (impl_->in_frame) {
+        return Error{Error::Code::PolicyChangeMidFrame,
+                     "Renderer::setBackendPolicy: cannot change policies while "
+                     "a frame is in flight"};
+    }
+    if (impl_->context != nullptr &&
+        policy->supportsDynamicRendering() !=
+            impl_->context->supportsDynamicRendering()) {
+        return Error{Error::Code::InvalidPolicyCombination,
+                     "Renderer::setBackendPolicy: the dynamic/legacy render "
+                     "path cannot change after device creation"};
+    }
     return impl_->replacePolicy("Renderer::setBackendPolicy",
                                 impl_->profile.backend, std::move(policy));
 }
@@ -1572,21 +1616,23 @@ Expected<void, Error> Renderer::setAllocatorPolicy(
         return Error{Error::Code::InvalidPolicyCombination,
                      "Renderer::setAllocatorPolicy: renderer is empty"};
     }
+    if (impl_->in_frame) {
+        return Error{Error::Code::PolicyChangeMidFrame,
+                     "Renderer::setAllocatorPolicy: cannot change policies "
+                     "while a frame is in flight"};
+    }
+    if (!policy) {
+        return Error{Error::Code::InvalidPolicyCombination,
+                     "Renderer::setAllocatorPolicy: policy is null"};
+    }
 
-    auto replaced = impl_->replacePolicy(
-        "Renderer::setAllocatorPolicy", impl_->profile.allocator,
-        std::move(policy), [&]() -> Expected<void, Error> {
-            if (impl_->context != nullptr &&
-                impl_->context->policyAllocationCount() > 0) {
-                return Error{
-                    Error::Code::InvalidPolicyCombination,
-                    "Renderer::setAllocatorPolicy: GPU buffers allocated by "
-                    "the current allocator policy still exist"};
-            }
-            return {};
-        });
-    if (!replaced) {
-        return replaced;
+    std::unique_ptr<AllocatorPolicy> previous =
+        std::move(impl_->profile.allocator);
+    impl_->profile.allocator = std::move(policy);
+    auto validation = validateProfile(impl_->profile);
+    if (!validation) {
+        impl_->profile.allocator = std::move(previous);
+        return validation.error();
     }
 
 #if defined(LOOM_VMA_FOUND)
@@ -1597,6 +1643,7 @@ Expected<void, Error> Renderer::setAllocatorPolicy(
     }
 #endif
     impl_->context->setAllocatorPolicy(impl_->profile.allocator.get());
+    impl_->context->retireAllocatorPolicy(std::move(previous));
     return {};
 }
 
@@ -1675,7 +1722,7 @@ Expected<void, Error> Renderer::setPresentPolicy(
     if (!replaced) {
         return replaced;
     }
-    impl_->context->setPresentMode(impl_->profile.present->preferredMode());
+    impl_->context->setPresentPolicy(impl_->profile.present.get());
     impl_->context->requestRecreate();
     return {};
 }
@@ -1690,6 +1737,19 @@ FrameContext Renderer::beginFrame() {
         std::fprintf(stderr,
                      "loom: Renderer::beginFrame: a frame is already open\n");
         return FrameContext(nullptr);
+    }
+
+    if (const uint32_t limit = self.profile.present->frameRateLimit();
+        limit > 0) {
+        const auto now = std::chrono::steady_clock::now();
+        if (self.has_last_frame_time) {
+            const auto interval = std::chrono::duration_cast<
+                std::chrono::steady_clock::duration>(
+                std::chrono::duration<double>(1.0 / static_cast<double>(limit)));
+            std::this_thread::sleep_until(self.last_frame_time + interval);
+        }
+        self.last_frame_time = std::chrono::steady_clock::now();
+        self.has_last_frame_time = true;
     }
 
     if (!self.recreateSwapchainForFrame()) {
@@ -1760,6 +1820,20 @@ bool rendererSupportsDrawIndirectFirstInstance(Renderer& renderer) {
         return false;
     }
     return renderer.impl_->context->supportsDrawIndirectFirstInstance();
+}
+
+std::size_t rendererGpuResourceRegistrationCount(Renderer& renderer) {
+    if (renderer.impl_ == nullptr) {
+        return 0;
+    }
+    return renderer.impl_->gpu_resources.size();
+}
+
+uint64_t rendererPresentCount(Renderer& renderer) {
+    if (renderer.impl_ == nullptr || renderer.impl_->context == nullptr) {
+        return 0;
+    }
+    return renderer.impl_->context->presentCount();
 }
 
 }  // namespace detail

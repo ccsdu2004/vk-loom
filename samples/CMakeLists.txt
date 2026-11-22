@@ -516,7 +516,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(bloom bloom/Main.cpp)
     target_link_libraries(
-        bloom PRIVATE loom::loom loom::effex loom::text
+        bloom PRIVATE loom::loom loom::importer loom::effex loom::text
     )
     loom_compile_shaders(
         bloom LOOM_BLOOM_SHADER_DIR
