@@ -4,7 +4,7 @@
 | --- | --- |
 | 状态 | Accepted（2026-10-31） |
 | 决策 | 成员函数 / 自由函数使用 camelCase；类型 PascalCase；变量与数据成员 snake_case |
-| 影响 | `doc/09-LOOM-CODING-STYLE.md`、`include/loom/Window.h`、`src/platform/WindowGlfw.cpp`、`samples/loom_window`、`test/contract/WindowContract.h`、`03` / `04` / `07` / `08` 的 Window 引用 |
+| 影响 | `doc/09-LOOM-CODING-STYLE.md`、`include/loom/Window.h`、`src/platform/WindowGlfw.cpp`、`samples/mouse_control`、`test/contract/WindowContract.h`、`03` / `04` / `07` / `08` 的 Window 引用 |
 
 ## 1. 背景
 

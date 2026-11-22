@@ -15,7 +15,7 @@
   - `UiResourceRegistry`：纹理 key → `TextureHandle` + 像素尺寸；字体 key 预留。
   - `ui.vert` / `ui.frag` 由 `loom-ui` 构建时编译；`UiRenderTarget` 使用 `LOOM_UI_SHADER_DIR`。
   - `Background` 走 `UiPainter`，支持纯色、纹理、九宫格；每个纹理缓存独立 `Material`，避免录制期更新 descriptor。
-  - `samples/ui_overlay` 已改用 `UiRenderTarget`；`sample_ui_overlay` smoke 通过，无 validation 错误。
+  - `samples/ui_widgets` 已改用 `UiRenderTarget`；`sample_ui_widgets` smoke 通过，无 validation 错误。
   - `UIPicture` + `UIPictureStyle` 已移植；`UIManager::setResourceRegistry` 提供 texture key 解析；`ui_overlay` 的图标已改为 `UIPicture` 控件树。
   - `UiText`（FontAtlas 纹理、UTF-8、measure、字符换行、对齐、粗体/下划线/删除线）与 `UILabel` 已移植；`UIManager::setTextRenderer` 提供字体渲染器。
   - `ui_overlay` 的文字改为 `UILabel`；新增 `samples/ui_widgets`，演示 `UIVBox` + `UIHBox` + `UIGridLayout` + `UIPicture` + `UILabel`。
@@ -755,7 +755,7 @@ renderer.graph().addPass("ui", [&](loom::PassBuilder& p) {
 
 ## 15. 迁移与兼容
 
-- `samples/ui_overlay` 是第一个迁移目标：删除示例内的 `toNdc`、quad 生成、逐元素材质/网格，改为 `UIManager` + 控件。
+- `samples/ui_widgets` 是第一个迁移目标：删除示例内的 `toNdc`、quad 生成、逐元素材质/网格，改为 `UIManager` + 控件。
 - `samples/common/SampleHud.h` 保留为示例级 HUD，但不作为 `loom-ui` 的一部分；P2 后可改为基于 `UILabel`/`UIPanel` 的薄封装。
 - `samples/common/FreeTypeText.h` 继续作为 `loom-text` 的别名头；`loom-ui` 不依赖它。
 - 不要求其它示例立即迁移；`LOOM_BUILD_UI=OFF` 时它们不受影响。

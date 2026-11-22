@@ -12,8 +12,12 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <span>
 #include <string>
 #include <utility>
@@ -21,10 +25,72 @@
 
 namespace {
 
+constexpr uint32_t kTextureWidth = 1024;
+constexpr uint32_t kTextureHeight = 512;
+
 struct DrawnEntity {
     loom::scene::Entity entity = loom::scene::kInvalidEntity;
     loom::MaterialOwner material;
 };
+
+loom::TextureOwner createEarthTexture(loom::Renderer& renderer) {
+    std::vector<std::byte> pixels(
+        static_cast<size_t>(kTextureWidth) * kTextureHeight * 4);
+    for (uint32_t y = 0; y < kTextureHeight; ++y) {
+        const float v = (static_cast<float>(y) + 0.5f) / kTextureHeight;
+        const float lat = (v - 0.5f) * 3.14159265359f;
+        for (uint32_t x = 0; x < kTextureWidth; ++x) {
+            const float u = (static_cast<float>(x) + 0.5f) / kTextureWidth;
+            const float lon = u * 6.28318530718f;
+            const float noise =
+                std::sin(lon * 2.7f + std::sin(lat * 4.1f) * 1.4f) *
+                    0.42f +
+                std::cos(lat * 7.3f + lon * 1.8f) * 0.28f +
+                std::sin((lon + lat) * 11.0f) * 0.16f +
+                std::cos(lat * 16.0f - lon * 3.0f) * 0.08f;
+            const bool land = noise > 0.10f;
+            glm::vec3 color;
+            if (land) {
+                const float green = 0.32f + 0.18f * (1.0f -
+                                                     std::abs(lat) / 1.6f);
+                color = glm::vec3(0.18f, green, 0.16f);
+            } else {
+                const float deep = 0.18f + 0.12f * (1.0f -
+                                                    std::abs(lat) / 1.6f);
+                color = glm::vec3(0.05f, 0.16f + deep * 0.4f, 0.42f);
+            }
+            float polar = std::clamp(
+                (std::abs(lat) - 1.15f) / 0.23f, 0.0f, 1.0f);
+            polar = polar * polar * (3.0f - 2.0f * polar);
+            color = glm::mix(color, glm::vec3(0.86f, 0.92f, 0.98f),
+                             polar);
+            const size_t index = (static_cast<size_t>(y) * kTextureWidth + x) * 4;
+            pixels[index + 0] = static_cast<std::byte>(
+                static_cast<unsigned char>(std::min(1.0f, color.r) * 255.0f));
+            pixels[index + 1] = static_cast<std::byte>(
+                static_cast<unsigned char>(std::min(1.0f, color.g) * 255.0f));
+            pixels[index + 2] = static_cast<std::byte>(
+                static_cast<unsigned char>(std::min(1.0f, color.b) * 255.0f));
+            pixels[index + 3] = std::byte{255};
+        }
+    }
+    auto texture = renderer.createTexture(
+        loom::TextureDesc{.format = loom::TextureFormat::RGBA8_SRGB,
+                          .width = kTextureWidth,
+                          .height = kTextureHeight},
+        std::span<const std::byte>(pixels));
+    return texture ? std::move(*texture) : loom::TextureOwner{};
+}
+
+std::string earthShaderDir() {
+    const std::filesystem::path local(LOOM_MANIPULATOR_SHADER_DIR);
+    if (std::filesystem::exists(local / "earth.vert.spv") &&
+        std::filesystem::exists(local / "earth.frag.spv")) {
+        return local.string();
+    }
+    // earth is a sibling target in the same shader output root.
+    return (local.parent_path() / "earth").string();
+}
 
 }  // namespace
 
@@ -35,9 +101,11 @@ int main(int argc, char** argv) {
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
     app.add_option("--world", world_kind,
-                   "Subject: cube, terrain or sphere (cube-sphere)")
-        ->check(CLI::IsMember({"cube", "terrain", "sphere"}));
+                   "Subject: cube, terrain, sphere (cube-sphere) or earth")
+        ->check(CLI::IsMember({"cube", "terrain", "sphere", "earth"}));
     CLI11_PARSE(app, argc, argv);
+
+    const bool is_earth = world_kind == "earth";
 
     auto window_result = loom::Window::create(loom::WindowDesc{
         .title = "Loom: Manipulator",
@@ -93,14 +161,58 @@ int main(int argc, char** argv) {
         return std::move(*material);
     };
 
+    loom::TextureOwner earth_texture;
+    loom::MaterialOwner earth_material;
+    if (is_earth) {
+        earth_texture = createEarthTexture(renderer);
+        if (!earth_texture) {
+            std::fprintf(stderr, "createTexture failed\n");
+            return 1;
+        }
+
+        loom::SamplerDesc sampler;
+        sampler.min_filter = loom::FilterMode::Linear;
+        sampler.mag_filter = loom::FilterMode::Linear;
+        sampler.address_u = loom::AddressMode::Repeat;
+        sampler.address_v = loom::AddressMode::ClampToEdge;
+        const std::string earth_shader_dir = earthShaderDir();
+        auto material = renderer.createMaterial(loom::MaterialDesc{
+            .vertex_shader = earth_shader_dir + "/earth.vert.spv",
+            .fragment_shader = earth_shader_dir + "/earth.frag.spv",
+            .uniform_buffers = {
+                {1, static_cast<uint32_t>(sizeof(glm::mat4))},
+                {2, static_cast<uint32_t>(sizeof(glm::mat4))}},
+            .image_views = {{0, 1, sampler}},
+            .requires_depth = true,
+            .cull_mode = loom::CullMode::Back,
+        });
+        if (!material) {
+            std::fprintf(stderr, "createMaterial (earth) failed: %s\n",
+                         material.error().message.c_str());
+            return 1;
+        }
+        earth_material = std::move(*material);
+        if (auto bound =
+                earth_material.get()->setTexture(0, earth_texture.view());
+            !bound) {
+            std::fprintf(stderr, "setTexture failed: %s\n",
+                         bound.error().message.c_str());
+            return 1;
+        }
+    }
+
     loom::scene::Scene scene;
 
     loom::MaterialOwner ground_material;
     if (world_kind == "cube") {
         ground_material = create_material(glm::vec4(0.24f, 0.26f, 0.30f, 1.0f));
     }
-    loom::MaterialOwner subject_material =
-        create_material(glm::vec4(0.95f, 0.52f, 0.22f, 1.0f));
+    loom::MaterialOwner subject_material;
+    if (is_earth) {
+        subject_material = std::move(earth_material);
+    } else {
+        subject_material = create_material(glm::vec4(0.95f, 0.52f, 0.22f, 1.0f));
+    }
     if (!subject_material ||
         (world_kind == "cube" && !ground_material)) {
         return 1;
@@ -163,6 +275,18 @@ int main(int argc, char** argv) {
             return 1;
         }
         subject_mesh_owner = std::move(*built);
+    } else if (is_earth) {
+        auto built = renderer.createMesh(loom::world::buildCubeSphere(
+            loom::world::CubeSphereDesc{
+                .segments = 48,
+                .radius = 1.5,
+            }));
+        if (!built) {
+            std::fprintf(stderr, "createMesh (earth) failed: %s\n",
+                         built.error().message.c_str());
+            return 1;
+        }
+        subject_mesh_owner = std::move(*built);
     }
 
     const auto subject = scene.create();
@@ -170,6 +294,10 @@ int main(int argc, char** argv) {
     subject_transform.translation = glm::dvec3(0.0);
     subject_transform.scale = glm::dvec3(
         world_kind == "cube" ? 1.5 : 1.0);
+    if (is_earth) {
+        subject_transform.rotation = glm::angleAxis(
+            0.35, glm::dvec3(1.0, 0.0, 0.0));
+    }
     scene.setTransform(subject, subject_transform);
     loom::scene::MeshRenderer subject_mesh;
     subject_mesh.mesh = subject_mesh_owner ? subject_mesh_owner.view()
@@ -188,26 +316,41 @@ int main(int argc, char** argv) {
     actions.bindKey("mode.uniform_scale", loom::Key::Num5);
 
     loom::manipulator::Manipulator manipulator;
+    loom::manipulator::Kind mode =
+        is_earth ? loom::manipulator::Kind::Rotate
+                 : loom::manipulator::Kind::Translate;
+    manipulator.setKind(mode);
     loom::scene::Transform drag_start;
     bool dragging = false;
-    const double handle_size = world_kind == "sphere" ? 3.0 : 2.0;
-    const float camera_distance = world_kind == "sphere" ? 9.0f : 8.0f;
+    bool drag_with_right = false;
+    double last_time = 0.0;
+
+    const double handle_size =
+        (world_kind == "sphere" || is_earth) ? 3.0 : 2.0;
+    const float camera_distance =
+        is_earth ? 6.5f : (world_kind == "sphere" ? 9.0f : 8.0f);
+    const float camera_height = is_earth ? 0.0f : 3.0f;
+    const float orbit_amplitude = is_earth ? 0.12f : 0.14f;
 
     loom::Camera camera;
     camera.setPerspective(
         45.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
         100.0f);
-    camera.lookAt(glm::vec3(0.0f, 3.0f, camera_distance),
+    camera.lookAt(glm::vec3(0.0f, camera_height, camera_distance),
                   glm::vec3(0.0f, 0.0f, 0.0f),
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
     loom::samples::SampleHud hud;
     std::string hud_error;
+    const std::string hud_title =
+        is_earth ? "Manipulator: Earth" : "Manipulator";
     const std::string hud_test =
-        "Test: 1-5 switch modes; drag the " + world_kind + " subject";
+        is_earth
+            ? "Test: 1-5 switch modes; drag to rotate, right-drag to scale"
+            : "Test: 1-5 switch modes; drag the " + world_kind + " subject";
     if (!hud.initialize(
-            renderer, "Manipulator", hud_test,
+            renderer, hud_title, hud_test,
             LOOM_TEXT_SHADER_DIR, hud_error)) {
         std::fprintf(stderr, "SampleHud::initialize failed: %s\n",
                      hud_error.c_str());
@@ -245,25 +388,32 @@ int main(int argc, char** argv) {
     return loom::samples::runFrameLoop(
         window, renderer, frames,
         [&](const loom::FrameContext& context) {
-            if (actions.state("mode.translate", window) ==
-                loom::input::ActionState::Pressed) {
-                manipulator.setKind(loom::manipulator::Kind::Translate);
-            }
-            if (actions.state("mode.rotate", window) ==
-                loom::input::ActionState::Pressed) {
-                manipulator.setKind(loom::manipulator::Kind::Rotate);
-            }
-            if (actions.state("mode.scale", window) ==
-                loom::input::ActionState::Pressed) {
-                manipulator.setKind(loom::manipulator::Kind::Scale);
-            }
-            if (actions.state("mode.universal", window) ==
-                loom::input::ActionState::Pressed) {
-                manipulator.setKind(loom::manipulator::Kind::Universal);
-            }
-            if (actions.state("mode.uniform_scale", window) ==
-                loom::input::ActionState::Pressed) {
-                manipulator.setKind(loom::manipulator::Kind::UniformScale);
+            if (!dragging) {
+                if (actions.state("mode.translate", window) ==
+                    loom::input::ActionState::Pressed) {
+                    mode = loom::manipulator::Kind::Translate;
+                    manipulator.setKind(mode);
+                }
+                if (actions.state("mode.rotate", window) ==
+                    loom::input::ActionState::Pressed) {
+                    mode = loom::manipulator::Kind::Rotate;
+                    manipulator.setKind(mode);
+                }
+                if (actions.state("mode.scale", window) ==
+                    loom::input::ActionState::Pressed) {
+                    mode = loom::manipulator::Kind::Scale;
+                    manipulator.setKind(mode);
+                }
+                if (actions.state("mode.universal", window) ==
+                    loom::input::ActionState::Pressed) {
+                    mode = loom::manipulator::Kind::Universal;
+                    manipulator.setKind(mode);
+                }
+                if (actions.state("mode.uniform_scale", window) ==
+                    loom::input::ActionState::Pressed) {
+                    mode = loom::manipulator::Kind::UniformScale;
+                    manipulator.setKind(mode);
+                }
             }
 
             const loom::MouseState& mouse = window.mouseState();
@@ -271,35 +421,55 @@ int main(int argc, char** argv) {
             const glm::dvec2 viewport(window.width(), window.height());
             const auto ray = loom::manipulator::rayFromScreen(
                 camera, screen, viewport);
-            if (mouse.left.pressed && !dragging) {
-                if (const loom::scene::Transform* transform =
-                        scene.transform(subject)) {
-                    drag_start = *transform;
-                    dragging = manipulator.begin(ray, drag_start,
-                                                 handle_size);
+            if (dragging) {
+                const bool held =
+                    drag_with_right ? mouse.right.down : mouse.left.down;
+                if (held) {
+                    const auto delta = manipulator.update(ray);
+                    loom::scene::Transform updated = drag_start;
+                    loom::manipulator::applyDelta(updated, delta);
+                    subject_transform = updated;
+                } else {
+                    manipulator.end();
+                    manipulator.setKind(mode);
+                    dragging = false;
+                    drag_with_right = false;
                 }
-            } else if (mouse.left.down && dragging) {
-                const auto delta = manipulator.update(ray);
-                loom::scene::Transform updated = drag_start;
-                loom::manipulator::applyDelta(updated, delta);
-                scene.setTransform(subject, updated);
-            } else if (mouse.left.released && dragging) {
-                manipulator.end();
-                dragging = false;
+            } else if (mouse.left.pressed) {
+                manipulator.setKind(mode);
+                drag_start = subject_transform;
+                dragging = manipulator.begin(ray, drag_start, handle_size);
+                drag_with_right = false;
+            } else if (is_earth && mouse.right.pressed) {
+                manipulator.setKind(loom::manipulator::Kind::UniformScale);
+                drag_start = subject_transform;
+                dragging = manipulator.begin(ray, drag_start, handle_size);
+                drag_with_right = true;
             }
 
             const float time = context.frameParams().time_seconds;
-            const float orbit = 0.14f * std::sin(time * 0.16f);
+            const double delta_time =
+                static_cast<double>(time) - last_time;
+            last_time = time;
+            if (is_earth && !dragging && delta_time > 0.0) {
+                subject_transform.rotation = glm::normalize(
+                    glm::angleAxis(delta_time * 0.18,
+                                   glm::dvec3(0.0, 1.0, 0.0)) *
+                    subject_transform.rotation);
+            }
+            scene.setTransform(subject, subject_transform);
+            scene.updateWorldTransforms();
+
+            const float orbit = orbit_amplitude * std::sin(time * 0.16f);
             camera.setPerspective(
                 45.0f,
                 static_cast<float>(window.width()) / window.height(), 0.1f,
                 100.0f);
             camera.lookAt(
-                glm::vec3(std::sin(orbit) * camera_distance, 3.0f,
+                glm::vec3(std::sin(orbit) * camera_distance, camera_height,
                           std::cos(orbit) * camera_distance),
                 glm::vec3(0.0f, 0.0f, 0.0f),
                 glm::vec3(0.0f, 1.0f, 0.0f));
-            scene.updateWorldTransforms();
 
             const glm::mat4 vp = camera.viewProjection();
             const std::span<const glm::mat4> vp_span(&vp, 1);

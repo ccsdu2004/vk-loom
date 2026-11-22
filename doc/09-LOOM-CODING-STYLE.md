@@ -25,7 +25,7 @@
 | 测试用例 | PascalCase | `WindowMovePreservesHandle` |
 | ADR / 文档 | `ADR-NNN-*.md` / `NN-LOOM-*.md` | `ADR-018-naming-convention.md` |
 
-**目录名保持 snake_case**（`src/platform`、`test/contract`、`samples/loom_window`）；`CMakeLists.txt`、第三方库与工具脚本（如 `tools/doc_check/doc_check.py`）保持原名。
+**目录名保持 snake_case**（`src/platform`、`test/contract`、`samples/mouse_control`）；`CMakeLists.txt`、第三方库与工具脚本（如 `tools/doc_check/doc_check.py`）保持原名。
 
 **方法名不使用 snake_case。** `is_open`、`poll_events`、`native_handle` 是错误写法；对应写法是 `isOpen`、`pollEvents`、`nativeHandle`。数据字段仍使用 snake_case：`WindowDesc::width`、`RenderItem::world_transform`。
 

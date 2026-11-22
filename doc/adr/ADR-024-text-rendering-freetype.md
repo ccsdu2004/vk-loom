@@ -3,7 +3,7 @@
 | 状态 | Accepted（2026-11-15） |
 | --- | --- |
 | 决策 | 示例与共享文本工具使用 FreeType 运行时字形图集；普通位图 + `FT_RENDER_MODE_SDF`；不采用 MSDF 离线管线 |
-| 影响 | `samples/common/FreeTypeText.h`、`samples/freetype_text` / `text_sdf` / `text_layout` / `ui_overlay` / `text_3d`、`TODO` §6.2 |
+| 影响 | `samples/common/FreeTypeText.h`、`samples/text_demo` / `ui_widgets`、`TODO` §6.2 |
 
 ## 1. 背景
 

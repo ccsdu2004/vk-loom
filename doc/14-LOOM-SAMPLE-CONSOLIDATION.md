@@ -1,0 +1,82 @@
+# Loom Samples 合并与裁剪方案
+
+> 状态：Completed
+> 目标：减少重复 sample，同一渲染场景通过命令行/键盘/鼠标切换模式。
+> 结果：sample 目录从 71 个减少到 38 个（不含 `common`）。
+
+## 14.1 原则
+
+- 同一场景、仅最终 shader 或材质状态不同的 sample 合并为一个可执行程序。
+- 合并程序保留 `--frames`、`--help` 与现有资源参数（`--model` / `--texture` / `--font` 等）。
+- 模式选择使用 `--mode` / `--effect`，同时提供数字键切换。
+- 有 golden/smoke 测试引用的 sample 不改名、不合并。
+- 删除 sample 时同步更新 `samples/CMakeLists.txt`、`loom_sample_targets`、README 与 assets 归属说明。
+- 合并后的 sample 自带所需 shader 与 assets，不依赖被删除 sample 的源码目录。
+
+## 14.2 已完成的合并
+
+| 新程序 | 合并来源 | 模式 |
+| --- | --- | --- |
+| `postfx_gallery` | `postprocess`, `fxaa`, `msaa`, `ssao`, `depth_of_field`, `volumetric_fog`, `god_rays`, `bloom` | `--effect copy/fxaa/msaa/ssao/dof/fog/godrays/bloom`，数字键 1-8 |
+| `model_viewer` | `obj_model`, `toon_model`, `outline_model`, `textured_model` | `--mode lit/toon/outline/textured`，数字键 1-4 |
+| `gltf_viewer` | `gltf_model`, `gltf_materials`, `gltf_scene` | `--mode basic/materials/scene`，数字键 1-3 |
+| `skinned_demo` | `skinned_animation`, `animation_blending`, `instanced_skinning` | `--mode single/blend/instanced`，数字键 1-3 |
+| `text_demo` | `freetype_text`, `text_layout`, `text_sdf`, `text_3d` | `--mode styles/layout/sdf/3d`，数字键 1-4 |
+| `texture_demo` | `textured_quad`, `custom_sampler`, `texture_array`, `texture_ops` | `--mode basic/custom/array/ops`，数字键 1-4 |
+| `triangle_pipeline` | `rotating_triangle`, `geometry`, `tessellation` | `--mode rotate/geometry/tessellation`，数字键 1-3 |
+| `shadow_demo` | `shadow_map`, `cascaded_shadow` | `--mode single/cascaded`，数字键 1/2 |
+| `pbr_demo` | `pbr_material`, `ibl_pbr` | `--mode direct/ibl`，按键 I |
+| `gpu_stats` | `debug_hud`, `gpu_profiler` | `--export`，按键 E |
+| `subpass_demo` | `input_attachment`, `multi_subpass` | `--mode input/subpasses`，数字键 1/2 |
+| `lod_demo` | `mesh_lod`, `terrain` | `--mode spheres/terrain`，数字键 1/2 |
+| `reflection_demo` | `planar_reflection`, `dynamic_cubemap` | `--mode planar/cubemap`，数字键 1/2 |
+| `instancing_demo` | `instancing`, `billboard` | `--mode cubes/billboards`，数字键 1/2 |
+| `debug_tools` | `pipeline_cache`, `render_diagnostics`, `fullscreen_dpi` | `--mode cache/diagnostics/fullscreen`，数字键 1-3 |
+
+## 14.3 已删除 / 已吸收
+
+- `glfw_window`：仅创建裸 GLFW 窗口，无 Loom 渲染。
+- `loom_window`：仅创建 `loom::Window`，无渲染。
+- `blend` / `wireframe`：能力已由 `multi_pipeline` 覆盖。
+- `ui_overlay`：`ui_widgets` 的严格子集。
+- `earth`：并入 `manipulator_demo --world earth`。
+- `postprocess`：并入 `postfx_gallery --effect copy`。
+- 其余被合并成员 sample 均已删除，shader 与资产已迁入新的合并程序。
+
+## 14.4 保留的 sample
+
+- golden/smoke：`headless_offscreen`, `async_transfer`, `descriptor_indexing`, `async_compute`
+- 独立技术路径：`scene_benchmark`, `shader_hot_reload`, `secondary_commands`, `gpu_particles`, `deferred_lighting`, `tiled_light_culling`, `point_lights`, `normal_mapping`, `morph_target`, `multiview`, `water`, `skybox`, `geometry_gallery`, `mouse_control`, `hello_loom`, `manipulator_demo`
+- 合并入口：`postfx_gallery`, `model_viewer`, `gltf_viewer`, `skinned_demo`, `text_demo`, `texture_demo`, `triangle_pipeline`, `shadow_demo`, `pbr_demo`, `gpu_stats`, `subpass_demo`, `lod_demo`, `reflection_demo`, `instancing_demo`, `debug_tools`
+- UI 与多 pipeline：`ui_widgets`, `multi_pipeline`
+
+## 14.5 共享辅助与 shader
+
+- 合并 sample 优先复用现有 `samples/common/` 与 `loom-geometry`。
+- 每个合并程序使用独立 `LOOM_<NAME>_SHADER_DIR`，内部 shader 目录保持自包含。
+- 跨程序复用 `common/shaders/text.vert` / `text.frag`；其余 shader 复制到合并程序自身目录。
+
+## 14.6 验证
+
+```powershell
+cmake --build build --config Debug
+ctest --test-dir build -C Debug -L samples --output-on-failure
+ctest --test-dir build -C Debug -L core --output-on-failure
+python tools/doc_check/doc_check.py --frozen
+```
+
+- 合并后的 sample 全部支持 `--frames 1`。
+- 保留 golden 引用：`golden_headless_offscreen`, `golden_async_transfer`, `golden_descriptor_indexing`。
+- `ctest -L samples`：41/41 通过。
+
+## 14.7 实施状态
+
+- [x] 删除 `glfw_window`, `loom_window`, `blend`, `wireframe`, `ui_overlay`
+- [x] 新增 `triangle_pipeline` 并迁移 shader，删除旧成员 sample
+- [x] 实现 `postfx_gallery`
+- [x] 实现 `model_viewer`, `gltf_viewer`, `text_demo`, `skinned_demo`
+- [x] 实现 `texture_demo`, `shadow_demo`, `pbr_demo`, `gpu_stats`
+- [x] 实现 `subpass_demo`, `lod_demo`, `reflection_demo`
+- [x] 实现 `instancing_demo`, `debug_tools`
+- [x] `earth` 并入 `manipulator_demo`
+- [x] 更新 CMake、README 与测试列表
