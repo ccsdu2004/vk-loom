@@ -12,32 +12,64 @@
 namespace loom {
 namespace {
 
-glm::vec4 matrixRow(const glm::mat4& matrix, int row) {
-    return glm::vec4(matrix[0][row], matrix[1][row], matrix[2][row],
-                     matrix[3][row]);
-}
+class FrustumCuller final {
+public:
+    static glm::vec4 matrixRow(const glm::mat4& matrix, int row) {
+        return glm::vec4(matrix[0][row], matrix[1][row], matrix[2][row],
+                         matrix[3][row]);
+    }
 
-std::array<glm::vec4, 6> extractFrustumPlanes(const glm::mat4& clip) {
-    const glm::vec4 row0 = matrixRow(clip, 0);
-    const glm::vec4 row1 = matrixRow(clip, 1);
-    const glm::vec4 row2 = matrixRow(clip, 2);
-    const glm::vec4 row3 = matrixRow(clip, 3);
+    static std::array<glm::vec4, 6> extractFrustumPlanes(
+        const glm::mat4& clip) {
+        const glm::vec4 row0 = matrixRow(clip, 0);
+        const glm::vec4 row1 = matrixRow(clip, 1);
+        const glm::vec4 row2 = matrixRow(clip, 2);
+        const glm::vec4 row3 = matrixRow(clip, 3);
 
-    return {row3 + row0, row3 - row0, row3 + row1,
-            row3 - row1, row2, row3 - row2};
-}
+        return {row3 + row0, row3 - row0, row3 + row1,
+                row3 - row1, row2, row3 - row2};
+    }
 
-bool isOutside(const glm::vec4& plane, const BoundingBox& bounds) {
-    const glm::vec3 center = (bounds.min + bounds.max) * 0.5f;
-    const glm::vec3 extents = (bounds.max - bounds.min) * 0.5f;
+    static bool isOutside(const glm::vec4& plane, const BoundingBox& bounds) {
+        const glm::vec3 center = (bounds.min + bounds.max) * 0.5f;
+        const glm::vec3 extents = (bounds.max - bounds.min) * 0.5f;
 
-    const float distance = plane.x * center.x + plane.y * center.y +
-                           plane.z * center.z + plane.w;
-    const float radius = std::abs(plane.x) * extents.x +
-                         std::abs(plane.y) * extents.y +
-                         std::abs(plane.z) * extents.z;
-    return distance + radius < 0.0f;
-}
+        const float distance = plane.x * center.x + plane.y * center.y +
+                               plane.z * center.z + plane.w;
+        const float radius = std::abs(plane.x) * extents.x +
+                             std::abs(plane.y) * extents.y +
+                             std::abs(plane.z) * extents.z;
+        return distance + radius < 0.0f;
+    }
+
+    static void cull(std::span<const RenderItem> items,
+                     const FrameParams& params,
+                     std::vector<uint32_t>& visible_indices) {
+        const std::array<glm::vec4, 6> planes = extractFrustumPlanes(
+            params.projection_matrix * params.view_matrix);
+
+        visible_indices.clear();
+        visible_indices.reserve(items.size());
+        for (uint32_t index = 0; index < items.size(); ++index) {
+            const RenderItem& item = items[index];
+            if (!item.bounds.isValid()) {
+                visible_indices.push_back(index);
+                continue;
+            }
+
+            bool culled = false;
+            for (const glm::vec4& plane : planes) {
+                if (isOutside(plane, item.bounds)) {
+                    culled = true;
+                    break;
+                }
+            }
+            if (!culled) {
+                visible_indices.push_back(index);
+            }
+        }
+    }
+};
 
 class NoneCullPolicy final : public CullPolicy {
 public:
@@ -73,33 +105,6 @@ private:
     detail::GpuDrivenFrame                    frame_result_;
 };
 
-void cullFrustum(std::span<const RenderItem> items, const FrameParams& params,
-                 std::vector<uint32_t>& visible_indices) {
-    const std::array<glm::vec4, 6> planes =
-        extractFrustumPlanes(params.projection_matrix * params.view_matrix);
-
-    visible_indices.clear();
-    visible_indices.reserve(items.size());
-    for (uint32_t index = 0; index < items.size(); ++index) {
-        const RenderItem& item = items[index];
-        if (!item.bounds.isValid()) {
-            visible_indices.push_back(index);
-            continue;
-        }
-
-        bool culled = false;
-        for (const glm::vec4& plane : planes) {
-            if (isOutside(plane, item.bounds)) {
-                culled = true;
-                break;
-            }
-        }
-        if (!culled) {
-            visible_indices.push_back(index);
-        }
-    }
-}
-
 const char* NoneCullPolicy::name() const noexcept {
     return "NoneCullPolicy";
 }
@@ -125,7 +130,7 @@ void FrustumCullPolicy::cull(std::span<const RenderItem> items,
                              const FrameContext& frame, const FrameParams& params,
                              std::vector<uint32_t>& visible_indices) {
     (void)frame;
-    cullFrustum(items, params, visible_indices);
+    FrustumCuller::cull(items, params, visible_indices);
 }
 
 const char* GpuCullPolicy::name() const noexcept {
@@ -152,7 +157,7 @@ void GpuCullPolicy::cull(std::span<const RenderItem> items,
         }
     }
 
-    cullFrustum(items, params, visible_indices);
+    FrustumCuller::cull(items, params, visible_indices);
 }
 
 bool GpuCullPolicy::gpuResult(GpuCullResult& result) const noexcept {

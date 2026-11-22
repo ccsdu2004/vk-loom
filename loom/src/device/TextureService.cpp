@@ -14,9 +14,8 @@
 #include <vector>
 
 namespace loom::detail {
-namespace {
 
-VkAccessFlags accessForLayout(VkImageLayout layout) noexcept {
+VkAccessFlags TextureService::accessForLayout(VkImageLayout layout) noexcept {
     switch (layout) {
         case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
             return VK_ACCESS_SHADER_READ_BIT;
@@ -37,7 +36,8 @@ VkAccessFlags accessForLayout(VkImageLayout layout) noexcept {
     }
 }
 
-VkPipelineStageFlags stageForLayout(VkImageLayout layout) noexcept {
+VkPipelineStageFlags TextureService::stageForLayout(
+    VkImageLayout layout) noexcept {
     switch (layout) {
         case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
             return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
@@ -58,21 +58,20 @@ VkPipelineStageFlags stageForLayout(VkImageLayout layout) noexcept {
     }
 }
 
-VkImageLayout trackedLayout(const Texture& texture) noexcept {
+VkImageLayout TextureService::trackedLayout(
+    const Texture& texture) noexcept {
     return static_cast<VkImageLayout>(texture.imageLayout());
 }
 
-TextureOwner adoptTexture(const std::shared_ptr<VulkanContext>& context,
-                          const std::shared_ptr<ResourceManager>& manager,
-                          std::unique_ptr<Texture> texture,
-                          ImageAllocation allocation,
-                          VkImageView view, uint64_t async_token = 0) {
+TextureOwner TextureService::adoptTexture(
+    std::unique_ptr<Texture> texture, ImageAllocation allocation,
+    VkImageView view, uint64_t async_token) {
     texture->setNativeView(reinterpret_cast<void*>(view));
     texture->setNativeImage(reinterpret_cast<void*>(allocation.image));
     texture->setImageLayout(
         static_cast<uint32_t>(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
 
-    std::weak_ptr<VulkanContext> weak_context = context;
+    std::weak_ptr<VulkanContext> weak_context = context_;
     texture->setDestroy(
         [weak_context, allocation, view, async_token]() mutable {
             if (auto locked = weak_context.lock()) {
@@ -83,10 +82,8 @@ TextureOwner adoptTexture(const std::shared_ptr<VulkanContext>& context,
                 locked->destroyImage(allocation);
             }
         });
-    return manager->adopt(texture.release());
+    return resource_manager_->adopt(texture.release());
 }
-
-}  // namespace
 
 TextureService::TextureService(
     std::shared_ptr<VulkanContext> context,
@@ -159,8 +156,7 @@ Expected<TextureOwner, Error> TextureService::createTexture(
 
     auto texture = std::make_unique<Texture>("uploaded_texture");
     texture->setDesc(resolved);
-    return adoptTexture(context_, resource_manager_, std::move(texture),
-                        *image, view);
+    return adoptTexture(std::move(texture), *image, view);
 }
 
 Expected<TextureOwner, Error> TextureService::createTextureAsync(
@@ -237,8 +233,7 @@ Expected<TextureOwner, Error> TextureService::createTextureAsync(
     auto texture = std::make_unique<Texture>("uploaded_texture_async");
     texture->setDesc(resolved);
     token = *token_result;
-    return adoptTexture(context_, resource_manager_, std::move(texture),
-                        *image, view, *token_result);
+    return adoptTexture(std::move(texture), *image, view, *token_result);
 }
 
 Expected<TextureOwner, Error> TextureService::copyTexture(
@@ -278,8 +273,8 @@ Expected<TextureOwner, Error> TextureService::copyTexture(
 
     auto texture = std::make_unique<Texture>("copied_texture");
     texture->setDesc(desc);
-    TextureOwner owner = adoptTexture(context_, resource_manager_,
-                                      std::move(texture), *image, view);
+    TextureOwner owner =
+        adoptTexture(std::move(texture), *image, view);
     // The image has never been written; let the blit transition it from
     // UNDEFINED and leave it in SHADER_READ_ONLY_OPTIMAL afterwards.
     owner.get()->setImageLayout(

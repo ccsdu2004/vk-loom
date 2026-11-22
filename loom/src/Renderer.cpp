@@ -38,102 +38,104 @@
 #include <vector>
 
 namespace loom {
-namespace {
-
-Expected<void, Error> validateProfile(const Profile& profile) {
-    if (!profile.sync || !profile.lifetime || !profile.submit ||
-        !profile.backend || !profile.allocator || !profile.cull ||
-        !profile.command_pool || !profile.present) {
-        return Error{Error::Code::InvalidPolicyCombination,
-                     "Renderer::create: every Profile slot must be populated"};
-    }
-
-    const bool external_sync = profile.sync->supportsExternalInjection();
-    const bool auto_lifetime = profile.lifetime->isAutomatic();
-    if (external_sync && auto_lifetime) {
-        return Error{Error::Code::InvalidPolicyCombination,
-                     "ExternalSyncPolicy cannot be combined with "
-                     "AutoLifetimePolicy"};
-    }
-
-    const bool gpu_driven = profile.submit->requiresGpuDriven();
-    const bool gpu_cull = profile.cull->requiresGpuBackend();
-    if ((gpu_driven || gpu_cull) &&
-        !profile.backend->supportsComputePasses()) {
-        return Error{Error::Code::InvalidPolicyCombination,
-                     "GPU-driven submission and culling require a backend "
-                     "with compute pass support"};
-    }
-
-    return {};
-}
-
-void addDefaultForwardPass(RenderGraph& graph) {
-    graph.addPass("forward", [](PassBuilder& builder) {
-        const TextureHandle depth =
-            builder.createDepth("depth", DepthDesc{});
-        builder.write(ResourceHandle{depth});
-        builder.writeSwapchain();
-        builder.submitItems();
-    });
-}
-
-DeviceCapabilities makeCapabilities(const detail::VulkanContext& context) {
-    DeviceCapabilities capabilities;
-    capabilities.dynamic_rendering = context.supportsDynamicRendering();
-    capabilities.timeline_semaphore = context.supportsTimelineSemaphore();
-    capabilities.compute = context.supportsCompute();
-    capabilities.geometry_shader = context.supportsGeometryShader();
-    capabilities.tessellation_shader = context.supportsTessellationShader();
-    capabilities.multi_draw_indirect = context.supportsMultiDrawIndirect();
-    capabilities.draw_indirect_first_instance =
-        context.supportsDrawIndirectFirstInstance();
-    capabilities.shader_draw_parameters =
-        context.supportsShaderDrawParameters();
-    capabilities.fill_mode_non_solid = context.supportsFillModeNonSolid();
-    capabilities.multi_viewport = context.supportsMultiViewport();
-    capabilities.wide_lines = context.supportsWideLines();
-    capabilities.pipeline_statistics_query =
-        context.supportsPipelineStatisticsQuery();
-    capabilities.occlusion_query = context.supportsOcclusionQuery();
-    capabilities.occlusion_query_precise =
-        context.supportsPreciseOcclusionQuery();
-    capabilities.timestamp_query = context.supportsGpuTimestamps();
-    capabilities.sampler_anisotropy = context.supportsSamplerAnisotropy();
-    capabilities.push_descriptor = context.supportsPushDescriptors();
-    capabilities.subpass_input = !context.supportsDynamicRendering();
-    capabilities.descriptor_indexing =
-        context.supportsDescriptorIndexing();
-    capabilities.runtime_descriptor_array =
-        context.supportsRuntimeDescriptorArray();
-    capabilities.descriptor_indexing_update_after_bind =
-        context.supportsDescriptorUpdateAfterBind();
-    capabilities.dedicated_compute_queue =
-        context.supportsDedicatedCompute();
-    capabilities.dedicated_transfer_queue =
-        context.supportsDedicatedTransfer();
-    capabilities.max_viewports = context.maxViewports();
-    capabilities.max_color_attachments = context.maxColorAttachments();
-    capabilities.max_sampler_anisotropy = context.maxSamplerAnisotropy();
-    capabilities.max_line_width = context.maxLineWidth();
-    return capabilities;
-}
-
-FrameParams makeFrameParams(const Camera* camera, const Camera& default_camera,
-                            float elapsed_time) {
-    const Camera& active = camera != nullptr ? *camera : default_camera;
-    FrameParams params;
-    params.view_matrix = active.view();
-    params.projection_matrix = active.projection();
-    params.camera_position = active.position();
-    params.time_seconds = elapsed_time;
-    return params;
-}
-
-}  // namespace
-
 struct Renderer::Impl {
     static constexpr uint32_t kMaxTimedPasses = 32;
+
+    static Expected<void, Error> validateProfile(const Profile& profile) {
+        if (!profile.sync || !profile.lifetime || !profile.submit ||
+            !profile.backend || !profile.allocator || !profile.cull ||
+            !profile.command_pool || !profile.present) {
+            return Error{Error::Code::InvalidPolicyCombination,
+                         "Renderer::create: every Profile slot must be "
+                         "populated"};
+        }
+
+        const bool external_sync = profile.sync->supportsExternalInjection();
+        const bool auto_lifetime = profile.lifetime->isAutomatic();
+        if (external_sync && auto_lifetime) {
+            return Error{Error::Code::InvalidPolicyCombination,
+                         "ExternalSyncPolicy cannot be combined with "
+                         "AutoLifetimePolicy"};
+        }
+
+        const bool gpu_driven = profile.submit->requiresGpuDriven();
+        const bool gpu_cull = profile.cull->requiresGpuBackend();
+        if ((gpu_driven || gpu_cull) &&
+            !profile.backend->supportsComputePasses()) {
+            return Error{Error::Code::InvalidPolicyCombination,
+                         "GPU-driven submission and culling require a "
+                         "backend with compute pass support"};
+        }
+
+        return {};
+    }
+
+    static void addDefaultForwardPass(RenderGraph& graph) {
+        graph.addPass("forward", [](PassBuilder& builder) {
+            const TextureHandle depth =
+                builder.createDepth("depth", DepthDesc{});
+            builder.write(ResourceHandle{depth});
+            builder.writeSwapchain();
+            builder.submitItems();
+        });
+    }
+
+    static DeviceCapabilities makeCapabilities(
+        const detail::VulkanContext& context) {
+        DeviceCapabilities capabilities;
+        capabilities.dynamic_rendering = context.supportsDynamicRendering();
+        capabilities.timeline_semaphore = context.supportsTimelineSemaphore();
+        capabilities.compute = context.supportsCompute();
+        capabilities.geometry_shader = context.supportsGeometryShader();
+        capabilities.tessellation_shader =
+            context.supportsTessellationShader();
+        capabilities.multi_draw_indirect = context.supportsMultiDrawIndirect();
+        capabilities.draw_indirect_first_instance =
+            context.supportsDrawIndirectFirstInstance();
+        capabilities.shader_draw_parameters =
+            context.supportsShaderDrawParameters();
+        capabilities.fill_mode_non_solid =
+            context.supportsFillModeNonSolid();
+        capabilities.multi_viewport = context.supportsMultiViewport();
+        capabilities.wide_lines = context.supportsWideLines();
+        capabilities.pipeline_statistics_query =
+            context.supportsPipelineStatisticsQuery();
+        capabilities.occlusion_query = context.supportsOcclusionQuery();
+        capabilities.occlusion_query_precise =
+            context.supportsPreciseOcclusionQuery();
+        capabilities.timestamp_query = context.supportsGpuTimestamps();
+        capabilities.sampler_anisotropy =
+            context.supportsSamplerAnisotropy();
+        capabilities.push_descriptor = context.supportsPushDescriptors();
+        capabilities.subpass_input = !context.supportsDynamicRendering();
+        capabilities.descriptor_indexing =
+            context.supportsDescriptorIndexing();
+        capabilities.runtime_descriptor_array =
+            context.supportsRuntimeDescriptorArray();
+        capabilities.descriptor_indexing_update_after_bind =
+            context.supportsDescriptorUpdateAfterBind();
+        capabilities.dedicated_compute_queue =
+            context.supportsDedicatedCompute();
+        capabilities.dedicated_transfer_queue =
+            context.supportsDedicatedTransfer();
+        capabilities.max_viewports = context.maxViewports();
+        capabilities.max_color_attachments = context.maxColorAttachments();
+        capabilities.max_sampler_anisotropy = context.maxSamplerAnisotropy();
+        capabilities.max_line_width = context.maxLineWidth();
+        return capabilities;
+    }
+
+    static FrameParams makeFrameParams(const Camera* camera,
+                                       const Camera& default_camera,
+                                       float elapsed_time) {
+        const Camera& active = camera != nullptr ? *camera : default_camera;
+        FrameParams params;
+        params.view_matrix = active.view();
+        params.projection_matrix = active.projection();
+        params.camera_position = active.position();
+        params.time_seconds = elapsed_time;
+        return params;
+    }
 
     Impl(Window* window_ref, Profile&& profile_ref)
         : window(window_ref),
@@ -279,7 +281,7 @@ struct Renderer::Impl {
 
         std::unique_ptr<Policy> previous = std::move(slot);
         slot = std::move(policy);
-        auto validation = validateProfile(profile);
+        auto validation = Impl::validateProfile(profile);
         if (!validation) {
             slot = std::move(previous);
             return validation.error();
@@ -484,7 +486,7 @@ struct Renderer::Impl {
                       static_cast<float>(extent.height)
                 : 1.0f;
         default_camera.setPerspective(45.0f, aspect, 0.1f, 100.0f);
-        frame_params = makeFrameParams(camera, default_camera, elapsed);
+        frame_params = Impl::makeFrameParams(camera, default_camera, elapsed);
 
         active_command_buffer =
             std::make_unique<detail::VulkanCommandBuffer>(
@@ -864,7 +866,7 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
                      "Renderer::create: window has no native surface"};
     }
 
-    auto validation = validateProfile(profile);
+    auto validation = Impl::validateProfile(profile);
     if (!validation) {
         return validation.error();
     }
@@ -881,7 +883,7 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     auto impl = std::make_unique<Impl>(&window, std::move(profile));
     impl->context = std::shared_ptr<detail::VulkanContext>(
         std::move(*context));
-    impl->capabilities = makeCapabilities(*impl->context);
+    impl->capabilities = Impl::makeCapabilities(*impl->context);
     if (impl->context->supportsGpuTimestamps()) {
         impl->timestamp_period_ns = impl->context->timestampPeriod();
         VkQueryPoolCreateInfo query_info{};
@@ -957,7 +959,7 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
                                       impl->context
                                           ->supportsDrawIndirectFirstInstance());
     impl->installAsyncSubmitter();
-    addDefaultForwardPass(impl->graph);
+    Impl::addDefaultForwardPass(impl->graph);
     if (!impl->graph.compile()) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::create: failed to compile the default forward "
@@ -975,7 +977,7 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
                      "Renderer::createHeadless: invalid extent"};
     }
 
-    auto validation = validateProfile(profile);
+    auto validation = Impl::validateProfile(profile);
     if (!validation) {
         return validation.error();
     }
@@ -990,7 +992,7 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
     auto impl = std::make_unique<Impl>(nullptr, std::move(profile));
     impl->context =
         std::shared_ptr<detail::VulkanContext>(std::move(*context));
-    impl->capabilities = makeCapabilities(*impl->context);
+    impl->capabilities = Impl::makeCapabilities(*impl->context);
     if (impl->context->supportsGpuTimestamps()) {
         impl->timestamp_period_ns = impl->context->timestampPeriod();
         VkQueryPoolCreateInfo query_info{};
@@ -1617,7 +1619,7 @@ Expected<void, Error> Renderer::setAllocatorPolicy(
     std::unique_ptr<AllocatorPolicy> previous =
         std::move(impl_->profile.allocator);
     impl_->profile.allocator = std::move(policy);
-    auto validation = validateProfile(impl_->profile);
+    auto validation = Impl::validateProfile(impl_->profile);
     if (!validation) {
         impl_->profile.allocator = std::move(previous);
         return validation.error();

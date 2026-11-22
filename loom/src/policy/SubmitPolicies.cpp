@@ -13,12 +13,32 @@
 namespace loom {
 namespace {
 
-MaterialHandle effectiveMaterial(const SubmitContext& context,
+class SubmitPolicyHelpers final {
+public:
+    static MaterialHandle effectiveMaterial(const SubmitContext& context,
+                                            const RenderItem& item);
+    static void writeWorldTransform(MaterialHandle material, uint32_t binding,
+                                    const glm::mat4& world_transform);
+    static bool usesTransformStorage(MaterialHandle material) noexcept;
+    static void bindItemTransforms(const SubmitContext& context,
+                                   MaterialHandle material);
+    static void drawItem(CommandBuffer& command_buffer,
+                         const RenderItem& item,
+                         uint32_t first_instance = 0);
+    static void bindMesh(CommandBuffer& command_buffer,
+                         const RenderItem& item);
+    static void submitItem(const SubmitContext& context,
+                           const RenderItem& item,
+                           uint32_t per_item_transform_binding,
+                           uint32_t first_instance);
+};
+
+MaterialHandle SubmitPolicyHelpers::effectiveMaterial(const SubmitContext& context,
                                  const RenderItem& item) {
     return context.override_material ? context.override_material : item.material;
 }
 
-void writeWorldTransform(MaterialHandle material, uint32_t binding,
+void SubmitPolicyHelpers::writeWorldTransform(MaterialHandle material, uint32_t binding,
                          const glm::mat4& world_transform) {
     if (!material) {
         return;
@@ -35,11 +55,11 @@ void writeWorldTransform(MaterialHandle material, uint32_t binding,
     }
 }
 
-bool usesTransformStorage(MaterialHandle material) noexcept {
+bool SubmitPolicyHelpers::usesTransformStorage(MaterialHandle material) noexcept {
     return material && material.get()->itemTransformBinding() >= 0;
 }
 
-void bindItemTransforms(const SubmitContext& context,
+void SubmitPolicyHelpers::bindItemTransforms(const SubmitContext& context,
                         MaterialHandle material) {
     if (!context.item_transforms || !material) {
         return;
@@ -52,8 +72,8 @@ void bindItemTransforms(const SubmitContext& context,
                                      context.item_transforms);
 }
 
-void drawItem(CommandBuffer& command_buffer, const RenderItem& item,
-              uint32_t first_instance = 0) {
+void SubmitPolicyHelpers::drawItem(CommandBuffer& command_buffer, const RenderItem& item,
+              uint32_t first_instance) {
     if (!item.mesh) {
         return;
     }
@@ -75,7 +95,7 @@ void drawItem(CommandBuffer& command_buffer, const RenderItem& item,
     }
 }
 
-void bindMesh(CommandBuffer& command_buffer, const RenderItem& item) {
+void SubmitPolicyHelpers::bindMesh(CommandBuffer& command_buffer, const RenderItem& item) {
     if (!item.mesh) {
         return;
     }
@@ -89,32 +109,32 @@ void bindMesh(CommandBuffer& command_buffer, const RenderItem& item) {
     }
 }
 
-void submitItem(const SubmitContext& context, const RenderItem& item,
+void SubmitPolicyHelpers::submitItem(const SubmitContext& context, const RenderItem& item,
                 uint32_t per_item_transform_binding,
                 uint32_t first_instance) {
-    const MaterialHandle material = effectiveMaterial(context, item);
+    const MaterialHandle material = SubmitPolicyHelpers::effectiveMaterial(context, item);
     if (!material) {
         return;
     }
 
-    const bool storage_transforms = usesTransformStorage(material);
-    bindMesh(context.command_buffer, item);
+    const bool storage_transforms = SubmitPolicyHelpers::usesTransformStorage(material);
+    SubmitPolicyHelpers::bindMesh(context.command_buffer, item);
     if (item.instance_buffer) {
         context.command_buffer.bindInstanceBuffer(
             kInstanceVertexBinding, item.instance_buffer);
     }
     if (!storage_transforms) {
-        writeWorldTransform(material, per_item_transform_binding,
+        SubmitPolicyHelpers::writeWorldTransform(material, per_item_transform_binding,
                             item.world_transform);
     }
-    bindItemTransforms(context, material);
+    SubmitPolicyHelpers::bindItemTransforms(context, material);
     if (item.mesh) {
         context.command_buffer.bindMaterial(
             material, item.mesh.get()->vertexLayout());
     } else {
         context.command_buffer.bindMaterial(material, VertexLayout{});
     }
-    drawItem(context.command_buffer, item, first_instance);
+    SubmitPolicyHelpers::drawItem(context.command_buffer, item, first_instance);
 }
 
 class ImmediateSubmitPolicy final : public SubmitPolicy {
@@ -169,7 +189,7 @@ const char* ImmediateSubmitPolicy::name() const noexcept {
 
 void ImmediateSubmitPolicy::submit(const SubmitContext& context) {
     for (uint32_t index = 0; index < context.items.size(); ++index) {
-        submitItem(context, context.items[index],
+        SubmitPolicyHelpers::submitItem(context, context.items[index],
                    per_item_transform_binding_, index);
     }
 }
@@ -183,7 +203,7 @@ void CpuSortedSubmitPolicy::submit(const SubmitContext& context) {
     entries_.reserve(context.items.size());
     for (uint32_t index = 0; index < context.items.size(); ++index) {
         const RenderItem& item = context.items[index];
-        const MaterialHandle material = effectiveMaterial(context, item);
+        const MaterialHandle material = SubmitPolicyHelpers::effectiveMaterial(context, item);
         entries_.push_back(
             {index, material ? material.get()->pipeline().get() : nullptr,
              item.sort_key});
@@ -206,7 +226,7 @@ void CpuSortedSubmitPolicy::submit(const SubmitContext& context) {
                      });
 
     for (const Entry& entry : entries_) {
-        submitItem(context, context.items[entry.index],
+        SubmitPolicyHelpers::submitItem(context, context.items[entry.index],
                    per_item_transform_binding_, entry.index);
     }
 
@@ -234,12 +254,12 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
         if (item.instance_buffer) {
             // Per-instance vertex streams are not encoded in the indirect
             // command format; fall back only for this item.
-            submitItem(context, item, per_item_transform_binding_,
+            SubmitPolicyHelpers::submitItem(context, item, per_item_transform_binding_,
                        command_index);
             ++command_index;
             continue;
         }
-        const MaterialHandle material = effectiveMaterial(context, item);
+        const MaterialHandle material = SubmitPolicyHelpers::effectiveMaterial(context, item);
         if (!material) {
             ++command_index;
             continue;
@@ -247,7 +267,7 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
 
         const Mesh* mesh = item.mesh ? item.mesh.get() : nullptr;
         const bool indexed = mesh != nullptr && mesh->indexCount() > 0;
-        const bool storage_transforms = usesTransformStorage(material);
+        const bool storage_transforms = SubmitPolicyHelpers::usesTransformStorage(material);
         if (storage_transforms &&
             !context.supports_draw_indirect_first_instance) {
             fallback_.submit(context);
@@ -264,7 +284,7 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
                 const RenderItem& next =
                     context.items[command_index + run_length];
                 const MaterialHandle next_material =
-                    effectiveMaterial(context, next);
+                    SubmitPolicyHelpers::effectiveMaterial(context, next);
                 if (!next_material ||
                     next_material.get() != material.get() || !next.mesh ||
                     next.mesh.get() != mesh || next.instance_buffer) {
@@ -279,12 +299,12 @@ void GpuDrivenSubmitPolicy::submit(const SubmitContext& context) {
             }
         }
 
-        bindMesh(context.command_buffer, item);
+        SubmitPolicyHelpers::bindMesh(context.command_buffer, item);
         if (!can_batch && !storage_transforms) {
-            writeWorldTransform(material, per_item_transform_binding_,
+            SubmitPolicyHelpers::writeWorldTransform(material, per_item_transform_binding_,
                                 item.world_transform);
         }
-        bindItemTransforms(context, material);
+        SubmitPolicyHelpers::bindItemTransforms(context, material);
         if (mesh != nullptr) {
             context.command_buffer.bindMaterial(material,
                                                 mesh->vertexLayout());
