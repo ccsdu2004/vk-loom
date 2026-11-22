@@ -320,6 +320,7 @@ TEST(RenderGraph, ExecuteRequiresCompile) {
     const loom::FrameParams params;
     graph.execute(command_buffer, params, {});
     EXPECT_EQ(callbacks, 0);
+    EXPECT_FALSE(graph.lastError().empty());
 }
 
 TEST(RenderGraph, RequireSwapchainChangeInvalidatesCompile) {
@@ -362,6 +363,7 @@ TEST(RenderGraph, RejectsMissingSwapchainOutput) {
 
     graph.addPass("no-output", [](loom::PassBuilder&) {});
     EXPECT_FALSE(graph.compile());
+    EXPECT_FALSE(graph.lastError().empty());
 }
 
 TEST(RenderGraph, RejectsDuplicateSwapchainOutput) {

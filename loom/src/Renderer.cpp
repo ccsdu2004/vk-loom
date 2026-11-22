@@ -1169,8 +1169,13 @@ Expected<void, Error> Renderer::updateMaterialSamplers(
                      "the binding capacity"};
     }
 
-    std::lock_guard<std::mutex> bind_lock(detail::materialBindMutex());
     auto& gpu = detail::ResourceFactory::materialGpuData(*material.get());
+    if (!gpu.bind_mutex) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "Renderer::updateMaterialSamplers: material has no GPU "
+                     "state"};
+    }
+    std::lock_guard<std::mutex> bind_lock(*gpu.bind_mutex);
     detail::MaterialSampler* entry = nullptr;
     for (detail::MaterialSampler& candidate : gpu.samplers) {
         if (candidate.binding == binding) {

@@ -49,6 +49,34 @@ TEST(MeshData, MeshDataFromPositionsValidates) {
     ASSERT_TRUE(data.local_bounds.isValid());
 }
 
+TEST(MeshData, TryFromPositionsReportsSizeMismatch) {
+    const glm::vec3 positions[2] = {
+        {0.0f, 0.0f, 0.0f},
+        {1.0f, 0.0f, 0.0f},
+    };
+    const glm::vec3 normals[1] = {{0.0f, 1.0f, 0.0f}};
+
+    const auto result = loom::mesh_data::tryFromPositionsNormals(
+        std::span<const glm::vec3>(positions, 2),
+        std::span<const glm::vec3>(normals, 1));
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMeshLayout);
+}
+
+TEST(MeshData, TryFromPositionsReturnsValidMesh) {
+    const glm::vec3 positions[3] = {
+        {0.0f, -0.5f, 0.0f},
+        {0.5f, 0.5f, 0.0f},
+        {-0.5f, 0.5f, 0.0f},
+    };
+
+    const auto result = loom::mesh_data::tryFromPositions(
+        std::span<const glm::vec3>(positions, 3));
+    ASSERT_TRUE(result);
+    EXPECT_TRUE(static_cast<bool>(result->validate()));
+    EXPECT_TRUE(result->local_bounds.isValid());
+}
+
 TEST(MeshData, ZeroCopyWhenSizeMatches) {
     struct Vertex {
         float x;

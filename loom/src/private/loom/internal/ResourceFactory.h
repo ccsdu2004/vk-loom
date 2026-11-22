@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace loom::detail {
@@ -83,6 +84,9 @@ struct MaterialGpuData {
     void* compute_shader = nullptr;
     void* descriptor_set_layout = nullptr;
     void* pipeline_layout = nullptr;
+    // Guards descriptor-set variants, pools and sampler updates for this
+    // material. Per-material instead of a global bind lock.
+    std::shared_ptr<std::mutex> bind_mutex;
     std::vector<MaterialDescriptorPool> descriptor_pools;
     std::vector<MaterialDescriptorPoolSize> descriptor_pool_sizes;
     std::vector<MaterialDescriptorSet> descriptor_sets;

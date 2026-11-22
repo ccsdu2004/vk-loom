@@ -10,6 +10,7 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
                             std::span<const RenderItem> items,
                             DeletionQueue* deletion_queue) {
     if (!graph.compiled) {
+        graph.last_error = "compile() must be called before execute()";
         std::fprintf(stderr,
                      "loom: RenderGraph::execute: compile() must be called "
                      "before execute()\n");
@@ -98,6 +99,9 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
                     }
                 });
             if (!submitted) {
+                graph.last_error = "async pass '" + pass.name +
+                                   "' failed: " +
+                                   submitted.error().message;
                 std::fprintf(stderr,
                              "loom: RenderGraph: async pass '%s' failed: %s\n",
                              pass.name.c_str(),

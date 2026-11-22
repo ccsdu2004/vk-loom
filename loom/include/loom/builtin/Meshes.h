@@ -58,6 +58,14 @@ MeshData makeSphere(const SphereOptions& options = {});
 MeshData makeCylinder(const CylinderOptions& options = {});
 MeshData makeCone(const ConeOptions& options = {});
 
+// Error-reporting variants of the factories above.
+Expected<MeshData, Error> tryMakeCube(const CubeOptions& options = {});
+Expected<MeshData, Error> tryMakePlane(const PlaneOptions& options = {});
+Expected<MeshData, Error> tryMakeCircle(const CircleOptions& options = {});
+Expected<MeshData, Error> tryMakeSphere(const SphereOptions& options = {});
+Expected<MeshData, Error> tryMakeCylinder(const CylinderOptions& options = {});
+Expected<MeshData, Error> tryMakeCone(const ConeOptions& options = {});
+
 enum class PrimitiveType : uint8_t {
     Triangle,
     Cube,
@@ -88,5 +96,7 @@ struct PrimitiveOptions {
 
 MeshData makePrimitive(const PrimitiveOptions& options);
 MeshData makePrimitive(PrimitiveType type);
+Expected<MeshData, Error> tryMakePrimitive(const PrimitiveOptions& options);
+Expected<MeshData, Error> tryMakePrimitive(PrimitiveType type);
 
 }  // namespace loom::builtin::meshes

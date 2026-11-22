@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -465,6 +466,100 @@ MeshData makeCone(const ConeOptions& options) {
                        options.with_texcoords);
 }
 
+
+namespace {
+
+Expected<MeshData, Error> checkedMesh(MeshData data, const char* name) {
+    if (data.layout.attributes.empty() || data.vertex_data.empty()) {
+        return Error{Error::Code::InvalidMeshLayout,
+                     std::string(name) + " produced an empty mesh"};
+    }
+    return data;
+}
+
+}  // namespace
+
+Expected<MeshData, Error> tryMakeCube(const CubeOptions& options) {
+    return checkedMesh(makeCube(options), "makeCube");
+}
+
+Expected<MeshData, Error> tryMakePlane(const PlaneOptions& options) {
+    return checkedMesh(makePlane(options), "makePlane");
+}
+
+Expected<MeshData, Error> tryMakeCircle(const CircleOptions& options) {
+    return checkedMesh(makeCircle(options), "makeCircle");
+}
+
+Expected<MeshData, Error> tryMakeSphere(const SphereOptions& options) {
+    return checkedMesh(makeSphere(options), "makeSphere");
+}
+
+Expected<MeshData, Error> tryMakeCylinder(const CylinderOptions& options) {
+    return checkedMesh(makeCylinder(options), "makeCylinder");
+}
+
+Expected<MeshData, Error> tryMakeCone(const ConeOptions& options) {
+    return checkedMesh(makeCone(options), "makeCone");
+}
+
+Expected<MeshData, Error> tryMakePrimitive(PrimitiveType type) {
+    PrimitiveOptions options;
+    options.type = type;
+    return tryMakePrimitive(options);
+}
+
+Expected<MeshData, Error> tryMakePrimitive(const PrimitiveOptions& options) {
+    switch (options.type) {
+        case PrimitiveType::Triangle:
+            return checkedMesh(triangle(), "triangle");
+        case PrimitiveType::Cube:
+            return tryMakeCube(CubeOptions{1.0f, options.with_texcoords});
+        case PrimitiveType::Plane: {
+            PlaneOptions plane;
+            plane.width = options.width;
+            plane.depth = options.depth;
+            plane.segments_x = options.segments_x;
+            plane.segments_z = options.segments_z;
+            plane.with_normals = options.with_normals;
+            plane.with_texcoords = options.with_texcoords;
+            return tryMakePlane(plane);
+        }
+        case PrimitiveType::Circle: {
+            CircleOptions circle;
+            circle.radius = options.radius;
+            circle.segments = options.segments;
+            return tryMakeCircle(circle);
+        }
+        case PrimitiveType::Sphere: {
+            SphereOptions sphere;
+            sphere.radius = options.radius;
+            sphere.segments = options.segments;
+            sphere.rings = options.rings;
+            sphere.with_texcoords = options.with_texcoords;
+            return tryMakeSphere(sphere);
+        }
+        case PrimitiveType::Cylinder: {
+            CylinderOptions cylinder;
+            cylinder.radius = options.radius;
+            cylinder.height = options.height;
+            cylinder.segments = options.segments;
+            cylinder.caps = options.caps;
+            cylinder.with_texcoords = options.with_texcoords;
+            return tryMakeCylinder(cylinder);
+        }
+        case PrimitiveType::Cone: {
+            ConeOptions cone;
+            cone.radius = options.radius;
+            cone.height = options.height;
+            cone.segments = options.segments;
+            cone.caps = options.caps;
+            cone.with_texcoords = options.with_texcoords;
+            return tryMakeCone(cone);
+        }
+    }
+    return Error{Error::Code::InvalidMeshLayout, "unknown primitive type"};
+}
 
 MeshData makePrimitive(PrimitiveType type) {
     PrimitiveOptions options;

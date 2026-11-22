@@ -631,9 +631,12 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     const Material& material_ref = *material.get();
     const auto bindings = material_ref.bindingSnapshot();
     const auto push_constants = material_ref.pushConstantsSnapshot();
-    std::lock_guard<std::mutex> bind_lock(materialBindMutex());
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
+    if (!gpu.bind_mutex) {
+        return;
+    }
+    std::lock_guard<std::mutex> bind_lock(*gpu.bind_mutex);
     auto& mutable_gpu = const_cast<MaterialGpuData&>(gpu);
     const VkPipeline pipeline = pipeline_cache_->getOrCreate(
         gpu, layout, depth_attachment_, depth_format_,
@@ -703,9 +706,12 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     const Material& material_ref = *material.get();
     const auto bindings = material_ref.bindingSnapshot();
     const auto push_constants = material_ref.pushConstantsSnapshot();
-    std::lock_guard<std::mutex> bind_lock(materialBindMutex());
     const MaterialGpuData& gpu =
         ResourceFactory::materialGpuData(material_ref);
+    if (!gpu.bind_mutex) {
+        return;
+    }
+    std::lock_guard<std::mutex> bind_lock(*gpu.bind_mutex);
     auto& mutable_gpu = const_cast<MaterialGpuData&>(gpu);
     if (gpu.compute_shader == nullptr || gpu.pipeline_layout == nullptr) {
         return;

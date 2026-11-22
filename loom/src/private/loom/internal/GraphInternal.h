@@ -137,6 +137,7 @@ struct RenderGraph::Impl {
     bool                  supports_draw_indirect_first_instance = true;
     bool                  compiled = false;
     bool                  require_swapchain = true;
+    std::string           last_error;
 
     ~Impl() {
         destroyBackendResources();

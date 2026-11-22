@@ -143,6 +143,46 @@ TEST(Resource, ProcessRespectsTimeline) {
     ASSERT_TRUE(queue.size() == 0);
 }
 
+TEST(Resource, ProcessesEntriesInRetireValueOrder) {
+    loom::DeletionQueue queue;
+    std::vector<int> order;
+
+    queue.push(10, [&order] { order.push_back(10); });
+    queue.push(5, [&order] { order.push_back(5); });
+    queue.push(7, [&order] { order.push_back(7); });
+
+    queue.process(std::numeric_limits<uint64_t>::max());
+
+    ASSERT_EQ(order.size(), 3u);
+    EXPECT_EQ(order[0], 5);
+    EXPECT_EQ(order[1], 7);
+    EXPECT_EQ(order[2], 10);
+}
+
+TEST(Resource, DestructorProcessesPendingEntries) {
+    int calls = 0;
+    {
+        loom::DeletionQueue queue;
+        queue.push(100, [&calls] { ++calls; });
+        queue.push(200, [&calls] { ++calls; });
+    }
+    EXPECT_EQ(calls, 2);
+}
+
+TEST(Resource, ReentrantProcessIsSafe) {
+    loom::DeletionQueue queue;
+    int calls = 0;
+
+    queue.push(0, [&] {
+        ++calls;
+        queue.push(0, [&calls] { ++calls; });
+    });
+
+    queue.process(0);
+    EXPECT_EQ(calls, 2);
+    EXPECT_EQ(queue.size(), 0u);
+}
+
 TEST(Resource, ConcurrentPushSafe) {
     loom::DeletionQueue queue;
     std::vector<std::thread> threads;

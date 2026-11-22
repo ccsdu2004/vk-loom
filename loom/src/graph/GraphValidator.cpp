@@ -18,6 +18,7 @@ bool GraphValidator::validate(RenderGraph::Impl& graph) {
     auto fail = [&graph](const std::string& message) {
         std::fprintf(stderr, "loom: RenderGraph::compile: %s\n", message.c_str());
         graph.compiled = false;
+        graph.last_error = message;
         return false;
     };
 

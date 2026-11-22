@@ -11,12 +11,6 @@
 #include <vector>
 
 namespace loom::detail {
-
-std::mutex& materialBindMutex() {
-    static std::mutex mutex;
-    return mutex;
-}
-
 namespace {
 
 Expected<std::vector<std::byte>, Error> readSpirv(const std::string& path) {
@@ -750,6 +744,7 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                   "material frame slots must match the Vulkan frame ring");
 
     MaterialGpuData gpu;
+    gpu.bind_mutex = std::make_shared<std::mutex>();
     if (descriptor_pool != VK_NULL_HANDLE) {
         gpu.descriptor_pools.push_back(
             MaterialDescriptorPool{reinterpret_cast<void*>(descriptor_pool),

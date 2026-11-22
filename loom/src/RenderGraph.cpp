@@ -93,7 +93,13 @@ bool RenderGraph::compile() {
     if (impl_ == nullptr) {
         return false;
     }
+    impl_->last_error.clear();
     return detail::GraphValidator::validate(*impl_);
+}
+
+const std::string& RenderGraph::lastError() const noexcept {
+    static const std::string empty;
+    return impl_ != nullptr ? impl_->last_error : empty;
 }
 
 void RenderGraph::execute(CommandBuffer& command_buffer,

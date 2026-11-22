@@ -5,13 +5,8 @@
 #include <loom/internal/ResourceFactory.h>
 
 #include <memory>
-#include <mutex>
 
 namespace loom::detail {
-
-// Serializes material state reads (binding/sampler snapshots) with mutations
-// such as Renderer::updateMaterialSamplers.
-std::mutex& materialBindMutex();
 
 // Ring of uniform slices so every bind sees a stable copy while previous
 // draws/frames or parallel command buffer recordings may still be in flight.

@@ -35,6 +35,8 @@ public:
     void addPass(std::string_view name,
                  std::function<void(PassBuilder&)> declare);
     bool compile();
+    // Diagnostic message from the last failed compile()/execute().
+    const std::string& lastError() const noexcept;
     void execute(CommandBuffer& command_buffer, const FrameParams& params,
                  std::span<const RenderItem> items,
                  DeletionQueue* deletion_queue = nullptr);

@@ -99,6 +99,31 @@ TEST(BuiltinMeshes, InvalidOptionsReturnEmptyMesh) {
 }
 
 
+TEST(BuiltinMeshes, TryFactoriesReportInvalidOptions) {
+    const auto sphere = loom::builtin::meshes::tryMakeSphere(
+        loom::builtin::meshes::SphereOptions{.radius = 0.0f});
+    ASSERT_FALSE(sphere);
+    EXPECT_EQ(sphere.error().code, loom::Error::Code::InvalidMeshLayout);
+
+    const auto cube = loom::builtin::meshes::tryMakeCube({});
+    ASSERT_TRUE(cube);
+    EXPECT_FALSE(cube->indices.empty());
+}
+
+TEST(BuiltinMeshes, TryPrimitiveReportsUnknownType) {
+    loom::builtin::meshes::PrimitiveOptions options;
+    options.type = static_cast<loom::builtin::meshes::PrimitiveType>(255);
+    const auto result = loom::builtin::meshes::tryMakePrimitive(options);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, loom::Error::Code::InvalidMeshLayout);
+
+    const auto sphere = loom::builtin::meshes::tryMakePrimitive(
+        loom::builtin::meshes::PrimitiveOptions{
+            .type = loom::builtin::meshes::PrimitiveType::Sphere,
+            .radius = 0.0f});
+    ASSERT_FALSE(sphere);
+}
+
 TEST(BuiltinMeshes, UnifiedFactoryCreatesCubeAndCircle) {
     const loom::MeshData cube = loom::builtin::meshes::makePrimitive(
         loom::builtin::meshes::PrimitiveType::Cube);

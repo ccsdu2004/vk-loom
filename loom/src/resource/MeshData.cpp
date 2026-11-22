@@ -190,18 +190,26 @@ BoundingBox computeBoundsFromVertices(std::span<const std::byte> vertex_data,
 
 namespace mesh_data {
 
-MeshData fromPositions(std::span<const glm::vec3> positions) {
+Expected<MeshData, Error> tryFromPositions(
+    std::span<const glm::vec3> positions) {
     MeshData result = makePositionOnly(positions);
-    if (!result.validate()) {
-        return {};
+    if (auto valid = result.validate(); !valid) {
+        return valid.error();
     }
     return result;
 }
 
-MeshData fromPositionsNormals(std::span<const glm::vec3> positions,
-                              std::span<const glm::vec3> normals) {
+MeshData fromPositions(std::span<const glm::vec3> positions) {
+    auto result = tryFromPositions(positions);
+    return result ? std::move(*result) : MeshData{};
+}
+
+Expected<MeshData, Error> tryFromPositionsNormals(
+    std::span<const glm::vec3> positions,
+    std::span<const glm::vec3> normals) {
     if (positions.size() != normals.size()) {
-        return {};
+        return Error{Error::Code::InvalidMeshLayout,
+                     "positions and normals must have the same size"};
     }
 
     MeshData result;
@@ -219,16 +227,24 @@ MeshData fromPositionsNormals(std::span<const glm::vec3> positions,
     }
     result.local_bounds = BoundingBox::fromPositions(positions);
 
-    if (!result.validate()) {
-        return {};
+    if (auto valid = result.validate(); !valid) {
+        return valid.error();
     }
     return result;
 }
 
-MeshData fromPositionsTexcoords(std::span<const glm::vec3> positions,
-                                std::span<const glm::vec2> texcoords) {
+MeshData fromPositionsNormals(std::span<const glm::vec3> positions,
+                              std::span<const glm::vec3> normals) {
+    auto result = tryFromPositionsNormals(positions, normals);
+    return result ? std::move(*result) : MeshData{};
+}
+
+Expected<MeshData, Error> tryFromPositionsTexcoords(
+    std::span<const glm::vec3> positions,
+    std::span<const glm::vec2> texcoords) {
     if (positions.size() != texcoords.size()) {
-        return {};
+        return Error{Error::Code::InvalidMeshLayout,
+                     "positions and texcoords must have the same size"};
     }
 
     MeshData result;
@@ -246,17 +262,27 @@ MeshData fromPositionsTexcoords(std::span<const glm::vec3> positions,
     }
     result.local_bounds = BoundingBox::fromPositions(positions);
 
-    if (!result.validate()) {
-        return {};
+    if (auto valid = result.validate(); !valid) {
+        return valid.error();
     }
     return result;
 }
 
-MeshData fromPositionsNormalsTexcoords(std::span<const glm::vec3> positions,
-                                       std::span<const glm::vec3> normals,
-                                       std::span<const glm::vec2> texcoords) {
-    if (positions.size() != normals.size() || positions.size() != texcoords.size()) {
-        return {};
+MeshData fromPositionsTexcoords(std::span<const glm::vec3> positions,
+                                std::span<const glm::vec2> texcoords) {
+    auto result = tryFromPositionsTexcoords(positions, texcoords);
+    return result ? std::move(*result) : MeshData{};
+}
+
+Expected<MeshData, Error> tryFromPositionsNormalsTexcoords(
+    std::span<const glm::vec3> positions,
+    std::span<const glm::vec3> normals,
+    std::span<const glm::vec2> texcoords) {
+    if (positions.size() != normals.size() ||
+        positions.size() != texcoords.size()) {
+        return Error{Error::Code::InvalidMeshLayout,
+                     "positions, normals and texcoords must have the same "
+                     "size"};
     }
 
     MeshData result;
@@ -276,13 +302,21 @@ MeshData fromPositionsNormalsTexcoords(std::span<const glm::vec3> positions,
     }
     result.local_bounds = BoundingBox::fromPositions(positions);
 
-    if (!result.validate()) {
-        return {};
+    if (auto valid = result.validate(); !valid) {
+        return valid.error();
     }
     return result;
 }
 
-MeshData fromPositionsNormalsTexcoordsTangents(
+MeshData fromPositionsNormalsTexcoords(std::span<const glm::vec3> positions,
+                                       std::span<const glm::vec3> normals,
+                                       std::span<const glm::vec2> texcoords) {
+    auto result = tryFromPositionsNormalsTexcoords(positions, normals,
+                                                   texcoords);
+    return result ? std::move(*result) : MeshData{};
+}
+
+Expected<MeshData, Error> tryFromPositionsNormalsTexcoordsTangents(
     std::span<const glm::vec3> positions,
     std::span<const glm::vec3> normals,
     std::span<const glm::vec2> texcoords,
@@ -290,7 +324,9 @@ MeshData fromPositionsNormalsTexcoordsTangents(
     if (positions.size() != normals.size() ||
         positions.size() != texcoords.size() ||
         positions.size() != tangents.size()) {
-        return {};
+        return Error{Error::Code::InvalidMeshLayout,
+                     "positions, normals, texcoords and tangents must have "
+                     "the same size"};
     }
 
     MeshData result;
@@ -312,10 +348,20 @@ MeshData fromPositionsNormalsTexcoordsTangents(
     }
     result.local_bounds = BoundingBox::fromPositions(positions);
 
-    if (!result.validate()) {
-        return {};
+    if (auto valid = result.validate(); !valid) {
+        return valid.error();
     }
     return result;
+}
+
+MeshData fromPositionsNormalsTexcoordsTangents(
+    std::span<const glm::vec3> positions,
+    std::span<const glm::vec3> normals,
+    std::span<const glm::vec2> texcoords,
+    std::span<const glm::vec4> tangents) {
+    auto result = tryFromPositionsNormalsTexcoordsTangents(
+        positions, normals, texcoords, tangents);
+    return result ? std::move(*result) : MeshData{};
 }
 
 }  // namespace mesh_data

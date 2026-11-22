@@ -63,19 +63,38 @@ BoundingBox computeBoundsFromVertices(std::span<const std::byte> vertex_data,
 
 namespace mesh_data {
 
+// Convenience builders return an empty MeshData on failure. Use the try*
+// variants when the failure reason matters.
 MeshData fromPositions(std::span<const glm::vec3> positions);
+Expected<MeshData, Error> tryFromPositions(
+    std::span<const glm::vec3> positions);
 
 MeshData fromPositionsNormals(std::span<const glm::vec3> positions,
                               std::span<const glm::vec3> normals);
+Expected<MeshData, Error> tryFromPositionsNormals(
+    std::span<const glm::vec3> positions,
+    std::span<const glm::vec3> normals);
 
 MeshData fromPositionsTexcoords(std::span<const glm::vec3> positions,
                                 std::span<const glm::vec2> texcoords);
+Expected<MeshData, Error> tryFromPositionsTexcoords(
+    std::span<const glm::vec3> positions,
+    std::span<const glm::vec2> texcoords);
 
 MeshData fromPositionsNormalsTexcoords(std::span<const glm::vec3> positions,
                                        std::span<const glm::vec3> normals,
                                        std::span<const glm::vec2> texcoords);
+Expected<MeshData, Error> tryFromPositionsNormalsTexcoords(
+    std::span<const glm::vec3> positions,
+    std::span<const glm::vec3> normals,
+    std::span<const glm::vec2> texcoords);
 
 MeshData fromPositionsNormalsTexcoordsTangents(
+    std::span<const glm::vec3> positions,
+    std::span<const glm::vec3> normals,
+    std::span<const glm::vec2> texcoords,
+    std::span<const glm::vec4> tangents);
+Expected<MeshData, Error> tryFromPositionsNormalsTexcoordsTangents(
     std::span<const glm::vec3> positions,
     std::span<const glm::vec3> normals,
     std::span<const glm::vec2> texcoords,
