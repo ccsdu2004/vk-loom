@@ -16,6 +16,52 @@
 namespace loom::detail {
 namespace {
 
+VkAccessFlags accessForLayout(VkImageLayout layout) noexcept {
+    switch (layout) {
+        case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+            return VK_ACCESS_SHADER_READ_BIT;
+        case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+            return VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+            return VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                   VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+            return VK_ACCESS_TRANSFER_READ_BIT;
+        case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+            return VK_ACCESS_TRANSFER_WRITE_BIT;
+        case VK_IMAGE_LAYOUT_GENERAL:
+            return VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+        default:
+            return 0;
+    }
+}
+
+VkPipelineStageFlags stageForLayout(VkImageLayout layout) noexcept {
+    switch (layout) {
+        case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+            return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+            return VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+            return VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                   VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+        case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+            return VK_PIPELINE_STAGE_TRANSFER_BIT;
+        case VK_IMAGE_LAYOUT_GENERAL:
+            return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        default:
+            return VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+    }
+}
+
+VkImageLayout trackedLayout(const Texture& texture) noexcept {
+    return static_cast<VkImageLayout>(texture.imageLayout());
+}
+
 TextureOwner adoptTexture(const std::shared_ptr<VulkanContext>& context,
                           const std::shared_ptr<ResourceManager>& manager,
                           std::unique_ptr<Texture> texture,
@@ -23,6 +69,8 @@ TextureOwner adoptTexture(const std::shared_ptr<VulkanContext>& context,
                           VkImageView view, uint64_t async_token = 0) {
     texture->setNativeView(reinterpret_cast<void*>(view));
     texture->setNativeImage(reinterpret_cast<void*>(allocation.image));
+    texture->setImageLayout(
+        static_cast<uint32_t>(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
 
     std::weak_ptr<VulkanContext> weak_context = context;
     texture->setDestroy(
@@ -232,6 +280,10 @@ Expected<TextureOwner, Error> TextureService::copyTexture(
     texture->setDesc(desc);
     TextureOwner owner = adoptTexture(context_, resource_manager_,
                                       std::move(texture), *image, view);
+    // The image has never been written; let the blit transition it from
+    // UNDEFINED and leave it in SHADER_READ_ONLY_OPTIMAL afterwards.
+    owner.get()->setImageLayout(
+        static_cast<uint32_t>(VK_IMAGE_LAYOUT_UNDEFINED));
     auto copied = blitTexture(source, owner);
     if (!copied) {
         return copied.error();
@@ -264,7 +316,17 @@ Expected<void, Error> TextureService::blitTexture(TextureHandle source,
         reinterpret_cast<VkImage>(source.get()->nativeImage());
     const VkImage dst_image =
         reinterpret_cast<VkImage>(destination.get()->nativeImage());
-    return context_->immediateSubmit([&](VkCommandBuffer command_buffer) {
+    const VkImageLayout src_layout = trackedLayout(*source.get());
+    const VkImageLayout dst_layout = trackedLayout(*destination.get());
+    const VkImageLayout src_restore =
+        src_layout == VK_IMAGE_LAYOUT_UNDEFINED
+            ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+            : src_layout;
+    const VkImageLayout dst_restore =
+        dst_layout == VK_IMAGE_LAYOUT_UNDEFINED
+            ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+            : dst_layout;
+    auto result = context_->immediateSubmit([&](VkCommandBuffer command_buffer) {
         VkImageMemoryBarrier barriers[2]{};
         for (VkImageMemoryBarrier& barrier : barriers) {
             barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -277,17 +339,18 @@ Expected<void, Error> TextureService::blitTexture(TextureHandle source,
             barrier.subresourceRange.layerCount = src_desc.array_layers;
         }
         barriers[0].image = src_image;
-        barriers[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barriers[0].oldLayout = src_layout;
         barriers[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        barriers[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        barriers[0].srcAccessMask = accessForLayout(src_layout);
         barriers[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
         barriers[1].image = dst_image;
-        barriers[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        barriers[1].oldLayout = dst_layout;
         barriers[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barriers[1].srcAccessMask = 0;
+        barriers[1].srcAccessMask = accessForLayout(dst_layout);
         barriers[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         vkCmdPipelineBarrier(
-            command_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            command_buffer,
+            stageForLayout(src_layout) | stageForLayout(dst_layout),
             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2,
             barriers);
 
@@ -306,18 +369,24 @@ Expected<void, Error> TextureService::blitTexture(TextureHandle source,
                        VK_FILTER_NEAREST);
 
         barriers[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        barriers[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barriers[0].newLayout = src_restore;
         barriers[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        barriers[0].dstAccessMask = accessForLayout(src_restore);
         barriers[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barriers[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barriers[1].newLayout = dst_restore;
         barriers[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        barriers[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        barriers[1].dstAccessMask = accessForLayout(dst_restore);
         vkCmdPipelineBarrier(
             command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
-            2, barriers);
+            stageForLayout(src_restore) | stageForLayout(dst_restore), 0, 0,
+            nullptr, 0, nullptr, 2, barriers);
     });
+    if (result) {
+        source.get()->setImageLayout(static_cast<uint32_t>(src_restore));
+        destination.get()->setImageLayout(
+            static_cast<uint32_t>(dst_restore));
+    }
+    return result;
 }
 
 Expected<void, Error> TextureService::clearTexture(TextureHandle texture,
@@ -330,45 +399,56 @@ Expected<void, Error> TextureService::clearTexture(TextureHandle texture,
     const TextureDesc& desc = texture.get()->desc();
     const VkImage image =
         reinterpret_cast<VkImage>(texture.get()->nativeImage());
-    return context_->immediateSubmit([&](VkCommandBuffer command_buffer) {
-        VkImageMemoryBarrier barrier{};
-        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.image = image;
-        barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        barrier.subresourceRange.baseMipLevel = 0;
-        barrier.subresourceRange.levelCount = desc.mip_levels;
-        barrier.subresourceRange.baseArrayLayer = 0;
-        barrier.subresourceRange.layerCount = desc.array_layers;
-        barrier.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        vkCmdPipelineBarrier(
-            command_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-            &barrier);
+    const VkImageLayout old_layout = trackedLayout(*texture.get());
+    const VkImageLayout restore_layout =
+        old_layout == VK_IMAGE_LAYOUT_UNDEFINED
+            ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+            : old_layout;
+    auto result =
+        context_->immediateSubmit([&](VkCommandBuffer command_buffer) {
+            VkImageMemoryBarrier barrier{};
+            barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.image = image;
+            barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            barrier.subresourceRange.baseMipLevel = 0;
+            barrier.subresourceRange.levelCount = desc.mip_levels;
+            barrier.subresourceRange.baseArrayLayer = 0;
+            barrier.subresourceRange.layerCount = desc.array_layers;
+            barrier.oldLayout = old_layout;
+            barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            barrier.srcAccessMask = accessForLayout(old_layout);
+            barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            vkCmdPipelineBarrier(
+                command_buffer, stageForLayout(old_layout),
+                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                &barrier);
 
-        VkClearColorValue clear{};
-        clear.float32[0] = color.r;
-        clear.float32[1] = color.g;
-        clear.float32[2] = color.b;
-        clear.float32[3] = color.a;
-        const VkImageSubresourceRange range = barrier.subresourceRange;
-        vkCmdClearColorImage(command_buffer, image,
-                             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1,
-                             &range);
+            VkClearColorValue clear{};
+            clear.float32[0] = color.r;
+            clear.float32[1] = color.g;
+            clear.float32[2] = color.b;
+            clear.float32[3] = color.a;
+            const VkImageSubresourceRange range = barrier.subresourceRange;
+            vkCmdClearColorImage(command_buffer, image,
+                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear,
+                                 1, &range);
 
-        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        vkCmdPipelineBarrier(
-            command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
-            1, &barrier);
-    });
+            barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            barrier.newLayout = restore_layout;
+            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            barrier.dstAccessMask = accessForLayout(restore_layout);
+            vkCmdPipelineBarrier(
+                command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                stageForLayout(restore_layout), 0, 0, nullptr, 0, nullptr, 1,
+                &barrier);
+        });
+    if (result) {
+        texture.get()->setImageLayout(
+            static_cast<uint32_t>(restore_layout));
+    }
+    return result;
 }
 
 Expected<std::vector<std::byte>, Error> TextureService::readTexture(
@@ -391,6 +471,11 @@ Expected<std::vector<std::byte>, Error> TextureService::readTexture(
 
     const VkImage image =
         reinterpret_cast<VkImage>(texture.get()->nativeImage());
+    const VkImageLayout old_layout = trackedLayout(*texture.get());
+    const VkImageLayout restore_layout =
+        old_layout == VK_IMAGE_LAYOUT_UNDEFINED
+            ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+            : old_layout;
     auto submitted =
         context_->immediateSubmit([&](VkCommandBuffer command_buffer) {
             VkImageMemoryBarrier barrier{};
@@ -403,12 +488,12 @@ Expected<std::vector<std::byte>, Error> TextureService::readTexture(
             barrier.subresourceRange.levelCount = 1;
             barrier.subresourceRange.baseArrayLayer = 0;
             barrier.subresourceRange.layerCount = desc.array_layers;
-            barrier.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            barrier.oldLayout = old_layout;
             barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            barrier.srcAccessMask = accessForLayout(old_layout);
             barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
             vkCmdPipelineBarrier(
-                command_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                command_buffer, stageForLayout(old_layout),
                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
                 &barrier);
 
@@ -431,13 +516,13 @@ Expected<std::vector<std::byte>, Error> TextureService::readTexture(
                 regions.data());
 
             barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            barrier.newLayout = restore_layout;
             barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-            barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            barrier.dstAccessMask = accessForLayout(restore_layout);
             vkCmdPipelineBarrier(
                 command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0,
-                nullptr, 1, &barrier);
+                stageForLayout(restore_layout), 0, 0, nullptr, 0, nullptr, 1,
+                &barrier);
         });
 
     std::vector<std::byte> pixels;
@@ -445,6 +530,8 @@ Expected<std::vector<std::byte>, Error> TextureService::readTexture(
         pixels.resize(static_cast<size_t>(total_bytes));
         std::memcpy(pixels.data(), staging->mapped,
                     static_cast<size_t>(total_bytes));
+        texture.get()->setImageLayout(
+            static_cast<uint32_t>(restore_layout));
     }
     context_->destroyBuffer(*staging);
     if (!submitted) {

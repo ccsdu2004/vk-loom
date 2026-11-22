@@ -15,7 +15,7 @@
 - [x] `PassBuilder` 禁止拷贝/移动，明确仅在 `addPass` 回调内有效；新增编译期测试
 - [ ] `MeshData` / `builtin::meshes` 失败静默返回空网格，无法区分失败
 - [ ] 外部资源无法入图；单 pass 多 color 只取第一个；`writeSwapchain` 覆盖 `write(texture)`；`setSubpasses` 分支跳过 callback/draws
-- [ ] 纹理传输/回读假定源纹理在 `SHADER_READ_ONLY_OPTIMAL`；对刚作为颜色附件的 graph texture 调用 `readTexture` 会触发 layout 校验错误（`TextureService.cpp`）
+- [x] 纹理 layout 跟踪：`Texture` 记录当前 `VkImageLayout`，graph transition 与上传/回读/清空/拷贝同步更新；`readTexture`/`clearTexture`/`blitTexture` 从实际 layout 过渡并恢复，不再假定 `SHADER_READ_ONLY_OPTIMAL`
 - [x] `gpu_resources` 弱引用表在 `finalizeFrame` 清理失效项
 - [ ] 性能：剩余资源销毁/回读 `vkDeviceWaitIdle`；每 bind 堆分配 + 全局互斥
 - [ ] 错误吞掉：`RenderGraph::compile()` 返回 bool、`execute()` 返回 void，失败仅 `fprintf` 且仍 present

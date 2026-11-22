@@ -308,6 +308,7 @@ bool VulkanGraphBackend::createTexture(const void* token,
         texture->setNativeImage(
             reinterpret_cast<void*>(data.allocation.image));
         texture->setDesc(desc);
+        texture->setImageLayout(0);
     }
     textures_[token] = data;
     return true;
@@ -366,8 +367,9 @@ bool VulkanGraphBackend::createDepth(const void* token,
     }
 
     if (token != nullptr) {
-        static_cast<Texture*>(const_cast<void*>(token))
-            ->setNativeView(reinterpret_cast<void*>(data.view));
+        auto* texture = static_cast<Texture*>(const_cast<void*>(token));
+        texture->setNativeView(reinterpret_cast<void*>(data.view));
+        texture->setImageLayout(0);
     }
     textures_[token] = data;
     return true;
@@ -458,6 +460,7 @@ void VulkanGraphBackend::destroyTexture(const void* token) noexcept {
         auto* texture = static_cast<Texture*>(const_cast<void*>(token));
         texture->setNativeView(nullptr);
         texture->setNativeImage(nullptr);
+        texture->setImageLayout(0);
     }
     destroyTextureData(found->second);
     textures_.erase(found);
@@ -530,6 +533,10 @@ void VulkanGraphBackend::transition(CommandBuffer& command_buffer,
                          0, 0, nullptr, 0, nullptr, 1, &barrier);
     data.layout = barrier.newLayout;
     data.last_usage = to;
+    if (token != nullptr) {
+        static_cast<Texture*>(const_cast<void*>(token))
+            ->setImageLayout(static_cast<uint32_t>(barrier.newLayout));
+    }
 }
 
 GraphResourceUsage VulkanGraphBackend::lastUsage(const void* token,
