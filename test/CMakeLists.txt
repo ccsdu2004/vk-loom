@@ -4,10 +4,66 @@ include(GoogleTest)
 # include tree.
 include_directories(${CMAKE_SOURCE_DIR}/loom/src/private)
 
-add_executable(window_contract contract/WindowContract.cpp)
-target_link_libraries(window_contract PRIVATE loom::loom loom::glfw loom::gtest)
-# Requires a windowing session; skip with `ctest -LE requires_display`.
-gtest_discover_tests(window_contract PROPERTIES LABELS "requires_display")
+# Core loom tests are consolidated into one executable. Pass `--unit <name>`
+# to run a single test unit, or `--list-units` to list available units.
+set(LOOM_CORE_TEST_SOURCES
+    contract/AllocatorPolicyContract.cpp
+    contract/BackendPolicyContract.cpp
+    contract/CommandPoolPolicyContract.cpp
+    contract/CullPolicyContract.cpp
+    contract/DataContract.cpp
+    contract/LifetimePolicyContract.cpp
+    contract/PresentPolicyContract.cpp
+    contract/ProfileContract.cpp
+    contract/RenderContract.cpp
+    contract/RenderGraphContract.cpp
+    contract/ResourceContract.cpp
+    contract/SubmitPolicyContract.cpp
+    contract/SyncPolicyContract.cpp
+    contract/WindowContract.cpp
+)
+
+if(LOOM_VULKAN_FOUND)
+    list(APPEND LOOM_CORE_TEST_SOURCES contract/RendererContract.cpp)
+endif()
+
+add_executable(loom_core_tests core_main.cpp ${LOOM_CORE_TEST_SOURCES})
+target_link_libraries(
+    loom_core_tests PRIVATE loom::loom loom::importer loom::glfw GTest::gtest)
+if(LOOM_VULKAN_FOUND)
+    target_link_libraries(loom_core_tests PRIVATE Vulkan::Vulkan)
+endif()
+target_compile_definitions(
+    loom_core_tests PRIVATE
+    LOOM_TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    LOOM_TEST_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders")
+
+# Window and Renderer tests require a display/Vulkan device. Keep them
+# discoverable as individual ctest entries but label them so headless CI can
+# skip them with `ctest -LE requires_display`.
+gtest_discover_tests(
+    loom_core_tests
+    TEST_LIST core_tests_nodisplay
+    TEST_FILTER "-Window.*:Renderer.*"
+    PROPERTIES LABELS "core")
+gtest_discover_tests(
+    loom_core_tests
+    TEST_LIST core_tests_window
+    TEST_FILTER "Window.*"
+    PROPERTIES LABELS "core;requires_display")
+if(LOOM_VULKAN_FOUND)
+    gtest_discover_tests(
+        loom_core_tests
+        TEST_LIST core_tests_renderer
+        TEST_FILTER "Renderer.*"
+        PROPERTIES LABELS "core;requires_display")
+    add_test(NAME renderer_contract_legacy COMMAND loom_core_tests --unit Renderer)
+    set_tests_properties(
+        renderer_contract_legacy
+        PROPERTIES
+        ENVIRONMENT "LOOM_FORCE_LEGACY_RENDER_PASS=1"
+        LABELS "legacy;requires_display;core")
+endif()
 
 if(LOOM_BUILD_MANIPULATOR)
     add_executable(manipulator_contract contract/ManipulatorContract.cpp)
@@ -56,80 +112,6 @@ if(LOOM_BUILD_INPUT AND LOOM_BUILD_ANIM AND LOOM_BUILD_SCENE)
         loom::input loom::animation loom::scene loom::gtest
     )
     gtest_discover_tests(library_contract)
-endif()
-
-add_executable(data_contract contract/DataContract.cpp)
-target_link_libraries(data_contract PRIVATE loom::loom loom::importer loom::gtest)
-target_compile_definitions(
-    data_contract PRIVATE
-    LOOM_TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
-)
-gtest_discover_tests(data_contract)
-
-add_executable(resource_contract contract/ResourceContract.cpp)
-target_link_libraries(resource_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(resource_contract)
-
-add_executable(sync_policy_contract contract/SyncPolicyContract.cpp)
-target_link_libraries(sync_policy_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(sync_policy_contract)
-
-add_executable(lifetime_policy_contract contract/LifetimePolicyContract.cpp)
-target_link_libraries(lifetime_policy_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(lifetime_policy_contract)
-
-add_executable(render_contract contract/RenderContract.cpp)
-target_link_libraries(render_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(render_contract)
-
-add_executable(cull_policy_contract contract/CullPolicyContract.cpp)
-target_link_libraries(cull_policy_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(cull_policy_contract)
-
-add_executable(submit_policy_contract contract/SubmitPolicyContract.cpp)
-target_link_libraries(submit_policy_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(submit_policy_contract)
-
-add_executable(backend_policy_contract contract/BackendPolicyContract.cpp)
-target_link_libraries(backend_policy_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(backend_policy_contract)
-
-add_executable(allocator_policy_contract contract/AllocatorPolicyContract.cpp)
-target_link_libraries(allocator_policy_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(allocator_policy_contract)
-
-add_executable(command_pool_policy_contract contract/CommandPoolPolicyContract.cpp)
-target_link_libraries(command_pool_policy_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(command_pool_policy_contract)
-
-add_executable(present_policy_contract contract/PresentPolicyContract.cpp)
-target_link_libraries(present_policy_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(present_policy_contract)
-
-add_executable(profile_contract contract/ProfileContract.cpp)
-target_link_libraries(profile_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(profile_contract)
-
-add_executable(render_graph_contract contract/RenderGraphContract.cpp)
-target_link_libraries(render_graph_contract PRIVATE loom::loom loom::gtest)
-gtest_discover_tests(render_graph_contract)
-
-if(LOOM_VULKAN_FOUND)
-    add_executable(renderer_contract contract/RendererContract.cpp)
-    target_link_libraries(renderer_contract PRIVATE loom::loom Vulkan::Vulkan loom::gtest)
-    target_compile_definitions(
-        renderer_contract PRIVATE
-        LOOM_TEST_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
-    )
-    # Requires a windowing session and a Vulkan device; skip with
-    # `ctest -LE requires_display`.
-    gtest_discover_tests(renderer_contract PROPERTIES LABELS "requires_display")
-    add_test(NAME renderer_contract_legacy COMMAND renderer_contract)
-    set_tests_properties(
-        renderer_contract_legacy
-        PROPERTIES
-        ENVIRONMENT "LOOM_FORCE_LEGACY_RENDER_PASS=1"
-        LABELS "legacy;requires_display")
 endif()
 
 if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
