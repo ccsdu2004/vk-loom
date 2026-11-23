@@ -28,7 +28,11 @@ add_library(loom ${LOOM_LIBRARY_TYPE}
 if(LOOM_VULKAN_FOUND)
     target_sources(loom PRIVATE
         src/Renderer.cpp
-        src/device/VulkanCommandBuffer.cpp
+        src/RendererDiagnostics.cpp
+        src/RendererFrame.cpp
+        src/RendererResources.cpp
+        src/device/VulkanCommandBufferBindings.cpp
+        src/device/VulkanCommandBufferCommands.cpp
         src/device/VulkanComputePipeline.cpp
         src/device/VulkanContextBuffers.cpp
         src/device/VulkanContextDevice.cpp
@@ -36,7 +40,10 @@ if(LOOM_VULKAN_FOUND)
         src/device/VulkanContextSwapchain.cpp
         src/device/VulkanGpuDriven.cpp
         src/device/VulkanGraphBackend.cpp
+        src/device/VulkanGraphBackendPasses.cpp
+        src/device/VulkanGraphBackendResources.cpp
         src/device/VulkanMaterial.cpp
+        src/device/VulkanMaterialDescriptors.cpp
         src/device/VulkanPipelineCache.cpp
         src/device/VulkanValidation.cpp
         src/device/RendererResourceService.cpp

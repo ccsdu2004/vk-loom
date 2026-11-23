@@ -3,10 +3,11 @@
 #include "VulkanConversions.h"
 
 #include "VulkanContext.h"
+#include "VulkanMaterialDescriptors.h"
+#include "VulkanMaterialHelpers.h"
 
 #include <algorithm>
 #include <cstring>
-#include <fstream>
 #include <utility>
 #include <vector>
 
@@ -17,90 +18,6 @@ constexpr VkShaderStageFlags kGraphicsShaderStages =
     VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT |
     VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT |
     VK_SHADER_STAGE_GEOMETRY_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-
-class VulkanMaterialHelpers final {
-public:
-    static Expected<std::vector<std::byte>, Error> readSpirv(const std::string& path) {
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    if (!file) {
-        return Error{Error::Code::ShaderFileNotFound,
-                     "create_material: cannot open shader '" + path + "'"};
-    }
-
-    const std::streamsize size = file.tellg();
-    if (size <= 0 || (size % 4) != 0) {
-        return Error{Error::Code::ShaderCompileFailed,
-                     "create_material: shader '" + path +
-                         "' is not valid SPIR-V"};
-    }
-
-    std::vector<std::byte> bytes(static_cast<size_t>(size));
-    file.seekg(0, std::ios::beg);
-    if (!file.read(reinterpret_cast<char*>(bytes.data()), size)) {
-        return Error{Error::Code::ShaderFileNotFound,
-                     "create_material: cannot read shader '" + path + "'"};
-    }
-    return bytes;
-}
-
-    static Expected<VkShaderModule, Error> createShaderModule(
-    VkDevice device, const std::vector<std::byte>& bytes,
-    const std::string& path) {
-    VkShaderModuleCreateInfo create_info{};
-    create_info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    create_info.codeSize = bytes.size();
-    create_info.pCode = reinterpret_cast<const uint32_t*>(bytes.data());
-
-    VkShaderModule module = VK_NULL_HANDLE;
-    const VkResult result =
-        vkCreateShaderModule(device, &create_info, nullptr, &module);
-    if (result != VK_SUCCESS) {
-        return Error{Error::Code::ShaderCompileFailed,
-                     "create_material: vkCreateShaderModule failed for '" +
-                         path + "'"};
-    }
-    return module;
-}
-
-    static VkBuffer toBuffer(void* handle) noexcept {
-    return reinterpret_cast<VkBuffer>(handle);
-}
-
-    static VkDeviceMemory toMemory(void* handle) noexcept {
-    return reinterpret_cast<VkDeviceMemory>(handle);
-}
-
-    static VkSampler createSampler(VkDevice device, const SamplerDesc& desc,
-                        bool anisotropy_supported,
-                        float max_anisotropy) noexcept {
-    VkSamplerCreateInfo sampler_info{};
-    sampler_info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    sampler_info.magFilter = toVulkanFilter(desc.mag_filter);
-    sampler_info.minFilter = toVulkanFilter(desc.min_filter);
-    sampler_info.mipmapMode = toVulkanMipmapMode(desc.mipmap_mode);
-    sampler_info.addressModeU = toVulkanAddressMode(desc.address_u);
-    sampler_info.addressModeV = toVulkanAddressMode(desc.address_v);
-    sampler_info.addressModeW = toVulkanAddressMode(desc.address_w);
-    sampler_info.mipLodBias = desc.mip_lod_bias;
-    sampler_info.minLod = desc.min_lod;
-    sampler_info.maxLod = desc.max_lod;
-    if (desc.anisotropy_enable && anisotropy_supported) {
-        sampler_info.anisotropyEnable = VK_TRUE;
-        const float requested = static_cast<float>(
-            desc.max_anisotropy == 0 ? 1 : desc.max_anisotropy);
-        sampler_info.maxAnisotropy =
-            std::max(1.0f, std::min(requested, max_anisotropy));
-    }
-
-    VkSampler sampler = VK_NULL_HANDLE;
-    if (vkCreateSampler(device, &sampler_info, nullptr, &sampler) !=
-        VK_SUCCESS) {
-        return VK_NULL_HANDLE;
-    }
-    return sampler;
-}
-
-};
 
 struct ExtraShaderModules {
     VkDevice device = VK_NULL_HANDLE;
@@ -314,141 +231,16 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
     const VkShaderStageFlags descriptor_stages =
         is_compute ? VK_SHADER_STAGE_COMPUTE_BIT : kGraphicsShaderStages;
 
-    std::vector<VkDescriptorSetLayoutBinding> bindings;
-    std::vector<VkDescriptorPoolSize> pool_sizes;
-    std::vector<MaterialDescriptorPoolSize> descriptor_pool_sizes;
-    bindings.reserve(desc.uniform_buffers.size() + desc.storage_buffers.size() +
-                     desc.image_views.size());
-
-    for (const UniformBufferDesc& uniform : desc.uniform_buffers) {
-        VkDescriptorSetLayoutBinding binding{};
-        binding.binding = uniform.binding;
-        binding.descriptorType =
-            use_push_descriptors ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
-                                 : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-        binding.descriptorCount = 1;
-        binding.stageFlags =
-            descriptor_stages;
-        bindings.push_back(binding);
-    }
-    for (const StorageBufferDesc& storage : desc.storage_buffers) {
-        VkDescriptorSetLayoutBinding binding{};
-        binding.binding = storage.binding;
-        binding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        binding.descriptorCount = 1;
-        binding.stageFlags =
-            descriptor_stages;
-        bindings.push_back(binding);
-    }
-    for (const UniformTexelBufferDesc& texel : desc.uniform_texel_buffers) {
-        VkDescriptorSetLayoutBinding binding{};
-        binding.binding = texel.binding;
-        binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
-        binding.descriptorCount = 1;
-        binding.stageFlags = descriptor_stages;
-        bindings.push_back(binding);
-    }
-    for (const StorageTexelBufferDesc& texel : desc.storage_texel_buffers) {
-        VkDescriptorSetLayoutBinding binding{};
-        binding.binding = texel.binding;
-        binding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER;
-        binding.descriptorCount = 1;
-        binding.stageFlags = descriptor_stages;
-        bindings.push_back(binding);
-    }
-    bool has_runtime_array = false;
-    bool has_update_after_bind = false;
-    const bool update_after_bind_supported =
-        context.supportsDescriptorUpdateAfterBind();
-    std::vector<VkDescriptorBindingFlags> binding_flags;
-    binding_flags.reserve(bindings.size() + desc.image_views.size());
-    binding_flags.resize(bindings.size(), 0);
-    for (const ImageViewDesc& image : desc.image_views) {
-        VkDescriptorSetLayoutBinding binding{};
-        binding.binding = image.binding;
-        binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        const bool runtime =
-            image.runtime_array && context.supportsRuntimeDescriptorArray();
-        if (runtime) {
-            has_runtime_array = true;
-            binding.descriptorCount = std::max(1u, image.max_descriptors);
-        } else {
-            binding.descriptorCount =
-                image.descriptor_count == 0 ? 1 : image.descriptor_count;
-        }
-        binding.stageFlags =
-            descriptor_stages;
-        bindings.push_back(binding);
-        VkDescriptorBindingFlags flags =
-            runtime ? VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT : 0;
-        if (runtime && update_after_bind_supported) {
-            flags |= VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
-            has_update_after_bind = true;
-        }
-        binding_flags.push_back(flags);
-    }
-    for (const StorageImageDesc& image : desc.storage_images) {
-        VkDescriptorSetLayoutBinding binding{};
-        binding.binding = image.binding;
-        binding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-        const bool runtime =
-            image.runtime_array && context.supportsRuntimeDescriptorArray();
-        if (runtime) {
-            has_runtime_array = true;
-            binding.descriptorCount = std::max(1u, image.max_descriptors);
-        } else {
-            binding.descriptorCount = 1;
-        }
-        binding.stageFlags = descriptor_stages;
-        bindings.push_back(binding);
-        VkDescriptorBindingFlags flags =
-            runtime ? VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT : 0;
-        if (runtime && update_after_bind_supported) {
-            flags |= VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
-            has_update_after_bind = true;
-        }
-        binding_flags.push_back(flags);
-    }
-    for (const InputAttachmentDesc& input : desc.input_attachments) {
-        VkDescriptorSetLayoutBinding binding{};
-        binding.binding = input.binding;
-        binding.descriptorType = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
-        binding.descriptorCount = 1;
-        binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-        bindings.push_back(binding);
-        binding_flags.push_back(0);
-    }
-
-    VkDescriptorSetLayoutCreateInfo layout_info{};
-    layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    if (use_push_descriptors) {
-        layout_info.flags =
-            VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
-    }
-    if (has_update_after_bind) {
-        layout_info.flags |=
-            VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
-    }
-    VkDescriptorSetLayoutBindingFlagsCreateInfo binding_flags_info{};
-    if (has_runtime_array) {
-        binding_flags_info.sType =
-            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
-        binding_flags_info.bindingCount =
-            static_cast<uint32_t>(binding_flags.size());
-        binding_flags_info.pBindingFlags = binding_flags.data();
-        layout_info.pNext = &binding_flags_info;
-    }
-    layout_info.bindingCount = static_cast<uint32_t>(bindings.size());
-    layout_info.pBindings = bindings.empty() ? nullptr : bindings.data();
-
-    VkDescriptorSetLayout descriptor_set_layout = VK_NULL_HANDLE;
-    VkResult result = vkCreateDescriptorSetLayout(
-        device, &layout_info, nullptr, &descriptor_set_layout);
-    if (result != VK_SUCCESS) {
+    auto descriptor_layout = createMaterialDescriptorLayout(
+        context, desc, descriptor_stages, use_push_descriptors);
+    if (!descriptor_layout) {
         cleanup_base();
-        return Error{Error::Code::VulkanCreationFailed,
-                     "create_material: vkCreateDescriptorSetLayout failed"};
+        return descriptor_layout.error();
     }
+    const std::vector<VkDescriptorSetLayoutBinding>& bindings =
+        descriptor_layout->bindings;
+    VkDescriptorSetLayout descriptor_set_layout = descriptor_layout->layout;
+    const bool has_update_after_bind = descriptor_layout->has_update_after_bind;
 
     std::vector<VkPushConstantRange> push_constant_ranges;
     push_constant_ranges.reserve(desc.push_constants.size());
@@ -471,8 +263,8 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         push_constant_ranges.empty() ? nullptr : push_constant_ranges.data();
 
     VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
-    result = vkCreatePipelineLayout(device, &pipeline_layout_info, nullptr,
-                                    &pipeline_layout);
+    const VkResult result = vkCreatePipelineLayout(
+        device, &pipeline_layout_info, nullptr, &pipeline_layout);
     if (result != VK_SUCCESS) {
         vkDestroyDescriptorSetLayout(device, descriptor_set_layout, nullptr);
         cleanup_base();
@@ -512,163 +304,21 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         uniform_allocations.push_back(*allocation);
     }
 
-    VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
-    VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
-    if (!bindings.empty() && !use_push_descriptors) {
-        uint32_t uniform_count = 0;
-        uint32_t storage_count = 0;
-        uint32_t image_count = 0;
-        uint32_t uniform_texel_count = 0;
-        uint32_t storage_texel_count = 0;
-        uint32_t input_attachment_count = 0;
-        uint32_t storage_image_count = 0;
-        for (const VkDescriptorSetLayoutBinding& binding : bindings) {
-            if (binding.descriptorType ==
-                VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC) {
-                uniform_count += binding.descriptorCount;
-            } else if (binding.descriptorType ==
-                       VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
-                storage_count += binding.descriptorCount;
-            } else if (binding.descriptorType ==
-                       VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER) {
-                uniform_texel_count += binding.descriptorCount;
-            } else if (binding.descriptorType ==
-                       VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER) {
-                storage_texel_count += binding.descriptorCount;
-            } else if (binding.descriptorType ==
-                       VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT) {
-                input_attachment_count += binding.descriptorCount;
-            } else if (binding.descriptorType ==
-                       VK_DESCRIPTOR_TYPE_STORAGE_IMAGE) {
-                storage_image_count += binding.descriptorCount;
-            } else {
-                image_count += binding.descriptorCount;
-            }
+    auto descriptor_allocation = allocateMaterialDescriptors(
+        device, descriptor_set_layout, bindings,
+        descriptor_layout->descriptor_pool_sizes, has_update_after_bind,
+        use_push_descriptors, uniform_allocations, desc.uniform_buffers);
+    if (!descriptor_allocation) {
+        for (BufferAllocation& created : uniform_allocations) {
+            context.destroyBuffer(created);
         }
-
-        if (uniform_count > 0) {
-            pool_sizes.push_back(
-                VkDescriptorPoolSize{
-                    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
-                    uniform_count});
-        }
-        if (storage_count > 0) {
-            pool_sizes.push_back(
-                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                                     storage_count});
-        }
-        if (uniform_texel_count > 0) {
-            pool_sizes.push_back(
-                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER,
-                                     uniform_texel_count});
-        }
-        if (storage_texel_count > 0) {
-            pool_sizes.push_back(
-                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER,
-                                     storage_texel_count});
-        }
-        if (input_attachment_count > 0) {
-            pool_sizes.push_back(
-                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT,
-                                     input_attachment_count});
-        }
-        if (storage_image_count > 0) {
-            pool_sizes.push_back(
-                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-                                     storage_image_count});
-        }
-        if (image_count > 0) {
-            pool_sizes.push_back(
-                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                     image_count});
-        }
-
-        // Record per-set counts for growing pools later, and reserve enough
-        // descriptors in the first pool for several descriptor-set variants.
-        descriptor_pool_sizes.reserve(pool_sizes.size());
-        for (VkDescriptorPoolSize& size : pool_sizes) {
-            descriptor_pool_sizes.push_back(
-                MaterialDescriptorPoolSize{static_cast<uint32_t>(size.type),
-                                           size.descriptorCount});
-            size.descriptorCount *= kMaterialDescriptorSetPageSize;
-        }
-
-        VkDescriptorPoolCreateInfo pool_info{};
-        pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        if (has_update_after_bind) {
-            pool_info.flags =
-                VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
-        }
-        pool_info.maxSets = kMaterialDescriptorSetPageSize;
-        pool_info.poolSizeCount = static_cast<uint32_t>(pool_sizes.size());
-        pool_info.pPoolSizes = pool_sizes.data();
-
-        result = vkCreateDescriptorPool(device, &pool_info, nullptr,
-                                        &descriptor_pool);
-        if (result != VK_SUCCESS) {
-            for (BufferAllocation& created : uniform_allocations) {
-                context.destroyBuffer(created);
-            }
-            vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
-            vkDestroyDescriptorSetLayout(device, descriptor_set_layout,
-                                         nullptr);
-            cleanup_base();
-            return Error{Error::Code::VulkanCreationFailed,
-                         "create_material: vkCreateDescriptorPool failed"};
-        }
-
-        VkDescriptorSetAllocateInfo allocate_info{};
-        allocate_info.sType =
-            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-        allocate_info.descriptorPool = descriptor_pool;
-        allocate_info.descriptorSetCount = 1;
-        allocate_info.pSetLayouts = &descriptor_set_layout;
-
-        result = vkAllocateDescriptorSets(device, &allocate_info,
-                                          &descriptor_set);
-        if (result != VK_SUCCESS) {
-            vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
-            for (BufferAllocation& created : uniform_allocations) {
-                context.destroyBuffer(created);
-            }
-            vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
-            vkDestroyDescriptorSetLayout(device, descriptor_set_layout,
-                                         nullptr);
-            cleanup_base();
-            return Error{Error::Code::VulkanCreationFailed,
-                         "create_material: vkAllocateDescriptorSets failed"};
-        }
-
-        if (!uniform_allocations.empty()) {
-            std::vector<VkDescriptorBufferInfo> buffer_infos;
-            std::vector<VkWriteDescriptorSet> writes;
-            buffer_infos.reserve(uniform_allocations.size());
-            writes.reserve(uniform_allocations.size());
-            for (size_t index = 0; index < uniform_allocations.size();
-                 ++index) {
-                VkDescriptorBufferInfo info{};
-                info.buffer = uniform_allocations[index].buffer;
-                info.offset = 0;
-                info.range = desc.uniform_buffers[index].size;
-                buffer_infos.push_back(info);
-
-                VkWriteDescriptorSet write{};
-                write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-                write.dstSet = descriptor_set;
-                write.dstBinding = desc.uniform_buffers[index].binding;
-                write.descriptorCount = 1;
-                write.descriptorType =
-                    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-                write.pBufferInfo = nullptr;
-                writes.push_back(write);
-            }
-            for (size_t index = 0; index < writes.size(); ++index) {
-                writes[index].pBufferInfo = &buffer_infos[index];
-            }
-            vkUpdateDescriptorSets(device, static_cast<uint32_t>(writes.size()),
-                                   writes.data(), 0, nullptr);
-        }
+        vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
+        vkDestroyDescriptorSetLayout(device, descriptor_set_layout, nullptr);
+        cleanup_base();
+        return descriptor_allocation.error();
     }
+    const VkDescriptorPool descriptor_pool = descriptor_allocation->pool;
+    const VkDescriptorSet descriptor_set = descriptor_allocation->set;
 
     std::vector<MaterialSampler> samplers;
     samplers.reserve(desc.image_views.size());
@@ -754,7 +404,8 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
             MaterialDescriptorPool{reinterpret_cast<void*>(descriptor_pool),
                                    kMaterialDescriptorSetPageSize, 1});
     }
-    gpu.descriptor_pool_sizes = std::move(descriptor_pool_sizes);
+    gpu.descriptor_pool_sizes =
+        std::move(descriptor_layout->descriptor_pool_sizes);
     gpu.descriptor_set = reinterpret_cast<void*>(descriptor_set);
     gpu.has_descriptor_bindings = !bindings.empty() && !use_push_descriptors;
     gpu.descriptor_update_after_bind = has_update_after_bind;

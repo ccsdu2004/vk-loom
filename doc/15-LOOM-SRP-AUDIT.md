@@ -92,4 +92,8 @@
 - `VulkanContextHelpers` 已从 `VulkanContext.cpp` 抽到独立辅助头。
 - `VulkanContext` 的 buffer 创建/上传与 image 创建/上传已拆到 `VulkanContextBuffers.cpp` / `VulkanContextImages.cpp`。
 - `VulkanContext` 进一步拆为 device / buffers / images / swapchain 四个单元，validation 回调独立到 `VulkanValidation.cpp`。
-- `loom` 核心剩余 P0/P1 大文件按上表继续。
+- `VulkanCommandBuffer` 已拆为 bindings / commands 两个单元。
+- `VulkanMaterial` 的 SPIR-V、shader module、sampler 辅助已独立到 `VulkanMaterialHelpers.h`，descriptor layout/pool 已独立到 `VulkanMaterialDescriptors.cpp`。
+- `Renderer` 已拆为 lifecycle、resources、frame、diagnostics，内部状态在 `RendererImpl.h`。
+- `VulkanGraphBackend` 已拆为 helpers、resources、passes 三个单元。
+- `loom` 核心 P0/P1 大文件拆分完成；后续只在出现新职责混杂时再拆。
