@@ -1,6 +1,4 @@
-#include <loom/import/Obj.h>
-
-#include <tiny_obj_loader.h>
+#include <loom/import/Import.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -10,6 +8,8 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+#include <tiny_obj_loader.h>
 
 namespace loom {
 namespace {

@@ -1,8 +1,5 @@
 #include <loom/import/Import.h>
 
-#include <loom/import/GltfMesh.h>
-#include <loom/import/Obj.h>
-
 #include <algorithm>
 #include <cctype>
 #include <cstdint>

@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 
 #include <gtest/gtest.h>
 
-#include <loom/import/Gltf.h>
+#include <loom/import/Import.h>
 
 #include <string>
 

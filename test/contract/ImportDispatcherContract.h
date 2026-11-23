@@ -1,10 +1,8 @@
-#pragma once
+﻿#pragma once
 
 #include <gtest/gtest.h>
 
-#include <loom/import/Image.h>
 #include <loom/import/Import.h>
-#include <loom/import/Ktx.h>
 
 #include <cstddef>
 #include <filesystem>

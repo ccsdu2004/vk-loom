@@ -85,7 +85,7 @@
 
 - `include/loom/Renderer.h` 前向声明 `loom::scene::Node`；
 - `loom` 的 CMake 链接 `loom-scene`；
-- 核心测试为了构造数据而 include `loom/import/...`。
+- 核心测试为了构造数据而 include `loom/import/Import.h`。
 
 ### R3：辅助库之间不得形成环
 
@@ -186,7 +186,7 @@ PBR/IBL、阴影、天空/大气、体积渲染、后期效果等可以放在 `l
 
 - 每个库使用独立顶层目录 `loom-<module>/`，其下固定为 `include/` 与 `src/`；
 - 核心公开头文件：`loom/include/loom/` 顶层与核心子目录；
-- 辅助库公开头文件：`loom-<module>/include/loom_ext/<module>/`；`loom-importer` 使用 `loom-importer/include/loom/import/`；
+- 辅助库公开头文件：`loom-<module>/include/loom_ext/<module>/`；`loom-importer` 只公开 `loom-importer/include/loom/import/Import.h`，其余实现头位于 `src/import/`；
 - 每个库的 include 搜索根是 `loom-<module>/include`，源码中的 `<loom/...>` 与 `<loom_ext/...>` 路径保持不变；
 - 辅助库命名空间使用 `loom::<module>`，例如 `loom::scene`、`loom::world`、`loom::geometry`、`loom::field`、`loom::text`；
 - `Loom.h` 只聚合核心公开头，不聚合任何辅助库；
@@ -431,7 +431,7 @@ ECS 只替代“场景组织”，不替代以下能力：
 | --- | --- |
 | 目录布局 | 每个库一个顶层目录：`loom-<module>/include` + `loom-<module>/src` |
 | 核心头文件 | `loom/include/loom/` 下的核心文件；`Loom.h` 只聚合核心 |
-| 辅助头文件 | `loom-<module>/include/loom_ext/<module>/...`；`loom-importer` 使用 `loom-importer/include/loom/import/` |
+| 辅助头文件 | `loom-<module>/include/loom_ext/<module>/...`；`loom-importer` 只公开 `include/loom/import/Import.h` |
 | 核心命名空间 | `loom` |
 | 辅助命名空间 | `loom::<module>`，例如 `loom::scene`、`loom::world`、`loom::geometry` |
 | CMake 目标 | `loom-<module>`，别名 `loom::<module>` |
@@ -453,7 +453,7 @@ loom/
 │   └── src/...
 ├── loom-importer/
 │   ├── CMakeLists.txt
-│   ├── include/loom/import/...
+│   ├── include/loom/import/Import.h
 │   └── src/...
 ├── loom-animation/
 │   ├── CMakeLists.txt

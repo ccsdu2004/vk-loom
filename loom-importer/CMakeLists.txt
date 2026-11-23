@@ -1,9 +1,15 @@
 add_library(loom-importer ${LOOM_LIBRARY_TYPE}
-    src/GltfImporter.cpp
     src/ImageImporter.cpp
     src/ImportDispatcher.cpp
     src/KtxImporter.cpp
     src/ObjImporter.cpp
+    src/import/GltfAccessor.cpp
+    src/import/GltfImporter.cpp
+    src/import/GltfLoader.cpp
+    src/import/GltfMaterialDecoder.cpp
+    src/import/GltfMeshBuilder.cpp
+    src/import/GltfSceneImporter.cpp
+    src/import/GltfSkinnedImporter.cpp
 )
 add_library(loom::importer ALIAS loom-importer)
 set_target_properties(

@@ -1,14 +1,11 @@
-#include <loom/import/Image.h>
-
 #include <loom/import/Import.h>
-#include <loom/import/Ktx.h>
-
-#include <stb_image.h>
 
 #include <fstream>
 #include <span>
 #include <string>
 #include <utility>
+
+#include <stb_image.h>
 
 namespace loom {
 

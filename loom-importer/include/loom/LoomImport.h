@@ -1,8 +1,5 @@
 #pragma once
 
-#include <loom/import/Gltf.h>
-#include <loom/import/Image.h>
+// Umbrella header for the importer module. All public import types and entry
+// points live in Import.h; implementation headers stay private under src/.
 #include <loom/import/Import.h>
-#include <loom/import/Ktx.h>
-#include <loom/import/Obj.h>
-#include <loom/import/SkinnedGltf.h>

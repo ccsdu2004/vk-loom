@@ -15,8 +15,8 @@
 
 - `loom-text`：已完成接口重构，错误模型、atlas 生命周期、layout/options 重复已收敛。
 - `loom-geometry`：已完成接口重构，选项校验、生成、variant 分发已分离。
-- `loom-importer`：已增加格式检测与统一 mesh/texture 分发；`GltfImporter.cpp` 仍是大文件，后续按 loader/scene/material/skin 拆分。
-- `loom`：核心功能稳定，但若干 device 文件仍同时承担资源、状态、同步与转换职责；这是下一阶段主要 SRP 风险。
+- `loom-importer`：已增加格式检测与统一 mesh/texture 分发；公开头收敛为 `Import.h`，glTF 实现已按 accessor/loader/mesh/material/scene/skin 拆分。
+- `loom`：核心 P0/P1 大文件拆分完成，职责边界已收敛；后续只在出现新的职责混杂时再拆。
 
 ## 15.3 模块发现
 
@@ -43,16 +43,14 @@
 - 新增格式检测与 `importMesh` / `importTexture` 分发入口。
 - 纹理调用方不再需要区分 stb 格式与 KTX。
 - 既有 `importObj` / `importGLTF` / `importGltfScene` / `importGltfSceneGraph` / `importSkinnedGLTF` 保留为底层入口。
-
-仍待拆分：
-- `loom-importer/src/GltfImporter.cpp` 约 67KB，建议拆为：
-  - glTF 文件加载与 tinygltf 适配
-  - accessor / buffer view 读取
-  - mesh / primitive 构建
-  - scene graph / node 构建
-  - material / texture / sampler 构建
-  - skin / animation 构建
-  - 公共错误与校验辅助
+- 公开头收敛为 `loom-importer/include/loom/import/Import.h`；`GltfImporter.cpp` 已拆为：
+  - `GltfAccessor.cpp`：accessor / buffer view 读取
+  - `GltfLoader.cpp`：文件加载、node transform、scene root
+  - `GltfMeshBuilder.cpp`：mesh / primitive 构建
+  - `GltfMaterialDecoder.cpp`：material / texture / sampler / image 解码
+  - `GltfSceneImporter.cpp`：scene / scene graph 入口
+  - `GltfImporter.cpp` / `GltfSkinnedImporter.cpp`：基础与蒙皮入口
+  - 公共错误与校验仍由 `ImportError` / 各 builder 负责
 
 ### loom 核心
 
@@ -87,6 +85,7 @@
 ## 15.6 当前状态
 
 - 文本、几何、导入 facade 的接口重构已完成。
+- `loom-importer` 公开头收敛为 `Import.h`，glTF 实现拆为 accessor/loader/mesh/material/scene/skin 单元。
 - CPU-only CI 覆盖已加入。
 - `ResourceFactory.h` 已拆出 `MeshGpuData.h` / `MaterialGpuData.h`，工厂头只保留工厂职责。
 - `VulkanContextHelpers` 已从 `VulkanContext.cpp` 抽到独立辅助头。

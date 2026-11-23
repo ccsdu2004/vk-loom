@@ -130,8 +130,8 @@ build\samples\Debug\descriptor_indexing.exe --frames 2
 
 这些 sample 只作为“可运行的需求说明”，不在示例中新增公共 API。后续可根据需要抽取：
 
-- `importObj()` 已抽取为公共接口（`include/loom/import/Obj.h`）；后续可扩展 UV 通道与材质导入。
-- `importMesh()` / `detectImportFormat()` 已作为统一 facade（`include/loom/import/Import.h`）；OBJ / glTF / GLB 自动分发，`importTexture()` 自动处理 KTX。
+- `importObj()` 等底层入口与统一 facade 均声明在 `include/loom/import/Import.h`；后续可扩展 UV 通道与材质导入。
+- `importMesh()` / `detectImportFormat()` 作为统一 facade；OBJ / glTF / GLB 自动分发，`importTexture()` 自动处理 KTX。
 - `Camera` 的 view-projection 辅助与默认相机：减少每个示例手写 `projection() * view()`。
 - shader 资产路径 / 预编译规则：目前由各 sample 的 CMake 宏传入目录，后续可收敛为统一资源定位。
 - 时间驱动参数已统一通过 `FrameContext::frameParams().time_seconds` 获取；后续可考虑把相机 view-projection 也纳入 `FrameParams` 的显式访问。

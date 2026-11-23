@@ -1,11 +1,11 @@
-#include <loom/import/Ktx.h>
-
-#include <ktx.h>
+#include <loom/import/Import.h>
 
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <vector>
+
+#include <ktx.h>
 
 namespace loom {
 namespace {

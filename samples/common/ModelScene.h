@@ -1,7 +1,7 @@
-#pragma once
+﻿#pragma once
 
 #include <loom/Renderer.h>
-#include <loom/import/Obj.h>
+#include <loom/import/Import.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
