@@ -31,6 +31,8 @@ if(LOOM_VULKAN_FOUND)
         src/device/VulkanCommandBuffer.cpp
         src/device/VulkanComputePipeline.cpp
         src/device/VulkanContext.cpp
+        src/device/VulkanContextBuffers.cpp
+        src/device/VulkanContextImages.cpp
         src/device/VulkanGpuDriven.cpp
         src/device/VulkanGraphBackend.cpp
         src/device/VulkanMaterial.cpp
