@@ -88,4 +88,6 @@
 
 - 文本、几何、导入 facade 的接口重构已完成。
 - CPU-only CI 覆盖已加入。
-- `loom` 核心大文件拆分按上表 P0/P1 继续。
+- `ResourceFactory.h` 已拆出 `MeshGpuData.h` / `MaterialGpuData.h`，工厂头只保留工厂职责。
+- `VulkanContextHelpers` 已从 `VulkanContext.cpp` 抽到独立辅助头。
+- `loom` 核心剩余 P0/P1 大文件按上表继续。

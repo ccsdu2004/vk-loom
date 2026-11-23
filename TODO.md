@@ -10,8 +10,10 @@
 ## 规划中
 
 - [ ] 按 `doc/15-LOOM-SRP-AUDIT.md` 拆分 `loom` 核心大文件（保持行为不变）。
-  - 优先 P0：`VulkanContext.cpp`、`Renderer.cpp`、`ResourceFactory.h`。
-  - 再处理 P1：`VulkanGraphBackend.cpp`、`VulkanMaterial.cpp`、`VulkanCommandBuffer.cpp`。
+  - [x] `ResourceFactory.h`：拆出 `MeshGpuData.h` / `MaterialGpuData.h`，工厂头只保留工厂职责。
+  - [x] `VulkanContext.cpp`：抽出 `VulkanContextHelpers` 到独立转换/错误辅助头。
+  - [ ] 优先 P0：`VulkanContext.cpp` 设备/swapchain/资源段、`Renderer.cpp` facade/帧驱动/资源转发。
+  - [ ] 再处理 P1：`VulkanGraphBackend.cpp`、`VulkanMaterial.cpp`、`VulkanCommandBuffer.cpp`。
   - 只抽取有独立语义的职责，不为拆而拆；每步跑 core/samples/doc_check。
 
 - [x] 对 `loom` / `loom-text` / `loom-importer` / `loom-geometry` 做单职责（SRP）审计与拆分。
