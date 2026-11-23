@@ -12,8 +12,8 @@
 - [ ] 按 `doc/15-LOOM-SRP-AUDIT.md` 拆分 `loom` 核心大文件（保持行为不变）。
   - [x] `ResourceFactory.h`：拆出 `MeshGpuData.h` / `MaterialGpuData.h`，工厂头只保留工厂职责。
   - [x] `VulkanContext.cpp`：抽出 `VulkanContextHelpers` 到独立转换/错误辅助头。
-  - [x] `VulkanContext.cpp`：buffer 创建/上传拆到 `VulkanContextBuffers.cpp`，image 创建/上传拆到 `VulkanContextImages.cpp`。
-  - [ ] 优先 P0：`Renderer.cpp` facade/帧驱动/资源转发；`VulkanContext.cpp` 设备创建与 swapchain/frame 段。
+  - [x] `VulkanContext.cpp`：拆为 `VulkanContextDevice.cpp` / `VulkanContextBuffers.cpp` / `VulkanContextImages.cpp` / `VulkanContextSwapchain.cpp`，validation 回调独立到 `VulkanValidation.cpp`。
+  - [ ] 优先 P0：`Renderer.cpp` facade/帧驱动/资源转发。
   - [ ] 再处理 P1：`VulkanGraphBackend.cpp`、`VulkanMaterial.cpp`、`VulkanCommandBuffer.cpp`。
   - 只抽取有独立语义的职责，不为拆而拆；每步跑 core/samples/doc_check。
 

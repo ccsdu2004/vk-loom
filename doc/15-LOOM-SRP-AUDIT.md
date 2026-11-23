@@ -91,4 +91,5 @@
 - `ResourceFactory.h` 已拆出 `MeshGpuData.h` / `MaterialGpuData.h`，工厂头只保留工厂职责。
 - `VulkanContextHelpers` 已从 `VulkanContext.cpp` 抽到独立辅助头。
 - `VulkanContext` 的 buffer 创建/上传与 image 创建/上传已拆到 `VulkanContextBuffers.cpp` / `VulkanContextImages.cpp`。
+- `VulkanContext` 进一步拆为 device / buffers / images / swapchain 四个单元，validation 回调独立到 `VulkanValidation.cpp`。
 - `loom` 核心剩余 P0/P1 大文件按上表继续。
