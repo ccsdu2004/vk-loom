@@ -12,7 +12,6 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
-#include <span>
 
 #if defined(_WIN32)
 #include <process.h>
@@ -21,16 +20,15 @@
 
 namespace {
 
-loom::Expected<loom::MaterialOwner, loom::Error> createMaterial(
+loom::Expected<loom::effex::FullscreenEffect, loom::Error> createEffect(
     loom::Renderer& renderer, const std::string& fragment_shader) {
-    return renderer.createMaterial(loom::MaterialDesc{
-        .vertex_shader =
-            std::string(LOOM_HOT_SHADER_DIR) + "/fullscreen.vert.spv",
-        .fragment_shader = fragment_shader,
-        .uniform_buffers = {
-            {1, static_cast<uint32_t>(sizeof(glm::vec4))}},
-        .cull_mode = loom::CullMode::None,
-    });
+    loom::effex::FullscreenEffectDesc desc;
+    desc.vertex_shader =
+        std::string(LOOM_HOT_SHADER_DIR) + "/fullscreen.vert.spv";
+    desc.fragment_shader = fragment_shader;
+    desc.uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::vec4))}};
+    desc.cull_mode = loom::CullMode::None;
+    return loom::effex::FullscreenEffect::create(renderer, std::move(desc));
 }
 
 }  // namespace
@@ -68,22 +66,14 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto mesh_result = loom::samples::createFullscreenMesh(renderer);
-    if (!mesh_result) {
-        std::fprintf(stderr, "createMesh failed: %s\n",
-                     mesh_result.error().message.c_str());
-        return 1;
-    }
-    auto mesh = std::move(*mesh_result);
-
-    auto material_result = createMaterial(
+    auto effect_result = createEffect(
         renderer, std::string(LOOM_HOT_SHADER_DIR) + "/hot.frag.spv");
-    if (!material_result) {
-        std::fprintf(stderr, "createMaterial failed: %s\n",
-                     material_result.error().message.c_str());
+    if (!effect_result) {
+        std::fprintf(stderr, "FullscreenEffect::create failed: %s\n",
+                     effect_result.error().message.c_str());
         return 1;
     }
-    auto material = std::move(*material_result);
+    auto effect = std::move(*effect_result);
 
     loom::samples::SampleHud hud;
     std::string hud_error;
@@ -102,14 +92,7 @@ int main(int argc, char** argv) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                const loom::Mesh& draw_mesh = *mesh.get();
-                command_buffer.bindVertexBuffer(
-                    0, draw_mesh.vertexBuffer());
-                command_buffer.bindIndexBuffer(draw_mesh.indexBuffer());
-                command_buffer.bindMaterial(material.view(),
-                                            draw_mesh.vertexLayout());
-                command_buffer.drawIndexed(
-                    static_cast<uint32_t>(draw_mesh.indexCount()));
+                effect.draw(command_buffer);
                 hud.draw(command_buffer);
             });
     });
@@ -127,9 +110,7 @@ int main(int argc, char** argv) {
         [&](const loom::FrameContext& context) {
             const float time = context.frameParams().time_seconds;
             const glm::vec4 time_value(time, 0.0f, 0.0f, 0.0f);
-            const std::span<const glm::vec4> time_span(&time_value, 1);
-            (void)material.get()->setUniform(
-                1, std::as_bytes(time_span));
+            (void)effect.setUniform(1, time_value);
 
             const auto current_write = source_time();
             if (current_write != last_write) {
@@ -158,9 +139,9 @@ int main(int argc, char** argv) {
                     std::fprintf(stderr, "shader recompile failed (%d)\n",
                                  result);
                 } else {
-                    auto rebuilt = createMaterial(renderer, temp.string());
+                    auto rebuilt = createEffect(renderer, temp.string());
                     if (rebuilt) {
-                        material = std::move(*rebuilt);
+                        effect = std::move(*rebuilt);
                         std::fprintf(stderr, "shader reloaded: %s\n",
                                     source_path.c_str());
                     } else {

@@ -21,7 +21,8 @@
     - 3D affector：向量重力、3D 点吸引/斥力、任意轴涡流、3D 湍流、drag、平面/地面碰撞。
     - [ ] 3D 渲染增强：球形/柱形 billboard、soft particle、可选 GPU 粒子后端。
   - [ ] 粒子层继续补齐 `ParticleEmitter` / `ParticleEffectRegistry`、GPU 后端与 `gpu_particles` sample 迁移。
-  - [ ] 将 samples/common 与 `deferred_lighting` / `postfx_gallery` / `shader_hot_reload` 全部迁移到 `FullscreenEffect`，移除剩余低层自由函数。
+  - [x] 将 `shader_hot_reload` 迁移到 `FullscreenEffect`。
+  - [ ] 将 samples/common 与 `deferred_lighting` / `postfx_gallery` 迁移到 `FullscreenEffect`，移除剩余低层自由函数。
   - [x] 更新 `EffexContract`，覆盖 3D emitter/affector 与 `ParticleRenderer`。
   - [ ] 更新安装/导出规则，并验证 Debug/Release core/samples、golden、install_check 与 `doc_check`。
 
