@@ -162,22 +162,22 @@ public:
         std::snprintf(fps_text, sizeof(fps_text), "FPS       %.1f", fps_);
 
         std::vector<loom::text::TextLine> lines = {
-            {title_, {20, glm::vec4(0.95f, 0.97f, 1.0f, 1.0f), true}},
-            {hint_, {13, glm::vec4(0.8f, 0.84f, 0.92f, 1.0f)}},
+            {title_, 20, glm::vec4(0.95f, 0.97f, 1.0f, 1.0f), loom::text::TextStyle{true}},
+            {hint_, 13, glm::vec4(0.8f, 0.84f, 0.92f, 1.0f), {}},
             {std::string("mode      ") + modeName(mode),
-             {13, glm::vec4(0.62f, 0.86f, 1.0f, 1.0f), true}},
-            {fps_text, {13, glm::vec4(0.45f, 1.0f, 0.55f, 1.0f)}},
+             13, glm::vec4(0.62f, 0.86f, 1.0f, 1.0f), loom::text::TextStyle{true}},
+            {fps_text, 13, glm::vec4(0.45f, 1.0f, 0.55f, 1.0f), {}},
         };
         for (const std::string& detail : details) {
             lines.push_back(
-                {detail, {13, glm::vec4(0.85f, 0.9f, 0.98f, 1.0f)}});
+                {detail, 13, glm::vec4(0.85f, 0.9f, 0.98f, 1.0f), {}});
         }
 
         loom::text::TextLayoutOptions layout;
-        layout.align = loom::text::TextLayoutOptions::Align::Left;
+        layout.align = loom::text::TextAlign::Left;
         layout.x = 22.0f;
         layout.y = 20.0f;
-        layout.center_vertically = false;
+        layout.vertical_align = loom::text::TextVerticalAlign::Top;
         layout.background = true;
         layout.background_color = glm::vec4(0.03f, 0.04f, 0.06f, 0.78f);
         layout.padding = 8.0f;

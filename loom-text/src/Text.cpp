@@ -501,4 +501,114 @@ void TextRenderer::draw(loom::CommandBuffer& command_buffer) const {
     }
 }
 
+namespace {
+
+std::vector<std::string> splitLines(std::string_view text) {
+    std::vector<std::string> lines;
+    size_t start = 0;
+    while (true) {
+        const size_t end = text.find('\n', start);
+        std::string_view line =
+            end == std::string_view::npos ? text.substr(start)
+                                          : text.substr(start, end - start);
+        if (!line.empty() && line.back() == '\r') {
+            line.remove_suffix(1);
+        }
+        lines.emplace_back(line);
+        if (end == std::string_view::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+    return lines;
+}
+
+TextBlock makeBlock(const TextDraw& text) {
+    TextBlock block;
+    block.layout.align = text.align;
+    block.layout.vertical_align = text.vertical_align;
+    block.layout.x = text.position.x;
+    block.layout.y = text.position.y;
+    block.layout.background = text.background;
+    block.layout.background_color = text.background_color;
+    block.layout.padding = text.padding;
+    block.layout.line_gap = text.line_gap;
+    for (std::string& line : splitLines(text.text)) {
+        block.lines.push_back(
+            {std::move(line), text.size, text.color, text.style});
+    }
+    return block;
+}
+
+}  // namespace
+
+struct TextPainter::Impl {
+    TextRenderer renderer;
+    const Font* font = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::vector<TextBlock> blocks;
+};
+
+TextPainter::TextPainter() = default;
+TextPainter::~TextPainter() = default;
+TextPainter::TextPainter(TextPainter&&) noexcept = default;
+TextPainter& TextPainter::operator=(TextPainter&&) noexcept = default;
+
+Expected<TextPainter, TextError> TextPainter::create(
+    loom::Renderer& renderer, const Font& font,
+    const TextRendererOptions& options) {
+    auto created = TextRenderer::create(renderer, font, options);
+    if (!created) {
+        return created.error();
+    }
+    TextPainter painter;
+    painter.impl_ = std::make_unique<Impl>();
+    painter.impl_->renderer = std::move(*created);
+    painter.impl_->font = &font;
+    return painter;
+}
+
+void TextPainter::begin(uint32_t width, uint32_t height) {
+    if (!impl_) {
+        impl_ = std::make_unique<Impl>();
+    }
+    impl_->width = width;
+    impl_->height = height;
+    impl_->blocks.clear();
+}
+
+void TextPainter::draw(const TextDraw& text) {
+    if (!impl_ || text.text.empty()) {
+        return;
+    }
+    impl_->blocks.push_back(makeBlock(text));
+}
+
+TextMetrics TextPainter::measure(const TextDraw& text) const {
+    if (!impl_ || impl_->font == nullptr || impl_->width == 0 ||
+        impl_->height == 0) {
+        return {};
+    }
+    const TextBlock block = makeBlock(text);
+    return TextLayout::measure(*impl_->font, block.lines, impl_->width,
+                               impl_->height, block.layout);
+}
+
+Expected<TextUpdateStats, TextError> TextPainter::end(
+    loom::Renderer& renderer) {
+    if (!impl_ || impl_->font == nullptr) {
+        return TextError{TextErrorCode::NotInitialized,
+                         "TextPainter has no font"};
+    }
+    return impl_->renderer.updateBlocks(renderer, *impl_->font, impl_->blocks,
+                                        impl_->width, impl_->height);
+}
+
+void TextPainter::render(loom::CommandBuffer& command_buffer) const {
+    if (impl_) {
+        impl_->renderer.draw(command_buffer);
+    }
+}
+
 }  // namespace loom::text

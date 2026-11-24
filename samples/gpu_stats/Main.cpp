@@ -34,11 +34,13 @@ int main(int argc, char** argv) {
 
     using loom::samples::FontAtlas;
     using loom::samples::FontAtlasOptions;
+    using loom::samples::TextAlign;
     using loom::samples::TextLayoutOptions;
     using loom::samples::TextLine;
     using loom::samples::TextRenderer;
     using loom::samples::TextRendererOptions;
     using loom::samples::TextStyle;
+    using loom::samples::TextVerticalAlign;
 
     FontAtlas atlas;
     FontAtlasOptions atlas_options;
@@ -234,8 +236,7 @@ int main(int argc, char** argv) {
             std::vector<TextLine> lines;
             lines.push_back(
                 {"GPU Stats",
-                 TextStyle{28, glm::vec4(0.95f, 0.97f, 1.0f, 1.0f), true,
-                           false, false, false}});
+                 28, glm::vec4(0.95f, 0.97f, 1.0f, 1.0f), TextStyle{true}});
 
             const glm::vec4 fps_color =
                 fps >= 55.0f
@@ -244,38 +245,36 @@ int main(int argc, char** argv) {
                            ? glm::vec4(1.0f, 0.86f, 0.38f, 1.0f)
                            : glm::vec4(1.0f, 0.42f, 0.38f, 1.0f));
             std::snprintf(buffer, sizeof(buffer), "FPS       %.1f", fps);
-            lines.push_back({buffer, TextStyle{20, fps_color}});
+            lines.push_back({buffer, 20, fps_color, {}});
 
             std::snprintf(
                 buffer, sizeof(buffer), "GPU       %.2f ms",
                 renderer.gpuFrameTimeSeconds() * 1000.0f);
             lines.push_back(
-                {buffer, TextStyle{20, glm::vec4(0.45f, 0.88f, 1.0f, 1.0f)}});
+                {buffer, 20, glm::vec4(0.45f, 0.88f, 1.0f, 1.0f), {}});
 
             std::snprintf(buffer, sizeof(buffer), "Frame     %u",
                           context.frameIndex());
             lines.push_back(
-                {buffer, TextStyle{20, glm::vec4(0.72f, 0.76f, 0.84f, 1.0f)}});
+                {buffer, 20, glm::vec4(0.72f, 0.76f, 0.84f, 1.0f), {}});
 
             std::snprintf(buffer, sizeof(buffer), "Draws     %u",
                           kCubeCount + 1u);
-            lines.push_back({buffer, TextStyle{20, glm::vec4(0.9f, 0.9f,
-                                                              0.95f, 1.0f)}});
+            lines.push_back({buffer, 20, glm::vec4(0.9f, 0.9f, 0.95f, 1.0f), {}});
             std::snprintf(buffer, sizeof(buffer), "Instances %u",
                           kCubeCount + 1u);
-            lines.push_back({buffer, TextStyle{20, glm::vec4(0.9f, 0.9f,
-                                                              0.95f, 1.0f)}});
+            lines.push_back({buffer, 20, glm::vec4(0.9f, 0.9f, 0.95f, 1.0f), {}});
             lines.push_back(
                 {"Pipelines 2",
-                 TextStyle{20, glm::vec4(0.9f, 0.9f, 0.95f, 1.0f)}});
+                 20, glm::vec4(0.9f, 0.9f, 0.95f, 1.0f), {}});
 
             std::snprintf(buffer, sizeof(buffer), "Capture   %s (E)",
                           capture_enabled ? "on" : "off");
             lines.push_back(
-                {buffer, TextStyle{20,
+                {buffer, 20,
                                    capture_enabled
                                        ? glm::vec4(0.45f, 1.0f, 0.55f, 1.0f)
-                                       : glm::vec4(0.65f, 0.68f, 0.74f, 1.0f)}});
+                                       : glm::vec4(0.65f, 0.68f, 0.74f, 1.0f), {}});
 
             if (capture_enabled) {
                 FrameProfile profile;
@@ -291,15 +290,14 @@ int main(int argc, char** argv) {
                 std::snprintf(buffer, sizeof(buffer), "%s %.2f ms",
                               timing.name.c_str(), timing.seconds * 1000.0f);
                 lines.push_back(
-                    {buffer, TextStyle{20,
-                                       glm::vec4(0.55f, 0.75f, 0.95f, 1.0f)}});
+                    {buffer, 20, glm::vec4(0.55f, 0.75f, 0.95f, 1.0f), {}});
             }
 
             TextLayoutOptions layout;
-            layout.align = TextLayoutOptions::Align::Left;
+            layout.align = TextAlign::Left;
             layout.x = 26.0f;
             layout.y = 24.0f;
-            layout.center_vertically = false;
+            layout.vertical_align = TextVerticalAlign::Top;
             layout.background = true;
             layout.background_color = glm::vec4(0.03f, 0.04f, 0.06f, 0.78f);
             layout.padding = 14.0f;

@@ -62,7 +62,7 @@ TEST(TextContract, AtlasQueriesAndMeasure) {
     EXPECT_FALSE(atlas.hasGlyph(20, 'Z'));
 
     const std::vector<loom::text::TextLine> lines = {
-        {"A", loom::text::TextStyle{20, glm::vec4(1.0f)}}};
+        {"A", 20, glm::vec4(1.0f), {}}};
     const loom::text::TextMetrics metrics =
         loom::text::TextLayout::measure(atlas, lines, 200, 100);
     EXPECT_GT(metrics.width, 0.0f);
@@ -130,7 +130,7 @@ TEST(TextContract, MissingGlyphIsCounted) {
     const loom::text::FontAtlas& atlas = *loaded;
 
     const std::array<loom::text::TextLine, 1> lines = {
-        loom::text::TextLine{"AB", {20, glm::vec4(1.0f)}}};
+        loom::text::TextLine{"AB", 20, glm::vec4(1.0f), {}}};
     const loom::text::TextLayoutResult layout =
         loom::text::TextLayout::build(atlas, lines, 200, 100,
                                       loom::text::TextLayoutOptions{});
@@ -148,7 +148,7 @@ TEST(TextContract, UnknownSizeIsCounted) {
     auto loaded = loadTestAtlas(atlasOptions({20}, "Loom"));
     ASSERT_TRUE(loaded);
     const std::array<loom::text::TextLine, 1> lines = {
-        loom::text::TextLine{"Loom", {99, glm::vec4(1.0f)}}};
+        loom::text::TextLine{"Loom", 99, glm::vec4(1.0f), {}}};
     const loom::text::TextLayoutResult layout =
         loom::text::TextLayout::build(*loaded, lines, 200, 100,
                                       loom::text::TextLayoutOptions{});
@@ -173,13 +173,13 @@ TEST(TextContract, AlignmentUsesXAndYConsistently) {
     ASSERT_TRUE(loaded);
     const loom::text::FontAtlas& atlas = *loaded;
     const std::array<loom::text::TextLine, 1> lines = {
-        loom::text::TextLine{"Loom", {20, glm::vec4(1.0f)}}};
+        loom::text::TextLine{"Loom", 20, glm::vec4(1.0f), {}}};
 
     loom::text::TextLayoutOptions left;
-    left.align = loom::text::TextLayoutOptions::Align::Left;
+    left.align = loom::text::TextAlign::Left;
     left.x = 10.0f;
     left.y = 30.0f;
-    left.center_vertically = false;
+    left.vertical_align = loom::text::TextVerticalAlign::Top;
     const loom::text::TextLayoutResult left_layout =
         loom::text::TextLayout::build(atlas, lines, 400, 200, left);
     ASSERT_EQ(left_layout.lines.size(), 1u);
@@ -187,7 +187,7 @@ TEST(TextContract, AlignmentUsesXAndYConsistently) {
     EXPECT_FLOAT_EQ(left_layout.block_top, 30.0f);
 
     loom::text::TextLayoutOptions right = left;
-    right.align = loom::text::TextLayoutOptions::Align::Right;
+    right.align = loom::text::TextAlign::Right;
     const loom::text::TextLayoutResult right_layout =
         loom::text::TextLayout::build(atlas, lines, 400, 200, right);
     ASSERT_EQ(right_layout.lines.size(), 1u);
@@ -195,7 +195,7 @@ TEST(TextContract, AlignmentUsesXAndYConsistently) {
                     400.0f - right_layout.max_width - 10.0f);
 
     loom::text::TextLayoutOptions center = left;
-    center.align = loom::text::TextLayoutOptions::Align::Center;
+    center.align = loom::text::TextAlign::Center;
     const loom::text::TextLayoutResult center_layout =
         loom::text::TextLayout::build(atlas, lines, 400, 200, center);
     ASSERT_EQ(center_layout.lines.size(), 1u);
@@ -203,7 +203,7 @@ TEST(TextContract, AlignmentUsesXAndYConsistently) {
                     (400.0f - center_layout.max_width) * 0.5f + 10.0f);
 
     loom::text::TextLayoutOptions centered_vertical = center;
-    centered_vertical.center_vertically = true;
+    centered_vertical.vertical_align = loom::text::TextVerticalAlign::Center;
     centered_vertical.y = 5.0f;
     const loom::text::TextLayoutResult centered_layout =
         loom::text::TextLayout::build(atlas, lines, 400, 200,
@@ -253,11 +253,41 @@ TEST(TextContract, TextTooLongReturnsError) {
     ASSERT_TRUE(text);
 
     const std::array<loom::text::TextLine, 1> lines = {
-        loom::text::TextLine{"AB", {20, glm::vec4(1.0f)}}};
+        loom::text::TextLine{"AB", 20, glm::vec4(1.0f), {}}};
     auto updated = text->update(*renderer, *loaded, lines, 64, 64);
     ASSERT_FALSE(updated);
     EXPECT_EQ(updated.error().code,
               loom::text::TextErrorCode::TextTooLong);
+}
+
+TEST(TextContract, PainterDrawsUserCentricText) {
+    auto renderer = tryHeadlessRenderer();
+    if (!renderer) {
+        GTEST_SKIP() << "headless Vulkan renderer unavailable";
+    }
+    auto loaded = loadTestAtlas(atlasOptions({20}, "A"));
+    ASSERT_TRUE(loaded);
+
+    loom::text::TextRendererOptions options;
+    options.shader_dir = LOOM_TEST_TEXT_SHADER_DIR;
+    auto painter = loom::text::TextPainter::create(*renderer, *loaded, options);
+    ASSERT_TRUE(painter);
+
+    painter->begin(64, 64);
+    loom::text::TextDraw text;
+    text.text = "A";
+    text.size = 20;
+    text.position = {8.0f, 8.0f};
+    text.color = glm::vec4(1.0f, 0.5f, 0.25f, 1.0f);
+    const loom::text::TextMetrics metrics = painter->measure(text);
+    EXPECT_GT(metrics.width, 0.0f);
+    EXPECT_GT(metrics.height, 0.0f);
+
+    painter->draw(text);
+    auto updated = painter->end(*renderer);
+    ASSERT_TRUE(updated);
+    EXPECT_GT(updated->vertex_count, 0u);
+    EXPECT_EQ(updated->draw_ranges, 1u);
 }
 
 TEST(TextContract, UpdateReportsLayoutStatistics) {
@@ -276,7 +306,7 @@ TEST(TextContract, UpdateReportsLayoutStatistics) {
     ASSERT_TRUE(text);
 
     const std::array<loom::text::TextLine, 1> lines = {
-        loom::text::TextLine{"AB", {20, glm::vec4(1.0f)}}};
+        loom::text::TextLine{"AB", 20, glm::vec4(1.0f), {}}};
     auto updated = text->update(*renderer, *loaded, lines, 64, 64);
     ASSERT_TRUE(updated);
     EXPECT_GT(updated->vertex_count, 0u);

@@ -36,6 +36,7 @@ enum class TextErrorCode : uint8_t {
     BufferCreationFailed,
     BufferUpdateFailed,
     TextTooLong,
+    NotInitialized,
 };
 
 struct TextError {
@@ -65,30 +66,36 @@ struct FontMetrics {
 };
 
 struct TextStyle {
-    int       size = 32;
-    glm::vec4 color{1.0f};
-    bool      bold = false;
-    bool      italic = false;
-    bool      underline = false;
-    bool      strikethrough = false;
+    bool bold = false;
+    bool italic = false;
+    bool underline = false;
+    bool strikethrough = false;
+};
+
+enum class TextAlign {
+    Left,
+    Center,
+    Right,
+};
+
+enum class TextVerticalAlign {
+    Top,
+    Center,
+    Bottom,
 };
 
 struct TextLine {
     std::string text;
+    int         size = 32;
+    glm::vec4   color{1.0f};
     TextStyle   style;
 };
 
 struct TextLayoutOptions {
-    enum class Align {
-        Center,
-        Left,
-        Right,
-    };
-
-    Align align = Align::Center;
-    float x = 0.0f;
-    float y = 0.0f;
-    bool  center_vertically = true;
+    TextAlign         align = TextAlign::Center;
+    TextVerticalAlign vertical_align = TextVerticalAlign::Center;
+    float             x = 0.0f;
+    float             y = 0.0f;
 
     bool      background = false;
     glm::vec4 background_color{0.04f, 0.05f, 0.07f, 0.75f};
@@ -99,6 +106,22 @@ struct TextLayoutOptions {
 struct TextBlock {
     std::vector<TextLine> lines;
     TextLayoutOptions     layout;
+};
+
+// User-facing description of one text drawing: what text to render, at which
+// size and position, with which color and decoration style.
+struct TextDraw {
+    std::string       text;
+    int               size = 32;
+    glm::vec2         position{0.0f};
+    glm::vec4         color{1.0f};
+    TextStyle         style;
+    TextAlign         align = TextAlign::Left;
+    TextVerticalAlign vertical_align = TextVerticalAlign::Top;
+    bool              background = false;
+    glm::vec4 background_color{0.04f, 0.05f, 0.07f, 0.75f};
+    float     padding = 12.0f;
+    float     line_gap = 10.0f;
 };
 
 struct TextMetrics {
@@ -172,6 +195,10 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+// Public naming for a loaded font. FontAtlas remains the underlying atlas type.
+using Font = FontAtlas;
+using FontOptions = FontAtlasOptions;
 
 // Resolved position of one text line inside a block. Pointers refer to the
 // caller-provided TextLine span and FontAtlas, both of which must outlive the
@@ -263,6 +290,42 @@ public:
         std::span<const TextBlock> blocks, uint32_t width, uint32_t height);
 
     void draw(loom::CommandBuffer& command_buffer) const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+// High-level, user-facing text API. A painter is bound to one loaded font and
+// accumulates TextDraw commands between begin() and end():
+//
+//   auto font = loom::text::Font::load("fonts/Inter.ttf", {.sizes = {24}});
+//   auto text = loom::text::TextPainter::create(renderer, *font);
+//   text->begin(width, height);
+//   text->draw({.text = "Hello", .size = 24, .position = {20, 20}});
+//   text->end(renderer);
+//   text->render(command_buffer);
+class LOOM_TEXT_API TextPainter {
+public:
+    TextPainter();
+    ~TextPainter();
+    TextPainter(TextPainter&&) noexcept;
+    TextPainter& operator=(TextPainter&&) noexcept;
+    TextPainter(const TextPainter&) = delete;
+    TextPainter& operator=(const TextPainter&) = delete;
+
+    static loom::Expected<TextPainter, TextError> create(
+        loom::Renderer& renderer, const Font& font,
+        const TextRendererOptions& options = {});
+
+    void begin(uint32_t width, uint32_t height);
+    void draw(const TextDraw& text);
+    TextMetrics measure(const TextDraw& text) const;
+
+    loom::Expected<TextUpdateStats, TextError> end(
+        loom::Renderer& renderer);
+
+    void render(loom::CommandBuffer& command_buffer) const;
 
 private:
     struct Impl;

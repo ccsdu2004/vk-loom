@@ -413,7 +413,22 @@ Expected<TextUpdateStats, TextError> TextRenderer::update(
 }  // namespace loom::text
 ```
 
-`TextLayoutResult` 保存本次布局使用的 `TextLayoutOptions`，并报告 `missing_glyphs` / `unknown_sizes` / `invalid_utf8`；`TextMeshBuilder::build` 只读取该结果，不再接收第二份 options。`x` 对 Left / Center / Right 都是偏移量；`y` 在 `center_vertically == false` 时是绝对位置，在 `true` 时是垂直居中后的偏移。
+`TextLayoutResult` 保存本次布局使用的 `TextLayoutOptions`，并报告 `missing_glyphs` / `unknown_sizes` / `invalid_utf8`；`TextMeshBuilder::build` 只读取该结果，不再接收第二份 options。`x` 对 Left / Center / Right 都是偏移量；`TextVerticalAlign::Top/Center/Bottom` 决定 `y` 的锚定语义。
+
+使用方优先使用高层 `TextPainter`，不需要直接拼 `TextLine` / `TextBlock`：
+
+```cpp
+auto font = loom::text::Font::load("fonts/Inter.ttf", {.sizes = {24, 32}});
+auto text = loom::text::TextPainter::create(renderer, *font);
+text->begin(width, height);
+text->draw({.text = "Hello",
+            .size = 32,
+            .position = {40.0f, 30.0f},
+            .color = glm::vec4(1.0f),
+            .style = {.bold = true}});
+text->end(renderer);
+text->render(command_buffer);
+```
 
 UI 侧适配层设计如下：
 

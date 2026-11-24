@@ -33,14 +33,13 @@ void appendQuad(std::vector<TextVertex>& vertices, float x0, float y0,
                        toNdc(x0, y1, width, height), uv0, uv1, color);
 }
 
-float lineLeft(TextLayoutOptions::Align align, float width, float text_width,
-               float x) {
+float lineLeft(TextAlign align, float width, float text_width, float x) {
     switch (align) {
-        case TextLayoutOptions::Align::Center:
+        case TextAlign::Center:
             return (width - text_width) * 0.5f + x;
-        case TextLayoutOptions::Align::Left:
+        case TextAlign::Left:
             return x;
-        case TextLayoutOptions::Align::Right:
+        case TextAlign::Right:
             return width - text_width - x;
     }
     return x;
@@ -61,7 +60,7 @@ TextLayoutResult TextLayout::build(const FontAtlas& atlas,
     for (const TextLine& line : lines) {
         const Utf8DecodeResult decoded = decodeUtf8Result(line.text);
         result.invalid_utf8 += decoded.invalid_sequences;
-        const FontMetrics* metrics = atlas.metrics(line.style.size);
+        const FontMetrics* metrics = atlas.metrics(line.size);
         if (metrics == nullptr) {
             ++result.unknown_sizes;
             continue;
@@ -71,7 +70,7 @@ TextLayoutResult TextLayout::build(const FontAtlas& atlas,
         info.codepoints = decoded.codepoints;
         info.metrics = metrics;
         for (uint32_t codepoint : info.codepoints) {
-            if (const Glyph* glyph = atlas.glyph(line.style.size, codepoint)) {
+            if (const Glyph* glyph = atlas.glyph(line.size, codepoint)) {
                 info.text_width += static_cast<float>(glyph->advance);
             } else {
                 ++result.missing_glyphs;
@@ -89,11 +88,20 @@ TextLayoutResult TextLayout::build(const FontAtlas& atlas,
 
     result.block_left = lineLeft(options.align, static_cast<float>(width),
                                  result.max_width, options.x);
-    result.block_top = options.center_vertically
-                           ? (static_cast<float>(height) - result.total_height) *
-                                     0.5f +
-                                 options.y
-                           : options.y;
+    switch (options.vertical_align) {
+        case TextVerticalAlign::Top:
+            result.block_top = options.y;
+            break;
+        case TextVerticalAlign::Center:
+            result.block_top =
+                (static_cast<float>(height) - result.total_height) * 0.5f +
+                options.y;
+            break;
+        case TextVerticalAlign::Bottom:
+            result.block_top = static_cast<float>(height) -
+                               result.total_height + options.y;
+            break;
+    }
 
     float line_top = result.block_top;
     for (TextLineLayout& info : result.lines) {
@@ -143,7 +151,10 @@ void TextMeshBuilder::build(const FontAtlas& atlas,
         float pen_x = info.line_start_x;
 
         const float bold_offset =
-            style.bold ? std::max(0.7f, style.size * 0.018f) : 0.0f;
+            style.bold
+                ? std::max(0.7f,
+                           static_cast<float>(info.line->size) * 0.018f)
+                : 0.0f;
         const float italic_shear = style.italic ? 0.22f : 0.0f;
 
         const auto emitGlyph = [&](const Glyph& glyph, float dx, float dy) {
@@ -159,11 +170,11 @@ void TextMeshBuilder::build(const FontAtlas& atlas,
                 toNdc(x1 + top_shift, y0, width, height),
                 toNdc(x1 + bottom_shift, y1, width, height),
                 toNdc(x0 + bottom_shift, y1, width, height), glyph.uv0,
-                glyph.uv1, style.color);
+                glyph.uv1, info.line->color);
         };
 
         for (uint32_t codepoint : info.codepoints) {
-            const Glyph* glyph = atlas.glyph(style.size, codepoint);
+            const Glyph* glyph = atlas.glyph(info.line->size, codepoint);
             if (glyph == nullptr) {
                 continue;
             }
@@ -176,18 +187,18 @@ void TextMeshBuilder::build(const FontAtlas& atlas,
             pen_x += static_cast<float>(glyph->advance);
         }
 
-        const float thickness = std::max(1.0f, style.size / 16.0f);
+        const float thickness = std::max(1.0f, info.line->size / 16.0f);
         if (style.underline) {
             const float y =
-                info.baseline + std::max(1.0f, style.size * 0.08f);
+                info.baseline + std::max(1.0f, info.line->size * 0.08f);
             appendQuad(vertices, info.line_start_x, y, pen_x, y + thickness,
-                       atlas.solidUv(), atlas.solidUv(), style.color, width,
+                       atlas.solidUv(), atlas.solidUv(), info.line->color, width,
                        height);
         }
         if (style.strikethrough) {
-            const float y = info.baseline - style.size * 0.32f;
+            const float y = info.baseline - info.line->size * 0.32f;
             appendQuad(vertices, info.line_start_x, y, pen_x, y + thickness,
-                       atlas.solidUv(), atlas.solidUv(), style.color, width,
+                       atlas.solidUv(), atlas.solidUv(), info.line->color, width,
                        height);
         }
     }

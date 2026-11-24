@@ -263,12 +263,14 @@ int main(int argc, char** argv) {
     using loom::samples::FontAtlas;
     using loom::samples::FontAtlasOptions;
     using loom::samples::GlyphRenderMode;
+    using loom::samples::TextAlign;
     using loom::samples::TextBlock;
     using loom::samples::TextLayoutOptions;
     using loom::samples::TextLine;
     using loom::samples::TextRenderer;
     using loom::samples::TextRendererOptions;
     using loom::samples::TextStyle;
+    using loom::samples::TextVerticalAlign;
 
     const std::string layout_title = "Text Layout";
     const std::string layout_subtitle =
@@ -298,20 +300,18 @@ int main(int argc, char** argv) {
 
     const std::vector<TextLine> style_lines = {
         {title,
-         TextStyle{title_size, glm::vec4(0.95f, 0.96f, 1.0f, 1.0f), true,
-                   false, false, false}},
+         title_size, glm::vec4(0.95f, 0.96f, 1.0f, 1.0f), TextStyle{true}},
         {"中文文字渲染",
-         TextStyle{48, glm::vec4(1.0f, 0.58f, 0.22f, 1.0f), false, false,
-                   false, false}},
+         48, glm::vec4(1.0f, 0.58f, 0.22f, 1.0f), {}},
         {"Underline style",
-         TextStyle{36, glm::vec4(0.38f, 0.82f, 1.0f, 1.0f), false, false,
-                   true, false}},
+         36, glm::vec4(0.38f, 0.82f, 1.0f, 1.0f),
+         TextStyle{false, false, true, false}},
         {"Strikethrough style",
-         TextStyle{36, glm::vec4(0.48f, 1.0f, 0.58f, 1.0f), false, false,
-                   false, true}},
+         36, glm::vec4(0.48f, 1.0f, 0.58f, 1.0f),
+         TextStyle{false, false, false, true}},
         {"Bold + italic style",
-         TextStyle{32, glm::vec4(1.0f, 0.55f, 0.78f, 1.0f), true, true,
-                   false, false}},
+         32, glm::vec4(1.0f, 0.55f, 0.78f, 1.0f),
+         TextStyle{true, true, false, false}},
     };
 
     std::string bitmap_preload;
@@ -558,8 +558,7 @@ int main(int argc, char** argv) {
                     std::vector<TextLine> frame_lines = style_lines;
                     frame_lines.push_back(
                         {"Frame " + std::to_string(context.frameIndex()),
-                         TextStyle{24, glm::vec4(0.62f, 0.68f, 0.78f, 1.0f),
-                                   false, false, false, false}});
+                         24, glm::vec4(0.62f, 0.68f, 0.78f, 1.0f), {}});
                     if (auto updated = bitmap_renderer.update(
                             renderer, bitmap_atlas, frame_lines,
                             window.width(), window.height());
@@ -587,8 +586,7 @@ int main(int argc, char** argv) {
                             block.layout = layout;
                             for (std::string& line : wrapped) {
                                 block.lines.push_back(
-                                    {std::move(line),
-                                     TextStyle{size, color}});
+                                    {std::move(line), size, color, {}});
                             }
                             return block;
                         };
@@ -596,9 +594,9 @@ int main(int argc, char** argv) {
                     std::vector<TextBlock> blocks;
 
                     TextLayoutOptions title_layout;
-                    title_layout.align = TextLayoutOptions::Align::Center;
+                    title_layout.align = TextAlign::Center;
                     title_layout.y = 42.0f;
-                    title_layout.center_vertically = false;
+                    title_layout.vertical_align = TextVerticalAlign::Top;
                     blocks.push_back(make_block(
                         {layout_title}, 40,
                         glm::vec4(0.95f, 0.97f, 1.0f, 1.0f),
@@ -606,19 +604,19 @@ int main(int argc, char** argv) {
 
                     TextLayoutOptions subtitle_layout;
                     subtitle_layout.align =
-                        TextLayoutOptions::Align::Center;
+                        TextAlign::Center;
                     subtitle_layout.y = 104.0f;
-                    subtitle_layout.center_vertically = false;
+                    subtitle_layout.vertical_align = TextVerticalAlign::Top;
                     blocks.push_back(make_block(
                         {layout_subtitle}, 26,
                         glm::vec4(0.45f, 0.85f, 1.0f, 1.0f),
                         subtitle_layout));
 
                     TextLayoutOptions left_layout;
-                    left_layout.align = TextLayoutOptions::Align::Left;
+                    left_layout.align = TextAlign::Left;
                     left_layout.x = margin;
                     left_layout.y = 168.0f;
-                    left_layout.center_vertically = false;
+                    left_layout.vertical_align = TextVerticalAlign::Top;
                     blocks.push_back(make_block(
                         wrapText(bitmap_atlas, 22, layout_left_text,
                                  column_width),
@@ -626,10 +624,10 @@ int main(int argc, char** argv) {
                         left_layout));
 
                     TextLayoutOptions right_layout;
-                    right_layout.align = TextLayoutOptions::Align::Right;
+                    right_layout.align = TextAlign::Right;
                     right_layout.x = margin;
                     right_layout.y = 168.0f;
-                    right_layout.center_vertically = false;
+                    right_layout.vertical_align = TextVerticalAlign::Top;
                     blocks.push_back(make_block(
                         wrapText(bitmap_atlas, 22, layout_right_text,
                                  column_width),
@@ -637,10 +635,10 @@ int main(int argc, char** argv) {
                         right_layout));
 
                     TextLayoutOptions footer_layout;
-                    footer_layout.align = TextLayoutOptions::Align::Center;
+                    footer_layout.align = TextAlign::Center;
                     footer_layout.y =
                         static_cast<float>(window.height()) - 64.0f;
-                    footer_layout.center_vertically = false;
+                    footer_layout.vertical_align = TextVerticalAlign::Top;
                     blocks.push_back(make_block(
                         {layout_footer}, 20,
                         glm::vec4(0.6f, 0.66f, 0.76f, 1.0f),
@@ -661,17 +659,14 @@ int main(int argc, char** argv) {
                 case DemoMode::Sdf: {
                     const std::vector<TextLine> sdf_lines = {
                         {"SDF Text",
-                         TextStyle{96,
-                                   glm::vec4(0.96f, 0.97f, 1.0f, 1.0f), true}},
+                         96, glm::vec4(0.96f, 0.97f, 1.0f, 1.0f),
+                         TextStyle{true}},
                         {"FreeType signed distance field",
-                         TextStyle{36,
-                                   glm::vec4(0.45f, 0.85f, 1.0f, 1.0f)}},
+                         36, glm::vec4(0.45f, 0.85f, 1.0f, 1.0f), {}},
                         {"清晰缩放 · 轮廓 · 填充",
-                         TextStyle{48,
-                                   glm::vec4(1.0f, 0.66f, 0.3f, 1.0f)}},
+                         48, glm::vec4(1.0f, 0.66f, 0.3f, 1.0f), {}},
                         {"SDF glyphs stay sharp at large sizes",
-                         TextStyle{36,
-                                   glm::vec4(0.8f, 0.84f, 0.92f, 1.0f)}},
+                         36, glm::vec4(0.8f, 0.84f, 0.92f, 1.0f), {}},
                     };
                     if (auto updated = sdf_renderer.update(
                             renderer, sdf_atlas, sdf_lines, window.width(),
