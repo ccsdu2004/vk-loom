@@ -3,6 +3,7 @@
 
 import argparse
 import pathlib
+import shlex
 import subprocess
 import sys
 
@@ -17,15 +18,19 @@ def main():
     parser.add_argument("--size", type=int, default=64)
     parser.add_argument("--tolerance", type=int, default=8)
     parser.add_argument("--max-diff-ratio", type=float, default=0.02)
+    parser.add_argument("--sample-args", default="",
+                        help="Additional sample arguments, shell-split")
     args = parser.parse_args()
 
     actual = pathlib.Path(args.actual)
     actual.parent.mkdir(parents=True, exist_ok=True)
+    extra_args = shlex.split(args.sample_args)
     command = [
         args.sample,
         "--frames", "1",
         "--size", str(args.size),
         "--output", str(actual),
+        *extra_args,
     ]
     rendered = subprocess.run(command)
     if rendered.returncode != 0:

@@ -9,6 +9,9 @@
 
 ## 规划中
 
+- [x] 为合并 sample 增加 postfx/model 固定视角 golden 视觉回归。
+  - `test/golden/MergedSceneGolden.cpp` 复用 `SceneGallery` / `ModelScene`，新增 `golden_merged_scene_*` 测试。
+- [x] P2 SRP：拆分 `Material.cpp` 校验与 `MeshData.cpp` builder/factory。
 - [x] 按 `doc/15-LOOM-SRP-AUDIT.md` 拆分 `loom` 核心大文件（保持行为不变）。
   - [x] `ResourceFactory.h`：拆出 `MeshGpuData.h` / `MaterialGpuData.h`，工厂头只保留工厂职责。
   - [x] `VulkanContext.cpp`：抽出 `VulkanContextHelpers` 到独立转换/错误辅助头。

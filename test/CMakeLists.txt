@@ -1,4 +1,4 @@
-include(GoogleTest)
+﻿include(GoogleTest)
 
 if(NOT LOOM_BUILD_GEOMETRY)
     message(FATAL_ERROR "LOOM_BUILD_TESTS requires LOOM_BUILD_GEOMETRY")
@@ -164,5 +164,56 @@ if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
             golden_ui_golden
             PROPERTIES LABELS "golden;ui"
         )
+    endif()
+endif()
+
+if(LOOM_VULKAN_FOUND AND LOOM_BUILD_EFFEX)
+    add_executable(merged_scene_golden golden/MergedSceneGolden.cpp)
+    target_link_libraries(
+        merged_scene_golden PRIVATE
+        loom::loom loom::importer loom::effex loom::geometry loom::cli11)
+    target_include_directories(
+        merged_scene_golden PRIVATE ${CMAKE_SOURCE_DIR}/samples)
+    target_compile_definitions(
+        merged_scene_golden PRIVATE
+        LOOM_MERGED_GOLDEN_MODEL_ASSET="${CMAKE_SOURCE_DIR}/samples/model_viewer/assets/dragon.obj"
+    )
+    loom_compile_shaders(
+        merged_scene_golden LOOM_MERGED_GOLDEN_POSTFX_SHADER_DIR
+        ../samples/postfx_gallery/shaders/scene.vert
+        ../samples/postfx_gallery/shaders/scene.frag
+        ../samples/postfx_gallery/shaders/bloom_scene.vert
+        ../samples/postfx_gallery/shaders/bloom_scene.frag
+    )
+    loom_compile_shaders(
+        merged_scene_golden LOOM_MERGED_GOLDEN_MODEL_SHADER_DIR
+        ../samples/model_viewer/shaders/lit.frag
+    )
+    loom_compile_shader_as(
+        merged_scene_golden LOOM_MERGED_GOLDEN_MODEL_SHADER_DIR
+        ../samples/common/shaders/model_world.vert lit.vert)
+
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_FOUND)
+        foreach(scene IN ITEMS postfx model)
+            add_test(
+                NAME golden_merged_scene_${scene}
+                COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
+                    --sample $<TARGET_FILE:merged_scene_golden>
+                    --reference
+                        ${CMAKE_CURRENT_SOURCE_DIR}/assets/golden/merged_scene_${scene}.ppm
+                    --actual
+                        ${CMAKE_CURRENT_BINARY_DIR}/golden/merged_scene_${scene}.ppm
+                    --size 64
+                    --tolerance 16
+                    --max-diff-ratio 0.05
+                    --sample-args "--scene ${scene}"
+            )
+            set_tests_properties(
+                golden_merged_scene_${scene}
+                PROPERTIES LABELS "golden;samples"
+            )
+        endforeach()
     endif()
 endif()

@@ -3,10 +3,12 @@ add_library(loom ${LOOM_LIBRARY_TYPE}
     src/Camera.cpp
     src/resource/BoundingBox.cpp
     src/resource/MeshData.cpp
+    src/resource/MeshDataFactory.cpp
     src/resource/DeletionQueue.cpp
     src/resource/ExternalSemaphore.cpp
     src/resource/FrameContext.cpp
     src/resource/Material.cpp
+    src/resource/MaterialValidation.cpp
     src/resource/Mesh.cpp
     src/resource/ResourceHandle.cpp
     src/resource/ResourceManager.cpp

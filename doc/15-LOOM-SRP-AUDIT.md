@@ -95,4 +95,8 @@
 - `VulkanMaterial` 的 SPIR-V、shader module、sampler 辅助已独立到 `VulkanMaterialHelpers.h`，descriptor layout/pool 已独立到 `VulkanMaterialDescriptors.cpp`。
 - `Renderer` 已拆为 lifecycle、resources、frame、diagnostics，内部状态在 `RendererImpl.h`。
 - `VulkanGraphBackend` 已拆为 helpers、resources、passes 三个单元。
+- `loom/importer` 公开头与实现拆分完成。
+- `Material.cpp` 的 desc 校验拆到 `MaterialValidation.cpp`。
+- `MeshData.cpp` 的 builder 与 factory 拆到 `MeshDataBuilder.h` / `MeshDataFactory.cpp`。
+- 新增合并 sample 的 postfx/model golden 视觉回归。
 - `loom` 核心 P0/P1 大文件拆分完成；后续只在出现新职责混杂时再拆。
