@@ -15,6 +15,7 @@
   - [x] 粒子层：按 uwe 分层新增 `Particle`、`ParticleInitializer`、`ParticleAffector`、`ParticleSystem`、`ParticleBuilder`，使用 `glm` 3D 数据和 CPU update。
   - [x] 新增 `samples/particle_demo`：3D billboard 粒子喷泉，使用 ParticleBuilder 的 cone emitter、生命、重力、涡流、湍流、alpha/scale。
   - [x] 新增 `ParticleRenderer`：相机朝向 billboard、旋转、深度排序、additive/alpha blend、CPU 上传与 draw。
+  - [x] 新增 `ParticleEffect` 高层封装：持有 system + renderer，提供 update/render/draw。
   - [x] 补齐 3D emitter / affector 语义（uwe 仅提供 2D 参考）。
     - 3D emitter：Point / Box / Sphere volume+surface / Cone / Cylinder / Disc / Circle。
     - 3D affector：向量重力、3D 点吸引/斥力、任意轴涡流、3D 湍流、drag、平面/地面碰撞。

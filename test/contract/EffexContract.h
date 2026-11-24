@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #ifdef LOOM_TEST_HAS_VULKAN
 #include <loom/Loom.h>
@@ -172,5 +173,37 @@ TEST(EffexContract, ParticleRendererUploadsBillboards) {
     EXPECT_EQ(stats->particle_count, 4u);
     EXPECT_EQ(stats->vertex_count, 24u);
     EXPECT_EQ(stats->dropped_particles, 0u);
+}
+
+TEST(EffexContract, ParticleEffectUpdatesAndRenders) {
+    auto renderer =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer) {
+        GTEST_SKIP() << "headless Vulkan renderer unavailable";
+    }
+
+    loom::effex::particles::ParticleBuilder builder;
+    builder.setBurstCount(2)
+        .addPointPositionInitializer(glm::vec3(0.0f))
+        .addFixedSpeedInitializer(glm::vec3(0.0f, 1.0f, 0.0f))
+        .addFixedLifetimeInitializer(1.0f);
+    auto system = builder.build();
+    system.emitOnce(2);
+
+    loom::effex::particles::ParticleRendererOptions options;
+    options.shader_dir = LOOM_TEST_PARTICLE_SHADER_DIR;
+    options.max_particles = 8;
+    auto effect = loom::effex::particles::ParticleEffect::create(
+        *renderer, std::move(system), options);
+    ASSERT_TRUE(effect);
+    effect->update(0.25f);
+    EXPECT_EQ(effect->system().particles().size(), 2u);
+    EXPECT_GT(effect->system().particles().front().position.y, 0.0f);
+
+    loom::effex::particles::ParticleRenderParams params;
+    params.view_projection = glm::mat4(1.0f);
+    auto stats = effect->render(*renderer, params);
+    ASSERT_TRUE(stats);
+    EXPECT_EQ(stats->vertex_count, 12u);
 }
 #endif  // LOOM_TEST_HAS_VULKAN

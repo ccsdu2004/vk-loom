@@ -786,4 +786,57 @@ void ParticleRenderer::draw(loom::CommandBuffer& command_buffer) const {
     command_buffer.draw(impl_->vertex_count);
 }
 
+struct ParticleEffect::Impl {
+    ParticleSystem system;
+    ParticleRenderer renderer;
+};
+
+ParticleEffect::ParticleEffect() = default;
+ParticleEffect::~ParticleEffect() = default;
+ParticleEffect::ParticleEffect(ParticleEffect&&) noexcept = default;
+ParticleEffect& ParticleEffect::operator=(ParticleEffect&&) noexcept = default;
+
+Expected<ParticleEffect, Error> ParticleEffect::create(
+    loom::Renderer& renderer, ParticleSystem system,
+    const ParticleRendererOptions& options) {
+    auto created = ParticleRenderer::create(renderer, options);
+    if (!created) {
+        return created.error();
+    }
+    ParticleEffect effect;
+    effect.impl_ = std::make_unique<Impl>();
+    effect.impl_->system = std::move(system);
+    effect.impl_->renderer = std::move(*created);
+    return effect;
+}
+
+void ParticleEffect::update(float delta_seconds) {
+    if (impl_) {
+        impl_->system.update(delta_seconds);
+    }
+}
+
+Expected<ParticleRenderStats, Error> ParticleEffect::render(
+    loom::Renderer& renderer, const ParticleRenderParams& params) {
+    if (!impl_) {
+        return Error{Error::Code::InvalidState,
+                     "ParticleEffect is not initialized"};
+    }
+    return impl_->renderer.update(renderer, impl_->system, params);
+}
+
+void ParticleEffect::draw(loom::CommandBuffer& command_buffer) const {
+    if (impl_) {
+        impl_->renderer.draw(command_buffer);
+    }
+}
+
+ParticleSystem& ParticleEffect::system() noexcept {
+    return impl_->system;
+}
+
+const ParticleSystem& ParticleEffect::system() const noexcept {
+    return impl_->system;
+}
+
 }  // namespace loom::effex::particles

@@ -135,6 +135,36 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+// High-level pairing of a ParticleSystem and ParticleRenderer. Most callers
+// can build a system once and drive it with update()/render()/draw().
+class LOOM_EFFEX_API ParticleEffect {
+public:
+    ParticleEffect();
+    ~ParticleEffect();
+    ParticleEffect(ParticleEffect&&) noexcept;
+    ParticleEffect& operator=(ParticleEffect&&) noexcept;
+    ParticleEffect(const ParticleEffect&) = delete;
+    ParticleEffect& operator=(const ParticleEffect&) = delete;
+
+    static loom::Expected<ParticleEffect, loom::Error> create(
+        loom::Renderer& renderer, ParticleSystem system,
+        const ParticleRendererOptions& options = {});
+
+    void update(float delta_seconds);
+
+    loom::Expected<ParticleRenderStats, loom::Error> render(
+        loom::Renderer& renderer, const ParticleRenderParams& params);
+
+    void draw(loom::CommandBuffer& command_buffer) const;
+
+    ParticleSystem& system() noexcept;
+    const ParticleSystem& system() const noexcept;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
 // Fluent construction for the common emitter/affector combinations. Custom
 // behavior can still be added through ParticleSystem::addInitializer() /
 // addAffector().

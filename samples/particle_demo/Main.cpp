@@ -75,21 +75,19 @@ int main(int argc, char** argv) {
         .addScaleAffector(-0.12f)
         .addAlphaAffector(0.38f)
         .addTorqueAffector(0.8f);
-    auto particles = builder.build();
 
     loom::effex::particles::ParticleRendererOptions renderer_options;
     renderer_options.shader_dir = LOOM_PARTICLE_DEMO_SHADER_DIR;
     renderer_options.max_particles = kMaxParticles;
     renderer_options.blend_mode = loom::BlendMode::Additive;
-    auto particle_renderer_result =
-        loom::effex::particles::ParticleRenderer::create(
-            renderer, renderer_options);
-    if (!particle_renderer_result) {
-        std::fprintf(stderr, "ParticleRenderer::create failed: %s\n",
-                     particle_renderer_result.error().message.c_str());
+    auto effect_result = loom::effex::particles::ParticleEffect::create(
+        renderer, builder.build(), renderer_options);
+    if (!effect_result) {
+        std::fprintf(stderr, "ParticleEffect::create failed: %s\n",
+                     effect_result.error().message.c_str());
         return 1;
     }
-    auto particle_renderer = std::move(*particle_renderer_result);
+    auto particle_effect = std::move(*effect_result);
 
     loom::samples::SampleHud hud;
     std::string hud_error;
@@ -114,7 +112,7 @@ int main(int argc, char** argv) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                particle_renderer.draw(command_buffer);
+                particle_effect.draw(command_buffer);
                 hud.draw(command_buffer);
             });
     });
@@ -131,7 +129,7 @@ int main(int argc, char** argv) {
                     : std::clamp(time - last_time, 0.0f, 0.05f);
             last_time = time;
 
-            particles.update(delta);
+            particle_effect.update(delta);
 
             const float aspect =
                 static_cast<float>(window.width()) /
@@ -152,10 +150,10 @@ int main(int argc, char** argv) {
             render_params.camera_right = right;
             render_params.camera_up = up;
             render_params.camera_position = camera.position();
-            if (auto rendered = particle_renderer.update(
-                    renderer, particles, render_params);
+            if (auto rendered = particle_effect.render(
+                    renderer, render_params);
                 !rendered) {
-                std::fprintf(stderr, "ParticleRenderer::update failed: %s\n",
+                std::fprintf(stderr, "ParticleEffect::render failed: %s\n",
                              rendered.error().message.c_str());
                 return false;
             }
