@@ -1,6 +1,11 @@
-﻿#include <loom_ext/effex/Particles.h>
+#include <loom_ext/effex/Particles.h>
+
+#include <loom/CommandBuffer.h>
+#include <loom/Renderer.h>
 
 #include <algorithm>
+#include <cstddef>
+#include <span>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -398,6 +403,201 @@ ParticleBuilder& ParticleBuilder::addTorqueAffector(
             particle.rotation_speed += angular_acceleration * delta_seconds;
         }));
     return *this;
+}
+
+namespace {
+
+struct ParticleVertex {
+    glm::vec3 position;
+    glm::vec2 uv;
+    glm::vec4 color;
+};
+
+std::string shaderPath(const ParticleRendererOptions& options,
+                       const std::string& shader) {
+    if (options.shader_dir.empty()) {
+        return shader;
+    }
+    const char last = options.shader_dir.back();
+    if (last == '/' || last == '\\') {
+        return options.shader_dir + shader;
+    }
+    return options.shader_dir + "/" + shader;
+}
+
+glm::vec3 safeNormalize(const glm::vec3& value,
+                        const glm::vec3& fallback) {
+    const float length = glm::length(value);
+    return length > 0.0001f ? value / length : fallback;
+}
+
+void appendBillboard(std::vector<ParticleVertex>& vertices,
+                     const Particle& particle, const glm::vec3& camera_right,
+                     const glm::vec3& camera_up) {
+    const float cosine = std::cos(particle.rotation);
+    const float sine = std::sin(particle.rotation);
+    const glm::vec3 right = camera_right * cosine + camera_up * sine;
+    const glm::vec3 up = camera_up * cosine - camera_right * sine;
+    const float half_size = std::max(0.0f, particle.scale) * 0.5f;
+    const glm::vec3 center = particle.position;
+    const glm::vec3 p0 = center - right * half_size - up * half_size;
+    const glm::vec3 p1 = center + right * half_size - up * half_size;
+    const glm::vec3 p2 = center + right * half_size + up * half_size;
+    const glm::vec3 p3 = center - right * half_size + up * half_size;
+
+    vertices.push_back({p0, {0.0f, 0.0f}, particle.color});
+    vertices.push_back({p1, {1.0f, 0.0f}, particle.color});
+    vertices.push_back({p2, {1.0f, 1.0f}, particle.color});
+    vertices.push_back({p0, {0.0f, 0.0f}, particle.color});
+    vertices.push_back({p2, {1.0f, 1.0f}, particle.color});
+    vertices.push_back({p3, {0.0f, 1.0f}, particle.color});
+}
+
+}  // namespace
+
+struct ParticleRenderer::Impl {
+    loom::BufferOwner buffer;
+    loom::MaterialOwner material;
+    loom::VertexLayout layout;
+    ParticleRendererOptions options;
+    std::vector<ParticleVertex> vertices;
+    uint32_t vertex_count = 0;
+};
+
+ParticleRenderer::ParticleRenderer() = default;
+ParticleRenderer::~ParticleRenderer() = default;
+ParticleRenderer::ParticleRenderer(ParticleRenderer&&) noexcept = default;
+ParticleRenderer& ParticleRenderer::operator=(ParticleRenderer&&) noexcept =
+    default;
+
+Expected<ParticleRenderer, Error> ParticleRenderer::create(
+    loom::Renderer& renderer, const ParticleRendererOptions& options) {
+    if (options.max_particles == 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "ParticleRenderer max_particles must be greater than 0"};
+    }
+
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = shaderPath(options, options.vertex_shader),
+        .fragment_shader = shaderPath(options, options.fragment_shader),
+        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .requires_depth = true,
+        .depth_write = options.depth_write,
+        .blend_mode = options.blend_mode,
+        .cull_mode = loom::CullMode::None,
+    });
+    if (!material) {
+        return material.error();
+    }
+
+    auto buffer = renderer.createBuffer(loom::BufferDesc{
+        .size_bytes = options.max_particles * 6 * sizeof(ParticleVertex)});
+    if (!buffer) {
+        return buffer.error();
+    }
+
+    ParticleRenderer result;
+    result.impl_ = std::make_unique<Impl>();
+    result.impl_->buffer = std::move(*buffer);
+    result.impl_->material = std::move(*material);
+    result.impl_->options = options;
+    result.impl_->layout = loom::VertexLayout{
+        .stride = static_cast<uint32_t>(sizeof(ParticleVertex)),
+        .attributes =
+            {
+                {0, loom::VertexFormat::FLOAT3,
+                 static_cast<uint32_t>(offsetof(ParticleVertex, position))},
+                {1, loom::VertexFormat::FLOAT2,
+                 static_cast<uint32_t>(offsetof(ParticleVertex, uv))},
+                {2, loom::VertexFormat::FLOAT4,
+                 static_cast<uint32_t>(offsetof(ParticleVertex, color))},
+            },
+    };
+    result.impl_->vertices.reserve(options.max_particles * 6);
+    return result;
+}
+
+Expected<ParticleRenderStats, Error> ParticleRenderer::update(
+    loom::Renderer& renderer, const ParticleSystem& particles,
+    const ParticleRenderParams& params) {
+    if (!impl_) {
+        return Error{Error::Code::InvalidState,
+                     "ParticleRenderer is not initialized"};
+    }
+
+    const glm::vec3 camera_right =
+        safeNormalize(params.camera_right, {1.0f, 0.0f, 0.0f});
+    const glm::vec3 camera_up =
+        safeNormalize(params.camera_up, {0.0f, 1.0f, 0.0f});
+    const std::vector<Particle>& source = particles.particles();
+
+    std::vector<const Particle*> ordered;
+    ordered.reserve(source.size());
+    for (const Particle& particle : source) {
+        if (particle.active) {
+            ordered.push_back(&particle);
+        }
+    }
+
+    if (impl_->options.sort_mode != ParticleSortMode::None) {
+        const bool back_to_front =
+            impl_->options.sort_mode == ParticleSortMode::BackToFront;
+        std::sort(ordered.begin(), ordered.end(),
+                  [&](const Particle* lhs, const Particle* rhs) {
+                      const glm::vec3 lhs_offset =
+                          lhs->position - params.camera_position;
+                      const glm::vec3 rhs_offset =
+                          rhs->position - params.camera_position;
+                      const float lhs_distance =
+                          glm::dot(lhs_offset, lhs_offset);
+                      const float rhs_distance =
+                          glm::dot(rhs_offset, rhs_offset);
+                      return back_to_front ? lhs_distance > rhs_distance
+                                           : lhs_distance < rhs_distance;
+                  });
+    }
+
+    ParticleRenderStats stats;
+    stats.particle_count =
+        std::min(static_cast<uint32_t>(ordered.size()),
+                 impl_->options.max_particles);
+    stats.dropped_particles =
+        static_cast<uint32_t>(ordered.size()) - stats.particle_count;
+
+    impl_->vertices.clear();
+    for (uint32_t index = 0; index < stats.particle_count; ++index) {
+        appendBillboard(impl_->vertices, *ordered[index], camera_right,
+                        camera_up);
+    }
+    stats.vertex_count = static_cast<uint32_t>(impl_->vertices.size());
+    impl_->vertex_count = stats.vertex_count;
+
+    if (stats.vertex_count > 0) {
+        const std::span<const ParticleVertex> data(impl_->vertices);
+        if (auto updated =
+                renderer.updateBuffer(impl_->buffer.view(), std::as_bytes(data));
+            !updated) {
+            return updated.error();
+        }
+    }
+
+    const std::span<const glm::mat4> view_projection(&params.view_projection,
+                                                     1);
+    if (auto written = impl_->material->setUniform(
+            1, std::as_bytes(view_projection));
+        !written) {
+        return written.error();
+    }
+    return stats;
+}
+
+void ParticleRenderer::draw(loom::CommandBuffer& command_buffer) const {
+    if (!impl_ || impl_->vertex_count == 0) {
+        return;
+    }
+    command_buffer.bindVertexBuffer(0, impl_->buffer.view());
+    command_buffer.bindMaterial(impl_->material.view(), impl_->layout);
+    command_buffer.draw(impl_->vertex_count);
 }
 
 }  // namespace loom::effex::particles

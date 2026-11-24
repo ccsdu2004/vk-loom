@@ -1,5 +1,8 @@
 #pragma once
 
+#include <loom/Error.h>
+#include <loom/Material.h>
+
 #include <loom_ext/Export.h>
 
 #include <glm/glm.hpp>
@@ -7,7 +10,13 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
+
+namespace loom {
+class CommandBuffer;
+class Renderer;
+}
 
 namespace loom::effex::particles {
 
@@ -68,6 +77,62 @@ private:
     std::vector<std::shared_ptr<ParticleInitializer>> initializers_;
     std::vector<std::shared_ptr<ParticleAffector>> affectors_;
     std::vector<Particle> particles_;
+};
+
+enum class ParticleSortMode {
+    None,
+    BackToFront,
+    FrontToBack,
+};
+
+struct ParticleRendererOptions {
+    std::string shader_dir;
+    std::string vertex_shader = "particle.vert.spv";
+    std::string fragment_shader = "particle.frag.spv";
+    uint32_t    max_particles = 4096;
+    loom::BlendMode blend_mode = loom::BlendMode::Additive;
+    bool depth_write = false;
+    ParticleSortMode sort_mode = ParticleSortMode::None;
+};
+
+struct ParticleRenderParams {
+    glm::mat4 view_projection{1.0f};
+    glm::vec3 camera_right{1.0f, 0.0f, 0.0f};
+    glm::vec3 camera_up{0.0f, 1.0f, 0.0f};
+    glm::vec3 camera_position{0.0f};
+};
+
+struct ParticleRenderStats {
+    uint32_t particle_count = 0;
+    uint32_t vertex_count = 0;
+    uint32_t dropped_particles = 0;
+};
+
+// Owns the GPU billboard buffer + material for a particle system. The renderer
+// builds camera-facing quads on the CPU and uploads them before draw().
+class LOOM_EFFEX_API ParticleRenderer {
+public:
+    ParticleRenderer();
+    ~ParticleRenderer();
+    ParticleRenderer(ParticleRenderer&&) noexcept;
+    ParticleRenderer& operator=(ParticleRenderer&&) noexcept;
+    ParticleRenderer(const ParticleRenderer&) = delete;
+    ParticleRenderer& operator=(const ParticleRenderer&) = delete;
+
+    static loom::Expected<ParticleRenderer, loom::Error> create(
+        loom::Renderer& renderer,
+        const ParticleRendererOptions& options = {});
+
+    loom::Expected<ParticleRenderStats, loom::Error> update(
+        loom::Renderer& renderer,
+        const ParticleSystem& particles,
+        const ParticleRenderParams& params);
+
+    void draw(loom::CommandBuffer& command_buffer) const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 // Fluent construction for the common emitter/affector combinations. Custom

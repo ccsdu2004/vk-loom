@@ -56,7 +56,7 @@ cylinder / cone / torus 基础几何；所有 `make*` 返回
 | `normal_mapping` | 切线空间法线贴图 + 移动点光 | `FLOAT4` tangent、TBN、`sampler2D` normal map | 法线贴图是材质输入 |
 | `point_lights` | 4 个移动点光源前向光照与可见光源标记 | 逐光源 uniform、Blinn-Phong、`SampleHud` | 多光源是材质输入；标记与灯共享数据 |
 | `tiled_light_culling` | compute 生成 tile 光源列表，前向 shader 按 tile 取灯 | compute storage buffers、tile indices/counts | 光源裁剪是独立 compute pass |
-| `particle_demo` | `ParticleBuilder` 3D 粒子喷泉：cone emitter、生命周期、重力、涡流、湍流、alpha/scale | `ParticleSystem`、`ParticleBuilder`、相机朝向 billboard | 粒子仿真与渲染数据分离；billboard 在 CPU 生成世界空间顶点 |
+| `particle_demo` | `ParticleBuilder` 3D 粒子喷泉：cone emitter、生命周期、重力、涡流、湍流、alpha/scale | `ParticleSystem`、`ParticleBuilder`、`ParticleRenderer` | 粒子仿真、billboard 生成、排序与 GPU 上传均由 `loom-effex` 承担 |
 | `gpu_particles` | compute 更新粒子 storage buffer，indirect draw 消费 | compute dispatch、indirect 参数缓冲、billboard shader | 粒子状态在 GPU 上 |
 | `shader_hot_reload` | 监听 GLSL 变化，运行时重编译并重建 pipeline | `glslangValidator`、文件 mtime、`createMaterial` | 热重载只替换 pipeline |
 | `manipulator_demo` | `--world cube/terrain/sphere/earth` 场景与操纵器 | `Scene`、`World`、`ActionMap`、`Manipulator`、`rayFromScreen` | 场景、输入与操纵器解耦 |

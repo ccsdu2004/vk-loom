@@ -10,12 +10,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <cstdio>
-#include <span>
 #include <string>
 #include <utility>
-#include <vector>
 
 #ifndef LOOM_PARTICLE_DEMO_SHADER_DIR
 #define LOOM_PARTICLE_DEMO_SHADER_DIR "shaders"
@@ -28,44 +25,6 @@
 namespace {
 
 constexpr uint32_t kMaxParticles = 4096;
-
-struct ParticleVertex {
-    glm::vec3 position;
-    glm::vec2 uv;
-    glm::vec4 color;
-};
-
-std::string shader(const char* name) {
-    return std::string(LOOM_PARTICLE_DEMO_SHADER_DIR) + "/" + name;
-}
-
-void appendBillboard(std::vector<ParticleVertex>& vertices,
-                     const loom::effex::particles::Particle& particle,
-                     glm::vec3 camera_right, glm::vec3 camera_up) {
-    const float cosine = std::cos(particle.rotation);
-    const float sine = std::sin(particle.rotation);
-    const glm::vec3 right = camera_right * cosine + camera_up * sine;
-    const glm::vec3 up = camera_up * cosine - camera_right * sine;
-    const float half_size = particle.scale * 0.5f;
-    const glm::vec3 center = particle.position;
-    const glm::vec3 p0 = center - right * half_size - up * half_size;
-    const glm::vec3 p1 = center + right * half_size - up * half_size;
-    const glm::vec3 p2 = center + right * half_size + up * half_size;
-    const glm::vec3 p3 = center - right * half_size + up * half_size;
-
-    const glm::vec2 uv0(0.0f, 0.0f);
-    const glm::vec2 uv1(1.0f, 0.0f);
-    const glm::vec2 uv2(1.0f, 1.0f);
-    const glm::vec2 uv3(0.0f, 1.0f);
-    const glm::vec4 color = particle.color;
-
-    vertices.push_back({p0, uv0, color});
-    vertices.push_back({p1, uv1, color});
-    vertices.push_back({p2, uv2, color});
-    vertices.push_back({p0, uv0, color});
-    vertices.push_back({p2, uv2, color});
-    vertices.push_back({p3, uv3, color});
-}
 
 }  // namespace
 
@@ -98,31 +57,6 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto material_result = renderer.createMaterial(loom::MaterialDesc{
-        .vertex_shader = shader("particle.vert.spv"),
-        .fragment_shader = shader("particle.frag.spv"),
-        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
-        .requires_depth = true,
-        .depth_write = false,
-        .blend_mode = loom::BlendMode::Additive,
-        .cull_mode = loom::CullMode::None,
-    });
-    if (!material_result) {
-        std::fprintf(stderr, "createMaterial failed: %s\n",
-                     material_result.error().message.c_str());
-        return 1;
-    }
-    auto material = std::move(*material_result);
-
-    auto buffer_result = renderer.createBuffer(loom::BufferDesc{
-        .size_bytes = kMaxParticles * 6 * sizeof(ParticleVertex)});
-    if (!buffer_result) {
-        std::fprintf(stderr, "createBuffer failed: %s\n",
-                     buffer_result.error().message.c_str());
-        return 1;
-    }
-    auto buffer = std::move(*buffer_result);
-
     loom::effex::particles::ParticleBuilder builder;
     builder.setRateOverTime(900.0f)
         .setDuration(0.0f)
@@ -139,6 +73,20 @@ int main(int argc, char** argv) {
         .addTorqueAffector(0.8f);
     auto particles = builder.build();
 
+    loom::effex::particles::ParticleRendererOptions renderer_options;
+    renderer_options.shader_dir = LOOM_PARTICLE_DEMO_SHADER_DIR;
+    renderer_options.max_particles = kMaxParticles;
+    renderer_options.blend_mode = loom::BlendMode::Additive;
+    auto particle_renderer_result =
+        loom::effex::particles::ParticleRenderer::create(
+            renderer, renderer_options);
+    if (!particle_renderer_result) {
+        std::fprintf(stderr, "ParticleRenderer::create failed: %s\n",
+                     particle_renderer_result.error().message.c_str());
+        return 1;
+    }
+    auto particle_renderer = std::move(*particle_renderer_result);
+
     loom::samples::SampleHud hud;
     std::string hud_error;
     if (!hud.initialize(
@@ -153,21 +101,6 @@ int main(int argc, char** argv) {
     loom::Camera camera;
     renderer.setCamera(&camera);
 
-    loom::VertexLayout layout{
-        .stride = static_cast<uint32_t>(sizeof(ParticleVertex)),
-        .attributes = {
-            {0, loom::VertexFormat::FLOAT3,
-             static_cast<uint32_t>(offsetof(ParticleVertex, position))},
-            {1, loom::VertexFormat::FLOAT2,
-             static_cast<uint32_t>(offsetof(ParticleVertex, uv))},
-            {2, loom::VertexFormat::FLOAT4,
-             static_cast<uint32_t>(offsetof(ParticleVertex, color))},
-        },
-    };
-
-    std::vector<ParticleVertex> vertices;
-    vertices.reserve(kMaxParticles * 6);
-
     renderer.graph().clear();
     renderer.graph().addPass("particles", [&](loom::PassBuilder& builder) {
         const loom::TextureHandle depth =
@@ -177,12 +110,7 @@ int main(int argc, char** argv) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                if (vertices.empty()) {
-                    return;
-                }
-                command_buffer.bindVertexBuffer(0, buffer.view());
-                command_buffer.bindMaterial(material.view(), layout);
-                command_buffer.draw(static_cast<uint32_t>(vertices.size()));
+                particle_renderer.draw(command_buffer);
                 hud.draw(command_buffer);
             });
     });
@@ -215,31 +143,16 @@ int main(int argc, char** argv) {
             const glm::vec3 right(view[0][0], view[0][1], view[0][2]);
             const glm::vec3 up(view[1][0], view[1][1], view[1][2]);
 
-            vertices.clear();
-            for (const auto& particle : particles.particles()) {
-                appendBillboard(vertices, particle, right, up);
-            }
-
-            if (!vertices.empty()) {
-                const std::span<const ParticleVertex> data(vertices);
-                if (auto updated = renderer.updateBuffer(
-                        buffer.view(), std::as_bytes(data));
-                    !updated) {
-                    std::fprintf(stderr, "updateBuffer failed: %s\n",
-                                 updated.error().message.c_str());
-                    return false;
-                }
-            }
-
-            const glm::mat4 view_projection_matrix =
-                camera.viewProjection();
-            const std::span<const glm::mat4> view_projection(
-                &view_projection_matrix, 1);
-            if (auto written = material.get()->setUniform(
-                    1, std::as_bytes(view_projection));
-                !written) {
-                std::fprintf(stderr, "setUniform failed: %s\n",
-                             written.error().message.c_str());
+            loom::effex::particles::ParticleRenderParams render_params;
+            render_params.view_projection = camera.viewProjection();
+            render_params.camera_right = right;
+            render_params.camera_up = up;
+            render_params.camera_position = camera.position();
+            if (auto rendered = particle_renderer.update(
+                    renderer, particles, render_params);
+                !rendered) {
+                std::fprintf(stderr, "ParticleRenderer::update failed: %s\n",
+                             rendered.error().message.c_str());
                 return false;
             }
 

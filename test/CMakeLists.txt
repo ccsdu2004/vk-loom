@@ -1,4 +1,4 @@
-﻿include(GoogleTest)
+include(GoogleTest)
 
 if(NOT LOOM_BUILD_GEOMETRY)
     message(FATAL_ERROR "LOOM_BUILD_TESTS requires LOOM_BUILD_GEOMETRY")
@@ -96,6 +96,13 @@ endif()
 if(LOOM_BUILD_EFFEX)
     add_executable(effex_contract contract/EffexContract.cpp)
     target_link_libraries(effex_contract PRIVATE loom::effex loom::gtest)
+    if(LOOM_VULKAN_FOUND)
+        target_compile_definitions(effex_contract PRIVATE LOOM_TEST_HAS_VULKAN=1)
+        loom_compile_shaders(
+            effex_contract LOOM_TEST_PARTICLE_SHADER_DIR
+            ../samples/particle_demo/shaders/particle.vert
+            ../samples/particle_demo/shaders/particle.frag)
+    endif()
     gtest_discover_tests(effex_contract PROPERTIES LABELS "cpu")
 endif()
 
