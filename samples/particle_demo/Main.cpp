@@ -60,14 +60,18 @@ int main(int argc, char** argv) {
     loom::effex::particles::ParticleBuilder builder;
     builder.setRateOverTime(900.0f)
         .setDuration(0.0f)
-        .addBoxPositionInitializer(glm::vec3(-0.12f, 0.0f, -0.12f),
-                                   glm::vec3(0.12f, 0.08f, 0.12f))
-        .addConeSpeedInitializer(2.2f, 4.0f, 28.0f)
+        .addConePositionInitializer(glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f),
+                                    0.18f, 0.16f)
+        .addConeSpeedInitializer(glm::vec3(0.0f, 1.0f, 0.0f), 2.2f, 4.0f,
+                                 28.0f)
         .addRandomRangeLifetimeInitializer(1.2f, 2.8f)
         .addRandomColorInitializer()
         .addGravityAffector(glm::vec3(0.0f, -1.8f, 0.0f))
-        .addVortexAffector(glm::vec3(0.0f, 0.0f, 0.0f), 0.7f, 4.0f)
+        .addDragAffector(0.12f)
+        .addVortexAffector(glm::vec3(0.0f), glm::vec3(0.15f, 1.0f, 0.1f),
+                           0.7f, 4.0f)
         .addTurbulenceAffector(0.6f, 2.2f)
+        .addGroundCollisionAffector(-0.12f, 0.25f, 0.8f)
         .addScaleAffector(-0.12f)
         .addAlphaAffector(0.38f)
         .addTorqueAffector(0.8f);

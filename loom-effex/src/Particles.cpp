@@ -49,6 +49,38 @@ private:
     std::function<void(Particle&, float)> callback_;
 };
 
+glm::vec3 normalizeOr(const glm::vec3& value, const glm::vec3& fallback) {
+    const float length = glm::length(value);
+    return length > 0.0001f ? value / length : fallback;
+}
+
+void orthonormalBasis(const glm::vec3& axis, glm::vec3& tangent,
+                      glm::vec3& bitangent) {
+    const glm::vec3 normalized =
+        normalizeOr(axis, glm::vec3(0.0f, 1.0f, 0.0f));
+    const glm::vec3 helper =
+        std::abs(normalized.y) < 0.99f ? glm::vec3(0.0f, 1.0f, 0.0f)
+                                       : glm::vec3(1.0f, 0.0f, 0.0f);
+    tangent = glm::normalize(glm::cross(helper, normalized));
+    bitangent = glm::cross(normalized, tangent);
+}
+
+glm::vec3 randomUnitVector(Rng& rng) {
+    const float z = uniform(rng, -1.0f, 1.0f);
+    const float angle = uniform(rng, 0.0f, 6.28318530718f);
+    const float radius = std::sqrt(std::max(0.0f, 1.0f - z * z));
+    return glm::vec3(std::cos(angle) * radius, std::sin(angle) * radius, z);
+}
+
+glm::vec3 randomInDisc(Rng& rng, const glm::vec3& tangent,
+                       const glm::vec3& bitangent, float radius) {
+    const float angle = uniform(rng, 0.0f, 6.28318530718f);
+    const float distance =
+        std::sqrt(uniform(rng, 0.0f, 1.0f)) * std::max(0.0f, radius);
+    return (tangent * std::cos(angle) + bitangent * std::sin(angle)) *
+           distance;
+}
+
 }  // namespace
 
 struct ParticleBuilder::Impl {
@@ -210,6 +242,89 @@ ParticleBuilder& ParticleBuilder::addCirclePositionInitializer(
     return *this;
 }
 
+ParticleBuilder& ParticleBuilder::addDiscPositionInitializer(
+    const glm::vec3& center, const glm::vec3& normal, float radius) {
+    auto rng = impl_->rng;
+    glm::vec3 tangent;
+    glm::vec3 bitangent;
+    orthonormalBasis(normal, tangent, bitangent);
+    impl_->initializers.push_back(std::make_shared<CallbackInitializer>(
+        [rng, center, tangent, bitangent, radius](Particle& particle) {
+            particle.position =
+                center + randomInDisc(*rng, tangent, bitangent, radius);
+        }));
+    return *this;
+}
+
+ParticleBuilder& ParticleBuilder::addSpherePositionInitializer(
+    const glm::vec3& center, float radius) {
+    auto rng = impl_->rng;
+    const float safe_radius = std::max(0.0f, radius);
+    impl_->initializers.push_back(std::make_shared<CallbackInitializer>(
+        [rng, center, safe_radius](Particle& particle) {
+            const float distance =
+                safe_radius * std::cbrt(uniform(*rng, 0.0f, 1.0f));
+            particle.position = center + randomUnitVector(*rng) * distance;
+        }));
+    return *this;
+}
+
+ParticleBuilder& ParticleBuilder::addSphereSurfacePositionInitializer(
+    const glm::vec3& center, float radius) {
+    auto rng = impl_->rng;
+    const float safe_radius = std::max(0.0f, radius);
+    impl_->initializers.push_back(std::make_shared<CallbackInitializer>(
+        [rng, center, safe_radius](Particle& particle) {
+            particle.position =
+                center + randomUnitVector(*rng) * safe_radius;
+        }));
+    return *this;
+}
+
+ParticleBuilder& ParticleBuilder::addConePositionInitializer(
+    const glm::vec3& base_center, const glm::vec3& axis, float height,
+    float base_radius) {
+    auto rng = impl_->rng;
+    const glm::vec3 direction =
+        normalizeOr(axis, glm::vec3(0.0f, 1.0f, 0.0f));
+    glm::vec3 tangent;
+    glm::vec3 bitangent;
+    orthonormalBasis(direction, tangent, bitangent);
+    const float safe_height = std::max(0.0f, height);
+    const float safe_radius = std::max(0.0f, base_radius);
+    impl_->initializers.push_back(std::make_shared<CallbackInitializer>(
+        [rng, base_center, direction, tangent, bitangent, safe_height,
+         safe_radius](Particle& particle) {
+            const float t = std::sqrt(uniform(*rng, 0.0f, 1.0f));
+            const float radius = safe_radius * (1.0f - t);
+            particle.position =
+                base_center + direction * (safe_height * t) +
+                randomInDisc(*rng, tangent, bitangent, radius);
+        }));
+    return *this;
+}
+
+ParticleBuilder& ParticleBuilder::addCylinderPositionInitializer(
+    const glm::vec3& base_center, const glm::vec3& axis, float radius,
+    float height) {
+    auto rng = impl_->rng;
+    const glm::vec3 direction =
+        normalizeOr(axis, glm::vec3(0.0f, 1.0f, 0.0f));
+    glm::vec3 tangent;
+    glm::vec3 bitangent;
+    orthonormalBasis(direction, tangent, bitangent);
+    const float safe_height = std::max(0.0f, height);
+    const float safe_radius = std::max(0.0f, radius);
+    impl_->initializers.push_back(std::make_shared<CallbackInitializer>(
+        [rng, base_center, direction, tangent, bitangent, safe_height,
+         safe_radius](Particle& particle) {
+            particle.position =
+                base_center + direction * uniform(*rng, 0.0f, safe_height) +
+                randomInDisc(*rng, tangent, bitangent, safe_radius);
+        }));
+    return *this;
+}
+
 ParticleBuilder& ParticleBuilder::addFixedLifetimeInitializer(float seconds) {
     const float lifetime = std::max(0.001f, seconds);
     impl_->initializers.push_back(std::make_shared<CallbackInitializer>(
@@ -239,18 +354,29 @@ ParticleBuilder& ParticleBuilder::addFixedSpeedInitializer(
 
 ParticleBuilder& ParticleBuilder::addConeSpeedInitializer(
     float speed, float start_angle_degrees, float end_angle_degrees) {
+    return addConeSpeedInitializer(glm::vec3(0.0f, 1.0f, 0.0f), speed,
+                                   start_angle_degrees, end_angle_degrees);
+}
+
+ParticleBuilder& ParticleBuilder::addConeSpeedInitializer(
+    const glm::vec3& direction, float speed, float start_angle_degrees,
+    float end_angle_degrees) {
     auto rng = impl_->rng;
+    const glm::vec3 axis =
+        normalizeOr(direction, glm::vec3(0.0f, 1.0f, 0.0f));
+    glm::vec3 tangent;
+    glm::vec3 bitangent;
+    orthonormalBasis(axis, tangent, bitangent);
     impl_->initializers.push_back(std::make_shared<CallbackInitializer>(
-        [rng, speed, start_angle_degrees, end_angle_degrees](
-            Particle& particle) {
+        [rng, axis, tangent, bitangent, speed, start_angle_degrees,
+         end_angle_degrees](Particle& particle) {
             const float theta = glm::radians(
                 uniform(*rng, start_angle_degrees, end_angle_degrees));
             const float phi = uniform(*rng, 0.0f, 6.28318530718f);
+            const glm::vec3 radial =
+                tangent * std::cos(phi) + bitangent * std::sin(phi);
             particle.velocity =
-                glm::vec3(std::sin(theta) * std::cos(phi),
-                          std::cos(theta),
-                          std::sin(theta) * std::sin(phi)) *
-                speed;
+                (axis * std::cos(theta) + radial * std::sin(theta)) * speed;
         }));
     return *this;
 }
@@ -297,6 +423,15 @@ ParticleBuilder& ParticleBuilder::addForceAffector(
     return addGravityAffector(acceleration);
 }
 
+ParticleBuilder& ParticleBuilder::addDragAffector(float linear_drag) {
+    const float drag = std::max(0.0f, linear_drag);
+    impl_->affectors.push_back(std::make_shared<CallbackAffector>(
+        [drag](Particle& particle, float delta_seconds) {
+            particle.velocity *= std::exp(-drag * delta_seconds);
+        }));
+    return *this;
+}
+
 ParticleBuilder& ParticleBuilder::addAttractorAffector(
     const glm::vec3& target, float force, float radius) {
     impl_->affectors.push_back(std::make_shared<CallbackAffector>(
@@ -327,17 +462,29 @@ ParticleBuilder& ParticleBuilder::addRepellerAffector(
 
 ParticleBuilder& ParticleBuilder::addVortexAffector(
     const glm::vec3& center, float strength, float radius, bool clockwise) {
+    return addVortexAffector(center, glm::vec3(0.0f, 1.0f, 0.0f), strength,
+                             radius, clockwise);
+}
+
+ParticleBuilder& ParticleBuilder::addVortexAffector(
+    const glm::vec3& center, const glm::vec3& axis, float strength,
+    float radius, bool clockwise) {
+    const glm::vec3 normalized_axis =
+        normalizeOr(axis, glm::vec3(0.0f, 1.0f, 0.0f));
     impl_->affectors.push_back(std::make_shared<CallbackAffector>(
-        [center, strength, radius, clockwise](Particle& particle,
-                                              float delta_seconds) {
+        [center, normalized_axis, strength, radius,
+         clockwise](Particle& particle, float delta_seconds) {
             const glm::vec3 offset = particle.position - center;
-            const float distance = glm::length(glm::vec2(offset.x, offset.z));
+            const glm::vec3 axial =
+                normalized_axis * glm::dot(offset, normalized_axis);
+            const glm::vec3 radial = offset - axial;
+            const float distance = glm::length(radial);
             if (distance <= 0.0001f || distance > radius) {
                 return;
             }
             const glm::vec3 tangent =
-                clockwise ? glm::vec3(offset.z, 0.0f, -offset.x)
-                          : glm::vec3(-offset.z, 0.0f, offset.x);
+                clockwise ? glm::cross(normalized_axis, radial)
+                          : glm::cross(radial, normalized_axis);
             particle.velocity +=
                 glm::normalize(tangent) * strength * delta_seconds;
         }));
@@ -356,6 +503,45 @@ ParticleBuilder& ParticleBuilder::addTurbulenceAffector(float strength,
                 strength * delta_seconds;
         }));
     return *this;
+}
+
+ParticleBuilder& ParticleBuilder::addPlaneCollisionAffector(
+    const glm::vec3& point, const glm::vec3& normal, float restitution,
+    float friction) {
+    const glm::vec3 plane_normal =
+        normalizeOr(normal, glm::vec3(0.0f, 1.0f, 0.0f));
+    const float bounce = std::clamp(restitution, 0.0f, 1.0f);
+    const float tangential_scale = std::clamp(friction, 0.0f, 1.0f);
+    impl_->affectors.push_back(std::make_shared<CallbackAffector>(
+        [point, plane_normal, bounce,
+         tangential_scale](Particle& particle, float) {
+            const float distance =
+                glm::dot(particle.position - point, plane_normal);
+            if (distance >= 0.0f) {
+                return;
+            }
+            particle.position -= plane_normal * distance;
+            const float normal_speed = glm::dot(particle.velocity,
+                                                plane_normal);
+            if (normal_speed < 0.0f) {
+                particle.velocity -=
+                    plane_normal * (1.0f + bounce) * normal_speed;
+            }
+            const glm::vec3 normal_velocity =
+                plane_normal * glm::dot(particle.velocity, plane_normal);
+            const glm::vec3 tangential_velocity =
+                particle.velocity - normal_velocity;
+            particle.velocity =
+                normal_velocity + tangential_velocity * tangential_scale;
+        }));
+    return *this;
+}
+
+ParticleBuilder& ParticleBuilder::addGroundCollisionAffector(
+    float height, float restitution, float friction) {
+    return addPlaneCollisionAffector(glm::vec3(0.0f, height, 0.0f),
+                                     glm::vec3(0.0f, 1.0f, 0.0f),
+                                     restitution, friction);
 }
 
 ParticleBuilder& ParticleBuilder::addWrapAffector(const glm::vec3& min,

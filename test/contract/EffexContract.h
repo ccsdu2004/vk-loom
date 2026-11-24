@@ -1,10 +1,13 @@
-﻿#pragma once
+#pragma once
 
 #include <gtest/gtest.h>
 
 #include <loom_ext/effex/Effex.h>
 
 #include <glm/glm.hpp>
+
+#include <algorithm>
+#include <cmath>
 
 #ifdef LOOM_TEST_HAS_VULKAN
 #include <loom/Loom.h>
@@ -37,6 +40,105 @@ TEST(ExtensionLibraries, EffexParticleSystemEmitsAndUpdates) {
     system.update(2.0f);
     EXPECT_TRUE(system.particles().empty());
     EXPECT_TRUE(system.finished());
+}
+
+TEST(EffexContract, ThreeDimensionalEmittersRespectShapes) {
+    loom::effex::particles::ParticleBuilder sphere_builder;
+    sphere_builder.setBurstCount(32)
+        .addSphereSurfacePositionInitializer(glm::vec3(1.0f, 2.0f, 3.0f),
+                                             2.0f)
+        .addFixedLifetimeInitializer(1.0f);
+    auto sphere = sphere_builder.build();
+    sphere.emitOnce(32);
+    for (const auto& particle : sphere.particles()) {
+        EXPECT_NEAR(glm::distance(particle.position,
+                                  glm::vec3(1.0f, 2.0f, 3.0f)),
+                    2.0f, 0.0001f);
+    }
+
+    loom::effex::particles::ParticleBuilder disc_builder;
+    disc_builder.setBurstCount(32)
+        .addDiscPositionInitializer(glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f),
+                                    3.0f)
+        .addFixedLifetimeInitializer(1.0f);
+    auto disc = disc_builder.build();
+    disc.emitOnce(32);
+    for (const auto& particle : disc.particles()) {
+        EXPECT_NEAR(particle.position.y, 0.0f, 0.0001f);
+        EXPECT_LE(glm::length(particle.position), 3.0001f);
+    }
+
+    loom::effex::particles::ParticleBuilder cone_builder;
+    cone_builder.setBurstCount(32)
+        .addConePositionInitializer(glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f),
+                                    2.0f, 1.0f)
+        .addFixedLifetimeInitializer(1.0f);
+    auto cone = cone_builder.build();
+    cone.emitOnce(32);
+    for (const auto& particle : cone.particles()) {
+        EXPECT_GE(particle.position.y, -0.0001f);
+        EXPECT_LE(particle.position.y, 2.0001f);
+        const float allowed_radius =
+            1.0f - std::clamp(particle.position.y * 0.5f, 0.0f, 1.0f);
+        EXPECT_LE(glm::length(glm::vec3(particle.position.x, 0.0f,
+                                        particle.position.z)),
+                  allowed_radius + 0.0001f);
+    }
+
+    loom::effex::particles::ParticleBuilder cylinder_builder;
+    cylinder_builder.setBurstCount(32)
+        .addCylinderPositionInitializer(glm::vec3(0.0f),
+                                        glm::vec3(0.0f, 1.0f, 0.0f), 2.0f,
+                                        3.0f)
+        .addFixedLifetimeInitializer(1.0f);
+    auto cylinder = cylinder_builder.build();
+    cylinder.emitOnce(32);
+    for (const auto& particle : cylinder.particles()) {
+        EXPECT_GE(particle.position.y, -0.0001f);
+        EXPECT_LE(particle.position.y, 3.0001f);
+        EXPECT_LE(glm::length(glm::vec3(particle.position.x, 0.0f,
+                                        particle.position.z)),
+                  2.0001f);
+    }
+}
+
+TEST(EffexContract, ThreeDimensionalAffectorsChangeMotion) {
+    loom::effex::particles::ParticleBuilder drag_builder;
+    drag_builder.setBurstCount(1)
+        .addPointPositionInitializer(glm::vec3(0.0f))
+        .addFixedSpeedInitializer(glm::vec3(10.0f, 0.0f, 0.0f))
+        .addFixedLifetimeInitializer(10.0f)
+        .addDragAffector(4.0f);
+    auto drag = drag_builder.build();
+    drag.emitOnce(1);
+    drag.update(0.25f);
+    ASSERT_EQ(drag.particles().size(), 1u);
+    EXPECT_LT(glm::length(drag.particles().front().velocity), 10.0f);
+
+    loom::effex::particles::ParticleBuilder collision_builder;
+    collision_builder.setBurstCount(1)
+        .addPointPositionInitializer(glm::vec3(0.0f, -1.0f, 0.0f))
+        .addFixedSpeedInitializer(glm::vec3(0.0f, -5.0f, 0.0f))
+        .addFixedLifetimeInitializer(10.0f)
+        .addGroundCollisionAffector(0.0f, 0.5f, 1.0f);
+    auto collision = collision_builder.build();
+    collision.emitOnce(1);
+    collision.update(0.1f);
+    ASSERT_EQ(collision.particles().size(), 1u);
+    EXPECT_GE(collision.particles().front().position.y, -0.0001f);
+    EXPECT_GT(collision.particles().front().velocity.y, 0.0f);
+
+    loom::effex::particles::ParticleBuilder vortex_builder;
+    vortex_builder.setBurstCount(1)
+        .addPointPositionInitializer(glm::vec3(1.0f, 0.0f, 0.0f))
+        .addFixedLifetimeInitializer(10.0f)
+        .addVortexAffector(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 1.0f),
+                           1.0f, 5.0f);
+    auto vortex = vortex_builder.build();
+    vortex.emitOnce(1);
+    vortex.update(0.1f);
+    ASSERT_EQ(vortex.particles().size(), 1u);
+    EXPECT_GT(vortex.particles().front().velocity.y, 0.0f);
 }
 
 #ifdef LOOM_TEST_HAS_VULKAN

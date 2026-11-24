@@ -15,13 +15,14 @@
   - [x] 粒子层：按 uwe 分层新增 `Particle`、`ParticleInitializer`、`ParticleAffector`、`ParticleSystem`、`ParticleBuilder`，使用 `glm` 3D 数据和 CPU update。
   - [x] 新增 `samples/particle_demo`：3D billboard 粒子喷泉，使用 ParticleBuilder 的 cone emitter、生命、重力、涡流、湍流、alpha/scale。
   - [x] 新增 `ParticleRenderer`：相机朝向 billboard、旋转、深度排序、additive/alpha blend、CPU 上传与 draw。
-  - [ ] 补齐真正的 3D 粒子语义（uwe 仅提供 2D 参考）。
-    - 3D emitter：Point / Box / Sphere / Cone / Cylinder / Disc。
-    - 3D affector：向量重力、3D 点吸引/斥力、任意轴涡流、3D 湍流、drag、地面/平面碰撞。
-    - 3D 渲染增强：球形/柱形 billboard、soft particle、可选 GPU 粒子后端。
+  - [x] 补齐 3D emitter / affector 语义（uwe 仅提供 2D 参考）。
+    - 3D emitter：Point / Box / Sphere volume+surface / Cone / Cylinder / Disc / Circle。
+    - 3D affector：向量重力、3D 点吸引/斥力、任意轴涡流、3D 湍流、drag、平面/地面碰撞。
+    - [ ] 3D 渲染增强：球形/柱形 billboard、soft particle、可选 GPU 粒子后端。
   - [ ] 粒子层继续补齐 `ParticleEmitter` / `ParticleEffectRegistry`、GPU 后端与 `gpu_particles` sample 迁移。
   - [ ] 将 samples/common 与 `deferred_lighting` / `postfx_gallery` / `shader_hot_reload` 全部迁移到 `FullscreenEffect`，移除剩余低层自由函数。
-  - [ ] 更新 `EffexContract`、安装/导出规则，并验证 Debug/Release core/samples、golden、install_check 与 `doc_check`。
+  - [x] 更新 `EffexContract`，覆盖 3D emitter/affector 与 `ParticleRenderer`。
+  - [ ] 更新安装/导出规则，并验证 Debug/Release core/samples、golden、install_check 与 `doc_check`。
 
 - [x] 增加安装/导出规则与最小外部消费者验证。
   - 安装 `LoomTargets` + `LoomConfig.cmake`，安装核心/几何/导入/文本公开头与 glm。

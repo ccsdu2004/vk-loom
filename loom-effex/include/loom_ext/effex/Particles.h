@@ -152,6 +152,19 @@ public:
                                                const glm::vec3& max);
     ParticleBuilder& addCirclePositionInitializer(const glm::vec3& center,
                                                   float radius);
+    ParticleBuilder& addDiscPositionInitializer(const glm::vec3& center,
+                                                const glm::vec3& normal,
+                                                float radius);
+    ParticleBuilder& addSpherePositionInitializer(const glm::vec3& center,
+                                                  float radius);
+    ParticleBuilder& addSphereSurfacePositionInitializer(
+        const glm::vec3& center, float radius);
+    ParticleBuilder& addConePositionInitializer(
+        const glm::vec3& base_center, const glm::vec3& axis, float height,
+        float base_radius);
+    ParticleBuilder& addCylinderPositionInitializer(
+        const glm::vec3& base_center, const glm::vec3& axis, float radius,
+        float height);
     ParticleBuilder& addFixedLifetimeInitializer(float seconds);
     ParticleBuilder& addRandomRangeLifetimeInitializer(float min_seconds,
                                                        float max_seconds);
@@ -159,6 +172,9 @@ public:
     ParticleBuilder& addConeSpeedInitializer(float speed,
                                              float start_angle_degrees,
                                              float end_angle_degrees);
+    ParticleBuilder& addConeSpeedInitializer(
+        const glm::vec3& direction, float speed, float start_angle_degrees,
+        float end_angle_degrees);
     ParticleBuilder& addRandomColorInitializer();
     ParticleBuilder& addFixedColorInitializer(const glm::vec4& color);
     ParticleBuilder& addGradientColorInitializer(const glm::vec4& start,
@@ -166,13 +182,24 @@ public:
 
     ParticleBuilder& addGravityAffector(const glm::vec3& acceleration);
     ParticleBuilder& addForceAffector(const glm::vec3& acceleration);
+    ParticleBuilder& addDragAffector(float linear_drag);
     ParticleBuilder& addAttractorAffector(const glm::vec3& target,
                                           float force, float radius);
     ParticleBuilder& addRepellerAffector(const glm::vec3& position,
                                          float force, float radius);
     ParticleBuilder& addVortexAffector(const glm::vec3& center, float strength,
                                        float radius, bool clockwise = true);
+    ParticleBuilder& addVortexAffector(const glm::vec3& center,
+                                       const glm::vec3& axis, float strength,
+                                       float radius, bool clockwise = true);
     ParticleBuilder& addTurbulenceAffector(float strength, float frequency);
+    ParticleBuilder& addPlaneCollisionAffector(const glm::vec3& point,
+                                               const glm::vec3& normal,
+                                               float restitution = 0.3f,
+                                               float friction = 0.85f);
+    ParticleBuilder& addGroundCollisionAffector(float height,
+                                                float restitution = 0.3f,
+                                                float friction = 0.85f);
     ParticleBuilder& addWrapAffector(const glm::vec3& min,
                                      const glm::vec3& max);
     ParticleBuilder& addAlphaAffector(float fade_per_second);
