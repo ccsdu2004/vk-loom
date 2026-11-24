@@ -1,6 +1,6 @@
 # Loom TODO
 
-> 当前阶段：importer / geometry / text 接口重构、CPU CI 与 SRP 审计已完成；剩余 `loom` 核心大文件拆分。
+> 当前阶段：核心库、importer、geometry、text、input 已完成接口收敛；下一步重构 `loom-effex` 的粒子/效果分层。
 > 验证门槛：`cmake --build build --config Debug`、`ctest --test-dir build -C Debug`、`python tools/doc_check/doc_check.py --frozen`。
 
 ## 主库剩余问题
@@ -9,8 +9,24 @@
 
 ## 规划中
 
-- [x] 为合并 sample 增加 postfx/model 固定视角 golden 视觉回归。
-  - `test/golden/MergedSceneGolden.cpp` 复用 `SceneGallery` / `ModelScene`，新增 `golden_merged_scene_*` 测试。
+- [ ] 重构 `loom-effex`，明确“粒子 + 效果”两个层面并提升 API 抽象层级。
+  - [x] 移除 `loom_ext/effex/PostProcess.h`；公开头改为 `Effex.h`（聚合）、`Effects.h`（效果）、`Particles.h`（粒子）。
+  - [x] 效果层：新增 `FullscreenEffect`，封装 fullscreen mesh + material + texture/uniform 绑定 + draw；低层 `fullscreenQuad` / sampler 暂时保留。
+  - [x] 粒子层：按 uwe 分层新增 `Particle`、`ParticleInitializer`、`ParticleAffector`、`ParticleSystem`、`ParticleBuilder`，使用 `glm` 3D 数据和 CPU update。
+  - [x] 新增 `samples/particle_demo`：3D billboard 粒子喷泉，使用 ParticleBuilder 的 cone emitter、生命、重力、涡流、湍流、alpha/scale。
+  - [ ] 补齐真正的 3D 粒子语义（uwe 仅提供 2D 参考）：
+    - 3D emitter：Point / Box / Sphere / Cone / Cylinder / Disc。
+    - 3D affector：向量重力、3D 点吸引/斥力、任意轴涡流、3D 湍流、drag、地面/平面碰撞。
+    - 3D 渲染：`ParticleRenderer` 相机朝向 billboard（球形/柱形）、旋转、深度排序、additive/alpha、可选 soft particle。
+  - [ ] 粒子层继续补齐 `ParticleEmitter` / `ParticleEffectRegistry`、GPU 后端与 `gpu_particles` sample 迁移。
+  - [ ] 将 samples/common 与 `deferred_lighting` / `postfx_gallery` / `shader_hot_reload` 全部迁移到 `FullscreenEffect`，移除剩余低层自由函数。
+  - [ ] 更新 `EffexContract`、安装/导出规则，并验证 Debug/Release core/samples、golden、install_check 与 `doc_check`。
+
+- [x] 增加安装/导出规则与最小外部消费者验证。
+  - 安装 `LoomTargets` + `LoomConfig.cmake`，安装核心/几何/导入/文本公开头与 glm。
+  - `tools/install_check/run_install_check.py` 安装到临时前缀并构建、运行外部 consumer。
+- [x] 为合并 sample 增加 postfx/model/pbr/reflection 固定视角 golden 视觉回归。
+  - `test/golden/MergedSceneGolden.cpp` 复用共享场景与 sample shader，新增 `golden_merged_scene_*` 测试。
 - [x] P2 SRP：拆分 `Material.cpp` 校验与 `MeshData.cpp` builder/factory。
 - [x] 按 `doc/15-LOOM-SRP-AUDIT.md` 拆分 `loom` 核心大文件（保持行为不变）。
   - [x] `ResourceFactory.h`：拆出 `MeshGpuData.h` / `MaterialGpuData.h`，工厂头只保留工厂职责。
@@ -35,6 +51,14 @@
   - `TextMeshBuilder` 不再重复接收 `TextLayoutOptions`，避免布局与顶点参数不一致。
   - 修复 `Align::Center` 忽略 `x`、`center_vertically` 忽略 `y` 的语义问题。
   - 补充字体/字号/缺字形/atlas 满/顶点超限/shader 缺失/对齐/非法 UTF-8 测试，更新文档与 sample 调用点。
+  - [x] 公开头收敛为单一 `loom_ext/text/Text.h`。
+  - [x] 增加 `FontAtlas::hasSize()` / `hasGlyph()` 与 `TextLayout::measure()`，补齐常用查询/测量接口。
+  - [ ] 常用文本能力后续补强：自动换行、垂直对齐枚举、动态字形添加/多图集。
+
+- [ ] `loom-text` 常用接口补强（可选下一阶段）。
+  - 增加 word wrap / 测量宽度限制。
+  - 增加 `VerticalAlign`（Top/Center/Bottom）替代单一 `center_vertically`。
+  - 支持运行期新增字形与图集扩容，避免任意文本静默缺字。
 
 - [x] 重构 `loom-geometry` 接口，去掉双轨错误处理与扁平 god options（不做兼容）。
   - 新增 `GeometryError` / `GeometryErrorCode`，所有 `make*` 统一返回 `Expected<MeshData, GeometryError>`。

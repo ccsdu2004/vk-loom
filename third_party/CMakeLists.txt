@@ -10,7 +10,12 @@ add_library(loom::third_party ALIAS loom_third_party)
 # --- glm (vendored, header-only) -------------------------------------------
 add_library(loom_glm INTERFACE)
 add_library(loom::glm ALIAS loom_glm)
-target_include_directories(loom_glm SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+set_target_properties(loom_glm PROPERTIES EXPORT_NAME glm)
+target_include_directories(
+    loom_glm SYSTEM INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
 target_link_libraries(loom_third_party INTERFACE loom_glm)
 
 # --- stb_image (vendored) ---------------------------------------------------

@@ -1,6 +1,6 @@
-#pragma once
+﻿#pragma once
 
-#include <loom_ext/effex/PostProcess.h>
+#include <loom_ext/effex/Effects.h>
 
 #include <loom/LoomImport.h>
 

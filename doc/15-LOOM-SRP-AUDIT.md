@@ -98,5 +98,6 @@
 - `loom/importer` 公开头与实现拆分完成。
 - `Material.cpp` 的 desc 校验拆到 `MaterialValidation.cpp`。
 - `MeshData.cpp` 的 builder 与 factory 拆到 `MeshDataBuilder.h` / `MeshDataFactory.cpp`。
-- 新增合并 sample 的 postfx/model golden 视觉回归。
+- 新增合并 sample 的 postfx/model/pbr/reflection golden 视觉回归。
+- 新增 `LoomTargets` 安装导出与 `tools/install_check` 外部 consumer 验证。
 - `loom` 核心 P0/P1 大文件拆分完成；后续只在出现新职责混杂时再拆。

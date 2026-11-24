@@ -1,6 +1,6 @@
-#include <loom/Loom.h>
+﻿#include <loom/Loom.h>
 #include <loom_ext/geometry/Primitives.h>
-#include <loom_ext/effex/PostProcess.h>
+#include <loom_ext/effex/Effects.h>
 
 #include <CLI/CLI.hpp>
 

@@ -217,6 +217,7 @@ loom-field
 - 辅助库必须是可选的：不构建某个辅助库时，核心和其余库仍能构建；
 - 每个辅助库有自己的 `LOOM_BUILD_<MODULE>` 选项（或等价的 CMake 开关）；
 - 安装/导出时，核心与辅助库使用独立 target，避免“装一个几何库却带出整个世界库”。
+- 已提供 `LoomTargets` / `LoomConfig.cmake` 安装导出；`tools/install_check/run_install_check.py` 会安装到临时前缀并构建最小外部 consumer，验证只依赖公开头与导出 target。
 
 ### R12：测试边界跟随库边界
 

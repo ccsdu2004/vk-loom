@@ -2,7 +2,7 @@
 
 > 状态：Completed
 > 目标：减少重复 sample，同一渲染场景通过命令行/键盘/鼠标切换模式。
-> 结果：sample 目录从 71 个减少到 38 个（不含 `common`）。
+> 结果：sample 目录从 71 个减少到 39 个（不含 `common`），并新增 3D 粒子效果示例。
 
 ## 14.1 原则
 
@@ -67,7 +67,7 @@
 - `cmake/LoomShaders.cmake` 提供 `loom_compile_shader_as()`：共享源文件可编译为目标原有 `.spv` 名称，示例运行时代码无需改动。
 - 跨程序复用 `common/shaders/text.vert` / `text.frag`；程序特有 shader 保留在各自目录。
 - 合并后 `samples` 下已无内容完全相同的重复 shader。
-- 新增 `test/golden/MergedSceneGolden.cpp`：用共享 `SceneGallery` / `ModelScene` 对 postfx 与 model 合并场景做固定视角 golden 比对。
+- 新增 `test/golden/MergedSceneGolden.cpp`：复用 `SceneGallery` / `ModelScene` 及 `pbr_demo` / `reflection_demo` shader，对 postfx、model、pbr、reflection 四个合并场景做固定视角 golden 比对。
 
 ## 14.6 验证
 

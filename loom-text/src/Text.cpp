@@ -296,6 +296,14 @@ const FontMetrics* FontAtlas::metrics(int size) const {
     return it == impl_->metrics.end() ? nullptr : &it->second;
 }
 
+bool FontAtlas::hasSize(int size) const noexcept {
+    return impl_->metrics.find(size) != impl_->metrics.end();
+}
+
+bool FontAtlas::hasGlyph(int size, uint32_t codepoint) const noexcept {
+    return impl_->glyphs.find(glyphKey(size, codepoint)) != impl_->glyphs.end();
+}
+
 const std::vector<std::byte>& FontAtlas::pixels() const noexcept {
     return impl_->pixels;
 }

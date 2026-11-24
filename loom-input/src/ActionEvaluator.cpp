@@ -1,7 +1,4 @@
-#include <loom_ext/input/ActionEvaluator.h>
-
-#include <loom_ext/input/ActionMap.h>
-#include <loom_ext/input/InputSnapshot.h>
+#include <loom_ext/input/Input.h>
 
 namespace loom::input {
 
@@ -15,24 +12,36 @@ ActionState ActionEvaluator::state(std::string_view name,
     if (action == nullptr) {
         return ActionState::Inactive;
     }
+
     bool held = false;
     bool released = false;
     for (const ActionBinding& binding : action->bindings) {
-        const KeyState key =
-            binding.key_binding ? snapshot.keyState(binding.key) : KeyState{};
-        const MouseButtonState mouse =
-            binding.key_binding
-                ? MouseButtonState{}
-                : snapshot.mouseButtonState(binding.button);
-        const bool down = binding.key_binding ? key.down : mouse.down;
-        const bool pressed = binding.key_binding ? key.pressed : mouse.pressed;
-        const bool was_released =
-            binding.key_binding ? key.released : mouse.released;
-        if (pressed) {
+        if (binding.keys.empty() && !binding.button.has_value()) {
+            continue;
+        }
+
+        bool all_down = true;
+        bool any_pressed = false;
+        bool any_released = false;
+        for (Key key : binding.keys) {
+            const KeyState state = snapshot.keyState(key);
+            all_down = all_down && state.down;
+            any_pressed = any_pressed || state.pressed;
+            any_released = any_released || state.released;
+        }
+        if (binding.button.has_value()) {
+            const MouseButtonState state =
+                snapshot.mouseButtonState(*binding.button);
+            all_down = all_down && state.down;
+            any_pressed = any_pressed || state.pressed;
+            any_released = any_released || state.released;
+        }
+
+        if (all_down && any_pressed) {
             return ActionState::Pressed;
         }
-        held = held || down;
-        released = released || was_released;
+        held = held || all_down;
+        released = released || any_released;
     }
     if (held) {
         return ActionState::Held;

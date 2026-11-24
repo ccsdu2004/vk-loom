@@ -9,15 +9,26 @@ Action& ActionMap::addAction(std::string name) {
     return actions_.back();
 }
 
-void ActionMap::bindKey(std::string_view action, Key key) {
+void ActionMap::bindKey(std::string_view action, Key key,
+                        std::span<const Key> modifiers) {
     Action& target = findOrCreate(action);
-    target.bindings.push_back(ActionBinding{true, key, MouseButton::Left});
+    std::vector<Key> keys(modifiers.begin(), modifiers.end());
+    keys.push_back(key);
+    target.bindings.push_back(ActionBinding{std::move(keys), std::nullopt});
 }
 
-void ActionMap::bindMouse(std::string_view action, MouseButton button) {
+void ActionMap::bindKeys(std::string_view action,
+                         std::span<const Key> keys) {
     Action& target = findOrCreate(action);
-    target.bindings.push_back(
-        ActionBinding{false, Key::Unknown, button});
+    target.bindings.push_back(ActionBinding{
+        std::vector<Key>(keys.begin(), keys.end()), std::nullopt});
+}
+
+void ActionMap::bindMouse(std::string_view action, MouseButton button,
+                          std::span<const Key> modifiers) {
+    Action& target = findOrCreate(action);
+    target.bindings.push_back(ActionBinding{
+        std::vector<Key>(modifiers.begin(), modifiers.end()), button});
 }
 
 bool ActionMap::hasAction(std::string_view name) const noexcept {

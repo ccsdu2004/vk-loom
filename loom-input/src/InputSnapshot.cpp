@@ -1,8 +1,21 @@
-#include <loom_ext/input/InputSnapshot.h>
+﻿#include <loom_ext/input/Input.h>
 
 #include <loom/Window.h>
 
+#include <algorithm>
+
 namespace loom::input {
+
+InputSnapshot InputSnapshot::fromStates(std::span<const KeyState> keys,
+                                        const MouseState& mouse) {
+    InputSnapshot snapshot;
+    const std::size_t count = std::min(keys.size(), snapshot.keys_.size());
+    for (std::size_t index = 0; index < count; ++index) {
+        snapshot.keys_[index] = keys[index];
+    }
+    snapshot.mouse_ = mouse;
+    return snapshot;
+}
 
 InputSnapshot InputSnapshot::capture(const Window& window) {
     InputSnapshot snapshot;

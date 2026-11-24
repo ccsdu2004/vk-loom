@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.20)
 
 project(loom VERSION 0.1.0 LANGUAGES C CXX)
 
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -94,3 +97,89 @@ endif()
 if(LOOM_BUILD_TESTS)
     add_subdirectory(test)
 endif()
+
+# --- Install / export -------------------------------------------------------
+install(
+    TARGETS loom
+    EXPORT LoomTargets
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+install(TARGETS loom_glm EXPORT LoomTargets)
+
+if(TARGET loom-geometry)
+    install(
+        TARGETS loom-geometry
+        EXPORT LoomTargets
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    )
+endif()
+if(TARGET loom-importer)
+    install(
+        TARGETS loom-importer
+        EXPORT LoomTargets
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    )
+endif()
+if(TARGET loom-text)
+    install(
+        TARGETS loom-text
+        EXPORT LoomTargets
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    )
+endif()
+
+install(DIRECTORY loom/include/loom DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY loom/include/loom_ext DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY third_party/glm DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+if(LOOM_BUILD_GEOMETRY)
+    install(
+        DIRECTORY loom-geometry/include/loom_ext/geometry
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/loom_ext)
+endif()
+if(LOOM_BUILD_TEXT)
+    install(
+        DIRECTORY loom-text/include/loom_ext/text
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/loom_ext)
+endif()
+install(
+    FILES loom-importer/include/loom/LoomImport.h
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/loom
+)
+install(
+    FILES loom-importer/include/loom/import/Import.h
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/loom/import
+)
+
+configure_package_config_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/cmake/LoomConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/LoomConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Loom
+)
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/LoomConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+install(
+    FILES
+        ${CMAKE_CURRENT_BINARY_DIR}/LoomConfig.cmake
+        ${CMAKE_CURRENT_BINARY_DIR}/LoomConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Loom
+)
+install(
+    EXPORT LoomTargets
+    NAMESPACE loom::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Loom
+)

@@ -107,6 +107,15 @@ TextLayoutResult TextLayout::build(const FontAtlas& atlas,
     return result;
 }
 
+TextMetrics TextLayout::measure(const FontAtlas& atlas,
+                                std::span<const TextLine> lines,
+                                uint32_t width, uint32_t height,
+                                const TextLayoutOptions& options) {
+    const TextLayoutResult result =
+        build(atlas, lines, width, height, options);
+    return TextMetrics{result.max_width, result.total_height};
+}
+
 void TextMeshBuilder::build(const FontAtlas& atlas,
                             const TextLayoutResult& layout, uint32_t width,
                             uint32_t height,

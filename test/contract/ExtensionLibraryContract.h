@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <gtest/gtest.h>
 
@@ -7,6 +7,8 @@
 #include <loom_ext/scene/Scene.h>
 
 #include <glm/gtc/quaternion.hpp>
+
+#include <array>
 
 TEST(ExtensionLibraries, AnimationSamplingAndBlending) {
     loom::anim::Clip clip;
@@ -70,4 +72,40 @@ TEST(ExtensionLibraries, InputActionMapBindsKeysAndMouse) {
     EXPECT_TRUE(actions.hasAction("move.forward"));
     EXPECT_TRUE(actions.hasAction("fire"));
     EXPECT_EQ(actions.actionCount(), 2u);
+}
+
+TEST(ExtensionLibraries, InputActionMapSupportsCombinations) {
+    loom::input::ActionMap actions;
+    const std::array<loom::Key, 1> control = {loom::Key::LeftControl};
+    actions.bindKey("save", loom::Key::S, control);
+
+    std::array<loom::KeyState, loom::input::InputSnapshot::kKeyCount> states{};
+    states[static_cast<size_t>(loom::Key::LeftControl)].down = true;
+    states[static_cast<size_t>(loom::Key::S)].down = true;
+    states[static_cast<size_t>(loom::Key::S)].pressed = true;
+
+    auto snapshot = loom::input::InputSnapshot::fromStates(states);
+    EXPECT_EQ(actions.state("save", snapshot),
+              loom::input::ActionState::Pressed);
+
+    states[static_cast<size_t>(loom::Key::S)].pressed = false;
+    snapshot = loom::input::InputSnapshot::fromStates(states);
+    EXPECT_EQ(actions.state("save", snapshot),
+              loom::input::ActionState::Held);
+
+    states[static_cast<size_t>(loom::Key::S)].down = false;
+    states[static_cast<size_t>(loom::Key::S)].released = true;
+    snapshot = loom::input::InputSnapshot::fromStates(states);
+    EXPECT_EQ(actions.state("save", snapshot),
+              loom::input::ActionState::Released);
+
+    loom::MouseState mouse;
+    mouse.left.down = true;
+    mouse.left.pressed = true;
+    const std::array<loom::Key, 1> shift = {loom::Key::LeftShift};
+    actions.bindMouse("quick_fire", loom::input::MouseButton::Left, shift);
+    states[static_cast<size_t>(loom::Key::LeftShift)].down = true;
+    snapshot = loom::input::InputSnapshot::fromStates(states, mouse);
+    EXPECT_EQ(actions.state("quick_fire", snapshot),
+              loom::input::ActionState::Pressed);
 }

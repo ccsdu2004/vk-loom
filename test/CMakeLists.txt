@@ -192,10 +192,26 @@ if(LOOM_VULKAN_FOUND AND LOOM_BUILD_EFFEX)
     loom_compile_shader_as(
         merged_scene_golden LOOM_MERGED_GOLDEN_MODEL_SHADER_DIR
         ../samples/common/shaders/model_world.vert lit.vert)
+    loom_compile_shaders(
+        merged_scene_golden LOOM_MERGED_GOLDEN_PBR_SHADER_DIR
+        ../samples/pbr_demo/shaders/pbr_direct.frag
+    )
+    loom_compile_shader_as(
+        merged_scene_golden LOOM_MERGED_GOLDEN_PBR_SHADER_DIR
+        ../samples/common/shaders/model_world.vert pbr.vert)
+    loom_compile_shaders(
+        merged_scene_golden LOOM_MERGED_GOLDEN_REFLECTION_SHADER_DIR
+        ../samples/reflection_demo/shaders/planar_scene.frag
+        ../samples/reflection_demo/shaders/planar_ground.vert
+        ../samples/reflection_demo/shaders/planar_ground.frag
+    )
+    loom_compile_shader_as(
+        merged_scene_golden LOOM_MERGED_GOLDEN_REFLECTION_SHADER_DIR
+        ../samples/common/shaders/model_lit.vert planar_scene.vert)
 
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
-        foreach(scene IN ITEMS postfx model)
+        foreach(scene IN ITEMS postfx model pbr reflection)
             add_test(
                 NAME golden_merged_scene_${scene}
                 COMMAND ${Python3_EXECUTABLE}

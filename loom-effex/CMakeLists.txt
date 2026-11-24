@@ -1,4 +1,4 @@
-add_library(loom-effex ${LOOM_LIBRARY_TYPE} src/Effex.cpp)
+﻿add_library(loom-effex ${LOOM_LIBRARY_TYPE} src/Effects.cpp src/Particles.cpp)
 if(LOOM_BUILD_SHARED_LIBS)
     target_compile_definitions(loom-effex PRIVATE LOOM_EFFEX_EXPORTS)
 endif()

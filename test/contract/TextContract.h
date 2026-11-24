@@ -43,9 +43,30 @@ TEST(ExtensionLibraries, TextUsesExportedSymbols) {
     EXPECT_TRUE(atlas.pixels().empty());
     EXPECT_EQ(atlas.glyph(16, 'A'), nullptr);
     EXPECT_EQ(atlas.metrics(16), nullptr);
+    EXPECT_FALSE(atlas.hasSize(16));
+    EXPECT_FALSE(atlas.hasGlyph(16, 'A'));
 
     loom::text::TextRenderer renderer;
     (void)renderer;
+}
+
+TEST(TextContract, AtlasQueriesAndMeasure) {
+    auto options = atlasOptions({20}, "A");
+    options.preload_ascii = false;
+    auto loaded = loadTestAtlas(std::move(options));
+    ASSERT_TRUE(loaded);
+    const loom::text::FontAtlas& atlas = *loaded;
+    EXPECT_TRUE(atlas.hasSize(20));
+    EXPECT_FALSE(atlas.hasSize(21));
+    EXPECT_TRUE(atlas.hasGlyph(20, 'A'));
+    EXPECT_FALSE(atlas.hasGlyph(20, 'Z'));
+
+    const std::vector<loom::text::TextLine> lines = {
+        {"A", loom::text::TextStyle{20, glm::vec4(1.0f)}}};
+    const loom::text::TextMetrics metrics =
+        loom::text::TextLayout::measure(atlas, lines, 200, 100);
+    EXPECT_GT(metrics.width, 0.0f);
+    EXPECT_GT(metrics.height, 0.0f);
 }
 
 TEST(TextContract, MissingFontReturnsError) {

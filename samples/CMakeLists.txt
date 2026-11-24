@@ -461,6 +461,19 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(particle_demo particle_demo/Main.cpp)
+    target_link_libraries(particle_demo PRIVATE loom::loom loom::effex loom::text)
+    loom_compile_shaders(
+        particle_demo LOOM_PARTICLE_DEMO_SHADER_DIR
+        particle_demo/shaders/particle.vert
+        particle_demo/shaders/particle.frag
+    )
+    loom_compile_shaders(
+        particle_demo LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(gpu_particles gpu_particles/Main.cpp)
     target_link_libraries(
         gpu_particles PRIVATE loom::loom loom::text
@@ -649,6 +662,7 @@ if(LOOM_VULKAN_FOUND)
         point_lights
         tiled_light_culling
         gpu_particles
+        particle_demo
         shader_hot_reload
         manipulator_demo
         water
