@@ -151,6 +151,28 @@ TEST(EffexContract, ThreeDimensionalAffectorsChangeMotion) {
     EXPECT_GT(vortex.particles().front().velocity.y, 0.0f);
 }
 
+TEST(EffexContract, ParticleEmitterAppliesSpawnTransform) {
+    loom::effex::particles::ParticleBuilder builder;
+    builder.setBurstCount(1)
+        .addPointPositionInitializer(glm::vec3(1.0f, 0.0f, 0.0f))
+        .addFixedSpeedInitializer(glm::vec3(1.0f, 0.0f, 0.0f))
+        .addFixedLifetimeInitializer(10.0f);
+    auto system = builder.build();
+
+    loom::effex::particles::ParticleEmitter emitter(std::move(system));
+    emitter.setPosition(glm::vec3(0.0f, 2.0f, 0.0f));
+    emitter.emit(1);
+    ASSERT_EQ(emitter.particles().size(), 1u);
+    EXPECT_FLOAT_EQ(emitter.particles().front().position.x, 1.0f);
+    EXPECT_FLOAT_EQ(emitter.particles().front().position.y, 2.0f);
+    EXPECT_FLOAT_EQ(emitter.particles().front().velocity.x, 1.0f);
+
+    emitter.setEnabled(false);
+    emitter.update(1.0f);
+    EXPECT_FLOAT_EQ(emitter.particles().front().position.x, 1.0f);
+    EXPECT_FLOAT_EQ(emitter.particles().front().position.y, 2.0f);
+}
+
 #ifdef LOOM_TEST_HAS_VULKAN
 TEST(EffexContract, ParticleRendererUploadsBillboards) {
     auto renderer =
@@ -214,5 +236,17 @@ TEST(EffexContract, ParticleEffectUpdatesAndRenders) {
     auto stats = effect->render(*renderer, params);
     ASSERT_TRUE(stats);
     EXPECT_EQ(stats->vertex_count, 12u);
+
+    loom::effex::particles::ParticleEffectRegistry registry;
+    registry.add("sparks", std::move(*effect));
+    EXPECT_EQ(registry.size(), 1u);
+    EXPECT_NE(registry.find("sparks"), nullptr);
+    registry.update(0.1f);
+    auto registered_stats = registry.render(*renderer, params);
+    ASSERT_TRUE(registered_stats);
+    EXPECT_EQ(registered_stats->particle_count, 2u);
+    EXPECT_EQ(registered_stats->vertex_count, 12u);
+    EXPECT_TRUE(registry.remove("sparks"));
+    EXPECT_TRUE(registry.empty());
 }
 #endif  // LOOM_TEST_HAS_VULKAN

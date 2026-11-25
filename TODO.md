@@ -10,7 +10,7 @@
 ## 规划中
 
 - [x] 将核心与扩展库源码统一收拢到 `loom/`：`loom/loom`、`loom/loom-<module>`；同步 CMake/install/test/sample include 路径。
-- [ ] 重构 `loom-effex`，明确“粒子 + 效果”两个层面并提升 API 抽象层级。
+- [x] 重构 `loom-effex`，明确“粒子 + 效果”两个层面并提升 API 抽象层级。
   - [x] 移除 `loom_ext/effex/PostProcess.h`；公开头改为 `Effex.h`（聚合）、`Effects.h`（效果）、`Particles.h`（粒子）。
   - [x] 效果层：新增 `FullscreenEffect`，封装 fullscreen mesh + material + texture/uniform 绑定 + draw；低层 `fullscreenQuad` / sampler 暂时保留。
   - [x] 粒子层：按 uwe 分层新增 `Particle`、`ParticleInitializer`、`ParticleAffector`、`ParticleSystem`、`ParticleBuilder`，使用 `glm` 3D 数据和 CPU update。
@@ -23,7 +23,7 @@
     - [x] 3D 渲染增强：ViewPlane / Spherical / Cylindrical billboard。
     - [x] 粒子纹理（binding 3，默认 1x1 白色）与 soft particle（binding 4 depth + soft 参数）。
     - [x] GPU 粒子后端：`GpuParticleRenderer` + `gpu_particles` sample 迁移。
-  - [ ] 粒子层继续补齐 `ParticleEmitter` / `ParticleEffectRegistry` 等作者层封装。
+  - [x] 作者层：新增 `ParticleEmitter`（spawn transform + enable/update）与 `ParticleEffectRegistry`（命名 effect 管理/update/render/draw）。
   - [x] 将 `shader_hot_reload` 迁移到 `FullscreenEffect`。
   - [x] 将 `deferred_lighting` 迁移到 `FullscreenEffect`；补充 depth_test/depth_write 描述。
   - [x] 将 `postfx_gallery` 迁移到 `FullscreenEffect`，移除 sample 内 fullscreen mesh/material 直连；低层 helper 仅保留为高级入口。

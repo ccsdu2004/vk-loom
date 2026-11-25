@@ -7,10 +7,13 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace loom {
@@ -63,6 +66,12 @@ public:
     void update(float delta_seconds);
     void clear();
 
+    // Transform applied to particles after their initializers run. Useful for
+    // placing one ParticleSystem at a scene transform without rewriting its
+    // initializers.
+    void setSpawnTransform(const glm::mat4& transform);
+    const glm::mat4& spawnTransform() const noexcept;
+
     bool finished() const noexcept;
     const std::vector<Particle>& particles() const noexcept {
         return particles_;
@@ -77,6 +86,7 @@ private:
     std::vector<std::shared_ptr<ParticleInitializer>> initializers_;
     std::vector<std::shared_ptr<ParticleAffector>> affectors_;
     std::vector<Particle> particles_;
+    glm::mat4 spawn_transform_{1.0f};
 };
 
 enum class ParticleSortMode {
@@ -210,6 +220,74 @@ public:
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
+};
+
+// Scene-level emitter facade: owns a ParticleSystem and applies a spawn
+// transform before simulation/emission.
+class LOOM_EFFEX_API ParticleEmitter {
+public:
+    ParticleEmitter();
+    explicit ParticleEmitter(ParticleSystem system);
+
+    void setSystem(ParticleSystem system);
+    void setTransform(const glm::mat4& transform);
+    void setPosition(const glm::vec3& position);
+    void setEnabled(bool enabled) noexcept;
+    bool enabled() const noexcept;
+
+    void emit(uint32_t count);
+    void update(float delta_seconds);
+
+    bool finished() const noexcept;
+    ParticleSystem& system() noexcept;
+    const ParticleSystem& system() const noexcept;
+    const std::vector<Particle>& particles() const noexcept;
+
+private:
+    ParticleSystem system_;
+    glm::mat4 transform_{1.0f};
+    bool enabled_ = true;
+};
+
+// Named collection of ParticleEffects for update/render/draw orchestration.
+class LOOM_EFFEX_API ParticleEffectRegistry {
+public:
+    ParticleEffectRegistry();
+    ~ParticleEffectRegistry();
+    ParticleEffectRegistry(ParticleEffectRegistry&&) noexcept;
+    ParticleEffectRegistry& operator=(ParticleEffectRegistry&&) noexcept;
+    ParticleEffectRegistry(const ParticleEffectRegistry&) = delete;
+    ParticleEffectRegistry& operator=(const ParticleEffectRegistry&) = delete;
+
+    ParticleEffect& add(std::string name, ParticleEffect effect);
+    ParticleEffect* find(std::string_view name) noexcept;
+    const ParticleEffect* find(std::string_view name) const noexcept;
+    bool remove(std::string_view name);
+    void clear();
+    std::size_t size() const noexcept;
+    bool empty() const noexcept;
+
+    void update(float delta_seconds);
+    loom::Expected<ParticleRenderStats, loom::Error> render(
+        loom::Renderer& renderer, const ParticleRenderParams& params);
+    void draw(loom::CommandBuffer& command_buffer) const;
+
+    template <typename Fn>
+    void forEach(Fn&& fn) {
+        for (auto& [name, effect] : effects_) {
+            fn(name, effect);
+        }
+    }
+
+    template <typename Fn>
+    void forEach(Fn&& fn) const {
+        for (const auto& [name, effect] : effects_) {
+            fn(name, effect);
+        }
+    }
+
+private:
+    std::unordered_map<std::string, ParticleEffect> effects_;
 };
 
 struct GpuParticleRendererOptions {

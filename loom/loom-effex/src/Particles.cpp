@@ -129,6 +129,10 @@ void ParticleSystem::emitOnce(uint32_t count) {
         for (const auto& initializer : initializers_) {
             initializer->initialize(particle);
         }
+        const glm::mat3 basis(spawn_transform_);
+        particle.position =
+            basis * particle.position + glm::vec3(spawn_transform_[3]);
+        particle.velocity = basis * particle.velocity;
         particle.start_color = particle.color;
         particle.start_scale = particle.scale;
         particle.active = true;
@@ -172,6 +176,14 @@ void ParticleSystem::clear() {
     particles_.clear();
     emission_accumulator_ = 0.0f;
     elapsed_ = 0.0f;
+}
+
+void ParticleSystem::setSpawnTransform(const glm::mat4& transform) {
+    spawn_transform_ = transform;
+}
+
+const glm::mat4& ParticleSystem::spawnTransform() const noexcept {
+    return spawn_transform_;
 }
 
 bool ParticleSystem::finished() const noexcept {
@@ -980,6 +992,124 @@ ParticleSystem& ParticleEffect::system() noexcept {
 
 const ParticleSystem& ParticleEffect::system() const noexcept {
     return impl_->system;
+}
+
+ParticleEmitter::ParticleEmitter() = default;
+
+ParticleEmitter::ParticleEmitter(ParticleSystem system)
+    : system_(std::move(system)) {
+    system_.setSpawnTransform(transform_);
+}
+
+void ParticleEmitter::setSystem(ParticleSystem system) {
+    system_ = std::move(system);
+    system_.setSpawnTransform(transform_);
+}
+
+void ParticleEmitter::setTransform(const glm::mat4& transform) {
+    transform_ = transform;
+    system_.setSpawnTransform(transform_);
+}
+
+void ParticleEmitter::setPosition(const glm::vec3& position) {
+    glm::mat4 transform = transform_;
+    transform[3] = glm::vec4(position, 1.0f);
+    setTransform(transform);
+}
+
+void ParticleEmitter::setEnabled(bool enabled) noexcept {
+    enabled_ = enabled;
+}
+
+bool ParticleEmitter::enabled() const noexcept { return enabled_; }
+
+void ParticleEmitter::emit(uint32_t count) {
+    if (enabled_) {
+        system_.emitOnce(count);
+    }
+}
+
+void ParticleEmitter::update(float delta_seconds) {
+    if (enabled_) {
+        system_.update(delta_seconds);
+    }
+}
+
+bool ParticleEmitter::finished() const noexcept { return system_.finished(); }
+
+ParticleSystem& ParticleEmitter::system() noexcept { return system_; }
+
+const ParticleSystem& ParticleEmitter::system() const noexcept {
+    return system_;
+}
+
+const std::vector<Particle>& ParticleEmitter::particles() const noexcept {
+    return system_.particles();
+}
+
+ParticleEffectRegistry::ParticleEffectRegistry() = default;
+ParticleEffectRegistry::~ParticleEffectRegistry() = default;
+ParticleEffectRegistry::ParticleEffectRegistry(
+    ParticleEffectRegistry&&) noexcept = default;
+ParticleEffectRegistry& ParticleEffectRegistry::operator=(
+    ParticleEffectRegistry&&) noexcept = default;
+
+ParticleEffect& ParticleEffectRegistry::add(std::string name,
+                                            ParticleEffect effect) {
+    auto it = effects_.insert_or_assign(std::move(name),
+                                        std::move(effect)).first;
+    return it->second;
+}
+
+ParticleEffect* ParticleEffectRegistry::find(std::string_view name) noexcept {
+    const auto it = effects_.find(std::string(name));
+    return it == effects_.end() ? nullptr : &it->second;
+}
+
+const ParticleEffect* ParticleEffectRegistry::find(
+    std::string_view name) const noexcept {
+    const auto it = effects_.find(std::string(name));
+    return it == effects_.end() ? nullptr : &it->second;
+}
+
+bool ParticleEffectRegistry::remove(std::string_view name) {
+    return effects_.erase(std::string(name)) > 0;
+}
+
+void ParticleEffectRegistry::clear() { effects_.clear(); }
+
+std::size_t ParticleEffectRegistry::size() const noexcept {
+    return effects_.size();
+}
+
+bool ParticleEffectRegistry::empty() const noexcept { return effects_.empty(); }
+
+void ParticleEffectRegistry::update(float delta_seconds) {
+    for (auto& [name, effect] : effects_) {
+        effect.update(delta_seconds);
+    }
+}
+
+Expected<ParticleRenderStats, Error> ParticleEffectRegistry::render(
+    loom::Renderer& renderer, const ParticleRenderParams& params) {
+    ParticleRenderStats total;
+    for (auto& [name, effect] : effects_) {
+        auto stats = effect.render(renderer, params);
+        if (!stats) {
+            return stats.error();
+        }
+        total.particle_count += stats->particle_count;
+        total.vertex_count += stats->vertex_count;
+        total.dropped_particles += stats->dropped_particles;
+    }
+    return total;
+}
+
+void ParticleEffectRegistry::draw(
+    loom::CommandBuffer& command_buffer) const {
+    for (const auto& [name, effect] : effects_) {
+        effect.draw(command_buffer);
+    }
 }
 
 struct GpuParticleRenderer::Impl {
