@@ -129,7 +129,7 @@
 | 模块 | 单一职责判断 | 主要问题 | 建议 |
 | --- | --- | --- | --- |
 | `loom-effex` | 较好 | `fullscreenQuad`/`createFullscreenMesh` 与 sampler 预设是两组小能力，但同属后处理基础 | 保持；扩展后再拆头 |
-| `loom-animation` | 较好 | 采样/混合是纯函数，职责清楚；但缺少目标索引越界、采样器为空等错误契约 | 增加 `validate`/`Expected` 或明确前置条件 |
+| `loom-animation` | 较好 | 已改为 `AnimationClip` / `AnimationPose` / `AnimationSampler` / `AnimationPlayer` 类接口，职责清楚；错误契约由 `validate` + `Expected` 提供 | 后续补 importer adapter、状态机/混合树，并让 sample 复用该库 |
 | `loom-input` | 偏差 | `ActionMap` 同时是绑定注册表、运行时查询器和 `Window` 适配器；`addAction` 返回可被后续插入失效的引用；导出类把 `std::vector` 放在头文件里 | 拆为 `ActionMap`（绑定）与 `ActionEvaluator`（状态求值）；返回 ID/指针需文档化稳定性；考虑 pimpl |
 | `loom-scene` | 偏宽 | `Scene` 同时做实体生命周期、层级、组件存储、变换传播、可见性过滤、`RenderItem` 提取 | 保留 `Scene` 作为存储门面，把变换传播与提取做成独立系统/自由函数；`setParent` 增加环检测 |
 | `loom-text` | 偏宽 | `FontAtlas::load` 同时做 FreeType 初始化、字体打开、图集分配、字形栅格化、预加载；`TextRenderer` 同时做布局、顶点生成、GPU 上传、绘制 | 拆出纯 CPU 的 `TextLayout`/`GlyphAtlasBuilder` 与 GPU 侧的 `TextRenderer`；`load` 需要可重复调用和失败清理 |
@@ -406,7 +406,7 @@
 4. `world`：按能力拆 `Terrain.h`；`World` 保持组合门面，不继续加职责。
 5. `manipulator`：在功能扩展前拆 `HitTester` 与 `DragController`。
 6. `import`：拆 `Gltf.h`；核心错误码与导入错误域分离。
-7. `anim`：补采样器空数据/目标索引越界的错误契约。
+7. `anim`：已改为类接口并补 `validate` / `Expected`；后续补 importer adapter 与 sample 复用。
 
 ### 7.6 验收建议
 

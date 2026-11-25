@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <gtest/gtest.h>
 
@@ -11,27 +11,59 @@
 #include <array>
 
 TEST(ExtensionLibraries, AnimationSamplingAndBlending) {
-    loom::anim::Clip clip;
-    clip.name = "move";
-    clip.duration = 1.0f;
-    loom::anim::Sampler sampler;
-    sampler.target = 0;
-    sampler.path = loom::anim::Path::Translation;
-    sampler.times = {0.0f, 1.0f};
-    sampler.values = {glm::vec4(0.0f), glm::vec4(10.0f, 0.0f, 0.0f, 0.0f)};
-    clip.samplers.push_back(sampler);
+    loom::anim::AnimationClip clip(
+        "move", 1.0f,
+        {loom::anim::AnimationSampler(
+            0, loom::anim::AnimationPath::Translation,
+            loom::anim::AnimationInterpolation::Linear, {0.0f, 1.0f},
+            {glm::vec4(0.0f), glm::vec4(10.0f, 0.0f, 0.0f, 0.0f)})});
+    ASSERT_TRUE(clip.validate());
 
-    loom::anim::Pose pose;
-    pose.translations.resize(1);
-    pose.rotations.resize(1, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
-    pose.scales.resize(1, glm::vec3(1.0f));
-    loom::anim::apply(clip, 0.5f, pose);
-    EXPECT_FLOAT_EQ(pose.translations[0].x, 5.0f);
+    loom::anim::AnimationPose pose(1);
+    ASSERT_TRUE(clip.apply(0.5f, pose));
+    EXPECT_FLOAT_EQ(pose.translation(0).x, 5.0f);
 
-    loom::anim::Pose other = pose;
-    other.translations[0] = glm::vec3(0.0f);
-    const loom::anim::Pose blended = loom::anim::blend(pose, other, 0.5f);
-    EXPECT_FLOAT_EQ(blended.translations[0].x, 2.5f);
+    loom::anim::AnimationPose other = pose;
+    other.translation(0) = glm::vec3(0.0f);
+    auto blended = loom::anim::AnimationPose::blend(pose, other, 0.5f);
+    ASSERT_TRUE(blended);
+    EXPECT_FLOAT_EQ(blended->translation(0).x, 2.5f);
+
+    loom::anim::AnimationPlayer player(clip);
+    player.play();
+    ASSERT_TRUE(player.update(0.25f));
+    EXPECT_FLOAT_EQ(player.pose().translation(0).x, 2.5f);
+    ASSERT_TRUE(player.update(1.0f));
+    EXPECT_FLOAT_EQ(player.pose().translation(0).x, 2.5f);
+}
+
+TEST(ExtensionLibraries, AnimationValidationRejectsBadInput) {
+    loom::anim::AnimationSampler mismatch(
+        0, loom::anim::AnimationPath::Translation,
+        loom::anim::AnimationInterpolation::Linear, {0.0f, 1.0f},
+        {glm::vec4(0.0f)});
+    auto mismatch_result = mismatch.validate();
+    ASSERT_FALSE(mismatch_result);
+    EXPECT_EQ(mismatch_result.error().code,
+              loom::anim::AnimationErrorCode::DataSizeMismatch);
+
+    loom::anim::AnimationClip out_of_range(
+        "bad", 1.0f,
+        {loom::anim::AnimationSampler(
+            4, loom::anim::AnimationPath::Translation,
+            loom::anim::AnimationInterpolation::Linear, {0.0f, 1.0f},
+            {glm::vec4(0.0f), glm::vec4(1.0f)})});
+    loom::anim::AnimationPose pose(1);
+    auto apply_result = out_of_range.apply(0.5f, pose);
+    ASSERT_FALSE(apply_result);
+    EXPECT_EQ(apply_result.error().code,
+              loom::anim::AnimationErrorCode::InvalidTarget);
+
+    auto blend_result = loom::anim::AnimationPose::blend(
+        loom::anim::AnimationPose(1), loom::anim::AnimationPose(2), 0.5f);
+    ASSERT_FALSE(blend_result);
+    EXPECT_EQ(blend_result.error().code,
+              loom::anim::AnimationErrorCode::PoseSizeMismatch);
 }
 
 TEST(ExtensionLibraries, SceneHierarchyAndRelativeExtraction) {

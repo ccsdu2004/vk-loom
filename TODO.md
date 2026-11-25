@@ -10,6 +10,8 @@
 ## 规划中
 
 - [x] 将核心与扩展库源码统一收拢到 `loom/`：`loom/loom`、`loom/loom-<module>`；同步 CMake/install/test/sample include 路径。
+- [x] 重构 `loom-animation` 为类接口：`AnimationSampler` / `AnimationPose` / `AnimationClip` / `AnimationPlayer`，补 `Expected` 错误契约与越界校验。
+- [ ] 为 `loom-animation` 增加 importer adapter，并让 `skinned_demo` 复用库内采样/混合。
 - [x] 重构 `loom-effex`，明确“粒子 + 效果”两个层面并提升 API 抽象层级。
   - [x] 移除 `loom_ext/effex/PostProcess.h`；公开头改为 `Effex.h`（聚合）、`Effects.h`（效果）、`Particles.h`（粒子）。
   - [x] 效果层：新增 `FullscreenEffect`，封装 fullscreen mesh + material + texture/uniform 绑定 + draw；低层 `fullscreenQuad` / sampler 暂时保留。
