@@ -6,7 +6,7 @@
 
 namespace loom::manipulator {
 
-class LOOM_MANIPULATOR_API DraggerCallback {
+class DraggerCallback {
 public:
     virtual ~DraggerCallback() = default;
     virtual bool receive(const MotionCommand& command) = 0;
@@ -15,7 +15,7 @@ public:
 // Applies cumulative drag commands to a scene transform. The start transform is
 // captured on MotionStage::Start, so each Move command is evaluated from the
 // same base pose.
-class LOOM_MANIPULATOR_API TransformTargetCallback final
+class TransformTargetCallback final
     : public DraggerCallback {
 public:
     explicit TransformTargetCallback(scene::Transform* target = nullptr);

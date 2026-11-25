@@ -15,7 +15,7 @@ namespace loom::manipulator {
 
 // OSG-style dragger: hit-tests handles, runs a start/move/finish interaction,
 // and dispatches constrained commands to callbacks.
-class LOOM_MANIPULATOR_API Dragger {
+class Dragger {
 public:
     Dragger() = default;
     virtual ~Dragger() = default;
@@ -35,10 +35,10 @@ public:
     bool handle(const PointerInfo& pointer,
                 const scene::Transform& transform);
 
-    void addConstraint(std::shared_ptr<Constraint> constraint);
-    void clearConstraints();
-    void addCallback(std::shared_ptr<DraggerCallback> callback);
-    void clearCallbacks();
+    virtual void addConstraint(std::shared_ptr<Constraint> constraint);
+    virtual void clearConstraints();
+    virtual void addCallback(std::shared_ptr<DraggerCallback> callback);
+    virtual void clearCallbacks();
 
 protected:
     bool dispatch(MotionCommand& command);
@@ -48,13 +48,18 @@ protected:
 };
 
 // Composes several draggers and routes the interaction to the first hit child.
-class LOOM_MANIPULATOR_API CompositeDragger final : public Dragger {
+class CompositeDragger final : public Dragger {
 public:
     std::string_view name() const noexcept override;
 
     void addDragger(std::unique_ptr<Dragger> dragger);
     void clearDraggers();
     std::size_t draggerCount() const noexcept;
+
+    void addConstraint(std::shared_ptr<Constraint> constraint) override;
+    void clearConstraints() override;
+    void addCallback(std::shared_ptr<DraggerCallback> callback) override;
+    void clearCallbacks() override;
 
     Hit hitTest(const PointerInfo& pointer,
                 const scene::Transform& transform) const override;

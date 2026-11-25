@@ -11,7 +11,7 @@ namespace loom::manipulator {
 // Manipulator::setMode().
 class LOOM_MANIPULATOR_API ManipulatorMode {
 public:
-    virtual ~ManipulatorMode() = default;
+    virtual ~ManipulatorMode();
 
     virtual Kind kind() const noexcept = 0;
 

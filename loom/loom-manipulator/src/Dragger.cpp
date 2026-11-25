@@ -123,6 +123,12 @@ std::string_view CompositeDragger::name() const noexcept {
 
 void CompositeDragger::addDragger(std::unique_ptr<Dragger> dragger) {
     if (dragger) {
+        for (const auto& constraint : constraints_) {
+            dragger->addConstraint(constraint);
+        }
+        for (const auto& callback : callbacks_) {
+            dragger->addCallback(callback);
+        }
         draggers_.push_back(std::move(dragger));
     }
 }
@@ -134,6 +140,36 @@ void CompositeDragger::clearDraggers() {
 
 std::size_t CompositeDragger::draggerCount() const noexcept {
     return draggers_.size();
+}
+
+void CompositeDragger::addConstraint(
+    std::shared_ptr<Constraint> constraint) {
+    Dragger::addConstraint(constraint);
+    for (const auto& dragger : draggers_) {
+        dragger->addConstraint(constraint);
+    }
+}
+
+void CompositeDragger::clearConstraints() {
+    Dragger::clearConstraints();
+    for (const auto& dragger : draggers_) {
+        dragger->clearConstraints();
+    }
+}
+
+void CompositeDragger::addCallback(
+    std::shared_ptr<DraggerCallback> callback) {
+    Dragger::addCallback(callback);
+    for (const auto& dragger : draggers_) {
+        dragger->addCallback(callback);
+    }
+}
+
+void CompositeDragger::clearCallbacks() {
+    Dragger::clearCallbacks();
+    for (const auto& dragger : draggers_) {
+        dragger->clearCallbacks();
+    }
 }
 
 Hit CompositeDragger::hitTest(const PointerInfo& pointer,

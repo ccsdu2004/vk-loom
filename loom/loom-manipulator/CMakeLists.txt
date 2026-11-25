@@ -3,7 +3,8 @@ add_library(loom-manipulator ${LOOM_LIBRARY_TYPE}
     src/HitTester.cpp
     src/DragController.cpp
     src/FlyController.cpp
-    src/Dragger.cpp)
+    src/Dragger.cpp
+    src/Draggers.cpp)
 if(LOOM_BUILD_SHARED_LIBS)
     target_compile_definitions(loom-manipulator PRIVATE LOOM_MANIPULATOR_EXPORTS)
 endif()

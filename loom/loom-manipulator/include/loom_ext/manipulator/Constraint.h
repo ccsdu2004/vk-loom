@@ -14,7 +14,7 @@ namespace loom::manipulator {
 
 // Constraints inspect and modify a motion command before callbacks receive it.
 // Derived constraints may implement only the command types they understand.
-class LOOM_MANIPULATOR_API Constraint {
+class Constraint {
 public:
     virtual ~Constraint() = default;
 
@@ -27,7 +27,7 @@ public:
 };
 
 // Locks selected translation/rotation/scale axes.
-class LOOM_MANIPULATOR_API DofConstraint : public Constraint {
+class DofConstraint : public Constraint {
 public:
     explicit DofConstraint(DofMask mask = Dof::All) : mask_(mask) {}
 

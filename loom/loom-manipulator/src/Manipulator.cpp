@@ -246,6 +246,8 @@ Ray rayFromScreen(const Camera& camera, glm::dvec2 screen,
     return Ray{near_world, glm::normalize(far_world - near_world)};
 }
 
+ManipulatorMode::~ManipulatorMode() = default;
+
 Manipulator::Manipulator()
     : mode_(std::make_unique<DragMode>(Kind::Translate)) {}
 

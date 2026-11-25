@@ -31,6 +31,7 @@ struct PointerInfo {
     glm::dvec3     camera_right{1.0, 0.0, 0.0};
     glm::dvec3     camera_up{0.0, 1.0, 0.0};
     glm::dvec3     camera_forward{0.0, 0.0, -1.0};
+    double         handle_size = 1.0;
     PointerStage   stage = PointerStage::Move;
     PointerButton  button = PointerButton::None;
     uint32_t       modifiers = 0;

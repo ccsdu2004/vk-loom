@@ -5,6 +5,7 @@
 #include <loom_ext/manipulator/Constraint.h>
 #include <loom_ext/manipulator/Dragger.h>
 #include <loom_ext/manipulator/DraggerCallback.h>
+#include <loom_ext/manipulator/Draggers.h>
 #include <loom_ext/manipulator/FlyController.h>
 #include <loom_ext/manipulator/Manipulator.h>
 #include <loom_ext/manipulator/ManipulatorMode.h>
@@ -12,6 +13,75 @@
 #include <loom_ext/manipulator/PointerInfo.h>
 
 #include <memory>
+
+TEST(ExtensionLibraries, ManipulatorBuiltinDraggersEmitCommands) {
+    using namespace loom::manipulator;
+    PointerInfo pointer;
+    pointer.handle_size = 2.0;
+    pointer.stage = PointerStage::Start;
+    pointer.ray = Ray{glm::dvec3(0.0, 0.0, 5.0),
+                      glm::dvec3(0.0, 0.0, -1.0)};
+    PointerInfo moved = pointer;
+    moved.ray.origin = glm::dvec3(1.0, 0.0, 5.0);
+
+    loom::scene::Transform target;
+    TransformTargetCallback callback(&target);
+
+    TranslateAxisDragger translate(glm::dvec3(1.0, 0.0, 0.0));
+    translate.addCallback(std::make_shared<TransformTargetCallback>(&target));
+    ASSERT_TRUE(translate.begin(pointer, target));
+    moved.stage = PointerStage::Move;
+    ASSERT_TRUE(translate.update(moved));
+    EXPECT_NEAR(target.translation.x, 1.0, 1e-6);
+    translate.end();
+
+    loom::scene::Transform plane_target;
+    TranslatePlaneDragger plane(glm::dvec3(0.0, 0.0, 1.0));
+    plane.addCallback(
+        std::make_shared<TransformTargetCallback>(&plane_target));
+    ASSERT_TRUE(plane.begin(pointer, plane_target));
+    ASSERT_TRUE(plane.update(moved));
+    EXPECT_NEAR(plane_target.translation.x, 1.0, 1e-6);
+    plane.end();
+
+    loom::scene::Transform rotate_target;
+    PointerInfo rotate_start = pointer;
+    rotate_start.handle_size = 1.0;
+    rotate_start.ray.origin = glm::dvec3(0.8, 0.0, 5.0);
+    PointerInfo rotate_move = rotate_start;
+    rotate_move.ray.origin = glm::dvec3(0.0, 0.8, 5.0);
+    rotate_move.stage = PointerStage::Move;
+    RotateRingDragger rotate(glm::dvec3(0.0, 0.0, 1.0));
+    rotate.addCallback(
+        std::make_shared<TransformTargetCallback>(&rotate_target));
+    ASSERT_TRUE(rotate.begin(rotate_start, rotate_target));
+    ASSERT_TRUE(rotate.update(rotate_move));
+    const glm::dvec3 rotated =
+        rotate_target.rotation * glm::dvec3(1.0, 0.0, 0.0);
+    EXPECT_NEAR(rotated.y, 1.0, 1e-6);
+    rotate.end();
+
+    loom::scene::Transform scale_target;
+    PointerInfo scale_move = pointer;
+    scale_move.ray.origin = glm::dvec3(1.0, 0.0, 5.0);
+    scale_move.stage = PointerStage::Move;
+    ScaleAxisDragger scale(glm::dvec3(1.0, 0.0, 0.0));
+    scale.addCallback(
+        std::make_shared<TransformTargetCallback>(&scale_target));
+    ASSERT_TRUE(scale.begin(pointer, scale_target));
+    ASSERT_TRUE(scale.update(scale_move));
+    EXPECT_NEAR(scale_target.scale.x, 1.5, 1e-6);
+    scale.end();
+
+    loom::scene::Transform free_target;
+    FreeTranslateDragger free_move;
+    free_move.addCallback(
+        std::make_shared<TransformTargetCallback>(&free_target));
+    ASSERT_TRUE(free_move.begin(pointer, free_target));
+    ASSERT_TRUE(free_move.update(moved));
+    EXPECT_NEAR(free_target.translation.x, 1.0, 1e-6);
+    free_move.end();
+}
 
 TEST(ExtensionLibraries, ManipulatorCommandsConstraintsAndCallbacks) {
     using namespace loom::manipulator;

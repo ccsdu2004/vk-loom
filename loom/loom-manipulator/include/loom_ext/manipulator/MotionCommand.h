@@ -20,7 +20,7 @@ enum class MotionStage : uint8_t {
 // Base class for commands emitted by a Dragger. Commands are cumulative from
 // the start of a drag; the callback restores the start transform before
 // applying the latest command.
-class LOOM_MANIPULATOR_API MotionCommand {
+class MotionCommand {
 public:
     virtual ~MotionCommand() = default;
 
@@ -32,7 +32,7 @@ public:
     virtual std::unique_ptr<MotionCommand> inverse() const = 0;
 };
 
-class LOOM_MANIPULATOR_API Translate1DCommand : public MotionCommand {
+class Translate1DCommand : public MotionCommand {
 public:
     glm::dvec3 origin{0.0};
     glm::dvec3 axis{1.0, 0.0, 0.0};
@@ -48,7 +48,7 @@ public:
     }
 };
 
-class LOOM_MANIPULATOR_API Translate2DCommand : public MotionCommand {
+class Translate2DCommand : public MotionCommand {
 public:
     glm::dvec3 origin{0.0};
     glm::dvec3 normal{0.0, 0.0, 1.0};
@@ -64,7 +64,7 @@ public:
     }
 };
 
-class LOOM_MANIPULATOR_API Translate3DCommand : public MotionCommand {
+class Translate3DCommand : public MotionCommand {
 public:
     glm::dvec3 translation{0.0};
 
@@ -78,7 +78,7 @@ public:
     }
 };
 
-class LOOM_MANIPULATOR_API Rotate3DCommand : public MotionCommand {
+class Rotate3DCommand : public MotionCommand {
 public:
     glm::dquat rotation{1.0, 0.0, 0.0, 0.0};
 
@@ -92,7 +92,7 @@ public:
     }
 };
 
-class LOOM_MANIPULATOR_API Scale1DCommand : public MotionCommand {
+class Scale1DCommand : public MotionCommand {
 public:
     glm::dvec3 axis{1.0, 0.0, 0.0};
     glm::dvec3 center{0.0};
@@ -118,7 +118,7 @@ public:
     }
 };
 
-class LOOM_MANIPULATOR_API ScaleUniformCommand : public MotionCommand {
+class ScaleUniformCommand : public MotionCommand {
 public:
     double     scale = 1.0;
     glm::dvec3 center{0.0};
