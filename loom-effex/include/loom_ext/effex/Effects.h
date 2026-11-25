@@ -35,6 +35,8 @@ struct FullscreenEffectDesc {
     std::vector<UniformBufferDesc> uniform_buffers;
     std::vector<ImageViewDesc> image_views;
     bool requires_depth = false;
+    bool depth_test = false;
+    bool depth_write = false;
     BlendMode blend_mode = BlendMode::Opaque;
     CullMode cull_mode = CullMode::None;
 };
@@ -61,6 +63,9 @@ public:
     }
 
     void draw(CommandBuffer& command_buffer) const;
+    explicit operator bool() const noexcept {
+        return static_cast<bool>(mesh_) && static_cast<bool>(material_);
+    }
 
 private:
     MeshOwner mesh_;

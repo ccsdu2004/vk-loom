@@ -9,12 +9,6 @@
 
 namespace loom::samples {
 
-using loom::effex::createFullscreenMesh;
-using loom::effex::fullscreenQuad;
-using loom::effex::linearClampSampler;
-using loom::effex::linearRepeatSampler;
-using loom::effex::nearestClampSampler;
-
 inline Expected<TextureOwner, Error> loadTexture(
     Renderer& renderer, const std::string& path) {
     auto image = importTexture(path);

@@ -21,6 +21,12 @@ TEST(ExtensionLibraries, EffexFullscreenQuadAndSamplers) {
     const loom::SamplerDesc sampler = loom::effex::linearClampSampler();
     EXPECT_EQ(sampler.address_u, loom::AddressMode::ClampToEdge);
     EXPECT_EQ(sampler.min_filter, loom::FilterMode::Linear);
+
+    const loom::effex::FullscreenEffectDesc desc;
+    EXPECT_FALSE(desc.requires_depth);
+    EXPECT_FALSE(desc.depth_test);
+    EXPECT_FALSE(desc.depth_write);
+    EXPECT_EQ(desc.cull_mode, loom::CullMode::None);
 }
 
 TEST(ExtensionLibraries, EffexParticleSystemEmitsAndUpdates) {

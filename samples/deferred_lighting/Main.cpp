@@ -1,4 +1,4 @@
-﻿#include <loom/Loom.h>
+#include <loom/Loom.h>
 #include <loom_ext/geometry/Primitives.h>
 #include <loom_ext/effex/Effects.h>
 
@@ -151,34 +151,28 @@ int main(int argc, char** argv) {
     sampler.address_u = loom::AddressMode::ClampToEdge;
     sampler.address_v = loom::AddressMode::ClampToEdge;
 
-    auto quad_result = renderer.createMesh(loom::effex::fullscreenQuad());
-    if (!quad_result) {
-        std::fprintf(stderr, "fullscreen quad creation failed\n");
-        return 1;
-    }
-    auto quad = std::move(*quad_result);
-
-    auto lighting_result = renderer.createMaterial(loom::MaterialDesc{
-        .vertex_shader =
-            std::string(LOOM_DEFERRED_SHADER_DIR) + "/lighting.vert.spv",
-        .fragment_shader =
-            std::string(LOOM_DEFERRED_SHADER_DIR) + "/lighting.frag.spv",
-        .uniform_buffers = {
-            {3, static_cast<uint32_t>(sizeof(glm::vec4))},
-            {4, static_cast<uint32_t>(sizeof(glm::vec4))},
-            {5, static_cast<uint32_t>(sizeof(glm::vec4))}},
-        .image_views = {
-            {0, 1, sampler}, {1, 1, sampler}, {2, 1, sampler}},
-        .depth_test = false,
-        .depth_write = false,
-        .cull_mode = loom::CullMode::None,
-    });
+    loom::effex::FullscreenEffectDesc lighting_desc;
+    lighting_desc.vertex_shader =
+        std::string(LOOM_DEFERRED_SHADER_DIR) + "/lighting.vert.spv";
+    lighting_desc.fragment_shader =
+        std::string(LOOM_DEFERRED_SHADER_DIR) + "/lighting.frag.spv";
+    lighting_desc.uniform_buffers = {
+        {3, static_cast<uint32_t>(sizeof(glm::vec4))},
+        {4, static_cast<uint32_t>(sizeof(glm::vec4))},
+        {5, static_cast<uint32_t>(sizeof(glm::vec4))}};
+    lighting_desc.image_views = {
+        {0, 1, sampler}, {1, 1, sampler}, {2, 1, sampler}};
+    lighting_desc.depth_test = false;
+    lighting_desc.depth_write = false;
+    lighting_desc.cull_mode = loom::CullMode::None;
+    auto lighting_result = loom::effex::FullscreenEffect::create(
+        renderer, std::move(lighting_desc));
     if (!lighting_result) {
-        std::fprintf(stderr, "lighting material creation failed: %s\n",
+        std::fprintf(stderr, "lighting effect creation failed: %s\n",
                      lighting_result.error().message.c_str());
         return 1;
     }
-    auto lighting_material = std::move(*lighting_result);
+    auto lighting_effect = std::move(*lighting_result);
 
     loom::Camera camera;
     camera.setPerspective(
@@ -236,19 +230,13 @@ int main(int argc, char** argv) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                const loom::Mesh* mesh = quad.get();
-                command_buffer.bindVertexBuffer(0, mesh->vertexBuffer());
-                command_buffer.bindIndexBuffer(mesh->indexBuffer());
-                command_buffer.bindMaterial(lighting_material.view(),
-                                            mesh->vertexLayout());
-                command_buffer.drawIndexed(
-                    static_cast<uint32_t>(mesh->indexCount()));
+                lighting_effect.draw(command_buffer);
             });
     });
 
-    (void)lighting_material.get()->setTexture(0, albedo);
-    (void)lighting_material.get()->setTexture(1, normal);
-    (void)lighting_material.get()->setTexture(2, position);
+    (void)lighting_effect.setTexture(0, albedo);
+    (void)lighting_effect.setTexture(1, normal);
+    (void)lighting_effect.setTexture(2, position);
 
     loom::samples::SampleHud hud;
     std::string hud_error;
@@ -293,23 +281,17 @@ int main(int argc, char** argv) {
 
             const glm::vec3 camera_position = camera.position();
             const glm::vec4 camera_uniform(camera_position, 0.0f);
-            const std::span<const glm::vec4> camera_span(&camera_uniform, 1);
-            (void)lighting_material.get()->setUniform(
-                3, std::as_bytes(camera_span));
+            (void)lighting_effect.setUniform(3, camera_uniform);
 
             const glm::vec3 light_position(
                 std::sin(time * 0.8f) * 3.2f,
                 1.4f + 0.7f * std::sin(time * 1.3f),
                 std::cos(time * 0.8f) * 3.2f);
             const glm::vec4 light_uniform(light_position, 5.5f);
-            const std::span<const glm::vec4> light_span(&light_uniform, 1);
-            (void)lighting_material.get()->setUniform(
-                4, std::as_bytes(light_span));
+            (void)lighting_effect.setUniform(4, light_uniform);
 
             const glm::vec4 light_color(1.0f, 0.62f, 0.32f, 2.6f);
-            const std::span<const glm::vec4> color_span(&light_color, 1);
-            (void)lighting_material.get()->setUniform(
-                5, std::as_bytes(color_span));
+            (void)lighting_effect.setUniform(5, light_color);
 
             return hud.update(renderer, context, window.width(),
                               window.height(), hud_error);

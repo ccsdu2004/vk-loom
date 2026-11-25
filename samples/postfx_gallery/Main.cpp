@@ -15,7 +15,6 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
-#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -135,27 +134,26 @@ std::string shader(const char* name) {
 }
 
 template <typename T>
-void setUniform(loom::MaterialOwner& material, uint32_t binding,
+void setUniform(loom::effex::FullscreenEffect& effect, uint32_t binding,
                 const T& value) {
-    if (!material) {
+    if (!effect) {
         return;
     }
-    const std::span<const T> data(&value, 1);
-    (void)material.get()->setUniform(binding, std::as_bytes(data));
+    (void)effect.setUniform(binding, value);
 }
 
-bool bindTexture(loom::MaterialOwner& material, uint32_t binding,
+bool bindTexture(loom::effex::FullscreenEffect& effect, uint32_t binding,
                  loom::TextureHandle texture) {
-    if (!material) {
+    if (!effect) {
         return false;
     }
-    auto result = material.get()->setTexture(binding, texture);
+    auto result = effect.setTexture(binding, texture);
     if (!result) {
         std::fprintf(stderr,
                      "warning: texture binding %u failed: %s; disabling "
                      "that effect\n",
                      binding, result.error().message.c_str());
-        material = loom::MaterialOwner{};
+        effect = loom::effex::FullscreenEffect{};
         return false;
     }
     return true;
@@ -214,8 +212,8 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    loom::SamplerDesc color_sampler = loom::samples::linearClampSampler();
-    loom::SamplerDesc depth_sampler = loom::samples::nearestClampSampler();
+    loom::SamplerDesc color_sampler = loom::effex::linearClampSampler();
+    loom::SamplerDesc depth_sampler = loom::effex::nearestClampSampler();
 
     loom::samples::SceneGallery scene(
         renderer, [](const char* name) { return shader(name); });
@@ -223,78 +221,74 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const auto create_fullscreen_material =
+    const auto create_fullscreen_effect =
         [&](const char* label, const char* fragment,
             std::vector<loom::UniformBufferDesc> uniforms,
             std::vector<loom::ImageViewDesc> images) {
-            auto material = renderer.createMaterial(loom::MaterialDesc{
-                .vertex_shader = shader("fullscreen.vert.spv"),
-                .fragment_shader = shader(fragment),
-                .uniform_buffers = std::move(uniforms),
-                .image_views = std::move(images),
-                .cull_mode = loom::CullMode::None,
-            });
-            if (!material) {
+            loom::effex::FullscreenEffectDesc desc;
+            desc.vertex_shader = shader("fullscreen.vert.spv");
+            desc.fragment_shader = shader(fragment);
+            desc.uniform_buffers = std::move(uniforms);
+            desc.image_views = std::move(images);
+            desc.cull_mode = loom::CullMode::None;
+            auto effect =
+                loom::effex::FullscreenEffect::create(renderer,
+                                                       std::move(desc));
+            if (!effect) {
                 std::fprintf(stderr,
-                             "warning: %s material unavailable: %s\n",
-                             label, material.error().message.c_str());
-                return loom::MaterialOwner{};
+                             "warning: %s effect unavailable: %s\n",
+                             label, effect.error().message.c_str());
+                return loom::effex::FullscreenEffect{};
             }
-            return std::move(*material);
+            return std::move(*effect);
         };
 
-    loom::MaterialOwner copy_material = create_fullscreen_material(
+    loom::effex::FullscreenEffect copy_material = create_fullscreen_effect(
         "copy", "copy.frag.spv", {}, {{0, 1, color_sampler}});
-    loom::MaterialOwner fxaa_material = create_fullscreen_material(
+    loom::effex::FullscreenEffect fxaa_material = create_fullscreen_effect(
         "fxaa", "fxaa.frag.spv", {}, {{0, 1, color_sampler}});
-    loom::MaterialOwner msaa_material = create_fullscreen_material(
+    loom::effex::FullscreenEffect msaa_material = create_fullscreen_effect(
         "msaa", "resolve.frag.spv", {}, {{0, 1, color_sampler}});
-    loom::MaterialOwner ssao_material = create_fullscreen_material(
+    loom::effex::FullscreenEffect ssao_material = create_fullscreen_effect(
         "ssao", "ssao.frag.spv",
         {{1, static_cast<uint32_t>(sizeof(glm::mat4))},
          {2, static_cast<uint32_t>(sizeof(glm::mat4))},
          {3, static_cast<uint32_t>(sizeof(glm::vec4))}},
         {{0, 1, depth_sampler}});
-    loom::MaterialOwner ssao_composite_material = create_fullscreen_material(
-        "ssao composite", "ssao_composite.frag.spv", {},
-        {{0, 1, color_sampler}, {7, 1, color_sampler}});
-    loom::MaterialOwner dof_material = create_fullscreen_material(
+    loom::effex::FullscreenEffect ssao_composite_material =
+        create_fullscreen_effect(
+            "ssao composite", "ssao_composite.frag.spv", {},
+            {{0, 1, color_sampler}, {7, 1, color_sampler}});
+    loom::effex::FullscreenEffect dof_material = create_fullscreen_effect(
         "dof", "dof.frag.spv",
         {{1, static_cast<uint32_t>(sizeof(glm::vec4))}},
         {{0, 1, color_sampler}, {7, 1, depth_sampler}});
-    loom::MaterialOwner fog_material = create_fullscreen_material(
+    loom::effex::FullscreenEffect fog_material = create_fullscreen_effect(
         "fog", "fog.frag.spv",
         {{1, static_cast<uint32_t>(sizeof(glm::mat4))},
          {2, static_cast<uint32_t>(sizeof(glm::vec4))},
          {3, static_cast<uint32_t>(sizeof(glm::vec4))}},
         {{0, 1, color_sampler}, {7, 1, depth_sampler}});
-    loom::MaterialOwner godrays_material = create_fullscreen_material(
-        "godrays", "rays.frag.spv",
-        {{1, static_cast<uint32_t>(sizeof(glm::vec4))}},
-        {{0, 1, color_sampler}, {7, 1, depth_sampler}});
-    loom::MaterialOwner bright_material = create_fullscreen_material(
+    loom::effex::FullscreenEffect godrays_material =
+        create_fullscreen_effect(
+            "godrays", "rays.frag.spv",
+            {{1, static_cast<uint32_t>(sizeof(glm::vec4))}},
+            {{0, 1, color_sampler}, {7, 1, depth_sampler}});
+    loom::effex::FullscreenEffect bright_material = create_fullscreen_effect(
         "bloom bright", "bright.frag.spv", {},
         {{0, 1, color_sampler}});
-    loom::MaterialOwner blur_h_material = create_fullscreen_material(
+    loom::effex::FullscreenEffect blur_h_material = create_fullscreen_effect(
         "bloom blur h", "blur.frag.spv",
         {{1, static_cast<uint32_t>(sizeof(glm::vec2))}},
         {{0, 1, color_sampler}});
-    loom::MaterialOwner blur_v_material = create_fullscreen_material(
+    loom::effex::FullscreenEffect blur_v_material = create_fullscreen_effect(
         "bloom blur v", "blur.frag.spv",
         {{1, static_cast<uint32_t>(sizeof(glm::vec2))}},
         {{0, 1, color_sampler}});
-    loom::MaterialOwner bloom_composite_material = create_fullscreen_material(
-        "bloom composite", "bloom_composite.frag.spv", {},
-        {{0, 1, color_sampler}, {7, 1, color_sampler}});
-
-    auto fullscreen_result =
-        loom::samples::createFullscreenMesh(renderer);
-    if (!fullscreen_result) {
-        std::fprintf(stderr, "createMesh (fullscreen) failed: %s\n",
-                     fullscreen_result.error().message.c_str());
-        return 1;
-    }
-    auto fullscreen_mesh = std::move(*fullscreen_result);
+    loom::effex::FullscreenEffect bloom_composite_material =
+        create_fullscreen_effect(
+            "bloom composite", "bloom_composite.frag.spv", {},
+            {{0, 1, color_sampler}, {7, 1, color_sampler}});
 
     loom::samples::SampleHud hud;
     std::string hud_error;
@@ -307,16 +301,6 @@ int main(int argc, char** argv) {
                      hud_error.c_str());
         return 1;
     }
-
-    const auto draw_fullscreen = [&](loom::CommandBuffer& command_buffer,
-                                      loom::MaterialHandle material) {
-        const loom::Mesh& mesh = *fullscreen_mesh.get();
-        command_buffer.bindVertexBuffer(0, mesh.vertexBuffer());
-        command_buffer.bindIndexBuffer(mesh.indexBuffer());
-        command_buffer.bindMaterial(material, mesh.vertexLayout());
-        command_buffer.drawIndexed(
-            static_cast<uint32_t>(mesh.indexCount()));
-    };
 
     const uint32_t render_width = window.width();
     const uint32_t render_height = window.height();
@@ -366,8 +350,7 @@ int main(int argc, char** argv) {
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
                 if (effect == Effect::Ssao && ssao_material) {
-                    draw_fullscreen(command_buffer,
-                                    ssao_material.view());
+                    ssao_material.draw(command_buffer);
                 }
             });
     });
@@ -381,8 +364,7 @@ int main(int argc, char** argv) {
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
                 if (effect == Effect::Bloom && bright_material) {
-                    draw_fullscreen(command_buffer,
-                                    bright_material.view());
+                    bright_material.draw(command_buffer);
                 }
             });
     });
@@ -396,8 +378,7 @@ int main(int argc, char** argv) {
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
                 if (effect == Effect::Bloom && blur_h_material) {
-                    draw_fullscreen(command_buffer,
-                                    blur_h_material.view());
+                    blur_h_material.draw(command_buffer);
                 }
             });
     });
@@ -411,8 +392,7 @@ int main(int argc, char** argv) {
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
                 if (effect == Effect::Bloom && blur_v_material) {
-                    draw_fullscreen(command_buffer,
-                                    blur_v_material.view());
+                    blur_v_material.draw(command_buffer);
                 }
             });
     });
@@ -427,37 +407,37 @@ int main(int argc, char** argv) {
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
                 const auto draw_if_available =
-                    [&](loom::MaterialHandle material) {
-                        if (material) {
-                            draw_fullscreen(command_buffer, material);
+                    [&](const loom::effex::FullscreenEffect& effect) {
+                        if (effect) {
+                            effect.draw(command_buffer);
                         }
                     };
                 switch (effect) {
                     case Effect::Copy:
-                        draw_if_available(copy_material.view());
+                        draw_if_available(copy_material);
                         break;
                     case Effect::Fxaa:
-                        draw_if_available(fxaa_material.view());
+                        draw_if_available(fxaa_material);
                         break;
                     case Effect::Msaa:
-                        draw_if_available(msaa_material.view());
+                        draw_if_available(msaa_material);
                         break;
                     case Effect::Ssao:
                         draw_if_available(
-                            ssao_composite_material.view());
+                            ssao_composite_material);
                         break;
                     case Effect::Dof:
-                        draw_if_available(dof_material.view());
+                        draw_if_available(dof_material);
                         break;
                     case Effect::Fog:
-                        draw_if_available(fog_material.view());
+                        draw_if_available(fog_material);
                         break;
                     case Effect::GodRays:
-                        draw_if_available(godrays_material.view());
+                        draw_if_available(godrays_material);
                         break;
                     case Effect::Bloom:
                         draw_if_available(
-                            bloom_composite_material.view());
+                            bloom_composite_material);
                         break;
                 }
                 hud.draw(command_buffer);

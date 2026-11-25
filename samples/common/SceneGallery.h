@@ -308,7 +308,7 @@ private:
 
     Renderer& renderer_;
     ShaderResolver shader_;
-    SamplerDesc scene_sampler_ = linearRepeatSampler();
+    SamplerDesc scene_sampler_ = loom::effex::linearRepeatSampler();
     Camera camera_;
     MeshOwner ground_mesh_;
     MeshOwner cube_mesh_;

@@ -69,6 +69,8 @@ Expected<FullscreenEffect, Error> FullscreenEffect::create(
         .uniform_buffers = std::move(desc.uniform_buffers),
         .image_views = std::move(desc.image_views),
         .requires_depth = desc.requires_depth,
+        .depth_test = desc.depth_test,
+        .depth_write = desc.depth_write,
         .blend_mode = desc.blend_mode,
         .cull_mode = desc.cull_mode,
     });
