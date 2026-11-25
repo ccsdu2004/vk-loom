@@ -134,7 +134,7 @@
 | `loom-scene` | 偏宽 | `Scene` 同时做实体生命周期、层级、组件存储、变换传播、可见性过滤、`RenderItem` 提取 | 保留 `Scene` 作为存储门面，把变换传播与提取做成独立系统/自由函数；`setParent` 增加环检测 |
 | `loom-text` | 偏宽 | `FontAtlas::load` 同时做 FreeType 初始化、字体打开、图集分配、字形栅格化、预加载；`TextRenderer` 同时做布局、顶点生成、GPU 上传、绘制 | 拆出纯 CPU 的 `TextLayout`/`GlyphAtlasBuilder` 与 GPU 侧的 `TextRenderer`；`load` 需要可重复调用和失败清理 |
 | `loom-world` | 偏宽 | `Terrain.h` 同时包含高度场、地形分块、立方球、patch mesh 四组能力；`World` 同时持有高度场和场景并转发提取 | 按 `HeightField`、`TerrainMesh`、`CubeSphere` 拆头；`World` 作为组合门面可以保留，但不要继续加职责 |
-| `loom-manipulator` | 偏宽 | `Manipulator` 同时做命中测试、拖拽状态机、增量计算；`rayFromScreen`/`applyDelta` 是自由函数 | 先保留首个切片；后续可拆 `HitTester` 与 `DragController` |
+| `loom-manipulator` | 较好 | `Manipulator` 已委托 `ManipulatorMode`；内置 free/linear 模式、`DofMask`、`FlyController` 与自定义模式接口分离了状态机与具体行为 | 后续补更多约束模式、模式注册表与 gizmo 绘制 |
 | `loom-importer` | 偏差 | `Gltf.h` 同时提供简单网格导入、材质场景导入、节点场景图导入，且两套场景数据重复字段 | 按 `GltfMesh` / `GltfScene` / `GltfSceneGraph` 拆头，或共享一个 `GltfAsset` 组合结构 |
 
 ------
