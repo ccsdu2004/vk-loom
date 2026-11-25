@@ -22,13 +22,13 @@
     - 3D affector：向量重力、3D 点吸引/斥力、任意轴涡流、3D 湍流、drag、平面/地面碰撞。
     - [x] 3D 渲染增强：ViewPlane / Spherical / Cylindrical billboard。
     - [x] 粒子纹理（binding 3，默认 1x1 白色）与 soft particle（binding 4 depth + soft 参数）。
-    - [ ] 可选 GPU 粒子后端。
-  - [ ] 粒子层继续补齐 `ParticleEmitter` / `ParticleEffectRegistry`、GPU 后端与 `gpu_particles` sample 迁移。
+    - [x] GPU 粒子后端：`GpuParticleRenderer` + `gpu_particles` sample 迁移。
+  - [ ] 粒子层继续补齐 `ParticleEmitter` / `ParticleEffectRegistry` 等作者层封装。
   - [x] 将 `shader_hot_reload` 迁移到 `FullscreenEffect`。
   - [x] 将 `deferred_lighting` 迁移到 `FullscreenEffect`；补充 depth_test/depth_write 描述。
   - [x] 将 `postfx_gallery` 迁移到 `FullscreenEffect`，移除 sample 内 fullscreen mesh/material 直连；低层 helper 仅保留为高级入口。
   - [x] 更新 `EffexContract`，覆盖 3D emitter/affector 与 `ParticleRenderer`。
-  - [ ] 更新安装/导出规则，并验证 Debug/Release core/samples、golden、install_check 与 `doc_check`。
+  - [x] 更新安装/导出规则，并验证 Debug/Release core/samples、golden、install_check 与 `doc_check`。
 
 - [x] 增加安装/导出规则与最小外部消费者验证。
   - 安装 `LoomTargets` + `LoomConfig.cmake`，安装核心/几何/导入/文本公开头与 glm。
