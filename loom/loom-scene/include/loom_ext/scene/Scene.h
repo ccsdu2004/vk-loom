@@ -1,5 +1,6 @@
 #pragma once
 
+#include <loom/Error.h>
 #include <loom/RenderItem.h>
 
 #include <loom_ext/Export.h>
@@ -10,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace loom::scene {
@@ -17,6 +19,17 @@ namespace loom::scene {
 using Entity = uint32_t;
 inline constexpr Entity kInvalidEntity =
     std::numeric_limits<Entity>::max();
+
+enum class SceneErrorCode : uint8_t {
+    InvalidEntity,
+    InvalidParent,
+    ParentCycle,
+};
+
+struct SceneError {
+    SceneErrorCode code;
+    std::string    message;
+};
 
 struct Transform {
     glm::dvec3 translation{0.0};
@@ -51,6 +64,12 @@ struct MeshRenderer {
     uint64_t       sort_key = 0;
 };
 
+struct RenderItemFilter {
+    bool     include_hidden = false;
+    bool     use_layer_mask = false;
+    uint32_t layer_mask = 0xffffffffu;
+};
+
 class Scene;
 
 // Stateless systems operating on a Scene. Kept separate from Scene so callers
@@ -63,7 +82,8 @@ public:
 class LOOM_SCENE_API RenderItemSystem {
 public:
     static void extract(const Scene& scene, std::vector<RenderItem>& out,
-                        const glm::dvec3& origin);
+                        const glm::dvec3& origin,
+                        const RenderItemFilter& filter = {});
 };
 
 class LOOM_SCENE_API Scene {
@@ -75,23 +95,34 @@ public:
     Scene(const Scene&) = delete;
     Scene& operator=(const Scene&) = delete;
 
-    Entity create();
+    Entity create(Entity parent = kInvalidEntity);
+    Entity createChild(Entity parent);
     void destroy(Entity entity);
     bool alive(Entity entity) const noexcept;
 
-    void setParent(Entity entity, Entity parent);
+    loom::Expected<void, SceneError> setParent(Entity entity, Entity parent);
     Entity parent(Entity entity) const noexcept;
+    std::vector<Entity> children(Entity entity) const;
+    std::size_t childCount(Entity entity) const;
 
     void setTransform(Entity entity, const Transform& transform);
     const Transform* transform(Entity entity) const noexcept;
+    Transform* transform(Entity entity) noexcept;
 
     void setMeshRenderer(Entity entity, const MeshRenderer& renderer);
+    const MeshRenderer* meshRenderer(Entity entity) const noexcept;
+    MeshRenderer* meshRenderer(Entity entity) noexcept;
+    void removeMeshRenderer(Entity entity);
+
     void setVisible(Entity entity, bool visible);
+    bool visible(Entity entity) const noexcept;
+    bool effectiveVisible(Entity entity) const noexcept;
 
     void updateWorldTransforms();
     const glm::dmat4* world(Entity entity) const noexcept;
     void extractRenderItems(std::vector<RenderItem>& out,
-                            const glm::dvec3& origin) const;
+                            const glm::dvec3& origin,
+                            const RenderItemFilter& filter = {}) const;
 
 private:
     struct Impl;

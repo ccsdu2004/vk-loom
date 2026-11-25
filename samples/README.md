@@ -64,6 +64,7 @@ cylinder / cone / torus 基础几何；所有 `make*` 返回
 | `morph_target` | 3 个 morph target delta 按动态权重混合 | target storage buffer、权重 uniform、纹理 | 变形目标作为数据 |
 | `multiview` | 3 个 viewport 同时显示同一物体不同视角 | `viewport_count`、`setViewports` / `setScissors`、`gl_ViewportIndex` | 多视口是 pipeline/viewport 状态 |
 | `geometry_gallery` | 统一接口创建 quad / cube / circle / sphere / cylinder / cone | `PrimitiveSpec` / `makePrimitive`、`Expected` | 几何种类是数据 |
+| `scene_demo` | 层级太阳系 + 行星/卫星/环 + 隐藏子树 + layer 过滤 | `Scene::createChild`、`setParent`、`effectiveVisible`、`RenderItemFilter`、`OrbitCameraManipulator` | 父子变换、可见性继承与渲染过滤分离 |
 | `headless_offscreen` | 无窗口 headless renderer + 离屏纹理读回 | `Renderer::createHeadless`、`readTexture` | 测试渲染不需要窗口 / swapchain |
 | `async_transfer` | 独立 transfer queue 异步上传 buffer + 纹理 | `uploadBufferAsync` / `uploadTextureAsync`、`waitAsyncUpload` | 上传与渲染解耦 |
 | `async_compute` | compute pass 提交到独立 compute queue | `PassBuilder::setComputeQueue`、跨队列 semaphore | graph 只声明依赖，队列与同步由 Renderer 负责 |

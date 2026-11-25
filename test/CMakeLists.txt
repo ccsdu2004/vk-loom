@@ -122,6 +122,12 @@ if(LOOM_BUILD_TEXT)
     gtest_discover_tests(text_contract PROPERTIES LABELS "cpu")
 endif()
 
+if(LOOM_BUILD_SCENE)
+    add_executable(scene_contract contract/SceneContract.cpp)
+    target_link_libraries(scene_contract PRIVATE loom::scene loom::gtest)
+    gtest_discover_tests(scene_contract PROPERTIES LABELS "cpu")
+endif()
+
 if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
     add_executable(ui_contract contract/UiContract.cpp)
     target_link_libraries(ui_contract PRIVATE loom::ui loom::gtest)

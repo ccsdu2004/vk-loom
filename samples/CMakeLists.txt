@@ -581,6 +581,22 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(scene_demo scene_demo/Main.cpp)
+    target_link_libraries(
+        scene_demo PRIVATE
+        loom::loom loom::geometry loom::scene loom::manipulator loom::input loom::text
+    )
+    loom_compile_shaders(
+        scene_demo LOOM_SCENE_DEMO_SHADER_DIR
+        scene_demo/shaders/scene.vert
+        scene_demo/shaders/scene.frag
+    )
+    loom_compile_shaders(
+        scene_demo LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(geometry_gallery geometry_gallery/Main.cpp)
     target_link_libraries(
         geometry_gallery PRIVATE loom::loom loom::importer loom::text
@@ -670,6 +686,7 @@ if(LOOM_VULKAN_FOUND)
         water
         morph_target
         multiview
+        scene_demo
         geometry_gallery
         headless_offscreen
         async_transfer
