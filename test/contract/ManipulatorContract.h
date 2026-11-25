@@ -9,10 +9,27 @@
 #include <loom_ext/manipulator/DraggerRegistry.h>
 #include <loom_ext/manipulator/Draggers.h>
 #include <loom_ext/manipulator/FlyController.h>
+#include <loom_ext/manipulator/GizmoGeometry.h>
 #include <loom_ext/manipulator/MotionCommand.h>
 #include <loom_ext/manipulator/PointerInfo.h>
 
 #include <memory>
+
+TEST(ExtensionLibraries, ManipulatorGizmoGeometry) {
+    using namespace loom::manipulator;
+    const GizmoGeometry translate = makeTranslateGizmo(2.0);
+    EXPECT_EQ(translate.lines.size(), 6u);
+    const GizmoGeometry rotate = makeRotateGizmo(1.0, glm::dvec3(0.0), 32);
+    EXPECT_EQ(rotate.lines.size(), 96u);
+    for (const GizmoLine& line : rotate.lines) {
+        EXPECT_NEAR(glm::length(glm::dvec3(line.start)), 1.0, 1e-5);
+        EXPECT_NEAR(glm::length(glm::dvec3(line.end)), 1.0, 1e-5);
+    }
+    const GizmoGeometry scale = makeScaleGizmo(1.0);
+    EXPECT_GT(scale.lines.size(), translate.lines.size());
+    const GizmoGeometry uniform = makeUniformScaleGizmo(1.0);
+    EXPECT_EQ(uniform.lines.size(), 12u);
+}
 
 TEST(ExtensionLibraries, ManipulatorConstraintsAndRegistry) {
     using namespace loom::manipulator;
