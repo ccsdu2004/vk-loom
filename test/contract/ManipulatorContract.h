@@ -2,11 +2,87 @@
 
 #include <gtest/gtest.h>
 
+#include <loom_ext/manipulator/Constraint.h>
+#include <loom_ext/manipulator/Dragger.h>
+#include <loom_ext/manipulator/DraggerCallback.h>
 #include <loom_ext/manipulator/FlyController.h>
 #include <loom_ext/manipulator/Manipulator.h>
 #include <loom_ext/manipulator/ManipulatorMode.h>
+#include <loom_ext/manipulator/MotionCommand.h>
+#include <loom_ext/manipulator/PointerInfo.h>
 
 #include <memory>
+
+TEST(ExtensionLibraries, ManipulatorCommandsConstraintsAndCallbacks) {
+    using namespace loom::manipulator;
+    loom::scene::Transform target;
+    TransformTargetCallback callback(&target);
+
+    Translate3DCommand start;
+    start.stage = MotionStage::Start;
+    ASSERT_TRUE(callback.receive(start));
+
+    Translate3DCommand move;
+    move.translation = glm::dvec3(1.0, 2.0, 3.0);
+    ASSERT_TRUE(callback.receive(move));
+    EXPECT_NEAR(target.translation.x, 1.0, 1e-6);
+    EXPECT_NEAR(target.translation.y, 2.0, 1e-6);
+    EXPECT_NEAR(target.translation.z, 3.0, 1e-6);
+
+    DofConstraint constraint(Dof::TranslationX | Dof::TranslationZ);
+    ASSERT_TRUE(constraint.constrain(move));
+    EXPECT_NEAR(move.translation.x, 1.0, 1e-6);
+    EXPECT_NEAR(move.translation.y, 0.0, 1e-6);
+    EXPECT_NEAR(move.translation.z, 3.0, 1e-6);
+
+    Rotate3DCommand rotate;
+    rotate.rotation = glm::angleAxis(1.0, glm::dvec3(0.0, 1.0, 0.0));
+    DofConstraint rotation_lock(Dof::All & ~Dof::RotationY);
+    ASSERT_TRUE(rotation_lock.constrain(rotate));
+    EXPECT_NEAR(rotate.rotation.w, 1.0, 1e-6);
+}
+
+TEST(ExtensionLibraries, ManipulatorCompositeDraggerRoutesToChild) {
+    using namespace loom::manipulator;
+    class ChildDragger final : public Dragger {
+    public:
+        std::string_view name() const noexcept override { return "child"; }
+        Hit hitTest(const PointerInfo&, const loom::scene::Transform&) const override {
+            Hit hit;
+            hit.handle = Handle::X;
+            return hit;
+        }
+        bool begin(const PointerInfo&, const loom::scene::Transform&) override {
+            return true;
+        }
+        bool update(const PointerInfo&) override {
+            Translate3DCommand command;
+            command.stage = MotionStage::Move;
+            command.translation = glm::dvec3(1.0, 0.0, 0.0);
+            return dispatch(command);
+        }
+        void end() noexcept override {}
+    };
+
+    CompositeDragger composite;
+    auto child = std::make_unique<ChildDragger>();
+    auto* child_ptr = child.get();
+    loom::scene::Transform target;
+    child->addCallback(
+        std::make_shared<TransformTargetCallback>(&target));
+    composite.addDragger(std::move(child));
+
+    PointerInfo pointer;
+    pointer.stage = PointerStage::Start;
+    ASSERT_TRUE(composite.begin(pointer, target));
+    pointer.stage = PointerStage::Move;
+    ASSERT_TRUE(composite.update(pointer));
+    EXPECT_NEAR(target.translation.x, 1.0, 1e-6);
+    pointer.stage = PointerStage::Finish;
+    composite.handle(pointer, target);
+    EXPECT_NEAR(target.translation.x, 1.0, 1e-6);
+    (void)child_ptr;
+}
 
 TEST(ExtensionLibraries, ManipulatorTranslateAndScale) {
     loom::manipulator::Manipulator manipulator;

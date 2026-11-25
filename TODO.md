@@ -13,7 +13,8 @@
 - [x] 重构 `loom-animation` 为类接口：`AnimationSampler` / `AnimationPose` / `AnimationClip` / `AnimationPlayer`，补 `Expected` 错误契约与越界校验。
 - [x] 为 `loom-animation` 增加 importer adapter，并让 `skinned_demo` 复用库内采样/混合。
 - [x] 扩展 `loom-manipulator`：free/linear 模式、`DofMask` 自由度锁定、`FlyController`、可扩展 `ManipulatorMode` 接口。
-- [ ] 为 `loom-manipulator` 增加更多约束模式、模式注册表与 gizmo 绘制。
+- [x] 增加 OSG 风格对象操纵器内核：`PointerInfo`、`MotionCommand`、`Constraint`、`TransformTargetCallback`、`Dragger`、`CompositeDragger`。
+- [ ] 实现 OSG 风格内置 dragger（轴/平面/环/缩放/自由/线性）、camera manipulator（orbit/fly/first-person）并迁移 sample。
 - [x] 重构 `loom-effex`，明确“粒子 + 效果”两个层面并提升 API 抽象层级。
   - [x] 移除 `loom_ext/effex/PostProcess.h`；公开头改为 `Effex.h`（聚合）、`Effects.h`（效果）、`Particles.h`（粒子）。
   - [x] 效果层：新增 `FullscreenEffect`，封装 fullscreen mesh + material + texture/uniform 绑定 + draw；低层 `fullscreenQuad` / sampler 暂时保留。
