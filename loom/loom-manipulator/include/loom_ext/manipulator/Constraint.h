@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <utility>
 
 namespace loom::manipulator {
 
@@ -134,5 +136,98 @@ inline bool DofConstraint::constrain(ScaleUniformCommand& command) const {
     }
     return false;
 }
+
+class GridConstraint : public Constraint {
+public:
+    GridConstraint(glm::dvec3 origin, glm::dvec3 spacing)
+        : origin_(origin), spacing_(spacing) {}
+
+    bool constrain(Translate1DCommand& command) const override {
+        command.translation = snap(command.translation);
+        return true;
+    }
+    bool constrain(Translate2DCommand& command) const override {
+        command.translation = snap(command.translation);
+        return true;
+    }
+    bool constrain(Translate3DCommand& command) const override {
+        command.translation = snap(command.translation);
+        return true;
+    }
+
+private:
+    glm::dvec3 snap(glm::dvec3 value) const {
+        for (int axis = 0; axis < 3; ++axis) {
+            if (spacing_[axis] > 0.0) {
+                value[axis] =
+                    origin_[axis] +
+                    std::round((value[axis] - origin_[axis]) / spacing_[axis]) *
+                        spacing_[axis];
+            }
+        }
+        return value;
+    }
+
+    glm::dvec3 origin_;
+    glm::dvec3 spacing_;
+};
+
+class PlaneConstraint : public Constraint {
+public:
+    explicit PlaneConstraint(glm::dvec3 normal)
+        : normal_(glm::normalize(normal)) {}
+
+    bool constrain(Translate1DCommand& command) const override {
+        return project(command.translation);
+    }
+    bool constrain(Translate2DCommand& command) const override {
+        return project(command.translation);
+    }
+    bool constrain(Translate3DCommand& command) const override {
+        return project(command.translation);
+    }
+
+private:
+    bool project(glm::dvec3& translation) const {
+        const glm::dvec3 projected =
+            translation - normal_ * glm::dot(translation, normal_);
+        if (projected == translation) {
+            return false;
+        }
+        translation = projected;
+        return true;
+    }
+
+    glm::dvec3 normal_;
+};
+
+class SurfaceConstraint : public Constraint {
+public:
+    using Projector = std::function<glm::dvec3(const glm::dvec3&)>;
+
+    explicit SurfaceConstraint(Projector projector)
+        : projector_(std::move(projector)) {}
+
+    bool constrain(Translate1DCommand& command) const override {
+        return project(command.translation);
+    }
+    bool constrain(Translate2DCommand& command) const override {
+        return project(command.translation);
+    }
+    bool constrain(Translate3DCommand& command) const override {
+        return project(command.translation);
+    }
+
+private:
+    bool project(glm::dvec3& translation) const {
+        if (!projector_) {
+            return false;
+        }
+        translation = projector_(translation);
+        return true;
+    }
+
+    Projector projector_;
+};
 
 }  // namespace loom::manipulator

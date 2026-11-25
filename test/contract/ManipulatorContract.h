@@ -6,6 +6,7 @@
 #include <loom_ext/manipulator/Constraint.h>
 #include <loom_ext/manipulator/Dragger.h>
 #include <loom_ext/manipulator/DraggerCallback.h>
+#include <loom_ext/manipulator/DraggerRegistry.h>
 #include <loom_ext/manipulator/Draggers.h>
 #include <loom_ext/manipulator/FlyController.h>
 #include <loom_ext/manipulator/Manipulator.h>
@@ -14,6 +15,38 @@
 #include <loom_ext/manipulator/PointerInfo.h>
 
 #include <memory>
+
+TEST(ExtensionLibraries, ManipulatorConstraintsAndRegistry) {
+    using namespace loom::manipulator;
+    Translate3DCommand command;
+    command.translation = glm::dvec3(1.2, 2.6, -0.4);
+    GridConstraint grid(glm::dvec3(0.0), glm::dvec3(1.0));
+    ASSERT_TRUE(grid.constrain(command));
+    EXPECT_NEAR(command.translation.x, 1.0, 1e-6);
+    EXPECT_NEAR(command.translation.y, 3.0, 1e-6);
+    EXPECT_NEAR(command.translation.z, 0.0, 1e-6);
+
+    command.translation = glm::dvec3(1.0, 2.0, 3.0);
+    PlaneConstraint plane(glm::dvec3(0.0, 0.0, 1.0));
+    ASSERT_TRUE(plane.constrain(command));
+    EXPECT_NEAR(command.translation.z, 0.0, 1e-6);
+
+    command.translation = glm::dvec3(1.0, 2.0, 3.0);
+    SurfaceConstraint surface([](const glm::dvec3& value) {
+        return glm::dvec3(value.x, 0.0, value.z);
+    });
+    ASSERT_TRUE(surface.constrain(command));
+    EXPECT_NEAR(command.translation.y, 0.0, 1e-6);
+
+    DraggerRegistry& registry = DraggerRegistry::builtins();
+    EXPECT_TRUE(registry.contains("translate_x"));
+    EXPECT_TRUE(registry.contains("rotate_z"));
+    EXPECT_TRUE(registry.contains("scale_uniform"));
+    auto dragger = registry.create("translate_y");
+    ASSERT_NE(dragger, nullptr);
+    EXPECT_EQ(dragger->name(), "TranslateAxisDragger");
+    EXPECT_EQ(registry.create("missing"), nullptr);
+}
 
 TEST(ExtensionLibraries, ManipulatorCameraManipulators) {
     using namespace loom::manipulator;
