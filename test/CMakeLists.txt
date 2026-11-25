@@ -6,7 +6,7 @@ endif()
 
 # Contract tests may inspect internal headers; keep them out of the public
 # include tree.
-include_directories(${CMAKE_SOURCE_DIR}/loom/src/private)
+include_directories(${CMAKE_SOURCE_DIR}/loom/loom/src/private)
 
 # Core loom tests are consolidated into one executable. Pass `--unit <name>`
 # to run a single test unit, or `--list-units` to list available units.

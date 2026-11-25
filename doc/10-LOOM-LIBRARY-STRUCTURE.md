@@ -184,10 +184,10 @@ PBR/IBL、阴影、天空/大气、体积渲染、后期效果等可以放在 `l
 
 ### R10：公开头文件与命名空间必须有边界
 
-- 每个库使用独立顶层目录 `loom-<module>/`，其下固定为 `include/` 与 `src/`；
-- 核心公开头文件：`loom/include/loom/` 顶层与核心子目录；
-- 辅助库公开头文件：`loom-<module>/include/loom_ext/<module>/`；`loom-importer` 只公开 `loom-importer/include/loom/import/Import.h`，其余实现头位于 `src/import/`；
-- 每个库的 include 搜索根是 `loom-<module>/include`，源码中的 `<loom/...>` 与 `<loom_ext/...>` 路径保持不变；
+- 所有库位于仓库根目录 `loom/` 下：核心为 `loom/loom/`，辅助库为 `loom/loom-<module>/`，其下固定为 `include/` 与 `src/`；
+- 核心公开头文件：`loom/loom/include/loom/` 顶层与核心子目录；
+- 辅助库公开头文件：`loom/loom-<module>/include/loom_ext/<module>/`；`loom-importer` 只公开 `loom/loom-importer/include/loom/import/Import.h`，其余实现头位于 `src/import/`；
+- 每个库的 include 搜索根是 `loom/loom-<module>/include`，源码中的 `<loom/...>` 与 `<loom_ext/...>` 路径保持不变；
 - 辅助库命名空间使用 `loom::<module>`，例如 `loom::scene`、`loom::world`、`loom::geometry`、`loom::field`、`loom::text`；
 - `Loom.h` 只聚合核心公开头，不聚合任何辅助库；
 - 核心头文件不得 include 辅助库头文件；
@@ -430,9 +430,9 @@ ECS 只替代“场景组织”，不替代以下能力：
 
 | 项 | 规则 |
 | --- | --- |
-| 目录布局 | 每个库一个顶层目录：`loom-<module>/include` + `loom-<module>/src` |
-| 核心头文件 | `loom/include/loom/` 下的核心文件；`Loom.h` 只聚合核心 |
-| 辅助头文件 | `loom-<module>/include/loom_ext/<module>/...`；`loom-importer` 只公开 `include/loom/import/Import.h` |
+| 目录布局 | 所有库位于 `loom/` 下：核心 `loom/loom/include` + `loom/loom/src`；辅助库 `loom/loom-<module>/include` + `loom/loom-<module>/src` |
+| 核心头文件 | `loom/loom/include/loom/` 下的核心文件；`Loom.h` 只聚合核心 |
+| 辅助头文件 | `loom/loom-<module>/include/loom_ext/<module>/...`；`loom-importer` 只公开 `include/loom/import/Import.h` |
 | 核心命名空间 | `loom` |
 | 辅助命名空间 | `loom::<module>`，例如 `loom::scene`、`loom::world`、`loom::geometry` |
 | CMake 目标 | `loom-<module>`，别名 `loom::<module>` |
@@ -444,7 +444,7 @@ ECS 只替代“场景组织”，不替代以下能力：
 
 ### 8.1 目录布局
 
-仓库根目录按库拆分，每个库都是一个自包含的顶层目录：
+仓库根目录的 `loom/` 下按库拆分，每个库都是一个自包含目录：
 
 ```text
 loom/
@@ -472,7 +472,7 @@ loom/
 └── third_party/
 ```
 
-`<loom/...>` 与 `<loom_ext/...>` 的 include 路径保持不变；变化只发生在物理位置与 `target_include_directories` 上。核心库的私有头保留在 `loom/src/private/`，不进入公开 include 树。
+`<loom/...>` 与 `<loom_ext/...>` 的 include 路径保持不变；变化只发生在物理位置与 `target_include_directories` 上。核心库的私有头保留在 `loom/loom/src/private/`，不进入公开 include 树。
 
 ------
 

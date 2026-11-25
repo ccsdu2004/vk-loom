@@ -52,38 +52,38 @@ else()
 endif()
 
 add_subdirectory(third_party)
-add_subdirectory(loom)
+add_subdirectory(loom/loom)
 if(LOOM_BUILD_GEOMETRY)
-    add_subdirectory(loom-geometry)
+    add_subdirectory(loom/loom-geometry)
 endif()
-add_subdirectory(loom-importer)
+add_subdirectory(loom/loom-importer)
 
 if(LOOM_BUILD_INPUT)
-    add_subdirectory(loom-input)
+    add_subdirectory(loom/loom-input)
 endif()
 if(LOOM_BUILD_ANIM)
-    add_subdirectory(loom-animation)
+    add_subdirectory(loom/loom-animation)
 endif()
 if(LOOM_BUILD_SCENE)
-    add_subdirectory(loom-scene)
+    add_subdirectory(loom/loom-scene)
 endif()
 if(LOOM_BUILD_TEXT)
-    add_subdirectory(loom-text)
+    add_subdirectory(loom/loom-text)
 endif()
 if(LOOM_BUILD_EFFEX)
-    add_subdirectory(loom-effex)
+    add_subdirectory(loom/loom-effex)
 endif()
 if(LOOM_BUILD_WORLD)
-    add_subdirectory(loom-world)
+    add_subdirectory(loom/loom-world)
 endif()
 if(LOOM_BUILD_MANIPULATOR)
-    add_subdirectory(loom-manipulator)
+    add_subdirectory(loom/loom-manipulator)
 endif()
 if(LOOM_BUILD_UI AND NOT LOOM_BUILD_TEXT)
     message(STATUS "Loom: loom-ui requires LOOM_BUILD_TEXT; skipping UI")
 endif()
 if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
-    add_subdirectory(loom-ui)
+    add_subdirectory(loom/loom-ui)
 endif()
 
 if(LOOM_BUILD_SAMPLES OR LOOM_BUILD_TESTS)
@@ -140,25 +140,25 @@ if(TARGET loom-text)
     )
 endif()
 
-install(DIRECTORY loom/include/loom DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(DIRECTORY loom/include/loom_ext DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY loom/loom/include/loom DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY loom/loom/include/loom_ext DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(DIRECTORY third_party/glm DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 if(LOOM_BUILD_GEOMETRY)
     install(
-        DIRECTORY loom-geometry/include/loom_ext/geometry
+        DIRECTORY loom/loom-geometry/include/loom_ext/geometry
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/loom_ext)
 endif()
 if(LOOM_BUILD_TEXT)
     install(
-        DIRECTORY loom-text/include/loom_ext/text
+        DIRECTORY loom/loom-text/include/loom_ext/text
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/loom_ext)
 endif()
 install(
-    FILES loom-importer/include/loom/LoomImport.h
+    FILES loom/loom-importer/include/loom/LoomImport.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/loom
 )
 install(
-    FILES loom-importer/include/loom/import/Import.h
+    FILES loom/loom-importer/include/loom/import/Import.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/loom/import
 )
 

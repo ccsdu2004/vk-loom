@@ -371,7 +371,7 @@ if(LOOM_VULKAN_FOUND)
     add_executable(secondary_commands secondary_commands/Main.cpp)
     target_link_libraries(secondary_commands PRIVATE loom::loom Vulkan::Vulkan)
     target_include_directories(secondary_commands PRIVATE
-        ${CMAKE_SOURCE_DIR}/loom/src/private
+        ${CMAKE_SOURCE_DIR}/loom/loom/src/private
     )
     loom_compile_shaders(
         secondary_commands LOOM_SECONDARY_SHADER_DIR

@@ -13,6 +13,7 @@ int main() {
         return 1;
     }
     loom::text::TextStyle style;
-    style.size = 16;
-    return style.size == 16 ? 0 : 1;
+    style.bold = true;
+    loom::text::TextLine line{"Loom", 16, glm::vec4(1.0f), style};
+    return line.size == 16 && line.style.bold ? 0 : 1;
 }
