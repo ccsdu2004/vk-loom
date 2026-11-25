@@ -310,7 +310,7 @@ loom-field
 | `loom-animation` | 已存在（首个切片） | 通用 clip 采样与 pose 混合；状态机与导入适配后续扩展 | `loom` |
 | `loom-scene` | 已存在（首个切片） | 基于 EnTT 的 ECS 实体/组件、`Parent` 层级、双精度变换、`RenderItem` 提取；LOD/分页后续扩展 | `loom`（EnTT 为第三方） |
 | `loom-world` | 已存在（首个切片） | double 高度场、双线性采样/法线、分块网格与 scene 包装；LOD/分页/碰撞/cube-sphere 后续扩展 | `loom`、`loom-scene`、可选 `loom-effex` / `loom-text` |
-| `loom-manipulator` | 已实现（可扩展模式） | translate / rotate / scale / universal / uniform-scale / free / linear 模式，`DofMask` 锁定、`FlyController`、可扩展 `ManipulatorMode` | `loom`、`loom-input`、`loom-scene` |
+| `loom-manipulator` | 已实现（OSG 风格可扩展） | `MotionCommand`/`Constraint`/`Dragger` 对象 gizmo、内置轴/平面/环/缩放 dragger、`DofMask`、`Orbit/Fly/FirstPersonCameraManipulator` | `loom`、`loom-input`、`loom-scene` |
 | `loom-geometry` | 已实现（图元生成子集） | 基础图元生成：triangle / quad / plane / cube / circle / ellipse / sphere / cylinder / cone / torus；导入、拓扑、选择、测量、标注等待扩展 | `loom`、`loom-importer`（未来）、`loom-text`（未来）、`loom-ui`（未来） |
 | `loom-field` | 设计稿（暂不开发） | 场数据读取、映射、色标、等值面、体积、流线、时间步 | `loom`、`loom-importer`、`loom-effex`、`loom-text`、`loom-ui` |
 | 外部游戏层 | 外部 | 物理、音频、网络、脚本、编辑器、业务逻辑 | 应用层自行组合 |

@@ -9,7 +9,7 @@ namespace loom::manipulator {
 // Extensible manipulator strategy. Built-in modes implement this interface;
 // applications can provide their own mode and install it with
 // Manipulator::setMode().
-class LOOM_MANIPULATOR_API ManipulatorMode {
+class ManipulatorMode {
 public:
     virtual ~ManipulatorMode();
 

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <loom_ext/manipulator/CameraManipulator.h>
 #include <loom_ext/manipulator/Constraint.h>
 #include <loom_ext/manipulator/Dragger.h>
 #include <loom_ext/manipulator/DraggerCallback.h>
@@ -13,6 +14,41 @@
 #include <loom_ext/manipulator/PointerInfo.h>
 
 #include <memory>
+
+TEST(ExtensionLibraries, ManipulatorCameraManipulators) {
+    using namespace loom::manipulator;
+    loom::Camera camera;
+    OrbitCameraManipulator orbit;
+    orbit.setTarget(glm::dvec3(0.0));
+    orbit.setDistance(5.0);
+    orbit.setYawPitch(0.0, 0.0);
+    CameraInput input;
+    input.left_down = true;
+    input.delta = glm::dvec2(10.0, 0.0);
+    ASSERT_TRUE(orbit.handle(input, camera));
+    EXPECT_GT(std::abs(orbit.yaw()), 0.0);
+    input = CameraInput{};
+    input.scroll = 1.0;
+    ASSERT_TRUE(orbit.handle(input, camera));
+    EXPECT_LT(orbit.distance(), 5.0);
+
+    FlyCameraManipulator fly;
+    fly.setMoveSpeed(2.0);
+    input = CameraInput{};
+    input.movement = glm::dvec3(0.0, 0.0, 1.0);
+    input.delta_seconds = 1.0;
+    ASSERT_TRUE(fly.handle(input, camera));
+    EXPECT_NEAR(fly.position().z, 2.0, 1e-6);
+
+    FirstPersonCameraManipulator first_person;
+    first_person.setMoveSpeed(2.0);
+    input = CameraInput{};
+    input.movement = glm::dvec3(0.0, 1.0, 1.0);
+    input.delta_seconds = 1.0;
+    ASSERT_TRUE(first_person.handle(input, camera));
+    EXPECT_NEAR(first_person.position().y, 0.0, 1e-6);
+    EXPECT_NEAR(first_person.position().z, 2.0, 1e-6);
+}
 
 TEST(ExtensionLibraries, ManipulatorBuiltinDraggersEmitCommands) {
     using namespace loom::manipulator;

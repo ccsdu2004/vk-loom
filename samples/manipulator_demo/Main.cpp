@@ -1,7 +1,11 @@
 #include <loom/Loom.h>
 #include <loom_ext/geometry/Primitives.h>
 #include <loom_ext/input/Input.h>
+#include <loom_ext/manipulator/CameraManipulator.h>
+#include <loom_ext/manipulator/DraggerCallback.h>
+#include <loom_ext/manipulator/Draggers.h>
 #include <loom_ext/manipulator/Manipulator.h>
+#include <loom_ext/manipulator/PointerInfo.h>
 #include <loom_ext/scene/Scene.h>
 #include <loom_ext/world/Terrain.h>
 
@@ -315,12 +319,65 @@ int main(int argc, char** argv) {
     actions.bindKey("mode.universal", loom::Key::Num4);
     actions.bindKey("mode.uniform_scale", loom::Key::Num5);
 
-    loom::manipulator::Manipulator manipulator;
-    loom::manipulator::Kind mode =
-        is_earth ? loom::manipulator::Kind::Rotate
-                 : loom::manipulator::Kind::Translate;
-    manipulator.setKind(mode);
-    loom::scene::Transform drag_start;
+    const auto make_translate_dragger = [] {
+        auto dragger = std::make_unique<loom::manipulator::CompositeDragger>();
+        dragger->addDragger(std::make_unique<loom::manipulator::TranslateAxisDragger>(
+            glm::dvec3(1.0, 0.0, 0.0)));
+        dragger->addDragger(std::make_unique<loom::manipulator::TranslateAxisDragger>(
+            glm::dvec3(0.0, 1.0, 0.0)));
+        dragger->addDragger(std::make_unique<loom::manipulator::TranslateAxisDragger>(
+            glm::dvec3(0.0, 0.0, 1.0)));
+        dragger->addDragger(std::make_unique<loom::manipulator::TranslatePlaneDragger>(
+            glm::dvec3(0.0, 0.0, 1.0)));
+        dragger->addDragger(std::make_unique<loom::manipulator::TranslatePlaneDragger>(
+            glm::dvec3(1.0, 0.0, 0.0)));
+        dragger->addDragger(std::make_unique<loom::manipulator::TranslatePlaneDragger>(
+            glm::dvec3(0.0, 1.0, 0.0)));
+        return dragger;
+    };
+    const auto make_rotate_dragger = [] {
+        auto dragger = std::make_unique<loom::manipulator::CompositeDragger>();
+        dragger->addDragger(std::make_unique<loom::manipulator::RotateRingDragger>(
+            glm::dvec3(1.0, 0.0, 0.0)));
+        dragger->addDragger(std::make_unique<loom::manipulator::RotateRingDragger>(
+            glm::dvec3(0.0, 1.0, 0.0)));
+        dragger->addDragger(std::make_unique<loom::manipulator::RotateRingDragger>(
+            glm::dvec3(0.0, 0.0, 1.0)));
+        return dragger;
+    };
+    const auto make_scale_dragger = [] {
+        auto dragger = std::make_unique<loom::manipulator::CompositeDragger>();
+        dragger->addDragger(std::make_unique<loom::manipulator::ScaleAxisDragger>(
+            glm::dvec3(1.0, 0.0, 0.0)));
+        dragger->addDragger(std::make_unique<loom::manipulator::ScaleAxisDragger>(
+            glm::dvec3(0.0, 1.0, 0.0)));
+        dragger->addDragger(std::make_unique<loom::manipulator::ScaleAxisDragger>(
+            glm::dvec3(0.0, 0.0, 1.0)));
+        return dragger;
+    };
+
+    auto translate_dragger = make_translate_dragger();
+    auto rotate_dragger = make_rotate_dragger();
+    auto scale_dragger = make_scale_dragger();
+    auto uniform_scale_dragger =
+        std::make_unique<loom::manipulator::UniformScaleDragger>();
+    auto free_dragger =
+        std::make_unique<loom::manipulator::FreeTranslateDragger>();
+
+    auto target_callback = std::make_shared<
+        loom::manipulator::TransformTargetCallback>(&subject_transform);
+    loom::manipulator::Dragger* draggers[] = {
+        translate_dragger.get(), rotate_dragger.get(), scale_dragger.get(),
+        uniform_scale_dragger.get(), free_dragger.get()};
+    for (loom::manipulator::Dragger* dragger : draggers) {
+        dragger->addCallback(target_callback);
+    }
+
+    loom::manipulator::Dragger* mode_dragger = translate_dragger.get();
+    if (is_earth) {
+        mode_dragger = rotate_dragger.get();
+    }
+    loom::manipulator::Dragger* drag_dragger = mode_dragger;
     bool dragging = false;
     bool drag_with_right = false;
     double last_time = 0.0;
@@ -336,9 +393,18 @@ int main(int argc, char** argv) {
     camera.setPerspective(
         45.0f, static_cast<float>(window.width()) / window.height(), 0.1f,
         100.0f);
-    camera.lookAt(glm::vec3(0.0f, camera_height, camera_distance),
-                  glm::vec3(0.0f, 0.0f, 0.0f),
-                  glm::vec3(0.0f, 1.0f, 0.0f));
+    loom::manipulator::OrbitCameraManipulator camera_manipulator;
+    const double camera_radius =
+        std::sqrt(static_cast<double>(camera_distance) *
+                      camera_distance +
+                  static_cast<double>(camera_height) * camera_height);
+    const double camera_pitch = std::atan2(
+        static_cast<double>(camera_height), camera_distance);
+    camera_manipulator.setTarget(glm::dvec3(0.0));
+    camera_manipulator.setDistance(camera_radius);
+    camera_manipulator.setDistanceLimits(0.5, 50.0);
+    camera_manipulator.setYawPitch(0.0, camera_pitch);
+    camera_manipulator.apply(camera);
     renderer.setCamera(&camera);
 
     loom::samples::SampleHud hud;
@@ -391,29 +457,25 @@ int main(int argc, char** argv) {
             if (!dragging) {
                 if (actions.state("mode.translate", window) ==
                     loom::input::ActionState::Pressed) {
-                    mode = loom::manipulator::Kind::Translate;
-                    manipulator.setKind(mode);
+                    mode_dragger = translate_dragger.get();
                 }
                 if (actions.state("mode.rotate", window) ==
                     loom::input::ActionState::Pressed) {
-                    mode = loom::manipulator::Kind::Rotate;
-                    manipulator.setKind(mode);
+                    mode_dragger = rotate_dragger.get();
                 }
                 if (actions.state("mode.scale", window) ==
                     loom::input::ActionState::Pressed) {
-                    mode = loom::manipulator::Kind::Scale;
-                    manipulator.setKind(mode);
+                    mode_dragger = scale_dragger.get();
                 }
                 if (actions.state("mode.universal", window) ==
                     loom::input::ActionState::Pressed) {
-                    mode = loom::manipulator::Kind::Universal;
-                    manipulator.setKind(mode);
+                    mode_dragger = free_dragger.get();
                 }
                 if (actions.state("mode.uniform_scale", window) ==
                     loom::input::ActionState::Pressed) {
-                    mode = loom::manipulator::Kind::UniformScale;
-                    manipulator.setKind(mode);
+                    mode_dragger = uniform_scale_dragger.get();
                 }
+                drag_dragger = mode_dragger;
             }
 
             const loom::MouseState& mouse = window.mouseState();
@@ -421,29 +483,35 @@ int main(int argc, char** argv) {
             const glm::dvec2 viewport(window.width(), window.height());
             const auto ray = loom::manipulator::rayFromScreen(
                 camera, screen, viewport);
+            loom::manipulator::PointerInfo pointer;
+            pointer.ray = ray;
+            pointer.screen = screen;
+            pointer.viewport = viewport;
+            pointer.handle_size = handle_size;
             if (dragging) {
                 const bool held =
                     drag_with_right ? mouse.right.down : mouse.left.down;
                 if (held) {
-                    const auto delta = manipulator.update(ray);
-                    loom::scene::Transform updated = drag_start;
-                    loom::manipulator::applyDelta(updated, delta);
-                    subject_transform = updated;
+                    pointer.stage = loom::manipulator::PointerStage::Move;
+                    drag_dragger->handle(pointer, subject_transform);
                 } else {
-                    manipulator.end();
-                    manipulator.setKind(mode);
+                    pointer.stage = loom::manipulator::PointerStage::Finish;
+                    drag_dragger->handle(pointer, subject_transform);
+                    drag_dragger = mode_dragger;
                     dragging = false;
                     drag_with_right = false;
                 }
             } else if (mouse.left.pressed) {
-                manipulator.setKind(mode);
-                drag_start = subject_transform;
-                dragging = manipulator.begin(ray, drag_start, handle_size);
+                pointer.stage = loom::manipulator::PointerStage::Start;
+                drag_dragger = mode_dragger;
+                dragging =
+                    drag_dragger->handle(pointer, subject_transform);
                 drag_with_right = false;
             } else if (is_earth && mouse.right.pressed) {
-                manipulator.setKind(loom::manipulator::Kind::UniformScale);
-                drag_start = subject_transform;
-                dragging = manipulator.begin(ray, drag_start, handle_size);
+                pointer.stage = loom::manipulator::PointerStage::Start;
+                drag_dragger = uniform_scale_dragger.get();
+                dragging =
+                    drag_dragger->handle(pointer, subject_transform);
                 drag_with_right = true;
             }
 
@@ -465,11 +533,9 @@ int main(int argc, char** argv) {
                 45.0f,
                 static_cast<float>(window.width()) / window.height(), 0.1f,
                 100.0f);
-            camera.lookAt(
-                glm::vec3(std::sin(orbit) * camera_distance, camera_height,
-                          std::cos(orbit) * camera_distance),
-                glm::vec3(0.0f, 0.0f, 0.0f),
-                glm::vec3(0.0f, 1.0f, 0.0f));
+            camera_manipulator.setTarget(glm::dvec3(0.0));
+            camera_manipulator.setYawPitch(orbit, camera_pitch);
+            camera_manipulator.apply(camera);
 
             const glm::mat4 vp = camera.viewProjection();
             const std::span<const glm::mat4> vp_span(&vp, 1);

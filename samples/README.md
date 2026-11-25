@@ -59,7 +59,7 @@ cylinder / cone / torus 基础几何；所有 `make*` 返回
 | `particle_demo` | `ParticleBuilder` 3D 粒子喷泉：cone emitter、生命周期、重力、涡流、湍流、alpha/scale | `ParticleSystem`、`ParticleBuilder`、`ParticleRenderer` | 粒子仿真、billboard 生成、排序与 GPU 上传均由 `loom-effex` 承担 |
 | `gpu_particles` | compute 更新粒子 storage buffer，indirect draw 消费 | compute dispatch、indirect 参数缓冲、billboard shader | 粒子状态在 GPU 上 |
 | `shader_hot_reload` | 监听 GLSL 变化，运行时重编译并重建 pipeline | `glslangValidator`、文件 mtime、`createMaterial` | 热重载只替换 pipeline |
-| `manipulator_demo` | `--world cube/terrain/sphere/earth` 场景与操纵器 | `Scene`、`World`、`ActionMap`、`Manipulator`、`ManipulatorMode`、`FlyController` | 内置 free/linear、DOF 锁定与可扩展模式 |
+| `manipulator_demo` | `--world cube/terrain/sphere/earth` 场景与操纵器 | `Scene`、`World`、`ActionMap`、`CompositeDragger`、`Draggers`、`OrbitCameraManipulator` | OSG 风格 dragger + orbit camera |
 | `water` | 多层正弦波水面、解析法线、Fresnel 与深水混合 | 顶点位移、透明混合、`SampleHud` | 水面是材质动画 |
 | `morph_target` | 3 个 morph target delta 按动态权重混合 | target storage buffer、权重 uniform、纹理 | 变形目标作为数据 |
 | `multiview` | 3 个 viewport 同时显示同一物体不同视角 | `viewport_count`、`setViewports` / `setScissors`、`gl_ViewportIndex` | 多视口是 pipeline/viewport 状态 |
