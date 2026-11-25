@@ -7,7 +7,10 @@
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <span>
 #include <utility>
 
 #ifdef LOOM_TEST_HAS_VULKAN

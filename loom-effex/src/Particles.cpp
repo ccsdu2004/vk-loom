@@ -4,6 +4,7 @@
 #include <loom/Renderer.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <span>
 #include <cmath>
@@ -675,6 +676,8 @@ void billboardBasis(const Particle& particle, ParticleBillboardMode mode,
 struct ParticleRenderer::Impl {
     loom::BufferOwner buffer;
     loom::MaterialOwner material;
+    loom::TextureOwner fallback_texture;
+    loom::TextureOwner fallback_depth_texture;
     loom::VertexLayout layout;
     ParticleRendererOptions options;
     std::vector<ParticleVertex> vertices;
@@ -694,10 +697,47 @@ Expected<ParticleRenderer, Error> ParticleRenderer::create(
                      "ParticleRenderer max_particles must be greater than 0"};
     }
 
+    const std::array<std::byte, 4> white = {
+        std::byte{255}, std::byte{255}, std::byte{255}, std::byte{255}};
+    const std::span<const std::byte> white_pixel(white);
+
+    loom::TextureOwner fallback_texture;
+    loom::TextureHandle texture = options.texture;
+    if (!texture) {
+        auto created = renderer.createTexture(
+            loom::TextureDesc{.width = 1, .height = 1}, white_pixel);
+        if (!created) {
+            return created.error();
+        }
+        fallback_texture = std::move(*created);
+        texture = fallback_texture.view();
+    }
+
+    loom::TextureOwner fallback_depth_texture;
+    loom::TextureHandle depth_texture = options.depth_texture;
+    if (!depth_texture) {
+        auto created = renderer.createTexture(
+            loom::TextureDesc{.width = 1, .height = 1}, white_pixel);
+        if (!created) {
+            return created.error();
+        }
+        fallback_depth_texture = std::move(*created);
+        depth_texture = fallback_depth_texture.view();
+    }
+
     auto material = renderer.createMaterial(loom::MaterialDesc{
         .vertex_shader = shaderPath(options, options.vertex_shader),
         .fragment_shader = shaderPath(options, options.fragment_shader),
-        .uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::mat4))}},
+        .uniform_buffers =
+            {
+                {1, static_cast<uint32_t>(sizeof(glm::mat4))},
+                {2, static_cast<uint32_t>(sizeof(glm::vec4))},
+            },
+        .image_views =
+            {
+                {3, 1, options.sampler},
+                {4, 1, options.depth_sampler},
+            },
         .requires_depth = true,
         .depth_write = options.depth_write,
         .blend_mode = options.blend_mode,
@@ -717,7 +757,20 @@ Expected<ParticleRenderer, Error> ParticleRenderer::create(
     result.impl_ = std::make_unique<Impl>();
     result.impl_->buffer = std::move(*buffer);
     result.impl_->material = std::move(*material);
+    result.impl_->fallback_texture = std::move(fallback_texture);
+    result.impl_->fallback_depth_texture =
+        std::move(fallback_depth_texture);
     result.impl_->options = options;
+    result.impl_->options.texture = texture;
+    result.impl_->options.depth_texture = depth_texture;
+    if (auto bound = result.impl_->material->setTexture(3, texture);
+        !bound) {
+        return bound.error();
+    }
+    if (auto bound = result.impl_->material->setTexture(4, depth_texture);
+        !bound) {
+        return bound.error();
+    }
     result.impl_->layout = loom::VertexLayout{
         .stride = static_cast<uint32_t>(sizeof(ParticleVertex)),
         .attributes =
@@ -732,6 +785,32 @@ Expected<ParticleRenderer, Error> ParticleRenderer::create(
     };
     result.impl_->vertices.reserve(options.max_particles * 6);
     return result;
+}
+
+Expected<void, Error> ParticleRenderer::setTexture(
+    loom::TextureHandle texture) {
+    if (!impl_ || !impl_->material) {
+        return Error{Error::Code::InvalidState,
+                     "ParticleRenderer is not initialized"};
+    }
+    if (!texture) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "ParticleRenderer texture is empty"};
+    }
+    return impl_->material->setTexture(3, texture);
+}
+
+Expected<void, Error> ParticleRenderer::setDepthTexture(
+    loom::TextureHandle depth_texture) {
+    if (!impl_ || !impl_->material) {
+        return Error{Error::Code::InvalidState,
+                     "ParticleRenderer is not initialized"};
+    }
+    if (!depth_texture) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "ParticleRenderer depth texture is empty"};
+    }
+    return impl_->material->setTexture(4, depth_texture);
 }
 
 Expected<ParticleRenderStats, Error> ParticleRenderer::update(
@@ -808,6 +887,18 @@ Expected<ParticleRenderStats, Error> ParticleRenderer::update(
         !written) {
         return written.error();
     }
+
+    const glm::vec4 soft_params(
+        std::max(0.0001f, params.near_plane),
+        std::max(params.near_plane + 0.0001f, params.far_plane),
+        std::max(0.0001f, impl_->options.soft_distance),
+        impl_->options.soft_particles ? 1.0f : 0.0f);
+    const std::span<const glm::vec4> soft_span(&soft_params, 1);
+    if (auto written = impl_->material->setUniform(
+            2, std::as_bytes(soft_span));
+        !written) {
+        return written.error();
+    }
     return stats;
 }
 
@@ -848,6 +939,23 @@ void ParticleEffect::update(float delta_seconds) {
     if (impl_) {
         impl_->system.update(delta_seconds);
     }
+}
+
+Expected<void, Error> ParticleEffect::setTexture(loom::TextureHandle texture) {
+    if (!impl_) {
+        return Error{Error::Code::InvalidState,
+                     "ParticleEffect is not initialized"};
+    }
+    return impl_->renderer.setTexture(texture);
+}
+
+Expected<void, Error> ParticleEffect::setDepthTexture(
+    loom::TextureHandle depth_texture) {
+    if (!impl_) {
+        return Error{Error::Code::InvalidState,
+                     "ParticleEffect is not initialized"};
+    }
+    return impl_->renderer.setDepthTexture(depth_texture);
 }
 
 Expected<ParticleRenderStats, Error> ParticleEffect::render(

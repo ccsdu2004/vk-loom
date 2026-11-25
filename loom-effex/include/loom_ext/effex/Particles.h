@@ -100,6 +100,34 @@ struct ParticleRendererOptions {
     bool depth_write = false;
     ParticleSortMode sort_mode = ParticleSortMode::None;
     ParticleBillboardMode billboard_mode = ParticleBillboardMode::ViewPlane;
+    // Optional sprite texture (binding 3). Invalid means an internal 1x1 white
+    // texture is used.
+    loom::TextureHandle texture;
+    loom::SamplerDesc sampler = [] {
+        loom::SamplerDesc desc;
+        desc.min_filter = loom::FilterMode::Linear;
+        desc.mag_filter = loom::FilterMode::Linear;
+        desc.mipmap_mode = loom::MipmapMode::Nearest;
+        desc.address_u = loom::AddressMode::ClampToEdge;
+        desc.address_v = loom::AddressMode::ClampToEdge;
+        desc.address_w = loom::AddressMode::ClampToEdge;
+        return desc;
+    }();
+    // Soft particles need a scene depth texture (binding 4). When invalid, an
+    // internal 1x1 depth placeholder is used and soft fading is disabled.
+    loom::TextureHandle depth_texture;
+    loom::SamplerDesc depth_sampler = [] {
+        loom::SamplerDesc desc;
+        desc.min_filter = loom::FilterMode::Nearest;
+        desc.mag_filter = loom::FilterMode::Nearest;
+        desc.mipmap_mode = loom::MipmapMode::Nearest;
+        desc.address_u = loom::AddressMode::ClampToEdge;
+        desc.address_v = loom::AddressMode::ClampToEdge;
+        desc.address_w = loom::AddressMode::ClampToEdge;
+        return desc;
+    }();
+    bool  soft_particles = false;
+    float soft_distance = 0.15f;
 };
 
 struct ParticleRenderParams {
@@ -107,6 +135,8 @@ struct ParticleRenderParams {
     glm::vec3 camera_right{1.0f, 0.0f, 0.0f};
     glm::vec3 camera_up{0.0f, 1.0f, 0.0f};
     glm::vec3 camera_position{0.0f};
+    float     near_plane = 0.1f;
+    float     far_plane = 100.0f;
 };
 
 struct ParticleRenderStats {
@@ -129,6 +159,11 @@ public:
     static loom::Expected<ParticleRenderer, loom::Error> create(
         loom::Renderer& renderer,
         const ParticleRendererOptions& options = {});
+
+    loom::Expected<void, loom::Error> setTexture(
+        loom::TextureHandle texture);
+    loom::Expected<void, loom::Error> setDepthTexture(
+        loom::TextureHandle depth_texture);
 
     loom::Expected<ParticleRenderStats, loom::Error> update(
         loom::Renderer& renderer,
@@ -158,6 +193,11 @@ public:
         const ParticleRendererOptions& options = {});
 
     void update(float delta_seconds);
+
+    loom::Expected<void, loom::Error> setTexture(
+        loom::TextureHandle texture);
+    loom::Expected<void, loom::Error> setDepthTexture(
+        loom::TextureHandle depth_texture);
 
     loom::Expected<ParticleRenderStats, loom::Error> render(
         loom::Renderer& renderer, const ParticleRenderParams& params);
