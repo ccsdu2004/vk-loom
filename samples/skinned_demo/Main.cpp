@@ -62,19 +62,21 @@ std::string shaderPath(const char* name) {
     return std::string(LOOM_SKINNED_DEMO_SHADER_DIR) + "/" + name;
 }
 
-float clipDuration(const loom::SkinnedGltfAnimation* clip) {
-    return clip != nullptr && clip->duration > 0.0f ? clip->duration : 1.0f;
+float clipDuration(const loom::anim::AnimationClip* clip) {
+    return clip != nullptr && clip->duration() > 0.0f ? clip->duration()
+                                                      : 1.0f;
 }
 
-const loom::SkinnedGltfAnimation* clipAt(const loom::SkinnedGltfData& data,
-                                         int index, bool use_last) {
-    if (data.animations.empty()) {
+const loom::anim::AnimationClip* clipAt(
+    const std::vector<loom::anim::AnimationClip>& clips, int index,
+    bool use_last) {
+    if (clips.empty()) {
         return nullptr;
     }
-    if (index < 0 || static_cast<size_t>(index) >= data.animations.size()) {
-        index = use_last ? static_cast<int>(data.animations.size()) - 1 : 0;
+    if (index < 0 || static_cast<size_t>(index) >= clips.size()) {
+        index = use_last ? static_cast<int>(clips.size()) - 1 : 0;
     }
-    return &data.animations[static_cast<size_t>(index)];
+    return &clips[static_cast<size_t>(index)];
 }
 
 }  // namespace
@@ -123,21 +125,28 @@ int main(int argc, char** argv) {
     }
     const loom::SkinnedGltfData& imported = scene.data;
 
-    const loom::SkinnedGltfAnimation* single_clip =
-        clipAt(imported, animation_index, false);
-    const loom::SkinnedGltfAnimation* clip_a =
-        clipAt(imported, animation_a, false);
-    const loom::SkinnedGltfAnimation* clip_b =
-        clipAt(imported, animation_b, true);
+    std::vector<loom::anim::AnimationClip> clips;
+    clips.reserve(imported.animations.size());
+    for (const loom::SkinnedGltfAnimation& animation : imported.animations) {
+        clips.push_back(loom::samples::makeAnimationClip(animation));
+    }
 
-    if (imported.animations.empty()) {
+    const loom::anim::AnimationClip* single_clip =
+        clipAt(clips, animation_index, false);
+    const loom::anim::AnimationClip* clip_a =
+        clipAt(clips, animation_a, false);
+    const loom::anim::AnimationClip* clip_b =
+        clipAt(clips, animation_b, true);
+
+    if (clips.empty()) {
         std::printf("model has no animations; rendering bind pose\n");
     } else {
         std::printf("animations: %zu | single: %s | blend: %s <-> %s\n",
-                    imported.animations.size(),
-                    single_clip != nullptr ? single_clip->name.c_str() : "-",
-                    clip_a != nullptr ? clip_a->name.c_str() : "-",
-                    clip_b != nullptr ? clip_b->name.c_str() : "-");
+                    clips.size(),
+                    single_clip != nullptr ? single_clip->name().c_str()
+                                           : "-",
+                    clip_a != nullptr ? clip_a->name().c_str() : "-",
+                    clip_b != nullptr ? clip_b->name().c_str() : "-");
     }
 
     auto window_result = loom::Window::create(loom::WindowDesc{

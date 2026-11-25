@@ -1,12 +1,14 @@
 #pragma once
 
 #include <loom/LoomImport.h>
+#include <loom_ext/anim/Anim.h>
 
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
 #include <cstring>
 #include <functional>
+#include <utility>
 #include <vector>
 
 namespace loom::samples {
@@ -14,88 +16,41 @@ namespace loom::samples {
 
 inline constexpr size_t kMaxJoints = 128;
 
-glm::vec4 sampleVector(const loom::SkinnedGltfSampler& sampler,
-                       float time) {
-    const auto& times = sampler.times;
-    const auto& values = sampler.values;
-    if (times.empty() || values.empty()) {
-        return glm::vec4(0.0f);
+inline loom::anim::AnimationClip makeAnimationClip(
+    const loom::SkinnedGltfAnimation& source) {
+    std::vector<loom::anim::AnimationSampler> samplers;
+    samplers.reserve(source.samplers.size());
+    for (const loom::SkinnedGltfSampler& sampler : source.samplers) {
+        loom::anim::AnimationPath path =
+            loom::anim::AnimationPath::Translation;
+        if (sampler.path == loom::SkinnedGltfPath::Rotation) {
+            path = loom::anim::AnimationPath::Rotation;
+        } else if (sampler.path == loom::SkinnedGltfPath::Scale) {
+            path = loom::anim::AnimationPath::Scale;
+        }
+        samplers.emplace_back(
+            sampler.node, path,
+            sampler.step ? loom::anim::AnimationInterpolation::Step
+                         : loom::anim::AnimationInterpolation::Linear,
+            sampler.times, sampler.values);
     }
-    if (time <= times.front()) {
-        return values.front();
-    }
-    if (time >= times.back()) {
-        return values.back();
-    }
-    const auto next = std::upper_bound(times.begin(), times.end(), time);
-    const size_t index =
-        static_cast<size_t>(next - times.begin()) - 1;
-    if (sampler.step || index + 1 >= times.size()) {
-        return values[index];
-    }
-    const float span = times[index + 1] - times[index];
-    const float alpha = span > 0.0f ? (time - times[index]) / span : 0.0f;
-    return glm::mix(values[index], values[index + 1], alpha);
+    return loom::anim::AnimationClip(source.name, source.duration,
+                                     std::move(samplers));
 }
 
-glm::quat sampleRotation(const loom::SkinnedGltfSampler& sampler,
-                         float time) {
-    const auto& times = sampler.times;
-    const auto& values = sampler.values;
-    if (times.empty() || values.empty()) {
-        return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-    }
-    const auto toQuat = [](const glm::vec4& value) {
-        return glm::quat(value.w, value.x, value.y, value.z);
-    };
-    if (time <= times.front()) {
-        return toQuat(values.front());
-    }
-    if (time >= times.back()) {
-        return toQuat(values.back());
-    }
-    const auto next = std::upper_bound(times.begin(), times.end(), time);
-    const size_t index =
-        static_cast<size_t>(next - times.begin()) - 1;
-    if (sampler.step || index + 1 >= times.size()) {
-        return toQuat(values[index]);
-    }
-    const float span = times[index + 1] - times[index];
-    const float alpha = span > 0.0f ? (time - times[index]) / span : 0.0f;
-    return glm::normalize(glm::slerp(toQuat(values[index]),
-                                    toQuat(values[index + 1]), alpha));
-}
-
-
-void evaluateSkin(const loom::SkinnedGltfData& data,
-                  const loom::SkinnedGltfAnimation* animation, float time,
+inline void evaluateSkin(const loom::SkinnedGltfData& data,
+                  const loom::anim::AnimationClip* animation, float time,
                   std::vector<glm::mat4>& joint_matrices) {
     const size_t node_count = data.nodes.size();
-    std::vector<glm::vec3> translations(node_count);
-    std::vector<glm::quat> rotations(node_count);
-    std::vector<glm::vec3> scales(node_count);
+    loom::anim::AnimationPose pose(node_count);
     for (size_t index = 0; index < node_count; ++index) {
-        translations[index] = data.nodes[index].translation;
-        rotations[index] = data.nodes[index].rotation;
-        scales[index] = data.nodes[index].scale;
+        pose.translation(index) = data.nodes[index].translation;
+        pose.rotation(index) = data.nodes[index].rotation;
+        pose.scale(index) = data.nodes[index].scale;
     }
-
     if (animation != nullptr) {
-        for (const loom::SkinnedGltfSampler& sampler : animation->samplers) {
-            if (sampler.node < 0 ||
-                static_cast<size_t>(sampler.node) >= node_count) {
-                continue;
-            }
-            if (sampler.path == loom::SkinnedGltfPath::Translation) {
-                translations[static_cast<size_t>(sampler.node)] =
-                    glm::vec3(sampleVector(sampler, time));
-            } else if (sampler.path == loom::SkinnedGltfPath::Rotation) {
-                rotations[static_cast<size_t>(sampler.node)] =
-                    sampleRotation(sampler, time);
-            } else {
-                scales[static_cast<size_t>(sampler.node)] =
-                    glm::vec3(sampleVector(sampler, time));
-            }
+        if (auto evaluated = animation->evaluate(time, pose); evaluated) {
+            pose = std::move(*evaluated);
         }
     }
 
@@ -120,12 +75,12 @@ void evaluateSkin(const loom::SkinnedGltfData& data,
             if (!node.has_matrix) {
                 local = glm::translate(
                     glm::mat4(1.0f),
-                    translations[static_cast<size_t>(index)]);
+                    pose.translation(index));
                 local = local * glm::mat4_cast(
-                    rotations[static_cast<size_t>(index)]);
+                    pose.rotation(index));
                 local = local * glm::scale(
                     glm::mat4(1.0f),
-                    scales[static_cast<size_t>(index)]);
+                    pose.scale(index));
             }
             world[static_cast<size_t>(index)] = parent * local;
             for (int child : children[static_cast<size_t>(index)]) {
@@ -148,7 +103,7 @@ void evaluateSkin(const loom::SkinnedGltfData& data,
     }
 }
 
-loom::BoundingBox skinnedBounds(const loom::SkinnedGltfData& data,
+inline loom::BoundingBox skinnedBounds(const loom::SkinnedGltfData& data,
                                 const std::vector<glm::mat4>& joints) {
     loom::BoundingBox bounds;
     const size_t stride = data.mesh.layout.stride;

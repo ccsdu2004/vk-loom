@@ -82,7 +82,7 @@ if(LOOM_VULKAN_FOUND)
     # Skinning: single clip, blending and instanced.
     add_executable(skinned_demo skinned_demo/Main.cpp)
     target_link_libraries(
-        skinned_demo PRIVATE loom::loom loom::importer Vulkan::Vulkan)
+        skinned_demo PRIVATE loom::loom loom::importer loom::animation Vulkan::Vulkan)
     loom_compile_shaders(
         skinned_demo LOOM_SKINNED_DEMO_SHADER_DIR
         skinned_demo/shaders/skin.vert
