@@ -212,6 +212,50 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+struct GpuParticleRendererOptions {
+    std::string shader_dir;
+    std::string compute_shader = "update.comp.spv";
+    std::string vertex_shader = "particle.vert.spv";
+    std::string fragment_shader = "particle.frag.spv";
+    uint32_t    max_particles = 4096;
+    loom::BlendMode blend_mode = loom::BlendMode::Additive;
+    bool depth_write = false;
+};
+
+// GPU-driven particle renderer: compute shader writes particle data + an
+// indirect draw command, the graphics pass consumes them. The caller owns the
+// graph buffers and supplies them through setParticleBuffers().
+class LOOM_EFFEX_API GpuParticleRenderer {
+public:
+    GpuParticleRenderer();
+    ~GpuParticleRenderer();
+    GpuParticleRenderer(GpuParticleRenderer&&) noexcept;
+    GpuParticleRenderer& operator=(GpuParticleRenderer&&) noexcept;
+    GpuParticleRenderer(const GpuParticleRenderer&) = delete;
+    GpuParticleRenderer& operator=(const GpuParticleRenderer&) = delete;
+
+    static loom::Expected<GpuParticleRenderer, loom::Error> create(
+        loom::Renderer& renderer,
+        const GpuParticleRendererOptions& options = {});
+
+    loom::Expected<void, loom::Error> setParticleBuffers(
+        loom::BufferHandle particles, loom::BufferHandle indirect);
+
+    loom::Expected<void, loom::Error> setSimulationParams(
+        float time_seconds, uint32_t particle_count);
+
+    loom::Expected<void, loom::Error> setCameraBasis(
+        const glm::mat4& view_projection, const glm::vec3& camera_right,
+        const glm::vec3& camera_up);
+
+    void dispatch(loom::CommandBuffer& command_buffer) const;
+    void draw(loom::CommandBuffer& command_buffer) const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
 // Fluent construction for the common emitter/affector combinations. Custom
 // behavior can still be added through ParticleSystem::addInitializer() /
 // addAffector().

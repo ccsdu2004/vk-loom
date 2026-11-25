@@ -1,6 +1,7 @@
 #include <loom_ext/effex/Particles.h>
 
 #include <loom/CommandBuffer.h>
+#include <loom/Mesh.h>
 #include <loom/Renderer.h>
 
 #include <algorithm>
@@ -600,16 +601,16 @@ struct ParticleVertex {
     glm::vec4 color;
 };
 
-std::string shaderPath(const ParticleRendererOptions& options,
+std::string shaderPath(const std::string& dir,
                        const std::string& shader) {
-    if (options.shader_dir.empty()) {
+    if (dir.empty()) {
         return shader;
     }
-    const char last = options.shader_dir.back();
+    const char last = dir.back();
     if (last == '/' || last == '\\') {
-        return options.shader_dir + shader;
+        return dir + shader;
     }
-    return options.shader_dir + "/" + shader;
+    return dir + "/" + shader;
 }
 
 glm::vec3 safeNormalize(const glm::vec3& value,
@@ -726,8 +727,8 @@ Expected<ParticleRenderer, Error> ParticleRenderer::create(
     }
 
     auto material = renderer.createMaterial(loom::MaterialDesc{
-        .vertex_shader = shaderPath(options, options.vertex_shader),
-        .fragment_shader = shaderPath(options, options.fragment_shader),
+        .vertex_shader = shaderPath(options.shader_dir, options.vertex_shader),
+        .fragment_shader = shaderPath(options.shader_dir, options.fragment_shader),
         .uniform_buffers =
             {
                 {1, static_cast<uint32_t>(sizeof(glm::mat4))},
@@ -979,6 +980,181 @@ ParticleSystem& ParticleEffect::system() noexcept {
 
 const ParticleSystem& ParticleEffect::system() const noexcept {
     return impl_->system;
+}
+
+struct GpuParticleRenderer::Impl {
+    loom::MeshOwner mesh;
+    loom::MaterialOwner compute_material;
+    loom::MaterialOwner render_material;
+    loom::BufferHandle particles;
+    loom::BufferHandle indirect;
+    GpuParticleRendererOptions options;
+    uint32_t particle_count = 0;
+    bool buffers_ready = false;
+};
+
+GpuParticleRenderer::GpuParticleRenderer() = default;
+GpuParticleRenderer::~GpuParticleRenderer() = default;
+GpuParticleRenderer::GpuParticleRenderer(GpuParticleRenderer&&) noexcept =
+    default;
+GpuParticleRenderer& GpuParticleRenderer::operator=(
+    GpuParticleRenderer&&) noexcept = default;
+
+Expected<GpuParticleRenderer, Error> GpuParticleRenderer::create(
+    loom::Renderer& renderer, const GpuParticleRendererOptions& options) {
+    if (options.max_particles == 0) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "GpuParticleRenderer max_particles must be greater than 0"};
+    }
+
+    const glm::vec3 positions[4] = {
+        {-0.5f, 0.0f, -0.5f},
+        {0.5f, 0.0f, -0.5f},
+        {0.5f, 0.0f, 0.5f},
+        {-0.5f, 0.0f, 0.5f},
+    };
+    const glm::vec2 uvs[4] = {
+        {0.0f, 1.0f},
+        {1.0f, 1.0f},
+        {1.0f, 0.0f},
+        {0.0f, 0.0f},
+    };
+    loom::MeshData quad = loom::mesh_data::fromPositionsTexcoords(
+        std::span<const glm::vec3>(positions, 4),
+        std::span<const glm::vec2>(uvs, 4));
+    quad.indices = {0, 2, 1, 0, 3, 2};
+
+    auto mesh = renderer.createMesh(std::move(quad));
+    if (!mesh) {
+        return mesh.error();
+    }
+
+    auto compute_material = renderer.createMaterial(loom::MaterialDesc{
+        .compute_shader =
+            shaderPath(options.shader_dir, options.compute_shader),
+        .uniform_buffers = {{2, static_cast<uint32_t>(sizeof(glm::vec4))}},
+        .storage_buffers = {{0}, {1}},
+    });
+    if (!compute_material) {
+        return compute_material.error();
+    }
+
+    auto render_material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader =
+            shaderPath(options.shader_dir, options.vertex_shader),
+        .fragment_shader =
+            shaderPath(options.shader_dir, options.fragment_shader),
+        .uniform_buffers = {{2, static_cast<uint32_t>(
+                                     sizeof(glm::mat4) +
+                                     2 * sizeof(glm::vec4))}},
+        .storage_buffers = {{0}},
+        .requires_depth = true,
+        .depth_write = options.depth_write,
+        .blend_mode = options.blend_mode,
+        .cull_mode = loom::CullMode::None,
+    });
+    if (!render_material) {
+        return render_material.error();
+    }
+
+    GpuParticleRenderer result;
+    result.impl_ = std::make_unique<Impl>();
+    result.impl_->mesh = std::move(*mesh);
+    result.impl_->compute_material = std::move(*compute_material);
+    result.impl_->render_material = std::move(*render_material);
+    result.impl_->options = options;
+    return result;
+}
+
+Expected<void, Error> GpuParticleRenderer::setParticleBuffers(
+    loom::BufferHandle particles, loom::BufferHandle indirect) {
+    if (!impl_) {
+        return Error{Error::Code::InvalidState,
+                     "GpuParticleRenderer is not initialized"};
+    }
+    if (!particles || !indirect) {
+        return Error{Error::Code::InvalidMaterialBinding,
+                     "GpuParticleRenderer buffers are empty"};
+    }
+    if (auto set = impl_->compute_material->setStorage(0, particles);
+        !set) {
+        return set.error();
+    }
+    if (auto set = impl_->compute_material->setStorage(1, indirect);
+        !set) {
+        return set.error();
+    }
+    if (auto set = impl_->render_material->setStorage(0, particles);
+        !set) {
+        return set.error();
+    }
+    impl_->particles = particles;
+    impl_->indirect = indirect;
+    impl_->buffers_ready = true;
+    return {};
+}
+
+Expected<void, Error> GpuParticleRenderer::setSimulationParams(
+    float time_seconds, uint32_t particle_count) {
+    if (!impl_) {
+        return Error{Error::Code::InvalidState,
+                     "GpuParticleRenderer is not initialized"};
+    }
+    if (particle_count > impl_->options.max_particles) {
+        return Error{Error::Code::InvalidAllocationRequest,
+                     "GpuParticleRenderer particle count exceeds capacity"};
+    }
+    impl_->particle_count = particle_count;
+    const glm::vec4 params(
+        time_seconds, static_cast<float>(particle_count), 0.0f, 0.0f);
+    const std::span<const glm::vec4> data(&params, 1);
+    return impl_->compute_material->setUniform(2, std::as_bytes(data));
+}
+
+Expected<void, Error> GpuParticleRenderer::setCameraBasis(
+    const glm::mat4& view_projection, const glm::vec3& camera_right,
+    const glm::vec3& camera_up) {
+    if (!impl_) {
+        return Error{Error::Code::InvalidState,
+                     "GpuParticleRenderer is not initialized"};
+    }
+    struct CameraBasis {
+        glm::mat4 view_projection;
+        glm::vec4 right;
+        glm::vec4 up;
+    } basis{
+        view_projection,
+        glm::vec4(camera_right, 0.0f),
+        glm::vec4(camera_up, 0.0f),
+    };
+    const std::span<const CameraBasis> data(&basis, 1);
+    return impl_->render_material->setUniform(2, std::as_bytes(data));
+}
+
+void GpuParticleRenderer::dispatch(
+    loom::CommandBuffer& command_buffer) const {
+    if (!impl_ || !impl_->buffers_ready || impl_->particle_count == 0) {
+        return;
+    }
+    if (auto* compute = command_buffer.computeCommands()) {
+        compute->bindComputeMaterial(impl_->compute_material.view());
+        compute->dispatch((impl_->particle_count + 63) / 64, 1, 1);
+    }
+}
+
+void GpuParticleRenderer::draw(
+    loom::CommandBuffer& command_buffer) const {
+    if (!impl_ || !impl_->buffers_ready) {
+        return;
+    }
+    const loom::Mesh& mesh = *impl_->mesh.get();
+    command_buffer.bindVertexBuffer(0, mesh.vertexBuffer());
+    command_buffer.bindIndexBuffer(mesh.indexBuffer());
+    command_buffer.bindMaterial(impl_->render_material.view(),
+                                mesh.vertexLayout());
+    if (auto* indirect = command_buffer.indirectDrawCommands()) {
+        indirect->drawIndexedIndirect(impl_->indirect, 0, 1, 20);
+    }
 }
 
 }  // namespace loom::effex::particles

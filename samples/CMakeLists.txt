@@ -476,7 +476,7 @@ if(LOOM_VULKAN_FOUND)
 
     add_executable(gpu_particles gpu_particles/Main.cpp)
     target_link_libraries(
-        gpu_particles PRIVATE loom::loom loom::text
+        gpu_particles PRIVATE loom::loom loom::effex loom::text
     )
     loom_compile_shaders(
         gpu_particles LOOM_PARTICLE_SHADER_DIR
