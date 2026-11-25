@@ -523,6 +523,8 @@ if(LOOM_VULKAN_FOUND)
         manipulator_demo/shaders/object.frag
         manipulator_demo/shaders/earth.vert
         manipulator_demo/shaders/earth.frag
+        manipulator_demo/shaders/gizmo.vert
+        manipulator_demo/shaders/gizmo.frag
     )
     loom_compile_shader_as(
         manipulator_demo LOOM_MANIPULATOR_SHADER_DIR

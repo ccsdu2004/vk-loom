@@ -19,7 +19,7 @@
 - [x] 为 `loom-manipulator` 增加 `GridConstraint`、`PlaneConstraint`、`SurfaceConstraint` 与 `DraggerRegistry`。
 - [x] 移除旧 `Manipulator` / `ManipulatorMode` / `DragController` 入口，`rayFromScreen` 独立为 `Ray.h`。
 - [x] 增加 `GizmoGeometry`：translate/rotate/scale/uniform 的线框几何生成。
-- [ ] 增加 gizmo 渲染集成（line/quad mesh + pass），并在 `manipulator_demo` 中显示手柄。
+- [x] 增加 `GizmoRenderer`（camera-facing line quads + unlit pass），`manipulator_demo` 已显示操作手柄。
 - [x] 重构 `loom-effex`，明确“粒子 + 效果”两个层面并提升 API 抽象层级。
   - [x] 移除 `loom_ext/effex/PostProcess.h`；公开头改为 `Effex.h`（聚合）、`Effects.h`（效果）、`Particles.h`（粒子）。
   - [x] 效果层：新增 `FullscreenEffect`，封装 fullscreen mesh + material + texture/uniform 绑定 + draw；低层 `fullscreenQuad` / sampler 暂时保留。

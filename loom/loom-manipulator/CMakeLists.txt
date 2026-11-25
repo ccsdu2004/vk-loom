@@ -6,7 +6,8 @@ add_library(loom-manipulator ${LOOM_LIBRARY_TYPE}
     src/Draggers.cpp
     src/CameraManipulator.cpp
     src/DraggerRegistry.cpp
-    src/GizmoGeometry.cpp)
+    src/GizmoGeometry.cpp
+    src/GizmoRenderer.cpp)
 if(LOOM_BUILD_SHARED_LIBS)
     target_compile_definitions(loom-manipulator PRIVATE LOOM_MANIPULATOR_EXPORTS)
 endif()

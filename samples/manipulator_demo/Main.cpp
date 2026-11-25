@@ -4,6 +4,8 @@
 #include <loom_ext/manipulator/CameraManipulator.h>
 #include <loom_ext/manipulator/DraggerCallback.h>
 #include <loom_ext/manipulator/Draggers.h>
+#include <loom_ext/manipulator/GizmoGeometry.h>
+#include <loom_ext/manipulator/GizmoRenderer.h>
 #include <loom_ext/manipulator/Ray.h>
 #include <loom_ext/manipulator/PointerInfo.h>
 #include <loom_ext/scene/Scene.h>
@@ -132,6 +134,18 @@ int main(int argc, char** argv) {
         return 1;
     }
     auto renderer = std::move(*renderer_result);
+
+    loom::manipulator::GizmoRendererOptions gizmo_options;
+    gizmo_options.shader_dir = LOOM_MANIPULATOR_SHADER_DIR;
+    gizmo_options.thickness = 0.025f;
+    auto gizmo_result =
+        loom::manipulator::GizmoRenderer::create(renderer, gizmo_options);
+    if (!gizmo_result) {
+        std::fprintf(stderr, "GizmoRenderer::create failed: %s\n",
+                     gizmo_result.error().message.c_str());
+        return 1;
+    }
+    auto gizmo_renderer = std::move(*gizmo_result);
 
     auto cube_result = renderer.createMesh(std::move(
         *loom::geometry::makeCube(loom::geometry::CubeOptions{})));
@@ -447,6 +461,7 @@ int main(int argc, char** argv) {
                     command_buffer.drawIndexed(
                         static_cast<uint32_t>(mesh->indexCount()));
                 }
+                gizmo_renderer.draw(command_buffer);
                 hud.draw(command_buffer);
             });
     });
@@ -536,6 +551,28 @@ int main(int argc, char** argv) {
             camera_manipulator.setTarget(glm::dvec3(0.0));
             camera_manipulator.setYawPitch(orbit, camera_pitch);
             camera_manipulator.apply(camera);
+
+            loom::manipulator::GizmoGeometry gizmo_geometry;
+            if (mode_dragger == rotate_dragger.get()) {
+                gizmo_geometry = loom::manipulator::makeRotateGizmo(
+                    handle_size, subject_transform.translation);
+            } else if (mode_dragger == scale_dragger.get()) {
+                gizmo_geometry = loom::manipulator::makeScaleGizmo(
+                    handle_size, subject_transform.translation);
+            } else if (mode_dragger == uniform_scale_dragger.get()) {
+                gizmo_geometry = loom::manipulator::makeUniformScaleGizmo(
+                    handle_size, subject_transform.translation);
+            } else {
+                gizmo_geometry = loom::manipulator::makeTranslateGizmo(
+                    handle_size, subject_transform.translation);
+            }
+            if (auto updated = gizmo_renderer.update(
+                    renderer, camera, gizmo_geometry);
+                !updated) {
+                std::fprintf(stderr, "GizmoRenderer::update failed: %s\n",
+                             updated.error().message.c_str());
+                return false;
+            }
 
             const glm::mat4 vp = camera.viewProjection();
             const std::span<const glm::mat4> vp_span(&vp, 1);
