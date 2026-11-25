@@ -85,6 +85,12 @@ enum class ParticleSortMode {
     FrontToBack,
 };
 
+enum class ParticleBillboardMode {
+    ViewPlane,
+    Spherical,
+    Cylindrical,
+};
+
 struct ParticleRendererOptions {
     std::string shader_dir;
     std::string vertex_shader = "particle.vert.spv";
@@ -93,6 +99,7 @@ struct ParticleRendererOptions {
     loom::BlendMode blend_mode = loom::BlendMode::Additive;
     bool depth_write = false;
     ParticleSortMode sort_mode = ParticleSortMode::None;
+    ParticleBillboardMode billboard_mode = ParticleBillboardMode::ViewPlane;
 };
 
 struct ParticleRenderParams {

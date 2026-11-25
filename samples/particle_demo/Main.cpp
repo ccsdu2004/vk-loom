@@ -80,6 +80,10 @@ int main(int argc, char** argv) {
     renderer_options.shader_dir = LOOM_PARTICLE_DEMO_SHADER_DIR;
     renderer_options.max_particles = kMaxParticles;
     renderer_options.blend_mode = loom::BlendMode::Additive;
+    renderer_options.sort_mode =
+        loom::effex::particles::ParticleSortMode::BackToFront;
+    renderer_options.billboard_mode =
+        loom::effex::particles::ParticleBillboardMode::Spherical;
     auto effect_result = loom::effex::particles::ParticleEffect::create(
         renderer, builder.build(), renderer_options);
     if (!effect_result) {

@@ -639,6 +639,37 @@ void appendBillboard(std::vector<ParticleVertex>& vertices,
     vertices.push_back({p3, {0.0f, 1.0f}, particle.color});
 }
 
+void billboardBasis(const Particle& particle, ParticleBillboardMode mode,
+                    const ParticleRenderParams& params,
+                    const glm::vec3& fallback_right,
+                    const glm::vec3& fallback_up, glm::vec3& right,
+                    glm::vec3& up) {
+    if (mode == ParticleBillboardMode::Spherical) {
+        const glm::vec3 view = safeNormalize(
+            params.camera_position - particle.position, {0.0f, 0.0f, 1.0f});
+        const glm::vec3 camera_up =
+            safeNormalize(params.camera_up, {0.0f, 1.0f, 0.0f});
+        right = safeNormalize(glm::cross(camera_up, view), fallback_right);
+        up = safeNormalize(glm::cross(view, right), fallback_up);
+        return;
+    }
+    if (mode == ParticleBillboardMode::Cylindrical) {
+        const glm::vec3 view_horizontal(
+            params.camera_position.x - particle.position.x, 0.0f,
+            params.camera_position.z - particle.position.z);
+        if (glm::length(view_horizontal) > 0.0001f) {
+            right = safeNormalize(
+                glm::cross(glm::vec3(0.0f, 1.0f, 0.0f),
+                           glm::normalize(view_horizontal)),
+                fallback_right);
+            up = glm::vec3(0.0f, 1.0f, 0.0f);
+            return;
+        }
+    }
+    right = fallback_right;
+    up = fallback_up;
+}
+
 }  // namespace
 
 struct ParticleRenderer::Impl {
@@ -752,8 +783,11 @@ Expected<ParticleRenderStats, Error> ParticleRenderer::update(
 
     impl_->vertices.clear();
     for (uint32_t index = 0; index < stats.particle_count; ++index) {
-        appendBillboard(impl_->vertices, *ordered[index], camera_right,
-                        camera_up);
+        glm::vec3 right;
+        glm::vec3 up;
+        billboardBasis(*ordered[index], impl_->options.billboard_mode, params,
+                       camera_right, camera_up, right, up);
+        appendBillboard(impl_->vertices, *ordered[index], right, up);
     }
     stats.vertex_count = static_cast<uint32_t>(impl_->vertices.size());
     impl_->vertex_count = stats.vertex_count;

@@ -19,7 +19,8 @@
   - [x] 补齐 3D emitter / affector 语义（uwe 仅提供 2D 参考）。
     - 3D emitter：Point / Box / Sphere volume+surface / Cone / Cylinder / Disc / Circle。
     - 3D affector：向量重力、3D 点吸引/斥力、任意轴涡流、3D 湍流、drag、平面/地面碰撞。
-    - [ ] 3D 渲染增强：球形/柱形 billboard、soft particle、可选 GPU 粒子后端。
+    - [x] 3D 渲染增强：ViewPlane / Spherical / Cylindrical billboard。
+    - [ ] soft particle、粒子纹理、可选 GPU 粒子后端。
   - [ ] 粒子层继续补齐 `ParticleEmitter` / `ParticleEffectRegistry`、GPU 后端与 `gpu_particles` sample 迁移。
   - [x] 将 `shader_hot_reload` 迁移到 `FullscreenEffect`。
   - [x] 将 `deferred_lighting` 迁移到 `FullscreenEffect`；补充 depth_test/depth_write 描述。
