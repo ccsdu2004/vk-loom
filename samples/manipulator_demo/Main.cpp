@@ -4,7 +4,7 @@
 #include <loom_ext/manipulator/CameraManipulator.h>
 #include <loom_ext/manipulator/DraggerCallback.h>
 #include <loom_ext/manipulator/Draggers.h>
-#include <loom_ext/manipulator/Manipulator.h>
+#include <loom_ext/manipulator/Ray.h>
 #include <loom_ext/manipulator/PointerInfo.h>
 #include <loom_ext/scene/Scene.h>
 #include <loom_ext/world/Terrain.h>
