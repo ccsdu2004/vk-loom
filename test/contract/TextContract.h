@@ -69,6 +69,31 @@ TEST(TextContract, AtlasQueriesAndMeasure) {
     EXPECT_GT(metrics.height, 0.0f);
 }
 
+TEST(TextContract, WordWrapRespectsWidth) {
+    auto loaded = loadTestAtlas(atlasOptions({20}, "a "));
+    ASSERT_TRUE(loaded);
+    const loom::text::FontAtlas& atlas = *loaded;
+    const loom::text::Glyph* glyph = atlas.glyph(20, static_cast<uint32_t>("a"[0]));
+    ASSERT_NE(glyph, nullptr);
+    const std::vector<loom::text::TextLine> lines = {
+        {"a a a a", 20, glm::vec4(1.0f), {}}};
+
+    loom::text::TextLayoutOptions options;
+    options.wrap_width = static_cast<float>(glyph->advance) * 1.25f;
+    options.word_wrap = true;
+    const loom::text::TextLayoutResult wrapped =
+        loom::text::TextLayout::build(atlas, lines, 400, 200, options);
+    EXPECT_EQ(wrapped.lines.size(), 4u);
+    for (const auto& line : wrapped.lines) {
+        EXPECT_LE(line.text_width, options.wrap_width + 0.01f);
+    }
+
+    options.wrap_width = 0.0f;
+    const loom::text::TextLayoutResult unwrapped =
+        loom::text::TextLayout::build(atlas, lines, 400, 200, options);
+    EXPECT_EQ(unwrapped.lines.size(), 1u);
+}
+
 TEST(TextContract, MissingFontReturnsError) {
     auto loaded = loom::text::FontAtlas::load(
         LOOM_TEST_FONT_PATH "_does_not_exist.ttf",

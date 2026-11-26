@@ -533,6 +533,8 @@ TextBlock makeBlock(const TextDraw& text) {
     block.layout.background_color = text.background_color;
     block.layout.padding = text.padding;
     block.layout.line_gap = text.line_gap;
+    block.layout.wrap_width = text.wrap_width;
+    block.layout.word_wrap = text.word_wrap;
     for (std::string& line : splitLines(text.text)) {
         block.lines.push_back(
             {std::move(line), text.size, text.color, text.style});

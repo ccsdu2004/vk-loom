@@ -75,11 +75,12 @@
   - [x] 增加 `FontAtlas::hasSize()` / `hasGlyph()` 与 `TextLayout::measure()`，补齐常用查询/测量接口。
   - [x] 增加面向使用方的 `TextPainter` / `TextDraw`：构造时绑定字体，绘制时指定文本、字号、位置、颜色与 style。
   - [x] 增加 `TextAlign` / `TextVerticalAlign`，替代 `TextLayoutOptions` 内嵌枚举与 `center_vertically`。
-  - [ ] 常用文本能力后续补强：自动换行、动态字形添加/多图集。
+  - [x] 常用文本能力：自动换行 / `wrap_width` 测量宽度限制。
+  - [ ] 动态字形添加/多图集扩容。
 
 - [ ] `loom-text` 常用接口补强（可选下一阶段）。
-  - 增加 word wrap / 测量宽度限制。
-  - 支持运行期新增字形与图集扩容，避免任意文本静默缺字。
+  - [x] 增加 word wrap / 测量宽度限制。
+  - [ ] 支持运行期新增字形与图集扩容，避免任意文本静默缺字。
 
 - [x] 重构 `loom-geometry` 接口，去掉双轨错误处理与扁平 god options（不做兼容）。
   - 新增 `GeometryError` / `GeometryErrorCode`，所有 `make*` 统一返回 `Expected<MeshData, GeometryError>`。

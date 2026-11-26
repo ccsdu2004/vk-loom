@@ -101,6 +101,8 @@ struct TextLayoutOptions {
     glm::vec4 background_color{0.04f, 0.05f, 0.07f, 0.75f};
     float     padding = 12.0f;
     float     line_gap = 10.0f;
+    float     wrap_width = 0.0f;
+    bool      word_wrap = true;
 };
 
 struct TextBlock {
@@ -122,6 +124,8 @@ struct TextDraw {
     glm::vec4 background_color{0.04f, 0.05f, 0.07f, 0.75f};
     float     padding = 12.0f;
     float     line_gap = 10.0f;
+    float     wrap_width = 0.0f;
+    bool      word_wrap = true;
 };
 
 struct TextMetrics {

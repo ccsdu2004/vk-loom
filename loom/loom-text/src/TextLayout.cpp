@@ -1,6 +1,7 @@
 #include <loom_ext/text/Text.h>
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace loom::text {
@@ -45,6 +46,69 @@ float lineLeft(TextAlign align, float width, float text_width, float x) {
     return x;
 }
 
+std::vector<std::vector<uint32_t>> wrapCodepoints(
+    const FontAtlas& atlas, int size,
+    const std::vector<uint32_t>& codepoints, float max_width,
+    bool word_wrap) {
+    if (max_width <= 0.0f) {
+        return {codepoints};
+    }
+
+    std::vector<std::vector<uint32_t>> result;
+    size_t start = 0;
+    while (start < codepoints.size()) {
+        float width = 0.0f;
+        size_t last_space = std::numeric_limits<size_t>::max();
+        size_t index = start;
+        for (; index < codepoints.size(); ++index) {
+            const Glyph* glyph = atlas.glyph(size, codepoints[index]);
+            const float advance =
+                glyph != nullptr ? static_cast<float>(glyph->advance) : 0.0f;
+            if (width + advance > max_width && index > start) {
+                break;
+            }
+            if (codepoints[index] == static_cast<uint32_t>(' ')) {
+                last_space = index;
+            }
+            width += advance;
+        }
+
+        size_t end = index;
+        if (index < codepoints.size() && word_wrap &&
+            last_space != std::numeric_limits<size_t>::max() &&
+            last_space > start) {
+            end = last_space;
+        }
+        if (end <= start) {
+            end = std::min(codepoints.size(), start + 1);
+        }
+        result.emplace_back(codepoints.begin() + static_cast<ptrdiff_t>(start),
+                            codepoints.begin() + static_cast<ptrdiff_t>(end));
+        start = end;
+        if (word_wrap) {
+            while (start < codepoints.size() &&
+                   codepoints[start] == static_cast<uint32_t>(' ')) {
+                ++start;
+            }
+        }
+    }
+    if (result.empty()) {
+        result.emplace_back();
+    }
+    return result;
+}
+
+float codepointWidth(const FontAtlas& atlas, int size,
+                     const std::vector<uint32_t>& codepoints) {
+    float width = 0.0f;
+    for (const uint32_t codepoint : codepoints) {
+        if (const Glyph* glyph = atlas.glyph(size, codepoint)) {
+            width += static_cast<float>(glyph->advance);
+        }
+    }
+    return width;
+}
+
 }  // namespace
 
 TextLayoutResult TextLayout::build(const FontAtlas& atlas,
@@ -65,20 +129,26 @@ TextLayoutResult TextLayout::build(const FontAtlas& atlas,
             ++result.unknown_sizes;
             continue;
         }
-        TextLineLayout info;
-        info.line = &line;
-        info.codepoints = decoded.codepoints;
-        info.metrics = metrics;
-        for (uint32_t codepoint : info.codepoints) {
-            if (const Glyph* glyph = atlas.glyph(line.size, codepoint)) {
-                info.text_width += static_cast<float>(glyph->advance);
-            } else {
+        for (const uint32_t codepoint : decoded.codepoints) {
+            if (atlas.glyph(line.size, codepoint) == nullptr) {
                 ++result.missing_glyphs;
             }
         }
-        result.total_height += static_cast<float>(metrics->line_height);
-        result.max_width = std::max(result.max_width, info.text_width);
-        result.lines.push_back(std::move(info));
+        const auto wrapped = wrapCodepoints(
+            atlas, line.size, decoded.codepoints, options.wrap_width,
+            options.word_wrap);
+        for (const auto& segment : wrapped) {
+            TextLineLayout segment_info;
+            segment_info.line = &line;
+            segment_info.codepoints = segment;
+            segment_info.metrics = metrics;
+            segment_info.text_width =
+                codepointWidth(atlas, line.size, segment);
+            result.total_height += static_cast<float>(metrics->line_height);
+            result.max_width =
+                std::max(result.max_width, segment_info.text_width);
+            result.lines.push_back(std::move(segment_info));
+        }
     }
     if (result.lines.empty()) {
         return result;
