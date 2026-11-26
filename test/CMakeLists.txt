@@ -122,6 +122,14 @@ if(LOOM_BUILD_TEXT)
     gtest_discover_tests(text_contract PROPERTIES LABELS "cpu")
 endif()
 
+if(LOOM_BUILD_SAMPLES)
+    add_executable(screenshot_contract contract/ScreenshotContract.cpp)
+    target_link_libraries(screenshot_contract PRIVATE loom::loom loom_samples_common loom::gtest)
+    target_include_directories(screenshot_contract PRIVATE
+        ${CMAKE_SOURCE_DIR}/samples/common)
+    gtest_discover_tests(screenshot_contract PROPERTIES LABELS "cpu")
+endif()
+
 if(LOOM_BUILD_SCENE)
     add_executable(scene_contract contract/SceneContract.cpp)
     target_link_libraries(scene_contract PRIVATE loom::scene loom::gtest)

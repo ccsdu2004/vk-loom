@@ -107,6 +107,8 @@ build\samples\Debug\async_compute.exe --frames 2
 build\samples\Debug\descriptor_indexing.exe --frames 2
 ```
 
+任意基于 `samples/common/FrameLoop.h` 的 demo 在运行时按 `F12`，会将窗口截图保存为 `screenshots/screenshot_<timestamp>.png`。
+
 `scene_benchmark` 默认计时 60 帧，建议用 Release 配置对比；Debug + validation
 的数字只用于相对比较，不代表生产性能。输出中的 `gpu_last` 来自
 `Renderer::gpuFrameTimeSeconds()`，表示最近一次完成的帧的 GPU 耗时。

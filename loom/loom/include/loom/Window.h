@@ -142,7 +142,13 @@ public:
     // IME commits) since the latest pollEvents().
     std::span<const char32_t> textInput() const noexcept;
 
+    // Backend-specific top-level window object (GLFWwindow* on the current
+    // GLFW implementation).
     NativeWindowHandle nativeHandle() const noexcept;
+
+    // Platform-native window handle when the backend exposes one (HWND on
+    // Windows); otherwise returns nativeHandle(). Null when unavailable.
+    NativeWindowHandle nativeWindowHandle() const noexcept;
 
 private:
     struct Impl;

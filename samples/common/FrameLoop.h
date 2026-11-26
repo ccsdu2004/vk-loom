@@ -4,6 +4,10 @@
 #include <loom/Renderer.h>
 #include <loom/Window.h>
 
+#include "Screenshot.h"
+
+#include <cstdio>
+
 namespace loom::samples {
 
 // Runs the common sample frame loop: poll events, beginFrame, invoke the
@@ -23,6 +27,14 @@ int runFrameLoop(Window& window, Renderer& renderer, int max_frames,
             return 1;
         }
         renderer.endFrame();
+        if (window.keyState(loom::Key::F12).pressed) {
+            const std::string path = screenshotPath();
+            if (saveScreenshot(window, path)) {
+                std::fprintf(stderr, "screenshot: %s\n", path.c_str());
+            } else {
+                std::fprintf(stderr, "screenshot failed\n");
+            }
+        }
         ++rendered;
     }
     return 0;

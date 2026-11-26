@@ -1,8 +1,14 @@
 # Shared asset root for samples that use the repository-level data/ folder.
 add_compile_definitions(LOOM_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 
+# Shared sample utilities (screenshots, etc.).
+add_library(loom_samples_common STATIC common/Screenshot.cpp)
+target_link_libraries(loom_samples_common PUBLIC loom::loom)
+target_include_directories(
+    loom_samples_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/common)
+
 # CLI11 is a samples-only dependency.
-link_libraries(loom::cli11)
+link_libraries(loom::cli11 loom_samples_common)
 
 if(LOOM_VULKAN_FOUND)
     # Consolidated post-processing gallery.

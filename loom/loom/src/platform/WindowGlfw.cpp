@@ -2,6 +2,11 @@
 
 #include <GLFW/glfw3.h>
 
+#if defined(_WIN32)
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+#endif
+
 #include <array>
 #include <cstddef>
 #include <memory>
@@ -359,6 +364,17 @@ KeyState Window::keyState(Key key) const noexcept {
 
 NativeWindowHandle Window::nativeHandle() const noexcept {
     return impl_ != nullptr ? static_cast<NativeWindowHandle>(impl_->handle_) : nullptr;
+}
+
+NativeWindowHandle Window::nativeWindowHandle() const noexcept {
+#if defined(_WIN32)
+    return impl_ != nullptr
+               ? static_cast<NativeWindowHandle>(
+                     glfwGetWin32Window(impl_->handle_))
+               : nullptr;
+#else
+    return nativeHandle();
+#endif
 }
 
 }  // namespace loom
