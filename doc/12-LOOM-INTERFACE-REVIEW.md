@@ -4,6 +4,8 @@
 >
 > 评审基于 2026-11-17 的工作区。接口可能继续演进；本文按符号名讨论，不依赖行号。
 
+> **现状同步（2026-11-26）**：§3.3、§4.6、§7.5 已按当前实现更新完成项；仍保留的事项以各节“后续”描述为准。已完成 `loom-text` 单一公开头与 `TextPainter`/`TextDraw`、`loom-input` 的 `InputSnapshot`/`ActionEvaluator` 拆分、`loom-scene` 环检测/脏变换/可见性缓存、`loom-animation` importer adapter 与 sample 复用、`loom-manipulator` OSG 风格重构，以及 `loom-geometry`/`loom-importer` 接口收敛。
+
 ------
 
 ## 1. 评审范围与判定口径
@@ -129,9 +131,9 @@
 | 模块 | 单一职责判断 | 主要问题 | 建议 |
 | --- | --- | --- | --- |
 | `loom-effex` | 较好 | `fullscreenQuad`/`createFullscreenMesh` 与 sampler 预设是两组小能力，但同属后处理基础 | 保持；扩展后再拆头 |
-| `loom-animation` | 较好 | 已改为 `AnimationClip` / `AnimationPose` / `AnimationSampler` / `AnimationPlayer` 类接口，职责清楚；错误契约由 `validate` + `Expected` 提供 | 后续补 importer adapter、状态机/混合树，并让 sample 复用该库 |
-| `loom-input` | 偏差 | `ActionMap` 同时是绑定注册表、运行时查询器和 `Window` 适配器；`addAction` 返回可被后续插入失效的引用；导出类把 `std::vector` 放在头文件里 | 拆为 `ActionMap`（绑定）与 `ActionEvaluator`（状态求值）；返回 ID/指针需文档化稳定性；考虑 pimpl |
-| `loom-scene` | 较好 | `Scene` 已补 `Expected` 父子错误、children/accessor、可见性继承、`RenderItemFilter`、销毁 detach、脏变换增量更新、child 邻接与 effective visibility 缓存 | 后续可做按需子树调度策略、并行变换更新与 bounds culling |
+| `loom-animation` | 较好 | 已改为 `AnimationClip` / `AnimationPose` / `AnimationSampler` / `AnimationPlayer` 类接口，职责清楚；错误契约由 `validate` + `Expected` 提供 | 已完成 importer adapter 与 sample 复用；后续状态机/混合树 |
+| `loom-input` | 较好（部分） | 已拆分 `InputSnapshot` 与 `ActionEvaluator`；`ActionMap` 仍是绑定容器，`addAction` 返回可被后续插入失效的引用，导出类仍把 `std::vector` 放在头文件里 | 后续返回稳定 ID、考虑 pimpl；手柄扩展前保持快照/求值分离 |
+| `loom-scene` | 较好 | `Scene` 已补 `Expected` 父子错误、children/accessor、可见性继承、`RenderItemFilter`、销毁 detach、环检测、脏变换增量更新、child 邻接与 effective visibility 缓存 | 后续可做按需子树调度策略、并行变换更新与 bounds culling；明确 `extractRenderItems` 的 append 语义 |
 | `loom-text` | 偏宽 | `FontAtlas::load` 同时做 FreeType 初始化、字体打开、图集分配、字形栅格化、预加载；`TextRenderer` 同时做布局、顶点生成、GPU 上传、绘制 | 拆出纯 CPU 的 `TextLayout`/`GlyphAtlasBuilder` 与 GPU 侧的 `TextRenderer`；`load` 需要可重复调用和失败清理 |
 | `loom-world` | 偏宽 | `Terrain.h` 同时包含高度场、地形分块、立方球、patch mesh 四组能力；`World` 同时持有高度场和场景并转发提取 | 按 `HeightField`、`TerrainMesh`、`CubeSphere` 拆头；`World` 作为组合门面可以保留，但不要继续加职责 |
 | `loom-manipulator` | 较好 | 已改为 OSG 风格 `MotionCommand`/`Constraint`/`Dragger`/`CompositeDragger` + camera manipulator + `GizmoRenderer`；旧 `Manipulator`/`ManipulatorMode` 已移除 | 后续补约束注册表、更多 dragger 与 gizmo 样式 |
@@ -400,13 +402,13 @@
 
 ### 7.5 第五阶段：辅助库（P1/P2）
 
-1. `text`：拆 `TextLayout` / `TextMeshBuilder` / `TextRenderer`；修复 `FontAtlas::load` 重复调用和失败清理；图集扩容/多图集策略写入 ADR 或设计文档。
-2. `input`：拆 `ActionMap` 与 `ActionEvaluator`；用 `InputSnapshot` 解耦 `Window`；返回稳定 ID。
-3. `scene`：把变换传播和 `RenderItem` 提取做成独立系统；`setParent` 增加环检测；明确 `extractRenderItems` 的 append 语义。
+1. `text`：已完成公开头收敛、`TextLayout` / `TextMeshBuilder` / `TextRenderer` 拆分、`Expected` 错误契约与换行/测量；后续可拆 `FontAtlas` 内部 glyph cache 与 packer。
+2. `input`：已完成 `ActionMap` / `ActionEvaluator` 拆分与 `InputSnapshot` 解耦；后续返回稳定 ID、考虑 pimpl。
+3. `scene`：已完成环检测、脏变换增量更新与 effective visibility 缓存；后续明确 `extractRenderItems` 的 append 语义，并做并行变换/bounds culling。
 4. `world`：按能力拆 `Terrain.h`；`World` 保持组合门面，不继续加职责。
-5. `manipulator`：在功能扩展前拆 `HitTester` 与 `DragController`。
-6. `import`：拆 `Gltf.h`；核心错误码与导入错误域分离。
-7. `anim`：已改为类接口并补 `validate` / `Expected`；后续补 importer adapter 与 sample 复用。
+5. `manipulator`：已完成 OSG 风格 `MotionCommand`/`Constraint`/`Dragger`/camera manipulator/`GizmoRenderer`；后续补约束注册表与更多 gizmo 样式。
+6. `import`：已增加格式检测与统一 mesh/texture 分发；后续按需拆 `Gltf.h`，保持核心错误码与导入错误域分离。
+7. `anim`：已完成类接口、`validate` / `Expected`、importer adapter 与 sample 复用；后续状态机/混合树。
 
 ### 7.6 验收建议
 

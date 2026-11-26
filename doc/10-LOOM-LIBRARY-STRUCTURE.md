@@ -303,12 +303,12 @@ loom-field
 | --- | --- | --- | --- |
 | `loom` | 已存在 | 核心渲染机制 | 第三方 / Vulkan / VMA / GLFW / glm |
 | `loom-importer` | 已存在 | OBJ / glTF / 图片 / KTX1 导入 | `loom` |
-| `loom-effex` | 已存在（首个切片） | 全屏后处理基础、sampler/fullscreen quad；PBR/阴影/大气等后续扩展 | `loom` |
-| `loom-text` | 已存在（首个切片） | FreeType/SDF 文本、字形图集、布局；billboard 后续扩展 | `loom`（FreeType 为第三方） |
+| `loom-effex` | 已实现（粒子/后处理分层） | 全屏后处理、`FullscreenEffect`、CPU/GPU 粒子、3D emitter/affector、billboard/soft particle；PBR/阴影/大气在核心或后续效果层扩展 | `loom` |
+| `loom-text` | 已实现（FreeType/SDF） | FreeType/SDF 文本、字形图集、布局/换行、`TextPainter`/`TextDraw`；billboard 后续扩展 | `loom`（FreeType 为第三方） |
 | `loom-ui` | 已存在（首个切片） | widget 树、布局、样式、UIManager；绘制后端与控件见 `11-LOOM-UI.md` | `loom`（`loom-text` 在文本控件阶段接入） |
-| `loom-input` | 已存在（首个切片） | 原始窗口输入快照、键鼠动作映射；手柄与复杂动作图后续扩展 | `loom`（最小窗口层） |
-| `loom-animation` | 已存在（首个切片） | 通用 clip 采样与 pose 混合；状态机与导入适配后续扩展 | `loom` |
-| `loom-scene` | 已存在（首个切片） | 基于 EnTT 的 ECS 实体/组件、`Parent` 层级、双精度变换、`RenderItem` 提取；LOD/分页后续扩展 | `loom`（EnTT 为第三方） |
+| `loom-input` | 已实现（快照/求值分离） | `InputSnapshot` + `ActionMap`/`ActionEvaluator`、键鼠动作映射；手柄、稳定 Action ID 后续扩展 | `loom`（最小窗口层） |
+| `loom-animation` | 已实现（类接口 + adapter） | `AnimationSampler`/`Pose`/`Clip`/`Player`、`Expected` 错误契约、importer adapter；状态机/混合树后续 | `loom` |
+| `loom-scene` | 已实现（层级/可见性/脏变换） | 基于 EnTT 的 ECS 实体/组件、`Parent` 层级、双精度变换、可见性继承、脏变换增量更新、`RenderItem` 提取；LOD/分页后续扩展 | `loom`（EnTT 为第三方） |
 | `loom-world` | 已存在（首个切片） | double 高度场、双线性采样/法线、分块网格与 scene 包装；LOD/分页/碰撞/cube-sphere 后续扩展 | `loom`、`loom-scene`、可选 `loom-effex` / `loom-text` |
 | `loom-manipulator` | 已实现（OSG 风格可扩展） | `MotionCommand`/`Constraint`/`Dragger` 对象 gizmo、内置轴/平面/环/缩放 dragger、`DofMask`、`Orbit/Fly/FirstPersonCameraManipulator`、`GizmoGeometry`/`GizmoRenderer` | `loom`、`loom-input`、`loom-scene` |
 | `loom-geometry` | 已实现（图元生成子集） | 基础图元生成：triangle / quad / plane / cube / circle / ellipse / sphere / cylinder / cone / torus；导入、拓扑、选择、测量、标注等待扩展 | `loom`、`loom-importer`（未来）、`loom-text`（未来）、`loom-ui`（未来） |
@@ -386,9 +386,9 @@ ECS 只替代“场景组织”，不替代以下能力：
 5. 按需补 `loom-animation`。
 6. 最后接入外部游戏层；不要把它塞进核心或领域库。
 
-### 6.3 设计稿（暂不开发）
+### 6.3 设计稿与待扩展能力
 
-以下子库只保留边界设计，当前**不实现、不生成 target、不排期**。恢复开发前必须重新确认需求、依赖和核心机制是否就绪。
+`loom-field` 当前只保留边界设计，**不实现、不生成 target、不排期**；`loom-geometry` 已实现基础图元生成，领域几何能力按需扩展。恢复开发前必须重新确认需求、依赖和核心机制是否就绪。
 
 | 子库 | 状态 | 恢复条件 |
 | --- | --- | --- |
@@ -401,19 +401,20 @@ ECS 只替代“场景组织”，不替代以下能力：
 
 `✓` 表示允许直接依赖；空表示禁止。辅助库可以依赖比自己更低的辅助库，但不能反向。
 
-| 库 | loom | import | effex | text | ui | input | anim | scene | world | geometry | field |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `loom` | — |  |  |  |  |  |  |  |  |  |  |
-| `loom-importer` | ✓ | — |  |  |  |  |  |  |  |  |  |
-| `loom-effex` | ✓ |  | — |  |  |  |  |  |  |  |  |
-| `loom-text` | ✓ |  |  | — |  |  |  |  |  |  |  |
-| `loom-ui` | ✓ |  |  | ✓ | — |  |  |  |  |  |  |
-| `loom-input` | ✓ |  |  |  |  | — |  |  |  |  |  |
-| `loom-animation` | ✓ | ✓ |  |  |  |  | — |  |  |  |  |
-| `loom-scene` | ✓ |  |  |  |  |  |  | — |  |  |  |
-| `loom-world` | 已存在（首个切片） | double 高度场、双线性采样/法线、分块网格与 scene 包装；LOD/分页/碰撞/cube-sphere 后续扩展 | `loom`、`loom-scene`、可选 `loom-effex` / `loom-text` |
-| `loom-geometry` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  | — |  |
-| `loom-field` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | — |
+| 库 | loom | import | effex | text | ui | input | anim | scene | world | manip | geometry | field |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `loom` | — |  |  |  |  |  |  |  |  |  |  |  |
+| `loom-importer` | ✓ | — |  |  |  |  |  |  |  |  |  |  |
+| `loom-effex` | ✓ |  | — |  |  |  |  |  |  |  |  |  |
+| `loom-text` | ✓ |  |  | — |  |  |  |  |  |  |  |  |
+| `loom-ui` | ✓ |  |  | ✓ | — |  |  |  |  |  |  |  |
+| `loom-input` | ✓ |  |  |  |  | — |  |  |  |  |  |  |
+| `loom-animation` | ✓ | ✓ |  |  |  |  | — |  |  |  |  |  |
+| `loom-scene` | ✓ |  |  |  |  |  |  | — |  |  |  |  |
+| `loom-world` | ✓ |  | ✓ | ✓ |  |  |  | ✓ | — |  |  |  |
+| `loom-manipulator` | ✓ |  |  |  |  | ✓ |  | ✓ |  | — |  |  |
+| `loom-geometry` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |  | — |  |
+| `loom-field` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | — |
 
 约定：
 

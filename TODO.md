@@ -1,7 +1,7 @@
 # Loom TODO
 
-> 当前阶段：核心库、importer、geometry、text、input 已完成接口收敛；下一步重构 `loom-effex` 的粒子/效果分层。
-> 验证门槛：`cmake --build build --config Debug`、`ctest --test-dir build -C Debug`、`python tools/doc_check/doc_check.py --frozen`。
+> 当前阶段：核心库与已落地扩展的接口收敛、Debug/Release 全量回归均已完成；后续按需求扩展，`loom-field` 保持设计稿、不排期。
+> 验证门槛：`cmake --build build --config Debug`、`ctest --test-dir build -C Debug -L core`、`ctest --test-dir build -C Debug -L samples`、Release 同组回归、Release `install_check`、`python tools/doc_check/doc_check.py --frozen`。
 
 ## 主库剩余问题
 
