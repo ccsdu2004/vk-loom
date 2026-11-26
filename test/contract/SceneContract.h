@@ -70,6 +70,12 @@ TEST(SceneContract, VisibilityAndRenderExtraction) {
     scene.extractRenderItems(items, glm::dvec3(0.0));
     EXPECT_TRUE(items.empty());
 
+    scene.setVisible(root, true);
+    EXPECT_TRUE(scene.effectiveVisible(child));
+    items.clear();
+    scene.extractRenderItems(items, glm::dvec3(0.0));
+    EXPECT_EQ(items.size(), 1u);
+
     items.clear();
     scene.extractRenderItems(
         items, glm::dvec3(0.0),

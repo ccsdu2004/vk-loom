@@ -30,6 +30,10 @@ struct DirtyTransform {
     bool queued = true;
 };
 
+struct VisibilityState {
+    bool effective = true;
+};
+
 }  // namespace
 
 struct Scene::Impl {
@@ -105,6 +109,11 @@ struct Scene::Impl {
     }
 
     bool effectiveVisible(entt::entity entity) const {
+        const VisibilityState* state =
+            registry.try_get<VisibilityState>(entity);
+        if (state != nullptr) {
+            return state->effective;
+        }
         entt::entity current = entity;
         const std::size_t limit = registry.view<Parent>().size() + 1;
         for (std::size_t guard = 0; guard <= limit; ++guard) {
@@ -120,6 +129,25 @@ struct Scene::Impl {
             current = toEntt(parent->entity);
         }
         return true;
+    }
+
+    void refreshVisibility(Entity entity, bool parent_effective) {
+        if (!registry.valid(toEntt(entity))) {
+            return;
+        }
+        const Visible* visible = registry.try_get<Visible>(toEntt(entity));
+        const bool own_visible =
+            visible == nullptr || visible->visible;
+        const bool effective = own_visible && parent_effective;
+        registry.emplace_or_replace<VisibilityState>(
+            toEntt(entity), VisibilityState{effective});
+        const SceneChildren* children =
+            registry.try_get<SceneChildren>(toEntt(entity));
+        if (children != nullptr) {
+            for (const Entity child : children->children) {
+                refreshVisibility(child, effective);
+            }
+        }
     }
 
     void updateSubtree(Entity entity, const glm::dmat4& parent_world) {
@@ -187,6 +215,7 @@ Entity Scene::create(Entity parent_entity) {
     impl_->registry.emplace<Visible>(entity);
     impl_->registry.emplace<SceneChildren>(entity);
     impl_->registry.emplace<DirtyTransform>(entity);
+    impl_->registry.emplace<VisibilityState>(entity);
     impl_->dirty_roots_.push_back(fromEntt(entity));
     if (parent_entity != kInvalidEntity) {
         if (!setParent(fromEntt(entity), parent_entity)) {
@@ -215,6 +244,7 @@ void Scene::destroy(Entity entity) {
         for (const Entity child : detached) {
             impl_->registry.remove<Parent>(toEntt(child));
             impl_->markDirty(child);
+            impl_->refreshVisibility(child, true);
         }
     }
     impl_->registry.destroy(node);
@@ -257,6 +287,11 @@ Expected<void, SceneError> Scene::setParent(Entity entity,
         impl_->addChild(parent_entity, entity);
     }
     impl_->markDirty(entity);
+    const bool parent_effective =
+        parent_entity != kInvalidEntity
+            ? impl_->effectiveVisible(toEntt(parent_entity))
+            : true;
+    impl_->refreshVisibility(entity, parent_effective);
     return {};
 }
 
@@ -330,6 +365,11 @@ void Scene::setVisible(Entity entity, bool visible) {
     if (impl_->registry.valid(toEntt(entity))) {
         impl_->registry.emplace_or_replace<Visible>(toEntt(entity),
                                                     Visible{visible});
+        const bool parent_effective =
+            parent(entity) != kInvalidEntity
+                ? impl_->effectiveVisible(toEntt(parent(entity)))
+                : true;
+        impl_->refreshVisibility(entity, parent_effective);
     }
 }
 
