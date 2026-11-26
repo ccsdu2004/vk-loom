@@ -22,6 +22,7 @@
 - [x] 增加 `GizmoRenderer`（camera-facing line quads + unlit pass），`manipulator_demo` 已显示操作手柄。
 - [x] 强化 `loom-scene`：`Expected` 父子错误、children/accessors、可见性继承、`RenderItemFilter`、销毁时 detach 子节点。
 - [x] 新增 `samples/scene_demo`：层级太阳系、行星/卫星/环、隐藏子树与 layer 过滤。
+- [x] 优化 `loom-scene`：脏变换增量更新、child 邻接、复用 dirty root 队列、RenderItem reserve。
 - [x] 重构 `loom-effex`，明确“粒子 + 效果”两个层面并提升 API 抽象层级。
   - [x] 移除 `loom_ext/effex/PostProcess.h`；公开头改为 `Effex.h`（聚合）、`Effects.h`（效果）、`Particles.h`（粒子）。
   - [x] 效果层：新增 `FullscreenEffect`，封装 fullscreen mesh + material + texture/uniform 绑定 + draw；低层 `fullscreenQuad` / sampler 暂时保留。

@@ -1,10 +1,11 @@
-﻿#include <loom_ext/scene/Scene.h>
+#include <loom_ext/scene/Scene.h>
 
 #include <entt/entt.hpp>
 
+#include <algorithm>
 #include <string>
-#include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace loom::scene {
 namespace {
@@ -21,35 +22,69 @@ SceneError makeError(SceneErrorCode code, std::string message) {
     return SceneError{code, std::move(message)};
 }
 
+struct SceneChildren {
+    std::vector<Entity> children;
+};
+
+struct DirtyTransform {
+    bool queued = true;
+};
+
 }  // namespace
 
 struct Scene::Impl {
     entt::registry registry;
+    std::vector<Entity> dirty_roots_;
 
-    glm::dmat4 resolve(entt::entity entity,
-                       std::unordered_map<entt::entity, uint8_t>& state) {
-        if (const auto it = state.find(entity); it != state.end()) {
-            if (it->second == 2) {
-                return registry.get<WorldTransform>(entity).matrix;
-            }
-            registry.emplace_or_replace<WorldTransform>(
-                entity, WorldTransform{glm::dmat4(1.0)});
-            it->second = 2;
-            return registry.get<WorldTransform>(entity).matrix;
+    std::vector<Entity> childrenOf(Entity entity) const {
+        if (!registry.valid(toEntt(entity))) {
+            return {};
         }
-        state.emplace(entity, 1);
-        const Transform* transform = registry.try_get<Transform>(entity);
-        const glm::dmat4 local =
-            transform != nullptr ? transform->matrix() : glm::dmat4(1.0);
-        const Parent* parent = registry.try_get<Parent>(entity);
-        const glm::dmat4 world =
-            parent != nullptr && registry.valid(toEntt(parent->entity))
-                ? resolve(toEntt(parent->entity), state) * local
-                : local;
-        registry.emplace_or_replace<WorldTransform>(
-            entity, WorldTransform{world});
-        state[entity] = 2;
-        return world;
+        const SceneChildren* children =
+            registry.try_get<SceneChildren>(toEntt(entity));
+        return children != nullptr ? children->children : std::vector<Entity>{};
+    }
+
+    void addChild(Entity parent_entity, Entity child) {
+        if (!registry.valid(toEntt(parent_entity))) {
+            return;
+        }
+        SceneChildren& children =
+            registry.get_or_emplace<SceneChildren>(toEntt(parent_entity));
+        if (std::find(children.children.begin(), children.children.end(),
+                      child) == children.children.end()) {
+            children.children.push_back(child);
+        }
+    }
+
+    void removeChild(Entity parent_entity, Entity child) {
+        if (!registry.valid(toEntt(parent_entity))) {
+            return;
+        }
+        SceneChildren* children =
+            registry.try_get<SceneChildren>(toEntt(parent_entity));
+        if (children == nullptr) {
+            return;
+        }
+        children->children.erase(
+            std::remove(children->children.begin(), children->children.end(),
+                        child),
+            children->children.end());
+    }
+
+    void markDirty(Entity entity) {
+        if (!registry.valid(toEntt(entity))) {
+            return;
+        }
+        DirtyTransform* dirty =
+            registry.try_get<DirtyTransform>(toEntt(entity));
+        if (dirty == nullptr) {
+            dirty = &registry.emplace<DirtyTransform>(toEntt(entity));
+        }
+        if (!dirty->queued) {
+            dirty->queued = true;
+            dirty_roots_.push_back(entity);
+        }
     }
 
     bool isAncestor(entt::entity candidate, entt::entity node) const {
@@ -69,16 +104,6 @@ struct Scene::Impl {
         return true;
     }
 
-    std::vector<Entity> childrenOf(entt::entity entity) const {
-        std::vector<Entity> result;
-        for (auto [child, parent] : registry.view<const Parent>().each()) {
-            if (parent.entity == fromEntt(entity)) {
-                result.push_back(fromEntt(child));
-            }
-        }
-        return result;
-    }
-
     bool effectiveVisible(entt::entity entity) const {
         entt::entity current = entity;
         const std::size_t limit = registry.view<Parent>().size() + 1;
@@ -95,6 +120,30 @@ struct Scene::Impl {
             current = toEntt(parent->entity);
         }
         return true;
+    }
+
+    void updateSubtree(Entity entity, const glm::dmat4& parent_world) {
+        if (!registry.valid(toEntt(entity))) {
+            return;
+        }
+        const Transform* transform =
+            registry.try_get<Transform>(toEntt(entity));
+        const glm::dmat4 local =
+            transform != nullptr ? transform->matrix() : glm::dmat4(1.0);
+        const glm::dmat4 world = parent_world * local;
+        registry.emplace_or_replace<WorldTransform>(
+            toEntt(entity), WorldTransform{world});
+        if (DirtyTransform* dirty =
+                registry.try_get<DirtyTransform>(toEntt(entity))) {
+            dirty->queued = false;
+        }
+        const SceneChildren* children =
+            registry.try_get<SceneChildren>(toEntt(entity));
+        if (children != nullptr) {
+            for (const Entity child : children->children) {
+                updateSubtree(child, world);
+            }
+        }
     }
 
     static BoundingBox transformBounds(const BoundingBox& bounds,
@@ -136,6 +185,9 @@ Entity Scene::create(Entity parent_entity) {
     impl_->registry.emplace<Transform>(entity);
     impl_->registry.emplace<WorldTransform>(entity);
     impl_->registry.emplace<Visible>(entity);
+    impl_->registry.emplace<SceneChildren>(entity);
+    impl_->registry.emplace<DirtyTransform>(entity);
+    impl_->dirty_roots_.push_back(fromEntt(entity));
     if (parent_entity != kInvalidEntity) {
         if (!setParent(fromEntt(entity), parent_entity)) {
             impl_->registry.destroy(entity);
@@ -154,8 +206,16 @@ void Scene::destroy(Entity entity) {
         return;
     }
     const entt::entity node = toEntt(entity);
-    for (const Entity child : impl_->childrenOf(node)) {
-        impl_->registry.remove<Parent>(toEntt(child));
+    if (const Parent* parent = impl_->registry.try_get<Parent>(node)) {
+        impl_->removeChild(parent->entity, entity);
+    }
+    if (const SceneChildren* children =
+            impl_->registry.try_get<SceneChildren>(node)) {
+        const std::vector<Entity> detached = children->children;
+        for (const Entity child : detached) {
+            impl_->registry.remove<Parent>(toEntt(child));
+            impl_->markDirty(child);
+        }
     }
     impl_->registry.destroy(node);
 }
@@ -179,16 +239,24 @@ Expected<void, SceneError> Scene::setParent(Entity entity,
         return makeError(SceneErrorCode::ParentCycle,
                          "entity cannot parent itself");
     }
-    if (parent_entity == kInvalidEntity) {
-        impl_->registry.remove<Parent>(toEntt(entity));
-        return {};
-    }
-    if (impl_->isAncestor(toEntt(entity), toEntt(parent_entity))) {
+    if (parent_entity != kInvalidEntity &&
+        impl_->isAncestor(toEntt(entity), toEntt(parent_entity))) {
         return makeError(SceneErrorCode::ParentCycle,
                          "parent relationship would create a cycle");
     }
-    impl_->registry.emplace_or_replace<Parent>(toEntt(entity),
-                                               Parent{parent_entity});
+
+    if (const Parent* old_parent =
+            impl_->registry.try_get<Parent>(toEntt(entity))) {
+        impl_->removeChild(old_parent->entity, entity);
+    }
+    if (parent_entity == kInvalidEntity) {
+        impl_->registry.remove<Parent>(toEntt(entity));
+    } else {
+        impl_->registry.emplace_or_replace<Parent>(toEntt(entity),
+                                                   Parent{parent_entity});
+        impl_->addChild(parent_entity, entity);
+    }
+    impl_->markDirty(entity);
     return {};
 }
 
@@ -201,20 +269,23 @@ Entity Scene::parent(Entity entity) const noexcept {
 }
 
 std::vector<Entity> Scene::children(Entity entity) const {
-    if (!impl_->registry.valid(toEntt(entity))) {
-        return {};
-    }
-    return impl_->childrenOf(toEntt(entity));
+    return impl_->childrenOf(entity);
 }
 
 std::size_t Scene::childCount(Entity entity) const {
-    return children(entity).size();
+    if (!impl_->registry.valid(toEntt(entity))) {
+        return 0;
+    }
+    const SceneChildren* children =
+        impl_->registry.try_get<SceneChildren>(toEntt(entity));
+    return children != nullptr ? children->children.size() : 0;
 }
 
 void Scene::setTransform(Entity entity, const Transform& transform) {
     if (impl_->registry.valid(toEntt(entity))) {
         impl_->registry.emplace_or_replace<Transform>(toEntt(entity),
                                                       transform);
+        impl_->markDirty(entity);
     }
 }
 
@@ -277,10 +348,29 @@ bool Scene::effectiveVisible(Entity entity) const noexcept {
 }
 
 void Scene::updateWorldTransforms() {
-    std::unordered_map<entt::entity, uint8_t> state;
-    for (auto [entity, transform] : impl_->registry.view<Transform>().each()) {
-        (void)transform;
-        (void)impl_->resolve(entity, state);
+    std::vector<Entity> roots = std::move(impl_->dirty_roots_);
+    impl_->dirty_roots_.clear();
+    for (const Entity entity : roots) {
+        if (!impl_->registry.valid(toEntt(entity))) {
+            continue;
+        }
+        DirtyTransform* dirty =
+            impl_->registry.try_get<DirtyTransform>(toEntt(entity));
+        if (dirty != nullptr && !dirty->queued) {
+            continue;
+        }
+        glm::dmat4 parent_world(1.0);
+        if (const Parent* parent =
+                impl_->registry.try_get<Parent>(toEntt(entity))) {
+            if (impl_->registry.valid(toEntt(parent->entity))) {
+                if (const WorldTransform* parent_transform =
+                        impl_->registry.try_get<WorldTransform>(
+                            toEntt(parent->entity))) {
+                    parent_world = parent_transform->matrix;
+                }
+            }
+        }
+        impl_->updateSubtree(entity, parent_world);
     }
 }
 
@@ -296,9 +386,10 @@ const glm::dmat4* Scene::world(Entity entity) const noexcept {
 void Scene::extractRenderItems(std::vector<RenderItem>& out,
                                const glm::dvec3& origin,
                                const RenderItemFilter& filter) const {
-    for (auto [entity, renderer, world] :
-         impl_->registry.view<const MeshRenderer,
-                              const WorldTransform>().each()) {
+    const auto view = impl_->registry.view<const MeshRenderer,
+                                           const WorldTransform>();
+    out.reserve(out.size() + view.size_hint());
+    for (auto [entity, renderer, world] : view.each()) {
         if (!filter.include_hidden &&
             !impl_->effectiveVisible(entity)) {
             continue;

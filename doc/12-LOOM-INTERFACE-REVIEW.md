@@ -131,7 +131,7 @@
 | `loom-effex` | 较好 | `fullscreenQuad`/`createFullscreenMesh` 与 sampler 预设是两组小能力，但同属后处理基础 | 保持；扩展后再拆头 |
 | `loom-animation` | 较好 | 已改为 `AnimationClip` / `AnimationPose` / `AnimationSampler` / `AnimationPlayer` 类接口，职责清楚；错误契约由 `validate` + `Expected` 提供 | 后续补 importer adapter、状态机/混合树，并让 sample 复用该库 |
 | `loom-input` | 偏差 | `ActionMap` 同时是绑定注册表、运行时查询器和 `Window` 适配器；`addAction` 返回可被后续插入失效的引用；导出类把 `std::vector` 放在头文件里 | 拆为 `ActionMap`（绑定）与 `ActionEvaluator`（状态求值）；返回 ID/指针需文档化稳定性；考虑 pimpl |
-| `loom-scene` | 较好 | `Scene` 仍承担实体生命周期、层级、组件存储与提取，但已补 `Expected` 父子错误、children/accessor、可见性继承、`RenderItemFilter` 与销毁 detach | 后续可把变换传播/提取进一步做成可调度的独立系统与脏标记 |
+| `loom-scene` | 较好 | `Scene` 已补 `Expected` 父子错误、children/accessor、可见性继承、`RenderItemFilter`、销毁 detach，以及脏变换增量更新与 child 邻接 | 后续可做可见性缓存、按需子树的调度策略与并行变换更新 |
 | `loom-text` | 偏宽 | `FontAtlas::load` 同时做 FreeType 初始化、字体打开、图集分配、字形栅格化、预加载；`TextRenderer` 同时做布局、顶点生成、GPU 上传、绘制 | 拆出纯 CPU 的 `TextLayout`/`GlyphAtlasBuilder` 与 GPU 侧的 `TextRenderer`；`load` 需要可重复调用和失败清理 |
 | `loom-world` | 偏宽 | `Terrain.h` 同时包含高度场、地形分块、立方球、patch mesh 四组能力；`World` 同时持有高度场和场景并转发提取 | 按 `HeightField`、`TerrainMesh`、`CubeSphere` 拆头；`World` 作为组合门面可以保留，但不要继续加职责 |
 | `loom-manipulator` | 较好 | 已改为 OSG 风格 `MotionCommand`/`Constraint`/`Dragger`/`CompositeDragger` + camera manipulator + `GizmoRenderer`；旧 `Manipulator`/`ManipulatorMode` 已移除 | 后续补约束注册表、更多 dragger 与 gizmo 样式 |
