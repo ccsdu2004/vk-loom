@@ -17,8 +17,14 @@
   - [x] 点击命中：边缘、移动后坐标
   - [x] golden 截图：normal / hover / pressed
   - [ ] 窗口坐标/DPI 命中测试（与 UiInput 专项一起做）
-- [ ] UIImageButton
-- [ ] UILabel
+- [x] UIImageButton
+  - [x] 图标/文本/字号变化后标记 layout dirty
+  - [x] 点击、hover/pressed、取消、disabled 测试
+  - [x] golden 截图：icon / icon+text / hover
+- [x] UILabel
+  - [x] 左/中/右对齐与换行渲染 golden
+  - [x] 文本/字号/换行变化后标记 layout dirty
+  - [x] 被动控件：不消费鼠标事件
 - [ ] UICheckBox / UIRadioButton
 - [ ] UILineEdit
 - [ ] UISlider / UIProgressBar

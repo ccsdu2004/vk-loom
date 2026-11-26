@@ -178,6 +178,26 @@ if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
         LOOM_UI_BUTTON_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
     )
 
+    add_executable(ui_label_golden golden/UiLabelGolden.cpp)
+    target_link_libraries(
+        ui_label_golden PRIVATE
+        loom::ui loom::text loom::loom loom::cli11)
+    target_compile_definitions(
+        ui_label_golden PRIVATE
+        LOOM_UI_LABEL_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
+        LOOM_UI_LABEL_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
+    )
+
+    add_executable(ui_image_button_golden golden/UiImageButtonGolden.cpp)
+    target_link_libraries(
+        ui_image_button_golden PRIVATE
+        loom::ui loom::text loom::loom loom::cli11)
+    target_compile_definitions(
+        ui_image_button_golden PRIVATE
+        LOOM_UI_IMAGE_BUTTON_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
+        LOOM_UI_IMAGE_BUTTON_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
+    )
+
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
         add_test(
@@ -209,6 +229,38 @@ if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
         )
         set_tests_properties(
             golden_ui_button
+            PROPERTIES LABELS "golden;ui"
+        )
+
+        add_test(
+            NAME golden_ui_label
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
+                --sample $<TARGET_FILE:ui_label_golden>
+                --reference
+                    ${CMAKE_CURRENT_SOURCE_DIR}/assets/golden/ui_label.ppm
+                --actual
+                    ${CMAKE_CURRENT_BINARY_DIR}/golden/ui_label.ppm
+                --size 128
+        )
+        set_tests_properties(
+            golden_ui_label
+            PROPERTIES LABELS "golden;ui"
+        )
+
+        add_test(
+            NAME golden_ui_image_button
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
+                --sample $<TARGET_FILE:ui_image_button_golden>
+                --reference
+                    ${CMAKE_CURRENT_SOURCE_DIR}/assets/golden/ui_image_button.ppm
+                --actual
+                    ${CMAKE_CURRENT_BINARY_DIR}/golden/ui_image_button.ppm
+                --size 128
+        )
+        set_tests_properties(
+            golden_ui_image_button
             PROPERTIES LABELS "golden;ui"
         )
     endif()

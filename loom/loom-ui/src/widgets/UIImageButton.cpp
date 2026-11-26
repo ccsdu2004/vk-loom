@@ -31,15 +31,29 @@ UIImageButton::UIImageButton()
 UIImageButton::~UIImageButton() = default;
 
 void UIImageButton::setIcon(const std::string& textureKey) {
+    if (impl_->icon_key == textureKey) {
+        return;
+    }
     impl_->icon_key = textureKey;
     impl_->texture = {};
     impl_->texture_size = {0.0f, 0.0f};
+    requestLayout();
 }
 
-void UIImageButton::setText(String text) { impl_->text = std::move(text); }
+void UIImageButton::setText(String text) {
+    if (impl_->text == text) {
+        return;
+    }
+    impl_->text = std::move(text);
+    requestLayout();
+}
 
 void UIImageButton::setCharacterSize(unsigned size) {
+    if (impl_->character_size == size) {
+        return;
+    }
     impl_->character_size = size;
+    requestLayout();
 }
 unsigned UIImageButton::characterSize() const noexcept {
     return impl_->character_size;
@@ -63,6 +77,9 @@ void UIImageButton::update(float dt) {
         if (registry != nullptr) {
             impl_->texture =
                 registry->texture(impl_->icon_key, &impl_->texture_size);
+            if (impl_->texture) {
+                requestLayout();
+            }
         }
     }
 }

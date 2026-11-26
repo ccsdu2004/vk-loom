@@ -31,6 +31,7 @@ public:
     bool wrapEnabled() const noexcept;
 
     void update(float dt) override;
+    bool processEvent(const Event& event) override;
     void draw(RenderTarget& target, RenderStates states) const override;
     Vec2 naturalSize() const override;
     Vec2 naturalSizeForWidth(float crossSize) const override;

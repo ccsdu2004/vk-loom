@@ -69,6 +69,12 @@ void UILabel::update(float dt) {
     UIWidget::update(dt);
 }
 
+bool UILabel::processEvent(const Event&) {
+    // Labels are passive: they must not consume pointer events or block a
+    // sibling/underlying interactive widget.
+    return false;
+}
+
 void UILabel::draw(RenderTarget& target, RenderStates states) const {
     (void)states;
     const UIManager* ui_manager = manager();

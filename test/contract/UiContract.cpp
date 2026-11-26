@@ -359,6 +359,33 @@ TEST(UiContract, LabelUsesManagerTextRenderer) {
     EXPECT_GT(wrapped.y, natural.y);
 }
 
+TEST(UiContract, LabelIsPassiveForPointerEvents) {
+    UIManager manager;
+    auto label = std::make_shared<UILabel>();
+    label->setPosition({10.0f, 10.0f});
+    label->setSize({100.0f, 30.0f});
+    label->setText("Passive");
+    manager.addWidget(label);
+
+    EXPECT_FALSE(manager.processEvent(mouseMoved({20.0f, 20.0f})));
+    EXPECT_FALSE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_FALSE(manager.processEvent(mouseReleased({20.0f, 20.0f})));
+    EXPECT_EQ(label->currentState(), UIWidget::State::Normal);
+}
+
+TEST(UiContract, LabelContentChangesInvalidateLayout) {
+    UILabel label;
+    EXPECT_FALSE(label.isLayoutDirty());
+    label.setText("Hello");
+    EXPECT_TRUE(label.isLayoutDirty());
+    label.clearLayoutDirty();
+    label.setCharacterSize(20);
+    EXPECT_TRUE(label.isLayoutDirty());
+    label.clearLayoutDirty();
+    label.setWrapEnabled(false);
+    EXPECT_TRUE(label.isLayoutDirty());
+}
+
 TEST(UiContract, PanelContentFillsContentRect) {
     UIPanel panel;
     panel.setPosition({10.0f, 20.0f});
@@ -596,6 +623,48 @@ TEST(UiContract, ImageButtonEmitsClick) {
     manager.processEvent(mouseReleased({20.0f, 20.0f}));
     EXPECT_EQ(clicks, 1);
 }
+TEST(UiContract, ImageButtonHoverPressAndCancel) {
+    UIManager manager;
+    auto button = std::make_shared<UIImageButton>();
+    button->setPosition({10.0f, 10.0f});
+    button->setSize({48.0f, 48.0f});
+    manager.addWidget(button);
+
+    int clicks = 0;
+    button->onClick().connect([&clicks] { ++clicks; });
+
+    EXPECT_FALSE(manager.processEvent(mouseMoved({20.0f, 20.0f})));
+    EXPECT_EQ(button->currentState(), UIWidget::State::Hover);
+    EXPECT_TRUE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_EQ(button->currentState(), UIWidget::State::Pressed);
+    EXPECT_TRUE(manager.processEvent(mouseReleased({80.0f, 80.0f})));
+    EXPECT_EQ(button->currentState(), UIWidget::State::Normal);
+    EXPECT_EQ(clicks, 0);
+
+    manager.processEvent(mouseMoved({20.0f, 20.0f}));
+    manager.processEvent(mousePressed({20.0f, 20.0f}));
+    manager.processEvent(mouseReleased({20.0f, 20.0f}));
+    EXPECT_EQ(clicks, 1);
+
+    button->setEnabled(false);
+    EXPECT_FALSE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_FALSE(manager.processEvent(mouseReleased({20.0f, 20.0f})));
+    EXPECT_EQ(clicks, 1);
+}
+
+TEST(UiContract, ImageButtonContentChangesInvalidateLayout) {
+    UIImageButton button;
+    EXPECT_FALSE(button.isLayoutDirty());
+    button.setIcon("icon/a");
+    EXPECT_TRUE(button.isLayoutDirty());
+    button.clearLayoutDirty();
+    button.setText("Open");
+    EXPECT_TRUE(button.isLayoutDirty());
+    button.clearLayoutDirty();
+    button.setCharacterSize(14);
+    EXPECT_TRUE(button.isLayoutDirty());
+}
+
 TEST(UiContract, ListWidgetBuildsRowsAndScrolls) {
     UIManager manager;
     auto list = std::make_shared<UIListWidget>();
