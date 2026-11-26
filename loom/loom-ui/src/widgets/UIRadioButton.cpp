@@ -34,10 +34,20 @@ UIRadioButton::~UIRadioButton() {
     }
 }
 
-void UIRadioButton::setText(const String& text) { impl_->text = text; }
+void UIRadioButton::setText(const String& text) {
+    if (impl_->text == text) {
+        return;
+    }
+    impl_->text = text;
+    requestLayout();
+}
 const String& UIRadioButton::text() const noexcept { return impl_->text; }
 void UIRadioButton::setCharacterSize(unsigned size) {
+    if (impl_->character_size == size) {
+        return;
+    }
     impl_->character_size = size;
+    requestLayout();
 }
 unsigned UIRadioButton::characterSize() const noexcept {
     return impl_->character_size;

@@ -501,6 +501,94 @@ TEST(UiContract, TextButtonContentChangesInvalidateLayout) {
     EXPECT_FALSE(button.isLayoutDirty());
 }
 
+TEST(UiContract, CheckBoxHoverPressCancelAndDisabled) {
+    UIManager manager;
+    auto check = std::make_shared<UICheckBox>();
+    check->setPosition({10.0f, 10.0f});
+    check->setSize({160.0f, 24.0f});
+    check->setText("Option");
+    manager.addWidget(check);
+
+    int toggles = 0;
+    check->onToggled().connect([&](bool) { ++toggles; });
+
+    EXPECT_FALSE(manager.processEvent(mouseMoved({20.0f, 20.0f})));
+    EXPECT_EQ(check->currentState(), UIWidget::State::Hover);
+    EXPECT_TRUE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_EQ(check->currentState(), UIWidget::State::Pressed);
+    EXPECT_TRUE(manager.processEvent(mouseReleased({200.0f, 200.0f})));
+    EXPECT_EQ(check->currentState(), UIWidget::State::Normal);
+    EXPECT_FALSE(check->isChecked());
+    EXPECT_EQ(toggles, 0);
+
+    manager.processEvent(mouseMoved({20.0f, 20.0f}));
+    manager.processEvent(mousePressed({20.0f, 20.0f}));
+    manager.processEvent(mouseReleased({20.0f, 20.0f}));
+    EXPECT_TRUE(check->isChecked());
+    EXPECT_EQ(toggles, 1);
+
+    check->setEnabled(false);
+    EXPECT_FALSE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_FALSE(manager.processEvent(mouseReleased({20.0f, 20.0f})));
+    EXPECT_EQ(toggles, 1);
+}
+
+TEST(UiContract, CheckBoxContentChangesInvalidateLayout) {
+    UICheckBox check;
+    EXPECT_FALSE(check.isLayoutDirty());
+    check.setText("Option");
+    EXPECT_TRUE(check.isLayoutDirty());
+    check.clearLayoutDirty();
+    check.setCharacterSize(18);
+    EXPECT_TRUE(check.isLayoutDirty());
+}
+
+TEST(UiContract, RadioButtonExclusiveSelectionAndCancel) {
+    auto group = std::make_shared<UIRadioGroup>();
+    auto first = group->addButton("One");
+    auto second = group->addButton("Two");
+    first->setPosition({10.0f, 10.0f});
+    first->setSize({160.0f, 24.0f});
+    second->setPosition({10.0f, 40.0f});
+    second->setSize({160.0f, 24.0f});
+
+    UIManager manager;
+    manager.addWidget(first);
+    manager.addWidget(second);
+
+    manager.processEvent(mousePressed({20.0f, 20.0f}));
+    manager.processEvent(mouseReleased({20.0f, 20.0f}));
+    EXPECT_TRUE(first->isChecked());
+    EXPECT_FALSE(second->isChecked());
+    EXPECT_EQ(group->selectedIndex(), 0);
+
+    manager.processEvent(mousePressed({20.0f, 50.0f}));
+    manager.processEvent(mouseReleased({20.0f, 50.0f}));
+    EXPECT_FALSE(first->isChecked());
+    EXPECT_TRUE(second->isChecked());
+    EXPECT_EQ(group->selectedIndex(), 1);
+
+    manager.processEvent(mouseMoved({20.0f, 20.0f}));
+    manager.processEvent(mousePressed({20.0f, 20.0f}));
+    manager.processEvent(mouseReleased({200.0f, 200.0f}));
+    EXPECT_FALSE(first->isChecked());
+    EXPECT_TRUE(second->isChecked());
+    EXPECT_EQ(group->selectedIndex(), 1);
+}
+
+TEST(UiContract, RadioButtonContentChangesInvalidateLayout) {
+    auto group = std::make_shared<UIRadioGroup>();
+    auto radio = group->addButton("One");
+    ASSERT_NE(radio, nullptr);
+    radio->clearLayoutDirty();
+    EXPECT_FALSE(radio->isLayoutDirty());
+    radio->setText("Two");
+    EXPECT_TRUE(radio->isLayoutDirty());
+    radio->clearLayoutDirty();
+    radio->setCharacterSize(18);
+    EXPECT_TRUE(radio->isLayoutDirty());
+}
+
 TEST(UiContract, SliderRangePercentAndSignal) {
     UISlider slider;
     slider.setRange(0.0f, 100.0f);
@@ -724,6 +812,75 @@ TEST(UiContract, LineEditTypingAndEditing) {
     EXPECT_TRUE(entered);
     EXPECT_FALSE(edit->isFocused());
 }
+TEST(UiContract, LineEditMaxLengthReadOnlyAndCursor) {
+    UIManager manager;
+    auto edit = std::make_shared<UILineEdit>();
+    edit->setPosition({10.0f, 10.0f});
+    edit->setSize({220.0f, 30.0f});
+    edit->setMaxLength(2);
+    manager.addWidget(edit);
+
+    manager.processEvent(mousePressed({20.0f, 20.0f}));
+    Event text;
+    text.kind = Event::Kind::TextEntered;
+    for (char ch : std::string("Hi!")) {
+        text.text_entered.unicode = static_cast<std::uint32_t>(ch);
+        manager.processEvent(text);
+    }
+    EXPECT_EQ(edit->text(), "Hi");
+    EXPECT_EQ(edit->cursorIndex(), 2u);
+
+    Event key;
+    key.kind = Event::Kind::KeyPressed;
+    key.key_pressed.code = 263;
+    manager.processEvent(key);
+    EXPECT_EQ(edit->cursorIndex(), 1u);
+    key.key_pressed.code = 261;
+    manager.processEvent(key);
+    EXPECT_EQ(edit->text(), "H");
+
+    key.key_pressed.code = 268;
+    manager.processEvent(key);
+    EXPECT_EQ(edit->cursorIndex(), 0u);
+    key.key_pressed.code = 269;
+    manager.processEvent(key);
+    EXPECT_EQ(edit->cursorIndex(), 1u);
+
+    edit->setReadOnly(true);
+    text.text_entered.unicode = 'X';
+    manager.processEvent(text);
+    EXPECT_EQ(edit->text(), "H");
+}
+
+TEST(UiContract, LineEditContentChangesInvalidateLayout) {
+    UILineEdit edit;
+    EXPECT_FALSE(edit.isLayoutDirty());
+    edit.setText("Hello");
+    EXPECT_TRUE(edit.isLayoutDirty());
+    edit.clearLayoutDirty();
+    edit.clear();
+    EXPECT_TRUE(edit.isLayoutDirty());
+    edit.clearLayoutDirty();
+    edit.setCharacterSize(18);
+    EXPECT_TRUE(edit.isLayoutDirty());
+    edit.clearLayoutDirty();
+    edit.setPlaceholder("Type");
+    EXPECT_TRUE(edit.isLayoutDirty());
+}
+
+TEST(UiContract, LineEditDisabledDoesNotFocusOrEdit) {
+    UIManager manager;
+    auto edit = std::make_shared<UILineEdit>();
+    edit->setPosition({10.0f, 10.0f});
+    edit->setSize({220.0f, 30.0f});
+    edit->setEnabled(false);
+    manager.addWidget(edit);
+
+    EXPECT_FALSE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_FALSE(edit->isFocused());
+    EXPECT_FALSE(edit->isActive());
+}
+
 TEST(UiContract, TableRowsAndSelection) {
     UIManager manager;
     auto table = std::make_shared<UITableWidget>();

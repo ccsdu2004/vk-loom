@@ -25,8 +25,16 @@
   - [x] 左/中/右对齐与换行渲染 golden
   - [x] 文本/字号/换行变化后标记 layout dirty
   - [x] 被动控件：不消费鼠标事件
-- [ ] UICheckBox / UIRadioButton
-- [ ] UILineEdit
+- [x] UICheckBox / UIRadioButton
+  - [x] 文本/字号变化后标记 layout dirty
+  - [x] checkbox toggle、outside release 取消、disabled 测试
+  - [x] radio group 互斥选择、取消、disabled 测试
+  - [x] golden 截图：checkbox off/on、radio off/on
+- [x] UILineEdit
+  - [x] 文本/字号/占位符变化后标记 layout dirty
+  - [x] 光标移动、Delete/Home/End、max length、read-only 测试
+  - [x] disabled 不聚焦、不响应输入
+  - [x] golden 截图：placeholder / text / focused+caret
 - [ ] UISlider / UIProgressBar
 - [ ] UIListWidget / UITableWidget / UITreeWidget
 - [ ] UIPanel / UIComboBox / UITabWidget

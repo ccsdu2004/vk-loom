@@ -72,19 +72,28 @@ void UILineEdit::setText(const String& text) {
     impl_->codepoints = text::decodeUtf8(text);
     impl_->cursor = impl_->codepoints.size();
     impl_->syncText();
+    requestLayout();
 }
 
 const String& UILineEdit::text() const noexcept { return impl_->text; }
 String UILineEdit::utf8Text() const { return impl_->text; }
 
 void UILineEdit::clear() {
+    if (impl_->codepoints.empty()) {
+        return;
+    }
     impl_->codepoints.clear();
     impl_->cursor = 0;
     impl_->syncText();
+    requestLayout();
 }
 
 void UILineEdit::setCharacterSize(unsigned size) {
+    if (impl_->character_size == size) {
+        return;
+    }
     impl_->character_size = size;
+    requestLayout();
 }
 
 unsigned UILineEdit::characterSize() const noexcept {
@@ -92,7 +101,11 @@ unsigned UILineEdit::characterSize() const noexcept {
 }
 
 void UILineEdit::setPlaceholder(const String& text) {
+    if (impl_->placeholder == text) {
+        return;
+    }
     impl_->placeholder = text;
+    requestLayout();
 }
 const String& UILineEdit::placeholder() const noexcept {
     return impl_->placeholder;
@@ -134,7 +147,7 @@ Signal<>& UILineEdit::onEnterPressed() noexcept {
 Signal<>& UILineEdit::onFocusGained() noexcept { return impl_->focus_gained; }
 Signal<>& UILineEdit::onFocusLost() noexcept { return impl_->focus_lost; }
 
-bool UILineEdit::acceptsFocus() const { return true; }
+bool UILineEdit::acceptsFocus() const { return isEnabled(); }
 
 void UILineEdit::handleFocusGained() {
     impl_->active = true;

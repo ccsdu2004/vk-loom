@@ -26,10 +26,20 @@ UICheckBox::UICheckBox()
 
 UICheckBox::~UICheckBox() = default;
 
-void UICheckBox::setText(const String& text) { impl_->text = text; }
+void UICheckBox::setText(const String& text) {
+    if (impl_->text == text) {
+        return;
+    }
+    impl_->text = text;
+    requestLayout();
+}
 const String& UICheckBox::text() const noexcept { return impl_->text; }
 void UICheckBox::setCharacterSize(unsigned size) {
+    if (impl_->character_size == size) {
+        return;
+    }
     impl_->character_size = size;
+    requestLayout();
 }
 unsigned UICheckBox::characterSize() const noexcept {
     return impl_->character_size;
