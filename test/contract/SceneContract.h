@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <gtest/gtest.h>
 
@@ -25,6 +25,30 @@ TEST(SceneContract, HierarchyParentingAndCycles) {
     ASSERT_FALSE(missing);
     EXPECT_EQ(missing.error().code,
               loom::scene::SceneErrorCode::InvalidEntity);
+}
+
+TEST(SceneContract, DirtyTransformsPropagateToDescendants) {
+    loom::scene::Scene scene;
+    const auto root = scene.create();
+    const auto child = scene.createChild(root);
+    loom::scene::Transform root_transform;
+    scene.setTransform(root, root_transform);
+    loom::scene::Transform child_transform;
+    child_transform.translation = glm::dvec3(1.0, 0.0, 0.0);
+    scene.setTransform(child, child_transform);
+    scene.updateWorldTransforms();
+    ASSERT_NE(scene.world(child), nullptr);
+    EXPECT_DOUBLE_EQ((*scene.world(child))[3][0], 1.0);
+
+    root_transform.translation = glm::dvec3(5.0, 0.0, 0.0);
+    scene.setTransform(root, root_transform);
+    scene.updateWorldTransforms();
+    EXPECT_DOUBLE_EQ((*scene.world(child))[3][0], 6.0);
+
+    child_transform.translation = glm::dvec3(2.0, 0.0, 0.0);
+    scene.setTransform(child, child_transform);
+    scene.updateWorldTransforms();
+    EXPECT_DOUBLE_EQ((*scene.world(child))[3][0], 7.0);
 }
 
 TEST(SceneContract, VisibilityAndRenderExtraction) {
