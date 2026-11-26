@@ -7,6 +7,26 @@
 
 无。
 
+## loom-ui 逐控件测试与修复
+
+> 原则：一次只处理一个控件；固定场景 + 契约测试 + 鼠标命中/截图验收，通过后再进入下一个控件。
+
+- [x] UIButton
+  - [x] 固定尺寸下检查背景、文字对齐、hover/pressed 状态
+  - [x] 文本或字号变化后标记 layout dirty
+  - [x] 点击命中：边缘、移动后坐标
+  - [x] golden 截图：normal / hover / pressed
+  - [ ] 窗口坐标/DPI 命中测试（与 UiInput 专项一起做）
+- [ ] UIImageButton
+- [ ] UILabel
+- [ ] UICheckBox / UIRadioButton
+- [ ] UILineEdit
+- [ ] UISlider / UIProgressBar
+- [ ] UIListWidget / UITableWidget / UITreeWidget
+- [ ] UIPanel / UIComboBox / UITabWidget
+- [ ] `UiInput` 坐标转换与 DPI 专项测试
+- [ ] 使用 `data/ui/grey-ui` 开发 theme，并逐控件验收皮肤效果
+
 ## 规划中
 
 - [x] 将核心与扩展库源码统一收拢到 `loom/`：`loom/loom`、`loom/loom-<module>`；同步 CMake/install/test/sample include 路径。

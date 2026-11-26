@@ -413,6 +413,67 @@ TEST(UiContract, TextButtonEmitsClickAndRightClick) {
     EXPECT_EQ(right_clicks, 1);
 }
 
+TEST(UiContract, TextButtonHoverPressAndCancel) {
+    UIManager manager;
+    auto button = std::make_shared<UITextButton>();
+    button->setPosition({10.0f, 10.0f});
+    button->setSize({120.0f, 40.0f});
+    button->setText("OK");
+    manager.addWidget(button);
+
+    int clicks = 0;
+    button->onClick().connect([&clicks] { ++clicks; });
+
+    EXPECT_FALSE(manager.processEvent(mouseMoved({20.0f, 20.0f})));
+    EXPECT_EQ(button->currentState(), UIWidget::State::Hover);
+    EXPECT_TRUE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_EQ(button->currentState(), UIWidget::State::Pressed);
+    EXPECT_TRUE(manager.processEvent(mouseReleased({200.0f, 200.0f})));
+    EXPECT_EQ(button->currentState(), UIWidget::State::Normal);
+    EXPECT_EQ(clicks, 0);
+
+    EXPECT_FALSE(manager.processEvent(mouseMoved({20.0f, 20.0f})));
+    EXPECT_TRUE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_TRUE(manager.processEvent(mouseReleased({20.0f, 20.0f})));
+    EXPECT_EQ(clicks, 1);
+
+    button->setEnabled(false);
+    EXPECT_FALSE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_FALSE(manager.processEvent(mouseReleased({20.0f, 20.0f})));
+    EXPECT_EQ(clicks, 1);
+    EXPECT_EQ(button->currentState(), UIWidget::State::Disabled);
+}
+
+TEST(UiContract, TextButtonHitBoundsAndMove) {
+    UIManager manager;
+    auto button = std::make_shared<UITextButton>();
+    button->setPosition({10.0f, 10.0f});
+    button->setSize({50.0f, 30.0f});
+    manager.addWidget(button);
+
+    EXPECT_EQ(manager.widgetAt({10.0f, 10.0f}), button.get());
+    EXPECT_EQ(manager.widgetAt({60.0f, 40.0f}), button.get());
+    EXPECT_EQ(manager.widgetAt({60.01f, 40.0f}), nullptr);
+    EXPECT_EQ(manager.widgetAt({9.99f, 10.0f}), nullptr);
+
+    button->setPosition({100.0f, 100.0f});
+    EXPECT_EQ(manager.widgetAt({20.0f, 20.0f}), nullptr);
+    EXPECT_EQ(manager.widgetAt({110.0f, 110.0f}), button.get());
+}
+
+TEST(UiContract, TextButtonContentChangesInvalidateLayout) {
+    UITextButton button;
+    EXPECT_FALSE(button.isLayoutDirty());
+    button.setText("OK");
+    EXPECT_TRUE(button.isLayoutDirty());
+    button.clearLayoutDirty();
+    button.setCharacterSize(20);
+    EXPECT_TRUE(button.isLayoutDirty());
+    button.clearLayoutDirty();
+    button.setText("OK");
+    EXPECT_FALSE(button.isLayoutDirty());
+}
+
 TEST(UiContract, SliderRangePercentAndSignal) {
     UISlider slider;
     slider.setRange(0.0f, 100.0f);

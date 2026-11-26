@@ -27,12 +27,22 @@ UITextButton::UITextButton()
 
 UITextButton::~UITextButton() = default;
 
-void UITextButton::setText(const String& text) { impl_->text = text; }
+void UITextButton::setText(const String& text) {
+    if (impl_->text == text) {
+        return;
+    }
+    impl_->text = text;
+    requestLayout();
+}
 
 const String& UITextButton::text() const noexcept { return impl_->text; }
 
 void UITextButton::setCharacterSize(unsigned size) {
+    if (impl_->character_size == size) {
+        return;
+    }
     impl_->character_size = size;
+    requestLayout();
 }
 
 unsigned UITextButton::characterSize() const noexcept {
