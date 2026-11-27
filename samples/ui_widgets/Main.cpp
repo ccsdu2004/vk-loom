@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     std::string font_path =
         std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf";
     std::string theme_path = std::string(LOOM_DATA_DIR) + "/ui/theme.xml";
-    CLI::App app{"Loom UI button review"};
+    CLI::App app{"Loom UI label and line edit review"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
     app.add_option("--font", font_path, "Path to a .ttf/.otf font");
@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
     atlas = std::move(*atlas_result);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
-        .title = "Loom: UI Button",
+        .title = "Loom: UI Label + LineEdit",
         .width = 640,
         .height = 360,
         .resizable = false,
@@ -109,12 +109,43 @@ int main(int argc, char** argv) {
     }
     theme.apply(ui_manager);
 
-    auto button = std::make_shared<loom::ui::UITextButton>();
-    button->setText("Button");
-    button->setCharacterSize(18);
-    button->setPosition({220.0f, 150.0f});
-    button->setSize({200.0f, 60.0f});
-    ui_manager.addWidget(button);
+    const auto makeLabel = [](const char* text, float width) {
+        auto label = std::make_shared<loom::ui::UILabel>();
+        label->setText(text);
+        label->setCharacterSize(18);
+        label->setAlignment(loom::ui::HAnchor::Left);
+        label->setSize({width, 40.0f});
+        return label;
+    };
+    const auto makeEdit = [](const char* text, float width) {
+        auto edit = std::make_shared<loom::ui::UILineEdit>();
+        edit->setText(text);
+        edit->setCharacterSize(18);
+        edit->setSize({width, 40.0f});
+        return edit;
+    };
+
+    auto root = std::make_shared<loom::ui::UIVBox>(16.0f);
+    root->setDrawBackground(false);
+    root->setPosition({40.0f, 40.0f});
+    root->setSize({560.0f, 160.0f});
+
+    auto label_row = std::make_shared<loom::ui::UIHBox>(16.0f);
+    label_row->setDrawBackground(false);
+    label_row->setSizePolicy(loom::ui::SizePolicy::fixed(560.0f, 40.0f));
+    label_row->addWidget(makeLabel("Label 1", 260.0f));
+    label_row->addWidget(makeLabel("Label 2", 260.0f));
+
+    auto edit_row = std::make_shared<loom::ui::UIHBox>(16.0f);
+    edit_row->setDrawBackground(false);
+    edit_row->setSizePolicy(loom::ui::SizePolicy::fixed(560.0f, 40.0f));
+    edit_row->addWidget(makeEdit("Edit 1", 260.0f));
+    edit_row->addWidget(makeEdit("Edit 2", 260.0f));
+
+    root->addWidget(label_row);
+    root->addWidget(edit_row);
+    ui_manager.addWidget(root);
+    root->relayout();
 
     const uint32_t width = window.width();
     const uint32_t height = window.height();

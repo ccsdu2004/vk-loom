@@ -310,7 +310,8 @@ void UILineEdit::draw(RenderTarget& target, RenderStates states) const {
     const Color border = focused ? s.focusRing : outline.color;
     const float thickness =
         focused ? std::max(1.5f, outline.thickness) : outline.thickness;
-    if (thickness > 0.0f) {
+    const bool textured = base != nullptr && base->isTexture();
+    if (!textured && thickness > 0.0f) {
         target.fillRect({{bounds.position.x, bounds.position.y},
                          {bounds.size.x, thickness}},
                         border);

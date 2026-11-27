@@ -62,6 +62,22 @@
   - [x] `Background` 九宫格在小于边框的控件内压缩目标边框
   - [x] `ui_widgets` 默认加载 grey theme 并注册 `grey/*` 纹理
   - [x] `golden_ui_theme`：button / line edit / panel 的 grey theme 渲染验收
+  - [x] 当前示例主题切换为 `data/ui/blue-ui` + `data/ui/theme.xml`
+- [x] `ui_widgets` 单控件示例
+  - [x] 只渲染 Button
+  - [x] VBox + 两个 HBox 布局多个 Button
+  - [x] 切换为 UILabel + UILineEdit（VBox + 两个 HBox）
+- [ ] 纹理皮肤统一规则
+  - [x] `UILineEdit`：纹理背景时不再绘制颜色状态/焦点边框
+  - [x] `UIPanel`：纹理 body 时不再绘制外围颜色边框
+  - [ ] `UIButton/ImageButton`：纹理状态不叠加颜色 fill/outline
+  - [ ] `UICheckBox/RadioButton`：支持图片 indicator；纹理时不保留颜色底/边框
+  - [ ] `UISlider/ProgressBar`：track/thumb/fill 支持图片；纹理时不叠加颜色层
+  - [ ] `UIScrollBar`：箭头、轨道、滑块接入图片
+  - [ ] `UIListWidget/UITableWidget/UITreeWidget`：行/表头/分隔线接入图片，纹理时不画硬编码颜色背景
+  - [ ] `UIPanel/UIComboBox/UITabWidget/UIToast`：标题、弹层、页签全部使用图片皮肤
+  - [ ] 启用 blue-ui 主题；删除 grey-ui 默认路径引用
+  - [ ] 每个控件增加纹理主题 golden，禁止出现图片之外的纯色边框/底色
 
 ## 规划中
 

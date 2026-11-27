@@ -296,7 +296,7 @@ void UIPanel::draw(RenderTarget& target, RenderStates states) const {
     impl_->panel_style.titleBarColor.draw(target, title_rect, states);
 
     const float border = impl_->panel_style.borderThickness;
-    if (border > 0.0f) {
+    if (border > 0.0f && !impl_->panel_style.bodyColor.isTexture()) {
         const Color color = impl_->panel_style.borderColor;
         target.fillRect({{bounds.position.x, bounds.position.y},
                          {bounds.size.x, border}},
