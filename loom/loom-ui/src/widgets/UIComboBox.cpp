@@ -116,6 +116,7 @@ void UIComboBox::open() {
 
     const Vec2 origin = position();
     popup->setPosition({origin.x, origin.y + size().y});
+    popup->relayout();
     impl_->manager->setPopup(popup);
     impl_->popup = popup.get();
     impl_->open = true;

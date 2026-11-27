@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
     std::string font_path =
         std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf";
     std::string theme_path =
-        std::string(LOOM_DATA_DIR) + "/ui/grey-ui/theme.xml";
+        std::string(LOOM_DATA_DIR) + "/ui/theme.xml";
     CLI::App app{"Loom ui_widgets sample"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
@@ -160,6 +160,16 @@ int main(int argc, char** argv) {
     std::string error;
     if (theme.loadFile(theme_path, error)) {
         theme.apply(ui_manager);
+        // The grey skin already provides clear hover/pressed feedback. Keep
+        // button geometry stable instead of applying the default hover-scale.
+        for (loom::ui::WidgetType type :
+             {loom::ui::WidgetType::Button, loom::ui::WidgetType::ImageButton}) {
+            if (const auto* base = ui_manager.widgetStyle(type)) {
+                auto style = base->clone();
+                style->hoverScale = 1.0f;
+                ui_manager.setWidgetStyle(type, std::move(style));
+            }
+        }
     } else {
         std::fprintf(stderr, "Theme load failed: %s\n", error.c_str());
     }
@@ -216,9 +226,12 @@ int main(int argc, char** argv) {
     auto slider = std::make_shared<loom::ui::UISlider>();
     slider->setRange(0.0f, 100.0f);
     slider->setValue(35.0f);
-    slider->setSize({220.0f, 28.0f});
+    slider->setSize({220.0f, 30.0f});
     auto slider_value = makeLabel("Value: 35", 16,
                                   glm::vec4(0.72f, 0.86f, 1.0f, 1.0f));
+    // Keep the value label box fixed so "Value: 9" -> "Value: 100" cannot
+    // change the row layout or make the slider look shorter.
+    slider_value->setSize({100.0f, 30.0f});
     slider->onValueChanged().connect([slider_value](float value) {
         slider_value->setText("Value: " +
                               std::to_string(static_cast<int>(value)));

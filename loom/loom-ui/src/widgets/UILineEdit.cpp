@@ -298,10 +298,11 @@ void UILineEdit::draw(RenderTarget& target, RenderStates states) const {
     const Rect bounds{position(), size()};
     const bool focused = isFocused();
 
-    if (focused) {
+    const Background* base = currentBackground();
+    if (focused && !(base != nullptr && base->isTexture())) {
         s.focusFill.draw(target, bounds, RenderStates::Default);
-    } else {
-        currentBackground()->draw(target, bounds, RenderStates::Default);
+    } else if (base != nullptr) {
+        base->draw(target, bounds, RenderStates::Default);
     }
 
     const auto& outline =
