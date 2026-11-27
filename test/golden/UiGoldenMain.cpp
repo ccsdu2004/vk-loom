@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
     app.add_option("--output", output, "PPM output path");
     app.add_option("--scene", scene,
                    "Scene: primitives|button|label|image_button|toggle|"
-                   "line_edit|slider_progress|collections|panel_widgets");
+                   "line_edit|slider_progress|collections|panel_widgets|theme");
     CLI11_PARSE(app, argc, argv);
 
     if (scene == "primitives") {
@@ -46,6 +46,9 @@ int main(int argc, char** argv) {
     }
     if (scene == "panel_widgets") {
         return runPanelWidgetsScene(frames, size, output);
+    }
+    if (scene == "theme") {
+        return runThemeScene(frames, size, output);
     }
     std::fprintf(stderr, "ui_golden: unknown scene '%s'\n", scene.c_str());
     return 1;

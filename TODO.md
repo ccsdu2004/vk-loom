@@ -61,7 +61,7 @@
   - [x] `UiTheme` 支持 nine-slice `<middle>` 与通用 textColor 映射
   - [x] `Background` 九宫格在小于边框的控件内压缩目标边框
   - [x] `ui_widgets` 默认加载 grey theme 并注册 `grey/*` 纹理
-  - [ ] 为 theme 增加逐控件 golden 验收
+  - [x] `golden_ui_theme`：button / line edit / panel 的 grey theme 渲染验收
 
 ## 规划中
 

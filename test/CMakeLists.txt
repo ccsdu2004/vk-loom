@@ -174,9 +174,10 @@ if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
         golden/UiSliderProgressGolden.cpp
         golden/UiCollectionsGolden.cpp
         golden/UiPanelWidgetsGolden.cpp
+        golden/UiThemeGolden.cpp
     )
     target_link_libraries(
-        ui_golden PRIVATE loom::ui loom::text loom::loom loom::cli11)
+        ui_golden PRIVATE loom::ui loom::text loom::loom loom::importer loom::cli11)
     target_compile_definitions(
         ui_golden PRIVATE
         LOOM_UI_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
@@ -196,11 +197,14 @@ if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
         LOOM_UI_COLLECTIONS_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
         LOOM_UI_PANEL_WIDGETS_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
         LOOM_UI_PANEL_WIDGETS_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
+        LOOM_UI_THEME_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
+        LOOM_UI_THEME_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
+        LOOM_UI_THEME_GOLDEN_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
     )
 
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
-        set(ui_scenes primitives button label image_button toggle line_edit slider_progress collections panel_widgets)
+        set(ui_scenes primitives button label image_button toggle line_edit slider_progress collections panel_widgets theme)
         foreach(scene IN LISTS ui_scenes)
             set(reference "ui_${scene}.ppm")
             set(golden_size 128)
@@ -212,6 +216,8 @@ if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
             elseif(scene STREQUAL "collections")
                 set(golden_size 160)
             elseif(scene STREQUAL "panel_widgets")
+                set(golden_size 200)
+            elseif(scene STREQUAL "theme")
                 set(golden_size 200)
             endif()
             add_test(

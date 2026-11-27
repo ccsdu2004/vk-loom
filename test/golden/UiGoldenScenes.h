@@ -12,3 +12,4 @@ int runLineEditScene(int frames, uint32_t size, const std::string& output);
 int runSliderProgressScene(int frames, uint32_t size, const std::string& output);
 int runCollectionsScene(int frames, uint32_t size, const std::string& output);
 int runPanelWidgetsScene(int frames, uint32_t size, const std::string& output);
+int runThemeScene(int frames, uint32_t size, const std::string& output);
