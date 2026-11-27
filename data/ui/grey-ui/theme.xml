@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ui>
+  <!-- Kenney UI Pack 2.0, Grey/Double. Texture keys are registered by the
+       sample as "grey/<file stem>"; the middle rect keeps the 2x skin crisp
+       when widgets are resized. -->
+  <style type="Button">
+    <normal texture="grey/button_rectangle_depth_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </normal>
+    <hover texture="grey/button_rectangle_depth_gloss">
+      <middle x="16" y="16" w="16" h="16"/>
+    </hover>
+    <pressed texture="grey/button_rectangle_depth_border">
+      <middle x="16" y="16" w="16" h="16"/>
+    </pressed>
+    <disabled texture="grey/button_rectangle_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </disabled>
+    <textColor color="#20232BFF"/>
+  </style>
+
+  <style type="ImageButton">
+    <normal texture="grey/button_rectangle_depth_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </normal>
+    <hover texture="grey/button_rectangle_depth_gloss">
+      <middle x="16" y="16" w="16" h="16"/>
+    </hover>
+    <pressed texture="grey/button_rectangle_depth_border">
+      <middle x="16" y="16" w="16" h="16"/>
+    </pressed>
+    <disabled texture="grey/button_rectangle_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </disabled>
+    <textColor color="#20232BFF"/>
+  </style>
+
+  <style type="LineEdit">
+    <normal texture="grey/button_rectangle_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </normal>
+    <hover texture="grey/button_rectangle_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </hover>
+    <pressed texture="grey/button_rectangle_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </pressed>
+    <textColor color="#20232BFF"/>
+  </style>
+</ui>

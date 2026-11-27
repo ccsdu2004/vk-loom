@@ -87,8 +87,25 @@ void Background::draw(RenderTarget& target, const Rect& rect,
     const float b = std::min(middle->size.y, std::max(0.0f, th - t));
     const float mid_w = std::max(0.0f, tw - l - r);
     const float mid_h = std::max(0.0f, th - t - b);
-    const float stretch_w = std::max(0.0f, rect.size.x - l - r);
-    const float stretch_h = std::max(0.0f, rect.size.y - t - b);
+    // Small widgets (e.g. 24px list rows) can be shorter than top+bottom
+    // borders. Compress the destination borders instead of drawing slices
+    // outside the widget rect.
+    float dl = l;
+    float dr = r;
+    float dt = t;
+    float db = b;
+    if (dl + dr > rect.size.x) {
+        const float scale = rect.size.x / (dl + dr);
+        dl *= scale;
+        dr *= scale;
+    }
+    if (dt + db > rect.size.y) {
+        const float scale = rect.size.y / (dt + db);
+        dt *= scale;
+        db *= scale;
+    }
+    const float stretch_w = std::max(0.0f, rect.size.x - dl - dr);
+    const float stretch_h = std::max(0.0f, rect.size.y - dt - db);
 
     const auto slice = [&](float src_x, float src_y, float src_w, float src_h,
                            float dst_x, float dst_y, float dst_w,
@@ -105,22 +122,22 @@ void Background::draw(RenderTarget& target, const Rect& rect,
 
     const float x0 = rect.position.x;
     const float y0 = rect.position.y;
-    const float x1 = x0 + l;
-    const float y1 = y0 + t;
-    const float x2 = x0 + l + stretch_w;
-    const float y2 = y0 + t + stretch_h;
+    const float x1 = x0 + dl;
+    const float y1 = y0 + dt;
+    const float x2 = x0 + dl + stretch_w;
+    const float y2 = y0 + dt + stretch_h;
     const float x3 = x0 + rect.size.x;
     const float y3 = y0 + rect.size.y;
 
-    slice(0.0f, 0.0f, l, t, x0, y0, l, t);
-    slice(l + mid_w, 0.0f, r, t, x2, y0, r, t);
-    slice(0.0f, t + mid_h, l, b, x0, y2, l, b);
-    slice(l + mid_w, t + mid_h, r, b, x2, y2, r, b);
+    slice(0.0f, 0.0f, l, t, x0, y0, dl, dt);
+    slice(l + mid_w, 0.0f, r, t, x2, y0, dr, dt);
+    slice(0.0f, t + mid_h, l, b, x0, y2, dl, db);
+    slice(l + mid_w, t + mid_h, r, b, x2, y2, dr, db);
 
-    slice(l, 0.0f, mid_w, t, x1, y0, stretch_w, t);
-    slice(l, t + mid_h, mid_w, b, x1, y2, stretch_w, b);
-    slice(0.0f, t, l, mid_h, x0, y1, l, stretch_h);
-    slice(l + mid_w, t, r, mid_h, x2, y1, r, stretch_h);
+    slice(l, 0.0f, mid_w, t, x1, y0, stretch_w, dt);
+    slice(l, t + mid_h, mid_w, b, x1, y2, stretch_w, db);
+    slice(0.0f, t, l, mid_h, x0, y1, dl, stretch_h);
+    slice(l + mid_w, t, r, mid_h, x2, y1, dr, stretch_h);
     slice(l, t, mid_w, mid_h, x1, y1, stretch_w, stretch_h);
 }
 

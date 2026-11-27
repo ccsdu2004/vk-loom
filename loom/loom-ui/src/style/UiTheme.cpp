@@ -8,6 +8,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -58,6 +59,14 @@ void writeBackground(tinyxml2::XMLElement& parent, const char* name,
     } else {
         element->SetAttribute("color", background.toString().c_str());
     }
+    if (const std::optional<Rect> middle = background.resolvedMiddle()) {
+        auto* middle_element = parent.GetDocument()->NewElement("middle");
+        middle_element->SetAttribute("x", middle->position.x);
+        middle_element->SetAttribute("y", middle->position.y);
+        middle_element->SetAttribute("w", middle->size.x);
+        middle_element->SetAttribute("h", middle->size.y);
+        element->InsertEndChild(middle_element);
+    }
     parent.InsertEndChild(element);
 }
 
@@ -66,14 +75,25 @@ Background readBackground(const tinyxml2::XMLElement* element,
     if (element == nullptr) {
         return fallback;
     }
+    Background result = fallback;
     if (const char* texture = element->Attribute("texture")) {
-        return Background(std::string(texture));
+        result = Background(std::string(texture));
+    } else if (const char* color = element->Attribute("color")) {
+        result = Background::fromString(color);
+    } else {
+        const char* text = element->GetText();
+        if (text != nullptr) {
+            result = Background::fromString(text);
+        }
     }
-    if (const char* color = element->Attribute("color")) {
-        return Background::fromString(color);
+    if (const tinyxml2::XMLElement* middle =
+            element->FirstChildElement("middle")) {
+        result.setMiddle(Rect{{middle->FloatAttribute("x", 0.0f),
+                               middle->FloatAttribute("y", 0.0f)},
+                              {middle->FloatAttribute("w", 0.0f),
+                               middle->FloatAttribute("h", 0.0f)}});
     }
-    const char* text = element->GetText();
-    return text != nullptr ? Background::fromString(text) : fallback;
+    return result;
 }
 
 }  // namespace
@@ -151,6 +171,14 @@ void UiTheme::apply(UIManager& manager) const {
         merged->pressedText = style->pressedText;
         merged->disabledText = style->disabledText;
         merged->textColor = style->textColor;
+        if (style->textColor) {
+            // <textColor> is the generic theme text colour. Give it the
+            // per-state button/checkbox text slots as well so light skins do
+            // not inherit the default white hover/pressed text.
+            merged->normalText = *style->textColor;
+            merged->hoverText = *style->textColor;
+            merged->pressedText = *style->textColor;
+        }
         merged->fontKey = style->fontKey;
         manager.setWidgetStyle(type, std::move(merged));
     }

@@ -56,7 +56,12 @@
   - [x] 使用 framebuffer / window 实际尺寸比例，不再依赖 contentScale
   - [x] `Window::windowWidth/windowHeight` 暴露窗口坐标尺寸
   - [x] `mapWindowPointToFramebuffer` 纯函数契约测试（缩放/零尺寸/1:1）
-- [ ] 使用 `data/ui/grey-ui` 开发 theme，并逐控件验收皮肤效果
+- [x] `data/ui/grey-ui` theme
+  - [x] 恢复 Kenney UI Pack Grey/Double 全量资源并接入 `theme.xml`
+  - [x] `UiTheme` 支持 nine-slice `<middle>` 与通用 textColor 映射
+  - [x] `Background` 九宫格在小于边框的控件内压缩目标边框
+  - [x] `ui_widgets` 默认加载 grey theme 并注册 `grey/*` 纹理
+  - [ ] 为 theme 增加逐控件 golden 验收
 
 ## 规划中
 

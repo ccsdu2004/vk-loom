@@ -41,15 +41,18 @@ int main(int argc, char** argv) {
     int frames = 0;
     std::string font_path =
         std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf";
+    std::string theme_path =
+        std::string(LOOM_DATA_DIR) + "/ui/grey-ui/theme.xml";
     CLI::App app{"Loom ui_widgets sample"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
     app.add_option("--font", font_path, "Path to a .ttf/.otf font");
+    app.add_option("--theme", theme_path, "Path to a UI theme XML");
     CLI11_PARSE(app, argc, argv);
 
     loom::text::FontAtlas atlas;
     loom::text::FontAtlasOptions atlas_options;
-    atlas_options.sizes = {14, 16, 18, 24, 32};
+    atlas_options.sizes = {12, 13, 14, 16, 18, 24, 32};
     atlas_options.sample_text =
         "Loom UI Widgets Layout Labels Pictures Grid Row Column "
         "Theme Style Panel Card Hover Focus";
@@ -126,6 +129,24 @@ int main(int argc, char** argv) {
                                   mountains_size);
     ui.textures().registerTexture("swords", swords.view(), swords_size);
 
+    std::vector<loom::TextureOwner> grey_textures;
+    const auto register_grey = [&](const char* name) {
+        auto loaded = load_texture(std::string(LOOM_DATA_DIR) +
+                                   "/ui/grey-ui/" + name + ".png");
+        if (!loaded.first) {
+            return;
+        }
+        ui.textures().registerTexture(std::string("grey/") + name,
+                                      loaded.first.view(), loaded.second);
+        grey_textures.push_back(std::move(loaded.first));
+    };
+    for (const char* name : {"button_rectangle_depth_flat",
+                             "button_rectangle_depth_gloss",
+                             "button_rectangle_depth_border",
+                             "button_rectangle_flat"}) {
+        register_grey(name);
+    }
+
     loom::ui::UiText ui_text(renderer, atlas);
     if (!ui_text.valid()) {
         std::fprintf(stderr, "UiText initialization failed\n");
@@ -137,7 +158,7 @@ int main(int argc, char** argv) {
     ui_manager.setTextRenderer(&ui_text);
     loom::ui::UiTheme theme;
     std::string error;
-    if (theme.loadFile(std::string(LOOM_DATA_DIR) + "/ui/theme.xml", error)) {
+    if (theme.loadFile(theme_path, error)) {
         theme.apply(ui_manager);
     } else {
         std::fprintf(stderr, "Theme load failed: %s\n", error.c_str());
