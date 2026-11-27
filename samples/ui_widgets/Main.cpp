@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     std::string font_path =
         std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf";
     std::string theme_path = std::string(LOOM_DATA_DIR) + "/ui/theme.xml";
-    CLI::App app{"Loom UI scrollbar review"};
+    CLI::App app{"Loom UI panel review"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
     app.add_option("--font", font_path, "Path to a .ttf/.otf font");
@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
     atlas = std::move(*atlas_result);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
-        .title = "Loom: UI ScrollBar",
+        .title = "Loom: UI Panel",
         .width = 640,
         .height = 360,
         .resizable = false,
@@ -128,26 +128,18 @@ int main(int argc, char** argv) {
         }
     }
 
-    auto root = std::make_shared<loom::ui::UIHBox>(24.0f);
-    root->setDrawBackground(false);
-    root->setPosition({40.0f, 40.0f});
-    root->setSize({560.0f, 200.0f});
+    auto content = std::make_shared<loom::ui::UILabel>();
+    content->setText("Panel content");
+    content->setCharacterSize(18);
+    content->setTextColor(loom::ui::Color{230, 236, 245, 255});
 
-    auto horizontal = std::make_shared<loom::ui::UIScrollBar>();
-    horizontal->setSize({400.0f, 40.0f});
-    horizontal->setScrollArea(1000.0f, 400.0f);
-    horizontal->setValue(200.0f);
-
-    auto vertical = std::make_shared<loom::ui::UIScrollBar>();
-    vertical->setOrientation(loom::ui::UISlider::Orientation::Vertical);
-    vertical->setSize({40.0f, 200.0f});
-    vertical->setScrollArea(1000.0f, 300.0f);
-    vertical->setValue(300.0f);
-
-    root->addWidget(horizontal);
-    root->addWidget(vertical);
-    ui_manager.addWidget(root);
-    root->relayout();
+    auto panel = std::make_shared<loom::ui::UIPanel>();
+    panel->setPosition({70.0f, 50.0f});
+    panel->setSize({500.0f, 260.0f});
+    panel->setTitle("Panel");
+    panel->setContent(content);
+    ui_manager.addWidget(panel);
+    panel->relayout();
 
     const uint32_t width = window.width();
     const uint32_t height = window.height();
