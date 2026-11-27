@@ -1,75 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ui>
-  <!-- Grey/Double skin. Every styled state is texture-backed; no solid colour
-       background is used underneath the image. Texture keys are registered by
-       samples as "grey/<file stem>". -->
+  <!-- Blue non-depth skin. Uses the flat/gloss textures so buttons have no
+       baked drop shadow and no grey pressed slab. Texture keys are registered
+       by samples as "blue/<file stem>". -->
   <style type="Button">
-    <normal texture="grey/button_rectangle_depth_flat">
+    <normal texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </normal>
-    <hover texture="grey/button_rectangle_depth_gloss">
+    <hover texture="blue/button_rectangle_gloss">
       <middle x="16" y="16" w="16" h="16"/>
     </hover>
-    <pressed texture="grey/button_rectangle_depth_border">
+    <pressed texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </pressed>
-    <disabled texture="grey/button_rectangle_flat">
+    <disabled texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </disabled>
-    <textColor color="#20232BFF"/>
+    <textColor color="#1A2438FF"/>
   </style>
 
   <style type="ImageButton">
-    <normal texture="grey/button_rectangle_depth_flat">
+    <normal texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </normal>
-    <hover texture="grey/button_rectangle_depth_gloss">
+    <hover texture="blue/button_rectangle_gloss">
       <middle x="16" y="16" w="16" h="16"/>
     </hover>
-    <pressed texture="grey/button_rectangle_depth_border">
+    <pressed texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </pressed>
-    <disabled texture="grey/button_rectangle_flat">
+    <disabled texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </disabled>
-    <textColor color="#20232BFF"/>
+    <textColor color="#1A2438FF"/>
   </style>
 
   <style type="LineEdit">
-    <normal texture="grey/button_rectangle_flat">
+    <normal texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </normal>
-    <hover texture="grey/button_rectangle_flat">
+    <hover texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </hover>
-    <pressed texture="grey/button_rectangle_flat">
+    <pressed texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </pressed>
-    <textColor color="#20232BFF"/>
+    <textColor color="#1A2438FF"/>
   </style>
 
   <style type="Panel">
-    <normal texture="grey/button_rectangle_depth_flat">
+    <normal texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </normal>
-    <hover texture="grey/button_rectangle_depth_flat">
+    <hover texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </hover>
-    <pressed texture="grey/button_rectangle_depth_flat">
+    <pressed texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </pressed>
   </style>
 
   <style type="ComboBox">
-    <normal texture="grey/button_rectangle_depth_flat">
+    <normal texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </normal>
-    <hover texture="grey/button_rectangle_depth_gloss">
+    <hover texture="blue/button_rectangle_gloss">
       <middle x="16" y="16" w="16" h="16"/>
     </hover>
-    <pressed texture="grey/button_rectangle_depth_border">
+    <pressed texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
     </pressed>
-    <textColor color="#20232BFF"/>
+    <textColor color="#1A2438FF"/>
   </style>
 </ui>
