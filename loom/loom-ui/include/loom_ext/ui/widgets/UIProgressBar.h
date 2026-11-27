@@ -40,6 +40,7 @@ public:
     Color fillColor() const noexcept;
 
     void update(float dt) override;
+    bool processEvent(const Event& event) override;
     void draw(RenderTarget& target, RenderStates states) const override;
 
 private:

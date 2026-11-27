@@ -58,6 +58,8 @@ TEST(TextContract, AtlasQueriesAndMeasure) {
     const loom::text::FontAtlas& atlas = *loaded;
     EXPECT_TRUE(atlas.hasSize(20));
     EXPECT_FALSE(atlas.hasSize(21));
+    EXPECT_EQ(atlas.nearestSize(21), 20);
+    EXPECT_EQ(atlas.nearestSize(8), 20);
     EXPECT_TRUE(atlas.hasGlyph(20, 'A'));
     EXPECT_FALSE(atlas.hasGlyph(20, 'Z'));
 

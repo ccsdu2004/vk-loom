@@ -300,6 +300,25 @@ bool FontAtlas::hasSize(int size) const noexcept {
     return impl_->metrics.find(size) != impl_->metrics.end();
 }
 
+int FontAtlas::nearestSize(int size) const noexcept {
+    if (impl_->metrics.empty()) {
+        return size;
+    }
+    int nearest = size;
+    int best = -1;
+    for (const auto& entry : impl_->metrics) {
+        const int candidate = entry.first;
+        const int distance =
+            candidate > size ? candidate - size : size - candidate;
+        if (best < 0 || distance < best ||
+            (distance == best && candidate > nearest)) {
+            nearest = candidate;
+            best = distance;
+        }
+    }
+    return nearest;
+}
+
 bool FontAtlas::hasGlyph(int size, uint32_t codepoint) const noexcept {
     return impl_->glyphs.find(glyphKey(size, codepoint)) != impl_->glyphs.end();
 }

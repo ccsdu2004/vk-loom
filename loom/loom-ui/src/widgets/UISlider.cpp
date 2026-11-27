@@ -84,7 +84,11 @@ float UISlider::getPercent() const noexcept {
 }
 
 void UISlider::setOrientation(Orientation orientation) {
+    if (impl_->orientation == orientation) {
+        return;
+    }
     impl_->orientation = orientation;
+    requestLayout();
 }
 
 UISlider::Orientation UISlider::getOrientation() const noexcept {

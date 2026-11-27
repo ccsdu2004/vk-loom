@@ -188,6 +188,8 @@ public:
     const Glyph* glyph(int size, uint32_t codepoint) const;
     const FontMetrics* metrics(int size) const;
     bool hasSize(int size) const noexcept;
+    // Closest baked size, or the requested size when no sizes are loaded.
+    int nearestSize(int size) const noexcept;
     bool hasGlyph(int size, uint32_t codepoint) const noexcept;
 
     const std::vector<std::byte>& pixels() const noexcept;

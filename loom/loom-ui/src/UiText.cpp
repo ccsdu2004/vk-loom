@@ -30,6 +30,7 @@ std::vector<Line> breakLines(const text::FontAtlas& atlas,
                              std::string_view text,
                              const TextRunStyle& style, float max_width,
                              TextWrap wrap) {
+    const int size = atlas.nearestSize(style.size);
     std::vector<Line> lines;
     Line current;
     float current_width = 0.0f;
@@ -48,7 +49,7 @@ std::vector<Line> breakLines(const text::FontAtlas& atlas,
             push_current();
             continue;
         }
-        const text::Glyph* glyph = atlas.glyph(style.size, codepoint);
+        const text::Glyph* glyph = atlas.glyph(size, codepoint);
         const float advance =
             glyph != nullptr ? static_cast<float>(glyph->advance) : 0.0f;
         if (wrap == TextWrap::Character && max_width > 0.0f &&
@@ -125,7 +126,8 @@ TextMetrics UiText::measure(std::string_view text,
     if (impl_->atlas == nullptr) {
         return {};
     }
-    const text::FontMetrics* metrics = impl_->atlas->metrics(style.size);
+    const int size = impl_->atlas->nearestSize(style.size);
+    const text::FontMetrics* metrics = impl_->atlas->metrics(size);
     if (metrics == nullptr) {
         return {};
     }
@@ -133,7 +135,7 @@ TextMetrics UiText::measure(std::string_view text,
         *impl_->atlas, text, style, max_width, wrap);
     float width = 0.0f;
     for (const Line& line : lines) {
-        width = std::max(width, lineWidth(*impl_->atlas, line, style.size));
+        width = std::max(width, lineWidth(*impl_->atlas, line, size));
     }
     const float line_height = static_cast<float>(metrics->line_height);
     return {width, line_height * static_cast<float>(lines.size()), line_height,
@@ -144,8 +146,8 @@ void UiText::draw(UiPainter& painter, const TextDrawCommand& command) const {
     if (!impl_->ready || impl_->atlas == nullptr || command.text.empty()) {
         return;
     }
-    const text::FontMetrics* metrics =
-        impl_->atlas->metrics(command.style.size);
+    const int size = impl_->atlas->nearestSize(command.style.size);
+    const text::FontMetrics* metrics = impl_->atlas->metrics(size);
     if (metrics == nullptr) {
         return;
     }
@@ -161,7 +163,7 @@ void UiText::draw(UiPainter& painter, const TextDrawCommand& command) const {
 
     float line_top = command.rect.position.y;
     for (const Line& line : lines) {
-        const float width = lineWidth(*impl_->atlas, line, command.style.size);
+        const float width = lineWidth(*impl_->atlas, line, size);
         float pen_x = command.rect.position.x;
         switch (command.align) {
             case TextAlign::Center:
@@ -193,7 +195,7 @@ void UiText::draw(UiPainter& painter, const TextDrawCommand& command) const {
 
         for (std::uint32_t codepoint : line) {
             const text::Glyph* glyph =
-                impl_->atlas->glyph(command.style.size, codepoint);
+                impl_->atlas->glyph(size, codepoint);
             if (glyph == nullptr) {
                 continue;
             }

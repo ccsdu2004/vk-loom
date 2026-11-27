@@ -5,7 +5,6 @@
 #include <loom_ext/ui/widgets/UILineEdit.h>
 #include <loom_ext/ui/widgets/UIManager.h>
 
-#include <CLI/CLI.hpp>
 
 #include <cstdint>
 #include <cstdio>
@@ -17,15 +16,7 @@
 #define LOOM_UI_LINE_EDIT_GOLDEN_FONT_PATH "arial.ttf"
 #endif
 
-int main(int argc, char** argv) {
-    int frames = 1;
-    uint32_t size = 128;
-    std::string output;
-    CLI::App app{"Loom UILineEdit golden scene"};
-    app.add_option("--frames", frames, "Frames to render");
-    app.add_option("--size", size, "Square render size");
-    app.add_option("--output", output, "PPM output path");
-    CLI11_PARSE(app, argc, argv);
+int runLineEditScene(int frames, uint32_t size, const std::string& output) {
 
     loom::text::FontAtlas atlas;
     loom::text::FontAtlasOptions atlas_options;

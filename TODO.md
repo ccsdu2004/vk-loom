@@ -10,6 +10,7 @@
 ## loom-ui 逐控件测试与修复
 
 > 原则：一次只处理一个控件；固定场景 + 契约测试 + 鼠标命中/截图验收，通过后再进入下一个控件。
+> UI golden 统一使用 `ui_golden` 可执行文件，通过 `--scene` 选择场景；服务端测试只保留一个 exe。
 
 - [x] UIButton
   - [x] 固定尺寸下检查背景、文字对齐、hover/pressed 状态
@@ -35,9 +36,22 @@
   - [x] 光标移动、Delete/Home/End、max length、read-only 测试
   - [x] disabled 不聚焦、不响应输入
   - [x] golden 截图：placeholder / text / focused+caret
-- [ ] UISlider / UIProgressBar
-- [ ] UIListWidget / UITableWidget / UITreeWidget
-- [ ] UIPanel / UIComboBox / UITabWidget
+- [x] UISlider / UIProgressBar
+  - [x] slider 点击/拖动/释放、disabled 测试
+  - [x] orientation 变化后标记 layout dirty，natural size 切换
+  - [x] progress bar 被动，不消费鼠标事件
+  - [x] golden 截图：horizontal slider / progress bar text / vertical slider
+- [x] UIListWidget / UITableWidget / UITreeWidget
+  - [x] list 滚动与行构建测试
+  - [x] table header 不触发选择，正文行点击选择
+  - [x] tree 可见行点击选择
+  - [x] 字号回退修复：atlas 缺 12/13px 时使用最近字号
+  - [x] golden 截图：list + table + tree 同场景
+- [x] UIPanel / UIComboBox / UITabWidget
+  - [x] panel 内容布局与标题栏拖动测试
+  - [x] combo 打开/关闭/选择/外部关闭测试
+  - [x] tab 页切换、可见性与信号测试
+  - [x] golden 截图：panel + combo + tabs 同场景
 - [ ] `UiInput` 坐标转换与 DPI 专项测试
 - [ ] 使用 `data/ui/grey-ui` 开发 theme，并逐控件验收皮肤效果
 

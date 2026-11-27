@@ -1,7 +1,6 @@
 #include <loom/Loom.h>
 #include <loom_ext/ui/UiRenderTarget.h>
 
-#include <CLI/CLI.hpp>
 
 #include <cstddef>
 #include <cstdio>
@@ -10,15 +9,7 @@
 #include <utility>
 #include <vector>
 
-int main(int argc, char** argv) {
-    int frames = 1;
-    uint32_t size = 64;
-    std::string output;
-    CLI::App app{"Loom headless UI golden scene"};
-    app.add_option("--frames", frames, "Frames to render");
-    app.add_option("--size", size, "Square render size");
-    app.add_option("--output", output, "PPM output path");
-    CLI11_PARSE(app, argc, argv);
+int runPrimitivesScene(int frames, uint32_t size, const std::string& output) {
 
     auto renderer_result =
         loom::Renderer::createHeadless(size, size, loom::Profile::Simple());

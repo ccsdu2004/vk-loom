@@ -161,160 +161,76 @@ if(LOOM_BUILD_INPUT AND LOOM_BUILD_ANIM AND LOOM_BUILD_SCENE)
 endif()
 
 if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
-    add_executable(ui_golden golden/UiGolden.cpp)
-    target_link_libraries(ui_golden PRIVATE loom::ui loom::loom loom::cli11)
+    # One executable for all loom-ui golden scenes; dispatch with --scene.
+    add_executable(
+        ui_golden
+        golden/UiGolden.cpp
+        golden/UiGoldenMain.cpp
+        golden/UiButtonGolden.cpp
+        golden/UiLabelGolden.cpp
+        golden/UiImageButtonGolden.cpp
+        golden/UiToggleGolden.cpp
+        golden/UiLineEditGolden.cpp
+        golden/UiSliderProgressGolden.cpp
+        golden/UiCollectionsGolden.cpp
+        golden/UiPanelWidgetsGolden.cpp
+    )
+    target_link_libraries(
+        ui_golden PRIVATE loom::ui loom::text loom::loom loom::cli11)
     target_compile_definitions(
         ui_golden PRIVATE
         LOOM_UI_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
-    )
-
-    add_executable(ui_button_golden golden/UiButtonGolden.cpp)
-    target_link_libraries(
-        ui_button_golden PRIVATE
-        loom::ui loom::text loom::loom loom::cli11)
-    target_compile_definitions(
-        ui_button_golden PRIVATE
         LOOM_UI_BUTTON_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
         LOOM_UI_BUTTON_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
-    )
-
-    add_executable(ui_label_golden golden/UiLabelGolden.cpp)
-    target_link_libraries(
-        ui_label_golden PRIVATE
-        loom::ui loom::text loom::loom loom::cli11)
-    target_compile_definitions(
-        ui_label_golden PRIVATE
         LOOM_UI_LABEL_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
         LOOM_UI_LABEL_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
-    )
-
-    add_executable(ui_image_button_golden golden/UiImageButtonGolden.cpp)
-    target_link_libraries(
-        ui_image_button_golden PRIVATE
-        loom::ui loom::text loom::loom loom::cli11)
-    target_compile_definitions(
-        ui_image_button_golden PRIVATE
         LOOM_UI_IMAGE_BUTTON_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
         LOOM_UI_IMAGE_BUTTON_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
-    )
-
-    add_executable(ui_toggle_golden golden/UiToggleGolden.cpp)
-    target_link_libraries(
-        ui_toggle_golden PRIVATE
-        loom::ui loom::text loom::loom loom::cli11)
-    target_compile_definitions(
-        ui_toggle_golden PRIVATE
         LOOM_UI_TOGGLE_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
         LOOM_UI_TOGGLE_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
-    )
-
-    add_executable(ui_line_edit_golden golden/UiLineEditGolden.cpp)
-    target_link_libraries(
-        ui_line_edit_golden PRIVATE
-        loom::ui loom::text loom::loom loom::cli11)
-    target_compile_definitions(
-        ui_line_edit_golden PRIVATE
         LOOM_UI_LINE_EDIT_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
         LOOM_UI_LINE_EDIT_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
+        LOOM_UI_SLIDER_PROGRESS_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
+        LOOM_UI_SLIDER_PROGRESS_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
+        LOOM_UI_COLLECTIONS_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
+        LOOM_UI_COLLECTIONS_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
+        LOOM_UI_PANEL_WIDGETS_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
+        LOOM_UI_PANEL_WIDGETS_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
     )
 
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
-        add_test(
-            NAME golden_ui_golden
-            COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
-                --sample $<TARGET_FILE:ui_golden>
-                --reference
-                    ${CMAKE_CURRENT_SOURCE_DIR}/assets/golden/ui_golden.ppm
-                --actual
-                    ${CMAKE_CURRENT_BINARY_DIR}/golden/ui_golden.ppm
-                --size 64
-        )
-        set_tests_properties(
-            golden_ui_golden
-            PROPERTIES LABELS "golden;ui"
-        )
-
-        add_test(
-            NAME golden_ui_button
-            COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
-                --sample $<TARGET_FILE:ui_button_golden>
-                --reference
-                    ${CMAKE_CURRENT_SOURCE_DIR}/assets/golden/ui_button.ppm
-                --actual
-                    ${CMAKE_CURRENT_BINARY_DIR}/golden/ui_button.ppm
-                --size 128
-        )
-        set_tests_properties(
-            golden_ui_button
-            PROPERTIES LABELS "golden;ui"
-        )
-
-        add_test(
-            NAME golden_ui_label
-            COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
-                --sample $<TARGET_FILE:ui_label_golden>
-                --reference
-                    ${CMAKE_CURRENT_SOURCE_DIR}/assets/golden/ui_label.ppm
-                --actual
-                    ${CMAKE_CURRENT_BINARY_DIR}/golden/ui_label.ppm
-                --size 128
-        )
-        set_tests_properties(
-            golden_ui_label
-            PROPERTIES LABELS "golden;ui"
-        )
-
-        add_test(
-            NAME golden_ui_image_button
-            COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
-                --sample $<TARGET_FILE:ui_image_button_golden>
-                --reference
-                    ${CMAKE_CURRENT_SOURCE_DIR}/assets/golden/ui_image_button.ppm
-                --actual
-                    ${CMAKE_CURRENT_BINARY_DIR}/golden/ui_image_button.ppm
-                --size 128
-        )
-        set_tests_properties(
-            golden_ui_image_button
-            PROPERTIES LABELS "golden;ui"
-        )
-
-        add_test(
-            NAME golden_ui_toggle
-            COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
-                --sample $<TARGET_FILE:ui_toggle_golden>
-                --reference
-                    ${CMAKE_CURRENT_SOURCE_DIR}/assets/golden/ui_toggle.ppm
-                --actual
-                    ${CMAKE_CURRENT_BINARY_DIR}/golden/ui_toggle.ppm
-                --size 128
-        )
-        set_tests_properties(
-            golden_ui_toggle
-            PROPERTIES LABELS "golden;ui"
-        )
-
-        add_test(
-            NAME golden_ui_line_edit
-            COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
-                --sample $<TARGET_FILE:ui_line_edit_golden>
-                --reference
-                    ${CMAKE_CURRENT_SOURCE_DIR}/assets/golden/ui_line_edit.ppm
-                --actual
-                    ${CMAKE_CURRENT_BINARY_DIR}/golden/ui_line_edit.ppm
-                --size 128
-        )
-        set_tests_properties(
-            golden_ui_line_edit
-            PROPERTIES LABELS "golden;ui"
-        )
+        set(ui_scenes primitives button label image_button toggle line_edit slider_progress collections panel_widgets)
+        foreach(scene IN LISTS ui_scenes)
+            set(reference "ui_${scene}.ppm")
+            set(golden_size 128)
+            set(test_name "golden_ui_${scene}")
+            if(scene STREQUAL "primitives")
+                set(reference "ui_golden.ppm")
+                set(golden_size 64)
+                set(test_name "golden_ui_golden")
+            elseif(scene STREQUAL "collections")
+                set(golden_size 160)
+            elseif(scene STREQUAL "panel_widgets")
+                set(golden_size 200)
+            endif()
+            add_test(
+                NAME ${test_name}
+                COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_SOURCE_DIR}/tools/golden_image/run_golden.py
+                    --sample $<TARGET_FILE:ui_golden>
+                    --reference
+                        ${CMAKE_CURRENT_SOURCE_DIR}/assets/golden/${reference}
+                    --actual
+                        ${CMAKE_CURRENT_BINARY_DIR}/golden/${reference}
+                    --size ${golden_size}
+                    --sample-args "--scene ${scene}"
+            )
+            set_tests_properties(
+                ${test_name}
+                PROPERTIES LABELS "golden;ui"
+            )
+        endforeach()
     endif()
 endif()
 

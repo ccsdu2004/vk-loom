@@ -611,6 +611,47 @@ TEST(UiContract, SliderRangePercentAndSignal) {
     EXPECT_EQ(changes, 2);
 }
 
+TEST(UiContract, SliderClickDragAndDisabled) {
+    UIManager manager;
+    auto slider = std::make_shared<UISlider>();
+    slider->setPosition({10.0f, 10.0f});
+    slider->setSize({200.0f, 28.0f});
+    slider->setRange(0.0f, 100.0f);
+    manager.addWidget(slider);
+
+    EXPECT_TRUE(manager.processEvent(mousePressed({110.0f, 20.0f})));
+    EXPECT_FLOAT_EQ(slider->getValue(), 50.0f);
+    EXPECT_TRUE(manager.processEvent(mouseMoved({160.0f, 20.0f})));
+    EXPECT_FLOAT_EQ(slider->getValue(), 75.0f);
+    EXPECT_TRUE(manager.processEvent(mouseReleased({160.0f, 20.0f})));
+    EXPECT_FLOAT_EQ(slider->getValue(), 75.0f);
+
+    slider->setEnabled(false);
+    EXPECT_FALSE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_FLOAT_EQ(slider->getValue(), 75.0f);
+}
+
+TEST(UiContract, SliderOrientationChangesInvalidateLayout) {
+    UISlider slider;
+    EXPECT_EQ(slider.naturalSize(), (Vec2{120.0f, 24.0f}));
+    slider.clearLayoutDirty();
+    slider.setOrientation(UISlider::Orientation::Vertical);
+    EXPECT_TRUE(slider.isLayoutDirty());
+    EXPECT_EQ(slider.naturalSize(), (Vec2{24.0f, 120.0f}));
+}
+
+TEST(UiContract, ProgressBarIsPassiveForPointerEvents) {
+    UIManager manager;
+    auto bar = std::make_shared<UIProgressBar>();
+    bar->setPosition({10.0f, 10.0f});
+    bar->setSize({120.0f, 20.0f});
+    manager.addWidget(bar);
+
+    EXPECT_FALSE(manager.processEvent(mouseMoved({20.0f, 15.0f})));
+    EXPECT_FALSE(manager.processEvent(mousePressed({20.0f, 15.0f})));
+    EXPECT_FALSE(manager.processEvent(mouseReleased({20.0f, 15.0f})));
+}
+
 TEST(UiContract, CheckBoxTogglesOnClick) {
     UIManager manager;
     auto check = std::make_shared<UICheckBox>();
@@ -879,6 +920,44 @@ TEST(UiContract, LineEditDisabledDoesNotFocusOrEdit) {
     EXPECT_FALSE(manager.processEvent(mousePressed({20.0f, 20.0f})));
     EXPECT_FALSE(edit->isFocused());
     EXPECT_FALSE(edit->isActive());
+}
+
+TEST(UiContract, TableHeaderClickDoesNotSelect) {
+    UIManager manager;
+    auto table = std::make_shared<UITableWidget>();
+    table->setPosition({10.0f, 10.0f});
+    table->setSize({320.0f, 200.0f});
+    table->setColumnCount(1);
+    table->setHeader({"A"});
+    table->addRow({"1"});
+    manager.addWidget(table);
+    table->update(0.0f);
+
+    EXPECT_FALSE(manager.processEvent(mousePressed({20.0f, 20.0f})));
+    EXPECT_EQ(table->selectedRow(), -1);
+    EXPECT_TRUE(manager.processEvent(mousePressed({20.0f, 40.0f})));
+    EXPECT_EQ(table->selectedRow(), 0);
+}
+
+TEST(UiContract, TreeClickSelectsVisibleRow) {
+    UIManager manager;
+    auto tree = std::make_shared<UITreeWidget>();
+    tree->setPosition({10.0f, 10.0f});
+    tree->setSize({220.0f, 160.0f});
+    auto* root = tree->root();
+    auto* a = tree->addNode(root, "A");
+    auto* child = tree->addNode(a, "A1");
+    tree->addNode(root, "B");
+    manager.addWidget(tree);
+    tree->update(0.0f);
+
+    int selected = -1;
+    tree->onNodeSelected().connect([&selected](UITreeWidget::Node*) {
+        ++selected;
+    });
+    EXPECT_TRUE(manager.processEvent(mousePressed({20.0f, 40.0f})));
+    EXPECT_EQ(tree->selectedNode(), child);
+    EXPECT_EQ(selected, 0);
 }
 
 TEST(UiContract, TableRowsAndSelection) {

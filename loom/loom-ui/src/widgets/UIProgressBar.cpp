@@ -109,6 +109,11 @@ Color UIProgressBar::fillColor() const noexcept {
     return impl_->fill_color.value_or(colors::kProgressFill);
 }
 
+bool UIProgressBar::processEvent(const Event&) {
+    // Progress bars are passive and must not block widgets underneath.
+    return false;
+}
+
 void UIProgressBar::update(float dt) {
     UIWidget::update(dt);
     if (impl_->indeterminate) {
