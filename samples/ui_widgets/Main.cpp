@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     std::string font_path =
         std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf";
     std::string theme_path = std::string(LOOM_DATA_DIR) + "/ui/theme.xml";
-    CLI::App app{"Loom UI checkbox and radio review"};
+    CLI::App app{"Loom UI slider and progress review"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
     app.add_option("--font", font_path, "Path to a .ttf/.otf font");
@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
     atlas = std::move(*atlas_result);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
-        .title = "Loom: UI CheckBox + Radio",
+        .title = "Loom: UI Slider + Progress",
         .width = 640,
         .height = 360,
         .resizable = false,
@@ -128,42 +128,34 @@ int main(int argc, char** argv) {
         }
     }
 
-    const auto makeCheck = [](const char* text, bool checked) {
-        auto check = std::make_shared<loom::ui::UICheckBox>();
-        check->setText(text);
-        check->setCharacterSize(18);
-        check->setChecked(checked);
-        check->setSize({260.0f, 40.0f});
-        return check;
+    const auto makeSlider = [](float value) {
+        auto slider = std::make_shared<loom::ui::UISlider>();
+        slider->setRange(0.0f, 100.0f);
+        slider->setValue(value);
+        slider->setSize({260.0f, 40.0f});
+        return slider;
     };
 
     auto root = std::make_shared<loom::ui::UIVBox>(16.0f);
     root->setDrawBackground(false);
     root->setPosition({40.0f, 40.0f});
-    root->setSize({560.0f, 160.0f});
+    root->setSize({560.0f, 200.0f});
 
-    auto check_row = std::make_shared<loom::ui::UIHBox>(16.0f);
-    check_row->setDrawBackground(false);
-    check_row->setSizePolicy(loom::ui::SizePolicy::fixed(560.0f, 40.0f));
-    check_row->addWidget(makeCheck("Check 1", false));
-    check_row->addWidget(makeCheck("Check 2", true));
+    auto slider_row = std::make_shared<loom::ui::UIHBox>(16.0f);
+    slider_row->setDrawBackground(false);
+    slider_row->setSizePolicy(loom::ui::SizePolicy::fixed(560.0f, 40.0f));
+    slider_row->addWidget(makeSlider(35.0f));
+    slider_row->addWidget(makeSlider(70.0f));
 
-    auto radio_row = std::make_shared<loom::ui::UIHBox>(16.0f);
-    radio_row->setDrawBackground(false);
-    radio_row->setSizePolicy(loom::ui::SizePolicy::fixed(560.0f, 40.0f));
-    auto group = std::make_shared<loom::ui::UIRadioGroup>();
-    auto radio1 = group->addButton("Radio A");
-    auto radio2 = group->addButton("Radio B");
-    radio1->setCharacterSize(18);
-    radio2->setCharacterSize(18);
-    radio1->setSize({260.0f, 40.0f});
-    radio2->setSize({260.0f, 40.0f});
-    group->selectIndex(0);
-    radio_row->addWidget(radio1);
-    radio_row->addWidget(radio2);
+    auto progress = std::make_shared<loom::ui::UIProgressBar>();
+    progress->setRange(0.0f, 100.0f);
+    progress->setValue(62.0f);
+    progress->setShowText(true);
+    progress->setCharacterSize(18);
+    progress->setSize({560.0f, 40.0f});
 
-    root->addWidget(check_row);
-    root->addWidget(radio_row);
+    root->addWidget(slider_row);
+    root->addWidget(progress);
     ui_manager.addWidget(root);
     root->relayout();
 
