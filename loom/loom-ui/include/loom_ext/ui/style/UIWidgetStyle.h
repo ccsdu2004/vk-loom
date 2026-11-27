@@ -112,6 +112,9 @@ public:
     /// <State name="normal"><textColor>...
     std::optional<Color> textColor;
 
+    /// Optional checked-state background for CheckBox/RadioButton.
+    std::optional<Background> checked;
+
     /// Resource key of the label font; empty means the built-in
     /// uwe::render::font::kUI. A non-empty value lets a theme point a
     /// widget at a different font table entry without touching code.

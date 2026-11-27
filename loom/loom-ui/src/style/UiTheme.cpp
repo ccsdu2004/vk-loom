@@ -1,6 +1,8 @@
 #include <loom_ext/ui/style/UiTheme.h>
 
 #include <loom_ext/ui/style/Background.h>
+#include <loom_ext/ui/style/UICheckBoxStyle.h>
+#include <loom_ext/ui/style/UIRadioButtonStyle.h>
 #include <loom_ext/ui/style/UIWidgetStyle.h>
 #include <loom_ext/ui/widgets/UIManager.h>
 
@@ -166,6 +168,20 @@ void UiTheme::apply(UIManager& manager) const {
         merged->hover = style->hover;
         merged->pressed = style->pressed;
         merged->disabled = style->disabled;
+        merged->checked = style->checked;
+        if (auto* cb = dynamic_cast<UICheckBoxStyle*>(merged.get())) {
+            cb->normalFill = style->normal;
+            cb->hoverFill = style->hover;
+            cb->pressedFill = style->pressed;
+            cb->disabledFill = style->disabled;
+            if (style->checked) cb->checkedFill = *style->checked;
+        } else if (auto* rb = dynamic_cast<UIRadioButtonStyle*>(merged.get())) {
+            rb->normalFill = style->normal;
+            rb->hoverFill = style->hover;
+            rb->pressedFill = style->pressed;
+            rb->disabledFill = style->disabled;
+            if (style->checked) rb->checkedFill = *style->checked;
+        }
         merged->normalText = style->normalText;
         merged->hoverText = style->hoverText;
         merged->pressedText = style->pressedText;
@@ -231,6 +247,9 @@ bool UiTheme::loadFile(const std::string& path, std::string& error) {
                                         style->pressed);
         style->disabled = readBackground(element->FirstChildElement("disabled"),
                                          style->disabled);
+        if (const auto* checked = element->FirstChildElement("checked")) {
+            style->checked = readBackground(checked, Background{});
+        }
         if (const tinyxml2::XMLElement* text_color =
                 element->FirstChildElement("textColor")) {
             if (const char* value = text_color->Attribute("color")) {
@@ -261,6 +280,9 @@ bool UiTheme::saveFile(const std::string& path, std::string& error) const {
         writeBackground(*element, "hover", style->hover);
         writeBackground(*element, "pressed", style->pressed);
         writeBackground(*element, "disabled", style->disabled);
+        if (style->checked) {
+            writeBackground(*element, "checked", *style->checked);
+        }
         if (style->textColor) {
             auto* text = document.NewElement("textColor");
             text->SetAttribute("color",

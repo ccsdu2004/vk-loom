@@ -123,25 +123,28 @@ void UIRadioButton::draw(RenderTarget& target, RenderStates states) const {
                            (content.size.y - indicator) * 0.5f},
                       {indicator, indicator}};
     const auto& outline = s.outlines.forState(static_cast<int>(currentState()));
-    const Color ring =
-        impl_->checked ? s.checkedRing : outline.color;
-    const Color fill =
-        impl_->checked ? s.checkedFill.color()
-                       : s.selectFillForState(static_cast<int>(currentState()))
-                             .color();
-
-    target.fillRect(circle, ring, indicator * 0.5f);
-    const float inner = std::max(0.0f, indicator - outline.thickness * 2.0f);
-    target.fillRect({{circle.position.x + outline.thickness,
-                      circle.position.y + outline.thickness},
-                     {inner, inner}},
-                    fill, inner * 0.5f);
-    if (impl_->checked) {
-        const float dot = indicator * 0.36f;
-        target.fillRect({{circle.position.x + (indicator - dot) * 0.5f,
-                          circle.position.y + (indicator - dot) * 0.5f},
-                         {dot, dot}},
-                        s.checkedMark, dot * 0.5f);
+    const Background& indicator_bg =
+        impl_->checked ? s.checkedFill
+                       : s.selectFillForState(static_cast<int>(currentState()));
+    if (indicator_bg.isTexture()) {
+        indicator_bg.draw(target, circle, states);
+    } else {
+        const Color ring = impl_->checked ? s.checkedRing : outline.color;
+        const Color fill = indicator_bg.color();
+        target.fillRect(circle, ring, indicator * 0.5f);
+        const float inner =
+            std::max(0.0f, indicator - outline.thickness * 2.0f);
+        target.fillRect({{circle.position.x + outline.thickness,
+                          circle.position.y + outline.thickness},
+                         {inner, inner}},
+                        fill, inner * 0.5f);
+        if (impl_->checked) {
+            const float dot = indicator * 0.36f;
+            target.fillRect({{circle.position.x + (indicator - dot) * 0.5f,
+                              circle.position.y + (indicator - dot) * 0.5f},
+                             {dot, dot}},
+                            s.checkedMark, dot * 0.5f);
+        }
     }
 
     const UIManager* ui_manager = manager();

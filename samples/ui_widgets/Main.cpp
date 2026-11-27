@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     std::string font_path =
         std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf";
     std::string theme_path = std::string(LOOM_DATA_DIR) + "/ui/theme.xml";
-    CLI::App app{"Loom UI label and line edit review"};
+    CLI::App app{"Loom UI checkbox and radio review"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
     app.add_option("--font", font_path, "Path to a .ttf/.otf font");
@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
     atlas = std::move(*atlas_result);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
-        .title = "Loom: UI Label + LineEdit",
+        .title = "Loom: UI CheckBox + Radio",
         .width = 640,
         .height = 360,
         .resizable = false,
@@ -88,7 +88,11 @@ int main(int argc, char** argv) {
              static_cast<float>(image->desc.height)});
     };
     for (const char* name : {"button_rectangle_flat",
-                             "button_rectangle_gloss"}) {
+                             "button_rectangle_gloss",
+                             "check_square_grey",
+                             "check_square_color_checkmark",
+                             "check_round_grey",
+                             "check_round_round_circle"}) {
         registerTexture(name);
     }
 
@@ -108,21 +112,29 @@ int main(int argc, char** argv) {
         return 1;
     }
     theme.apply(ui_manager);
+    for (loom::ui::WidgetType type :
+         {loom::ui::WidgetType::CheckBox, loom::ui::WidgetType::RadioButton}) {
+        if (const auto* base = ui_manager.widgetStyle(type)) {
+            auto style = base->clone();
+            if (auto* cb = dynamic_cast<loom::ui::UICheckBoxStyle*>(style.get())) {
+                cb->indicatorSize = 40.0f;
+                cb->indicatorGap = 10.0f;
+            } else if (auto* rb =
+                           dynamic_cast<loom::ui::UIRadioButtonStyle*>(style.get())) {
+                rb->indicatorSize = 40.0f;
+                rb->indicatorGap = 10.0f;
+            }
+            ui_manager.setWidgetStyle(type, std::move(style));
+        }
+    }
 
-    const auto makeLabel = [](const char* text, float width) {
-        auto label = std::make_shared<loom::ui::UILabel>();
-        label->setText(text);
-        label->setCharacterSize(18);
-        label->setAlignment(loom::ui::HAnchor::Left);
-        label->setSize({width, 40.0f});
-        return label;
-    };
-    const auto makeEdit = [](const char* text, float width) {
-        auto edit = std::make_shared<loom::ui::UILineEdit>();
-        edit->setText(text);
-        edit->setCharacterSize(18);
-        edit->setSize({width, 40.0f});
-        return edit;
+    const auto makeCheck = [](const char* text, bool checked) {
+        auto check = std::make_shared<loom::ui::UICheckBox>();
+        check->setText(text);
+        check->setCharacterSize(18);
+        check->setChecked(checked);
+        check->setSize({260.0f, 40.0f});
+        return check;
     };
 
     auto root = std::make_shared<loom::ui::UIVBox>(16.0f);
@@ -130,20 +142,28 @@ int main(int argc, char** argv) {
     root->setPosition({40.0f, 40.0f});
     root->setSize({560.0f, 160.0f});
 
-    auto label_row = std::make_shared<loom::ui::UIHBox>(16.0f);
-    label_row->setDrawBackground(false);
-    label_row->setSizePolicy(loom::ui::SizePolicy::fixed(560.0f, 40.0f));
-    label_row->addWidget(makeLabel("Label 1", 260.0f));
-    label_row->addWidget(makeLabel("Label 2", 260.0f));
+    auto check_row = std::make_shared<loom::ui::UIHBox>(16.0f);
+    check_row->setDrawBackground(false);
+    check_row->setSizePolicy(loom::ui::SizePolicy::fixed(560.0f, 40.0f));
+    check_row->addWidget(makeCheck("Check 1", false));
+    check_row->addWidget(makeCheck("Check 2", true));
 
-    auto edit_row = std::make_shared<loom::ui::UIHBox>(16.0f);
-    edit_row->setDrawBackground(false);
-    edit_row->setSizePolicy(loom::ui::SizePolicy::fixed(560.0f, 40.0f));
-    edit_row->addWidget(makeEdit("Edit 1", 260.0f));
-    edit_row->addWidget(makeEdit("Edit 2", 260.0f));
+    auto radio_row = std::make_shared<loom::ui::UIHBox>(16.0f);
+    radio_row->setDrawBackground(false);
+    radio_row->setSizePolicy(loom::ui::SizePolicy::fixed(560.0f, 40.0f));
+    auto group = std::make_shared<loom::ui::UIRadioGroup>();
+    auto radio1 = group->addButton("Radio A");
+    auto radio2 = group->addButton("Radio B");
+    radio1->setCharacterSize(18);
+    radio2->setCharacterSize(18);
+    radio1->setSize({260.0f, 40.0f});
+    radio2->setSize({260.0f, 40.0f});
+    group->selectIndex(0);
+    radio_row->addWidget(radio1);
+    radio_row->addWidget(radio2);
 
-    root->addWidget(label_row);
-    root->addWidget(edit_row);
+    root->addWidget(check_row);
+    root->addWidget(radio_row);
     ui_manager.addWidget(root);
     root->relayout();
 

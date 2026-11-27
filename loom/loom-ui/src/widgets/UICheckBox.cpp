@@ -93,7 +93,10 @@ void UICheckBox::draw(RenderTarget& target, RenderStates states) const {
 
     const auto& outline = s.outlines.forState(static_cast<int>(currentState()));
     const Background& fill = s.selectFillForState(static_cast<int>(currentState()));
-    if (impl_->checked) {
+    const Background& indicator_bg = impl_->checked ? s.checkedFill : fill;
+    if (indicator_bg.isTexture()) {
+        indicator_bg.draw(target, box, states);
+    } else if (impl_->checked) {
         target.fillRect(box, s.checkedFill.color(), s.cornerRadius);
         target.fillRect({{box.position.x + indicator * 0.28f,
                           box.position.y + indicator * 0.28f},
@@ -102,7 +105,7 @@ void UICheckBox::draw(RenderTarget& target, RenderStates states) const {
     } else {
         target.fillRect(box, fill.color(), s.cornerRadius);
     }
-    if (outline.thickness > 0.0f) {
+    if (!indicator_bg.isTexture() && outline.thickness > 0.0f) {
         const Color color = impl_->checked ? s.checkedRing : outline.color;
         target.fillRect({{box.position.x, box.position.y},
                          {box.size.x, outline.thickness}},

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ui>
-  <!-- Blue non-depth skin. Uses the flat/gloss textures so buttons have no
-       baked drop shadow and no grey pressed slab. Texture keys are registered
-       by samples as "blue/<file stem>". -->
+  <!-- Hybrid blue skin: only widgets designed for the asset use a texture
+       background. Inputs and containers stay solid-colour to avoid stretching
+       the 384x128 button image into unrelated controls. -->
   <style type="Button">
     <normal texture="blue/button_rectangle_flat">
       <middle x="16" y="16" w="16" h="16"/>
@@ -35,41 +35,35 @@
     <textColor color="#1A2438FF"/>
   </style>
 
+  <style type="CheckBox">
+    <normal texture="blue/check_square_grey"/>
+    <checked texture="blue/check_square_color_checkmark"/>
+    <textColor color="#E6F0FFFF"/>
+  </style>
+
+  <style type="RadioButton">
+    <normal texture="blue/check_round_grey"/>
+    <checked texture="blue/check_round_round_circle"/>
+    <textColor color="#E6F0FFFF"/>
+  </style>
+
   <style type="LineEdit">
-    <normal texture="blue/button_rectangle_flat">
-      <middle x="16" y="16" w="16" h="16"/>
-    </normal>
-    <hover texture="blue/button_rectangle_flat">
-      <middle x="16" y="16" w="16" h="16"/>
-    </hover>
-    <pressed texture="blue/button_rectangle_flat">
-      <middle x="16" y="16" w="16" h="16"/>
-    </pressed>
-    <textColor color="#1A2438FF"/>
+    <normal color="#1B2433FF"/>
+    <hover color="#223047FF"/>
+    <pressed color="#16202DFF"/>
+    <textColor color="#E6F0FFFF"/>
   </style>
 
   <style type="Panel">
-    <normal texture="blue/button_rectangle_flat">
-      <middle x="16" y="16" w="16" h="16"/>
-    </normal>
-    <hover texture="blue/button_rectangle_flat">
-      <middle x="16" y="16" w="16" h="16"/>
-    </hover>
-    <pressed texture="blue/button_rectangle_flat">
-      <middle x="16" y="16" w="16" h="16"/>
-    </pressed>
+    <normal color="#1B2433FF"/>
+    <hover color="#1B2433FF"/>
+    <pressed color="#1B2433FF"/>
   </style>
 
   <style type="ComboBox">
-    <normal texture="blue/button_rectangle_flat">
-      <middle x="16" y="16" w="16" h="16"/>
-    </normal>
-    <hover texture="blue/button_rectangle_gloss">
-      <middle x="16" y="16" w="16" h="16"/>
-    </hover>
-    <pressed texture="blue/button_rectangle_flat">
-      <middle x="16" y="16" w="16" h="16"/>
-    </pressed>
-    <textColor color="#1A2438FF"/>
+    <normal color="#1E2A3DFF"/>
+    <hover color="#28405CFF"/>
+    <pressed color="#16202DFF"/>
+    <textColor color="#E6F0FFFF"/>
   </style>
 </ui>
