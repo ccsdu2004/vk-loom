@@ -51,6 +51,19 @@ public:
 
 }  // namespace
 
+TEST(UiContract, WindowPointMapsToFramebufferPixels) {
+    EXPECT_EQ(mapWindowPointToFramebuffer({100.0f, 50.0f},
+                                          {800.0f, 600.0f},
+                                          {1600.0f, 900.0f}),
+              (Vec2i{200, 75}));
+    EXPECT_EQ(mapWindowPointToFramebuffer({10.0f, 20.0f}, {0.0f, 0.0f},
+                                          {800.0f, 600.0f}),
+              (Vec2i{10, 20}));
+    EXPECT_EQ(mapWindowPointToFramebuffer({10.0f, 20.0f}, {800.0f, 600.0f},
+                                          {800.0f, 600.0f}),
+              (Vec2i{10, 20}));
+}
+
 TEST(UiContract, UnitAndSizePolicyResolve) {
     EXPECT_FLOAT_EQ(UIUnit::px(12.0f).resolve(100.0f), 12.0f);
     EXPECT_FLOAT_EQ(UIUnit::percent(25.0f).resolve(100.0f), 25.0f);

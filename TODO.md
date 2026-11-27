@@ -52,7 +52,10 @@
   - [x] combo 打开/关闭/选择/外部关闭测试
   - [x] tab 页切换、可见性与信号测试
   - [x] golden 截图：panel + combo + tabs 同场景
-- [ ] `UiInput` 坐标转换与 DPI 专项测试
+- [x] `UiInput` 坐标转换与 DPI 专项测试
+  - [x] 使用 framebuffer / window 实际尺寸比例，不再依赖 contentScale
+  - [x] `Window::windowWidth/windowHeight` 暴露窗口坐标尺寸
+  - [x] `mapWindowPointToFramebuffer` 纯函数契约测试（缩放/零尺寸/1:1）
 - [ ] 使用 `data/ui/grey-ui` 开发 theme，并逐控件验收皮肤效果
 
 ## 规划中

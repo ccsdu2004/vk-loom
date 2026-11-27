@@ -6,12 +6,11 @@ namespace loom::ui {
 namespace {
 
 Vec2i toPixel(const loom::Window& window, const loom::MouseState& mouse) {
-    // GLFW cursor positions are in window coordinates; UI widgets live in
-    // framebuffer pixels. Scale so hit-testing stays correct on high-DPI
-    // displays.
-    const loom::DpiScale scale = window.contentScale();
-    return {static_cast<int>(std::lround(mouse.x * scale.x)),
-            static_cast<int>(std::lround(mouse.y * scale.y))};
+    return mapWindowPointToFramebuffer(
+        {static_cast<float>(mouse.x), static_cast<float>(mouse.y)},
+        {static_cast<float>(window.windowWidth()),
+         static_cast<float>(window.windowHeight())},
+        {static_cast<float>(window.width()), static_cast<float>(window.height())});
 }
 
 void addButtonEvents(std::vector<Event>& events, const loom::Window& window,
@@ -35,6 +34,16 @@ void addButtonEvents(std::vector<Event>& events, const loom::Window& window,
 }
 
 }  // namespace
+
+Vec2i mapWindowPointToFramebuffer(Vec2 point, Vec2 window_size,
+                                  Vec2 framebuffer_size) noexcept {
+    const float scale_x =
+        window_size.x > 0.0f ? framebuffer_size.x / window_size.x : 1.0f;
+    const float scale_y =
+        window_size.y > 0.0f ? framebuffer_size.y / window_size.y : 1.0f;
+    return {static_cast<int>(std::lround(point.x * scale_x)),
+            static_cast<int>(std::lround(point.y * scale_y))};
+}
 
 std::vector<Event> pollWindowEvents(const loom::Window& window) {
     std::vector<Event> events;

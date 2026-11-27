@@ -129,6 +129,11 @@ public:
     uint32_t width() const noexcept;
     uint32_t height() const noexcept;
 
+    // Content size in window/screen coordinates. The ratio to width()/height()
+    // maps cursor coordinates to framebuffer pixels on high-DPI displays.
+    uint32_t windowWidth() const noexcept;
+    uint32_t windowHeight() const noexcept;
+
     // Mouse state accumulated since the latest pollEvents(). delta_x /
     // delta_y, scroll and pressed / released are reset at the start of each
     // pollEvents(); down and the cursor position persist.

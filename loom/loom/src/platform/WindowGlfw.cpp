@@ -339,6 +339,24 @@ uint32_t Window::width() const noexcept {
     return impl_ != nullptr ? impl_->width_ : 0;
 }
 
+uint32_t Window::windowWidth() const noexcept {
+    if (impl_ == nullptr || impl_->handle_ == nullptr) {
+        return width();
+    }
+    int value = 0;
+    glfwGetWindowSize(impl_->handle_, &value, nullptr);
+    return value > 0 ? static_cast<uint32_t>(value) : width();
+}
+
+uint32_t Window::windowHeight() const noexcept {
+    if (impl_ == nullptr || impl_->handle_ == nullptr) {
+        return height();
+    }
+    int value = 0;
+    glfwGetWindowSize(impl_->handle_, nullptr, &value);
+    return value > 0 ? static_cast<uint32_t>(value) : height();
+}
+
 uint32_t Window::height() const noexcept {
     return impl_ != nullptr ? impl_->height_ : 0;
 }
