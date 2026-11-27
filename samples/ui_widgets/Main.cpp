@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     std::string font_path =
         std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf";
     std::string theme_path = std::string(LOOM_DATA_DIR) + "/ui/theme.xml";
-    CLI::App app{"Loom UI panel review"};
+    CLI::App app{"Loom UI combo review"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
     app.add_option("--font", font_path, "Path to a .ttf/.otf font");
@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
     atlas = std::move(*atlas_result);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
-        .title = "Loom: UI Panel",
+        .title = "Loom: UI ComboBox",
         .width = 640,
         .height = 360,
         .resizable = false,
@@ -128,18 +128,13 @@ int main(int argc, char** argv) {
         }
     }
 
-    auto content = std::make_shared<loom::ui::UILabel>();
-    content->setText("Panel content");
-    content->setCharacterSize(18);
-    content->setTextColor(loom::ui::Color{230, 236, 245, 255});
-
-    auto panel = std::make_shared<loom::ui::UIPanel>();
-    panel->setPosition({70.0f, 50.0f});
-    panel->setSize({500.0f, 260.0f});
-    panel->setTitle("Panel");
-    panel->setContent(content);
-    ui_manager.addWidget(panel);
-    panel->relayout();
+    auto combo = std::make_shared<loom::ui::UIComboBox>();
+    combo->setUIManager(&ui_manager);
+    combo->setPosition({70.0f, 60.0f});
+    combo->setSize({360.0f, 48.0f});
+    combo->setItems({"Low", "Medium", "High"});
+    combo->setSelectedIndex(1);
+    ui_manager.addWidget(combo);
 
     const uint32_t width = window.width();
     const uint32_t height = window.height();
