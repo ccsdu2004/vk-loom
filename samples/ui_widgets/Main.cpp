@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     std::string font_path =
         std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf";
     std::string theme_path = std::string(LOOM_DATA_DIR) + "/ui/theme.xml";
-    CLI::App app{"Loom UI tab review"};
+    CLI::App app{"Loom UI collection widgets review"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
     app.add_option("--font", font_path, "Path to a .ttf/.otf font");
@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
     atlas = std::move(*atlas_result);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
-        .title = "Loom: UI TabWidget",
+        .title = "Loom: UI List + Table + Tree",
         .width = 640,
         .height = 360,
         .resizable = false,
@@ -128,20 +128,51 @@ int main(int argc, char** argv) {
         }
     }
 
-    auto page1 = std::make_shared<loom::ui::UILabel>();
-    page1->setText("Page One");
-    page1->setCharacterSize(18);
-    auto page2 = std::make_shared<loom::ui::UILabel>();
-    page2->setText("Page Two");
-    page2->setCharacterSize(18);
-    auto tabs = std::make_shared<loom::ui::UITabWidget>();
-    tabs->setPosition({70.0f, 50.0f});
-    tabs->setSize({500.0f, 260.0f});
-    tabs->addTab("One", page1);
-    tabs->addTab("Two", page2);
-    ui_manager.addWidget(tabs);
-    tabs->relayout();
+    auto list = std::make_shared<loom::ui::UIListWidget>();
+    list->setItems({"Alpha", "Beta", "Gamma", "Delta"});
+    list->setSize({180.0f, 260.0f});
+    auto list_panel = std::make_shared<loom::ui::UIPanel>();
+    list_panel->setPosition({30.0f, 40.0f});
+    list_panel->setSize({200.0f, 300.0f});
+    list_panel->setTitle("List");
+    list_panel->setContent(list);
 
+    auto table = std::make_shared<loom::ui::UITableWidget>();
+    table->setColumnCount(2);
+    table->setColumnWidth(0, 90.0f);
+    table->setColumnWidth(1, 70.0f);
+    table->setHeader({"Name", "Value"});
+    table->addRow({"One", "10"});
+    table->addRow({"Two", "20"});
+    table->addRow({"Three", "30"});
+    table->setSize({180.0f, 260.0f});
+    auto table_panel = std::make_shared<loom::ui::UIPanel>();
+    table_panel->setPosition({240.0f, 40.0f});
+    table_panel->setSize({200.0f, 300.0f});
+    table_panel->setTitle("Table");
+    table_panel->setContent(table);
+
+    auto tree = std::make_shared<loom::ui::UITreeWidget>();
+    auto* root = tree->root();
+    auto* scene = tree->addNode(root, "Scene");
+    tree->addNode(scene, "Terrain");
+    auto* units = tree->addNode(scene, "Units");
+    tree->addNode(units, "Infantry");
+    tree->addNode(units, "Cavalry");
+    tree->setSelected(units);
+    tree->setSize({180.0f, 260.0f});
+    auto tree_panel = std::make_shared<loom::ui::UIPanel>();
+    tree_panel->setPosition({450.0f, 40.0f});
+    tree_panel->setSize({200.0f, 300.0f});
+    tree_panel->setTitle("Tree");
+    tree_panel->setContent(tree);
+
+    ui_manager.addWidget(list_panel);
+    ui_manager.addWidget(table_panel);
+    ui_manager.addWidget(tree_panel);
+    list_panel->relayout();
+    table_panel->relayout();
+    tree_panel->relayout();
     const uint32_t width = window.width();
     const uint32_t height = window.height();
     renderer.graph().clear();
