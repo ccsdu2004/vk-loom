@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     std::string font_path =
         std::string(LOOM_DATA_DIR) + "/fonts/arial.ttf";
     std::string theme_path = std::string(LOOM_DATA_DIR) + "/ui/theme.xml";
-    CLI::App app{"Loom UI combo review"};
+    CLI::App app{"Loom UI tab review"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
     app.add_option("--font", font_path, "Path to a .ttf/.otf font");
@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
     atlas = std::move(*atlas_result);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
-        .title = "Loom: UI ComboBox",
+        .title = "Loom: UI TabWidget",
         .width = 640,
         .height = 360,
         .resizable = false,
@@ -128,13 +128,19 @@ int main(int argc, char** argv) {
         }
     }
 
-    auto combo = std::make_shared<loom::ui::UIComboBox>();
-    combo->setUIManager(&ui_manager);
-    combo->setPosition({70.0f, 60.0f});
-    combo->setSize({360.0f, 48.0f});
-    combo->setItems({"Low", "Medium", "High"});
-    combo->setSelectedIndex(1);
-    ui_manager.addWidget(combo);
+    auto page1 = std::make_shared<loom::ui::UILabel>();
+    page1->setText("Page One");
+    page1->setCharacterSize(18);
+    auto page2 = std::make_shared<loom::ui::UILabel>();
+    page2->setText("Page Two");
+    page2->setCharacterSize(18);
+    auto tabs = std::make_shared<loom::ui::UITabWidget>();
+    tabs->setPosition({70.0f, 50.0f});
+    tabs->setSize({500.0f, 260.0f});
+    tabs->addTab("One", page1);
+    tabs->addTab("Two", page2);
+    ui_manager.addWidget(tabs);
+    tabs->relayout();
 
     const uint32_t width = window.width();
     const uint32_t height = window.height();
