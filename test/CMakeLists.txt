@@ -15,15 +15,30 @@ if(WIN32 AND MSVC AND Python3_FOUND)
     get_filename_component(LOOM_DUMPBIN_DIR "${CMAKE_LINKER}" DIRECTORY)
     find_program(LOOM_DUMPBIN dumpbin HINTS "${LOOM_DUMPBIN_DIR}")
     if(LOOM_DUMPBIN)
-        add_test(
-            NAME abi_exports
-            COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_SOURCE_DIR}/tools/abi_check/check_exports.py
-                --dumpbin ${LOOM_DUMPBIN}
-                --dll $<TARGET_FILE:loom>
-                --baseline ${CMAKE_CURRENT_SOURCE_DIR}/abi/loom_exports.json
-                --config $<CONFIG>)
-        set_tests_properties(abi_exports PROPERTIES LABELS "policy;cpu")
+        set(LOOM_ABI_LIBRARIES
+            loom loom-geometry loom-text loom-input loom-animation
+            loom-scene loom-effex loom-manipulator loom-importer)
+        foreach(abi_library IN LISTS LOOM_ABI_LIBRARIES)
+            if(TARGET ${abi_library})
+                if(abi_library STREQUAL "loom")
+                    set(abi_test abi_exports)
+                else()
+                    set(abi_test "abi_exports_${abi_library}")
+                endif()
+                add_test(
+                    NAME ${abi_test}
+                    COMMAND ${Python3_EXECUTABLE}
+                        ${CMAKE_SOURCE_DIR}/tools/abi_check/check_exports.py
+                        --dumpbin ${LOOM_DUMPBIN}
+                        --dll $<TARGET_FILE:${abi_library}>
+                        --baseline
+                            ${CMAKE_CURRENT_SOURCE_DIR}/abi/loom_exports.json
+                        --library ${abi_library}
+                        --config $<CONFIG>)
+                set_tests_properties(
+                    ${abi_test} PROPERTIES LABELS "policy;cpu")
+            endif()
+        endforeach()
     endif()
 endif()
 

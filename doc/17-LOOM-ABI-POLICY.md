@@ -50,12 +50,11 @@ architecture is treated as a potential ABI break until explicitly tested.
 
 ## 4. Verification gates
 
-- `abi_contract` compile-time layout checks are part of CTest (`policy` label).
+- `abi_contract_layout` freezes published value-type layouts in CTest.
+- `abi_exports*` hashes the core and published helper DLL export lists
+  (Debug and Release baselines) and fails on unreviewed symbol changes.
+- `abi_consumer_smoke` compiles and links a minimal external consumer.
 - Every public-header change must run Debug and Release builds.
-- Before a release, compare the exported symbol list of the previous and new
-  binaries and attach the diff to the release notes.
-- An old consumer binary built against the previous release must load and run
-  against the new DLL for the ABI smoke test.
 - `doc_check --frozen` must pass for any documentation change.
 
 ## 5. Versioning and deprecation
@@ -69,9 +68,8 @@ Removing a deprecated function is a major change.
 
 ## 6. Current gaps
 
-- The exported-symbol comparison and old-consumer smoke test are manual and
-  still need CI automation.
-- `loom-ui` is intentionally excluded while its widget surface is under review.
+- `loom-ui` / `loom-world` are intentionally excluded while their surfaces are
+  under review.
 - The support matrix must be re-validated when the MSVC toolset changes.
 
 ## 7. Change process

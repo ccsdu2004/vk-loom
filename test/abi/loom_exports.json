@@ -1,12 +1,92 @@
 {
-  "count": 11868,
-  "debug": {
-    "count": 535,
-    "sha256": "b4b52b3f238c8cd9ecce5ae7e920cb556599f268041b98a6559aedf45d478b52"
+  "loom": {
+    "debug": {
+      "count": 535,
+      "sha256": "b4b52b3f238c8cd9ecce5ae7e920cb556599f268041b98a6559aedf45d478b52"
+    },
+    "release": {
+      "count": 535,
+      "sha256": "b4b52b3f238c8cd9ecce5ae7e920cb556599f268041b98a6559aedf45d478b52"
+    }
   },
-  "release": {
-    "count": 535,
-    "sha256": "b4b52b3f238c8cd9ecce5ae7e920cb556599f268041b98a6559aedf45d478b52"
+  "loom-animation": {
+    "debug": {
+      "count": 73,
+      "sha256": "225785419c21a25e5a09a6f59b0bf7c29c100811f5de5cce4bb49d28ef3dfe23"
+    },
+    "release": {
+      "count": 73,
+      "sha256": "225785419c21a25e5a09a6f59b0bf7c29c100811f5de5cce4bb49d28ef3dfe23"
+    }
   },
-  "sha256": "9d096b31c517d2ae4406c108a302b6c017a7b01a6725b70cf31919aa2e67eb63"
+  "loom-effex": {
+    "debug": {
+      "count": 141,
+      "sha256": "aef97a377a6b7ede08fa4e57990a67dd67cbc9f55aac4e8fb43caa50ff43a311"
+    },
+    "release": {
+      "count": 141,
+      "sha256": "aef97a377a6b7ede08fa4e57990a67dd67cbc9f55aac4e8fb43caa50ff43a311"
+    }
+  },
+  "loom-geometry": {
+    "debug": {
+      "count": 48,
+      "sha256": "1a81b7b670f26bad8cc2af14f664e97113468a9cfa52874c833c07a73ad8894d"
+    },
+    "release": {
+      "count": 48,
+      "sha256": "1a81b7b670f26bad8cc2af14f664e97113468a9cfa52874c833c07a73ad8894d"
+    }
+  },
+  "loom-importer": {
+    "debug": {
+      "count": 100,
+      "sha256": "7273ca02a49371a2cc9379c5143473dc9fecbe775259aeff8a624b78f5fdb6d6"
+    },
+    "release": {
+      "count": 100,
+      "sha256": "7273ca02a49371a2cc9379c5143473dc9fecbe775259aeff8a624b78f5fdb6d6"
+    }
+  },
+  "loom-input": {
+    "debug": {
+      "count": 32,
+      "sha256": "63542a18f31e96adbf4672024a8060e1651a183bf263810ef4a0a99ce54aa86a"
+    },
+    "release": {
+      "count": 32,
+      "sha256": "63542a18f31e96adbf4672024a8060e1651a183bf263810ef4a0a99ce54aa86a"
+    }
+  },
+  "loom-manipulator": {
+    "debug": {
+      "count": 369,
+      "sha256": "13d21767277521f863edfe6567a7c142b013c3ca288dbcdbf6bbcc91bf4a9987"
+    },
+    "release": {
+      "count": 369,
+      "sha256": "13d21767277521f863edfe6567a7c142b013c3ca288dbcdbf6bbcc91bf4a9987"
+    }
+  },
+  "loom-scene": {
+    "debug": {
+      "count": 31,
+      "sha256": "53056f3f829174b4853f97fa9726c63983fd7d46392f9482e02bd2ccef5cb164"
+    },
+    "release": {
+      "count": 31,
+      "sha256": "53056f3f829174b4853f97fa9726c63983fd7d46392f9482e02bd2ccef5cb164"
+    }
+  },
+  "loom-text": {
+    "debug": {
+      "count": 41,
+      "sha256": "c0de6379204550fa4aabe2eb7f33c1405de6538c2a2244b2d68fd0ce837d2df7"
+    },
+    "release": {
+      "count": 41,
+      "sha256": "c0de6379204550fa4aabe2eb7f33c1405de6538c2a2244b2d68fd0ce837d2df7"
+    }
+  }
 }

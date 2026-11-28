@@ -45,6 +45,7 @@ def main() -> int:
     parser.add_argument("--dumpbin", type=Path, required=True)
     parser.add_argument("--dll", type=Path, required=True)
     parser.add_argument("--baseline", type=Path, required=True)
+    parser.add_argument("--library", default="loom")
     parser.add_argument("--config", default="release")
     parser.add_argument("--update", action="store_true")
     args = parser.parse_args()
@@ -52,22 +53,32 @@ def main() -> int:
     names = read_exports(args.dumpbin, args.dll)
     current = {"count": len(names), "sha256": digest(names)}
     config = args.config.lower()
+    library = args.library.lower()
     if args.update:
         try:
             data = json.loads(args.baseline.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             data = {}
-        data[config] = current
+        # Migrate the original core-only schema.
+        if "debug" in data or "release" in data:
+            data = {"loom": {key: data.pop(key)
+                             for key in ("debug", "release")
+                             if key in data}}
+        data.setdefault(library, {})[config] = current
         args.baseline.write_text(
             json.dumps(data, indent=2, sort_keys=True) + "\n",
             encoding="utf-8")
-        print(f"abi_exports: updated {args.baseline} [{config}] "
+        print(f"abi_exports: updated {args.baseline} [{library}/{config}] "
               f"({len(names)} symbols)")
         return 0
 
     try:
         data = json.loads(args.baseline.read_text(encoding="utf-8"))
-        expected = data[config]
+        if "debug" in data or "release" in data:
+            data = {"loom": {key: data.pop(key)
+                             for key in ("debug", "release")
+                             if key in data}}
+        expected = data[library][config]
     except (OSError, json.JSONDecodeError, KeyError) as exc:
         print(f"abi_exports: cannot read baseline: {exc}", file=sys.stderr)
         return 2
