@@ -42,19 +42,18 @@ the module boundaries and [`TODO.md`](TODO.md) for remaining work.
 
 ## What Loom is / is not
 
-## Loom is a good fit for custom Vulkan renderers, technical tools, headless
+Loom is a good fit for custom Vulkan renderers, technical tools, headless
+rendering, renderer experiments, and small-to-medium C++ scenes that need
+explicit control over passes, resources, and ownership.
 
-## rendering, renderer experiments, and small-to-medium C++ scenes that need
+It is not a replacement for a mature scene-graph ecosystem, a production game
+engine, an editor, or a content-complete demo suite. `loom-ui` and `loom-world`
+are not published yet; `loom-field` is design-only.
 
-## explicit control over passes, resources, and ownership.\n\nIt is not a replacement for a mature scene-graph ecosystem, a production game
-
-## engine, an editor, or a content-complete demo suite. `loom-ui` and `loom-world`
-
-## are not published yet; `loom-field` is design-only.\n\nSee [doc/16-LOOM-POSITIONING.md](doc/16-LOOM-POSITIONING.md) for the full
-
+See [doc/16-LOOM-POSITIONING.md](doc/16-LOOM-POSITIONING.md) for the full
 positioning, use-case boundaries, and a comparison with VulkanSceneGraph (VSG).
 
-## ## Requirements
+## Requirements
 
 - Windows 10/11 (current primary platform)
 - Visual Studio 2022 with the Desktop C++ workload
@@ -142,8 +141,9 @@ For image quality and post-processing, use `postfx_gallery` (`bloom`, `ssao`,
 `dof`, `fog`, `godrays`, `fxaa`, `msaa`) together with `pbr_demo`,
 `reflection_demo`, and `skybox`.
 
-A dedicated `showcase` sample that combines the animated scene with bloom,
-sky, and a scripted camera path is tracked in `TODO.md`.
+A dedicated `showcase` v2 is tracked in `TODO.md`: load real models, add
+directional/key lights, PBR/IBL, shadow pass, bloom, and a scripted camera
+dolly. The current `showcase` target is only an interim scene-demo variant.
 
 ## Consuming Loom
 

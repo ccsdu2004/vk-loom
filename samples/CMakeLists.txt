@@ -36,6 +36,12 @@ if(LOOM_VULKAN_FOUND)
     loom_compile_shader_as(
         postfx_gallery LOOM_POSTFX_GALLERY_SHADER_DIR
         common/shaders/fullscreen.vert fullscreen.vert)
+    loom_compile_shader_as(
+        postfx_gallery LOOM_POSTFX_GALLERY_SHADER_DIR
+        common/shaders/textured_world.vert text3d.vert)
+    loom_compile_shaders(
+        postfx_gallery LOOM_POSTFX_GALLERY_SHADER_DIR
+        text_demo/shaders/text3d.frag)
     loom_compile_shaders(
         postfx_gallery LOOM_TEXT_SHADER_DIR
         common/shaders/text.vert
@@ -603,21 +609,24 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
-    add_executable(showcase scene_demo/Main.cpp)
+    add_executable(showcase showcase/Main.cpp)
     target_link_libraries(
+        showcase PRIVATE loom::loom loom::geometry loom::importer loom::effex loom::text loom::ui)
+    target_compile_definitions(
         showcase PRIVATE
-        loom::loom loom::geometry loom::scene loom::manipulator loom::input loom::text
-    )
-    target_compile_definitions(showcase PRIVATE LOOM_SHOWCASE_DEFAULT=1)
+        LOOM_POSTFX_SHADER_DIR="${CMAKE_CURRENT_BINARY_DIR}/shaders/postfx_gallery"
+        LOOM_PARTICLE_SHADER_DIR="${CMAKE_CURRENT_BINARY_DIR}/shaders/particle_demo")
+    add_dependencies(showcase postfx_gallery particle_demo)
     loom_compile_shaders(
-        showcase LOOM_SCENE_DEMO_SHADER_DIR
-        scene_demo/shaders/scene.vert
-        scene_demo/shaders/scene.frag
-    )
-    loom_compile_shaders(
-        showcase LOOM_TEXT_SHADER_DIR
-        common/shaders/text.vert
-        common/shaders/text.frag
+        showcase LOOM_SHOWCASE_SHADER_DIR
+        showcase/shaders/showcase.vert
+        showcase/shaders/showcase.frag
+        showcase/shaders/showcase_shadow.vert
+        showcase/shaders/showcase_shadow.frag
+        showcase/shaders/showcase_composite.frag
+        showcase/shaders/showcase_background.frag
+        showcase/shaders/spark.frag
+        particle_demo/shaders/particle.vert
     )
 
     add_executable(geometry_gallery geometry_gallery/Main.cpp)

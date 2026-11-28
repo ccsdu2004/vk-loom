@@ -752,6 +752,7 @@ Expected<ParticleRenderer, Error> ParticleRenderer::create(
                 {4, 1, options.depth_sampler},
             },
         .requires_depth = true,
+        .depth_test = options.depth_test,
         .depth_write = options.depth_write,
         .blend_mode = options.blend_mode,
         .cull_mode = loom::CullMode::None,

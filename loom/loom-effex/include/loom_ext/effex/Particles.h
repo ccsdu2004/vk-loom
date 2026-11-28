@@ -108,6 +108,7 @@ struct ParticleRendererOptions {
     uint32_t    max_particles = 4096;
     loom::BlendMode blend_mode = loom::BlendMode::Additive;
     bool depth_write = false;
+    bool depth_test = true;
     ParticleSortMode sort_mode = ParticleSortMode::None;
     ParticleBillboardMode billboard_mode = ParticleBillboardMode::ViewPlane;
     // Optional sprite texture (binding 3). Invalid means an internal 1x1 white
