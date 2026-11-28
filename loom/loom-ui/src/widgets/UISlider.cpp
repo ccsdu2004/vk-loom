@@ -222,8 +222,11 @@ void UISlider::draw(RenderTarget& target, RenderStates states) const {
                  {thickness, content.size.y}};
     }
 
-    Color track_color = impl_->track_color.value_or(style.trackFill.color());
-    target.fillRect(track, track_color);
+    if (impl_->track_color) {
+        target.fillRect(track, *impl_->track_color);
+    } else {
+        style.trackFill.draw(target, track, states);
+    }
 
     const float thumb_len = thumbLength();
     if (thumb_len <= 0.0f) {
@@ -248,14 +251,21 @@ void UISlider::draw(RenderTarget& target, RenderStates states) const {
                  {thumb_size.x, thumb_len}};
     }
 
-    const Color thumb_color =
+    const std::optional<Color>* override_color =
         impl_->dragging
-            ? impl_->thumb_pressed_color.value_or(style.pressedThumb.color())
-            : (currentState() == State::Hover
-                   ? impl_->thumb_hover_color.value_or(
-                         style.hoverThumb.color())
-                   : impl_->thumb_color.value_or(style.normalThumb.color()));
-    target.fillRect(thumb, thumb_color);
+            ? &impl_->thumb_pressed_color
+            : (currentState() == State::Hover ? &impl_->thumb_hover_color
+                                              : &impl_->thumb_color);
+    if (*override_color) {
+        target.fillRect(thumb, **override_color);
+    } else {
+        const Background& fill =
+            impl_->dragging
+                ? style.pressedThumb
+                : (currentState() == State::Hover ? style.hoverThumb
+                                                  : style.normalThumb);
+        fill.draw(target, thumb, states);
+    }
 }
 
 }  // namespace loom::ui

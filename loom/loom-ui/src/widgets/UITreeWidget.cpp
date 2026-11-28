@@ -2,6 +2,7 @@
 
 #include <loom_ext/ui/UiText.h>
 #include <loom_ext/ui/style/UISizes.h>
+#include <loom_ext/ui/style/UIWidgetStyle.h>
 #include <loom_ext/ui/widgets/UIManager.h>
 #include <loom_ext/ui/widgets/UIScrollBar.h>
 
@@ -262,7 +263,14 @@ void UITreeWidget::draw(RenderTarget& target, RenderStates states) const {
         return;
     }
     const Rect bounds{position(), size()};
-    target.fillRect(bounds, Color{28, 30, 38, 255});
+    const UIWidgetStyle* widget_style = effectiveStyle();
+    const bool textured =
+        widget_style != nullptr && widget_style->normal.isTexture();
+    if (textured) {
+        widget_style->normal.draw(target, bounds, states);
+    } else {
+        target.fillRect(bounds, Color{28, 30, 38, 255});
+    }
 
     const UIManager* ui_manager = manager();
     UiText* text = ui_manager != nullptr ? ui_manager->textRenderer() : nullptr;
@@ -283,10 +291,15 @@ void UITreeWidget::draw(RenderTarget& target, RenderStates states) const {
         const float indent =
             8.0f + static_cast<float>(impl_->depths[i]) * 16.0f;
         if (node == impl_->selected) {
-            target.fillRect({{bounds.position.x, y},
-                             {bounds.size.x - sizes::kScrollbarWidth,
-                              impl_->row_height}},
-                            Color{60, 90, 150, 220});
+            const Rect row{{bounds.position.x, y},
+                           {bounds.size.x - sizes::kScrollbarWidth,
+                            impl_->row_height}};
+            if (widget_style != nullptr &&
+                widget_style->pressed.isTexture()) {
+                widget_style->pressed.draw(target, row, states);
+            } else {
+                target.fillRect(row, Color{60, 90, 150, 220});
+            }
         }
         if (!node->children.empty()) {
             const float cx = bounds.position.x + indent;
@@ -304,7 +317,8 @@ void UITreeWidget::draw(RenderTarget& target, RenderStates states) const {
         if (text != nullptr && text->valid() && !node->text.empty()) {
             TextRunStyle style;
             style.size = 13;
-            style.color = Color{214, 220, 232, 255};
+            style.color = textured ? Color{26, 36, 56, 255}
+                                   : Color{214, 220, 232, 255};
             const TextMetrics metrics = text->measure(node->text, style);
             TextDrawCommand command;
             command.text = node->text;

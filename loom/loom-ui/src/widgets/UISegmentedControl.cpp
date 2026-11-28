@@ -106,21 +106,29 @@ void UISegmentedControl::draw(RenderTarget& target, RenderStates states) const {
     if (!isVisible() || impl_->segments.empty()) {
         return;
     }
-    (void)states;
     const UIButtonStyle* style = styleAs<UIButtonStyle>();
     const UIButtonStyle& s = style != nullptr ? *style : impl_->fallback;
     const Rect content = contentRect();
     const float segment_width =
         content.size.x / static_cast<float>(impl_->segments.size());
 
-    target.fillRect(content, s.normal.color(), 4.0f);
+    if (s.normal.isTexture()) {
+        s.normal.draw(target, content, states);
+    } else {
+        target.fillRect(content, s.normal.color(), 4.0f);
+    }
     if (impl_->selected >= 0 &&
         impl_->selected < static_cast<int>(impl_->segments.size())) {
-        target.fillRect({{content.position.x +
-                              segment_width * static_cast<float>(impl_->selected),
-                          content.position.y},
-                         {segment_width, content.size.y}},
-                        s.hover.color(), 4.0f);
+        const Rect selected{
+            {content.position.x +
+                 segment_width * static_cast<float>(impl_->selected),
+             content.position.y},
+            {segment_width, content.size.y}};
+        if (s.hover.isTexture()) {
+            s.hover.draw(target, selected, states);
+        } else {
+            target.fillRect(selected, s.hover.color(), 4.0f);
+        }
     }
 
     const UIManager* ui_manager = manager();

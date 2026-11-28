@@ -10,6 +10,7 @@
 #include <loom_ext/ui/style/UIProgressBarStyle.h>
 #include <loom_ext/ui/style/UIRadioButtonStyle.h>
 #include <loom_ext/ui/style/UIScrollBarStyle.h>
+#include <loom_ext/ui/style/UISizes.h>
 #include <loom_ext/ui/style/UISliderStyle.h>
 #include <loom_ext/ui/style/UIPanelStyle.h>
 #include <loom_ext/ui/style/UIPictureStyle.h>
@@ -241,12 +242,11 @@ void UIManager::update(float dt) {
         }
     }
 
-    for (auto it = impl_->toasts_.begin(); it != impl_->toasts_.end();) {
-        if ((*it)->isFinished()) {
-            removeWidget(**it);
-            it = impl_->toasts_.erase(it);
+    for (std::size_t i = 0; i < impl_->toasts_.size();) {
+        if (impl_->toasts_[i]->isFinished()) {
+            removeWidget(*impl_->toasts_[i]);
         } else {
-            ++it;
+            ++i;
         }
     }
     if (!impl_->toasts_.empty() && impl_->cachedParentSize_.x > 0.0f) {
@@ -262,6 +262,10 @@ void UIManager::update(float dt) {
     }
 }
 
+std::size_t UIManager::toastCount() const noexcept {
+    return impl_->toasts_.size();
+}
+
 void UIManager::showToast(const String& text, const ToastOptions& opts) {
     auto toast = std::make_shared<UIToast>();
     toast->configure(text, opts);
@@ -272,6 +276,10 @@ void UIManager::showToast(const String& text, const ToastOptions& opts) {
     raw->start();
     impl_->toasts_.push_back(
         std::static_pointer_cast<UIToast>(impl_->rootWidgets_.back()));
+    while (impl_->toasts_.size() >
+           static_cast<std::size_t>(sizes::kToastMaxStack)) {
+        removeWidget(*impl_->toasts_.front());
+    }
     const Vec2 ui = impl_->cachedParentSize_;
     if (ui.x > 0.0f) {
         const Vec2 size = raw->size();

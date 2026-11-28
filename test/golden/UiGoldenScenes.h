@@ -13,3 +13,9 @@ int runSliderProgressScene(int frames, uint32_t size, const std::string& output)
 int runCollectionsScene(int frames, uint32_t size, const std::string& output);
 int runPanelWidgetsScene(int frames, uint32_t size, const std::string& output);
 int runThemeScene(int frames, uint32_t size, const std::string& output);
+int runSegmentScene(int frames, uint32_t size, const std::string& output);
+int runToastScene(int frames, uint32_t size, const std::string& output);
+int runPicturesScene(int frames, uint32_t size, const std::string& output);
+int runRichScene(int frames, uint32_t size, const std::string& output);
+int runLayoutScene(int frames, uint32_t size, const std::string& output);
+int runStressScene(int frames, uint32_t size, const std::string& output);

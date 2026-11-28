@@ -185,6 +185,7 @@ if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
         golden/UiCollectionsGolden.cpp
         golden/UiPanelWidgetsGolden.cpp
         golden/UiThemeGolden.cpp
+        golden/UiExtrasGolden.cpp
     )
     target_link_libraries(
         ui_golden PRIVATE loom::ui loom::text loom::loom loom::importer loom::cli11)
@@ -210,11 +211,13 @@ if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
         LOOM_UI_THEME_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
         LOOM_UI_THEME_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
         LOOM_UI_THEME_GOLDEN_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+        LOOM_UI_EXTRAS_GOLDEN_SHADER_DIR="${CMAKE_BINARY_DIR}/loom-ui/shaders/loom-ui"
+        LOOM_UI_EXTRAS_GOLDEN_FONT_PATH="${CMAKE_SOURCE_DIR}/data/fonts/arial.ttf"
     )
 
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
-        set(ui_scenes primitives button label image_button toggle line_edit slider_progress collections panel_widgets theme)
+        set(ui_scenes primitives button label image_button toggle line_edit slider_progress collections panel_widgets theme segment toast pictures rich layout stress)
         foreach(scene IN LISTS ui_scenes)
             set(reference "ui_${scene}.ppm")
             set(golden_size 128)
@@ -229,6 +232,12 @@ if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
                 set(golden_size 200)
             elseif(scene STREQUAL "theme")
                 set(golden_size 200)
+            elseif(scene STREQUAL "stress")
+                set(golden_size 200)
+            elseif(scene STREQUAL "segment" OR scene STREQUAL "toast"
+                   OR scene STREQUAL "pictures" OR scene STREQUAL "rich"
+                   OR scene STREQUAL "layout")
+                set(golden_size 160)
             endif()
             add_test(
                 NAME ${test_name}

@@ -1246,6 +1246,27 @@ TEST(UiContract, ToastFinishesAfterDuration) {
     toast.update(1.0f);
     EXPECT_TRUE(toast.isFinished());
 }
+TEST(UiContract, ToastStacksAndExpires) {
+    UIManager manager;
+    for (int i = 0; i < 3; ++i) {
+        manager.showToast("Toast " + std::to_string(i),
+                          ToastOptions{.duration = 0.2f});
+    }
+    EXPECT_EQ(manager.toastCount(), 3u);
+    manager.update(1.0f);
+    EXPECT_EQ(manager.toastCount(), 0u);
+}
+
+TEST(UiContract, ToastStackIsCapped) {
+    UIManager manager;
+    for (int i = 0; i < 8; ++i) {
+        manager.showToast("Toast " + std::to_string(i),
+                          ToastOptions{.duration = 10.0f});
+    }
+    EXPECT_EQ(manager.toastCount(),
+              static_cast<std::size_t>(sizes::kToastMaxStack));
+}
+
 TEST(UiContract, BackgroundColourAndHexRoundTrip) {
     Background background(Color{10, 20, 30, 40});
     EXPECT_EQ(background.color(), (Color{10, 20, 30, 40}));

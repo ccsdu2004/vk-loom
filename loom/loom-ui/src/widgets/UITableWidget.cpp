@@ -2,6 +2,8 @@
 
 #include <loom_ext/ui/UiText.h>
 #include <loom_ext/ui/UiSignal.h>
+#include <loom_ext/ui/style/UISizes.h>
+#include <loom_ext/ui/style/UIWidgetStyle.h>
 #include <loom_ext/ui/layout/UIVBox.h>
 #include <loom_ext/ui/widgets/SizePolicy.h>
 #include <loom_ext/ui/widgets/UIManager.h>
@@ -262,16 +264,29 @@ void UITableWidget::draw(RenderTarget& target, RenderStates states) const {
     const Rect body{{bounds.position.x, bounds.position.y + impl_->header_height},
                     {bounds.size.x, bounds.size.y - impl_->header_height}};
 
-    target.fillRect(body, Color{32, 34, 42, 255});
+    const UIWidgetStyle* widget_style = effectiveStyle();
+    const bool textured_body =
+        widget_style != nullptr && widget_style->normal.isTexture();
+    if (textured_body) {
+        widget_style->normal.draw(target, body, states);
+    } else {
+        target.fillRect(body, Color{32, 34, 42, 255});
+    }
     const UIManager* ui_manager = manager();
     UiText* text = ui_manager != nullptr ? ui_manager->textRenderer() : nullptr;
 
     const auto draw_cells = [&](const std::vector<String>& cells, float y,
                                 Color color, bool selected) {
         if (selected) {
-            target.fillRect({{bounds.position.x, y},
-                             {bounds.size.x - 12.0f, impl_->row_height}},
-                            Color{60, 90, 150, 220});
+            const Rect row{{bounds.position.x, y},
+                           {bounds.size.x - sizes::kScrollbarWidth,
+                            impl_->row_height}};
+            if (widget_style != nullptr &&
+                widget_style->pressed.isTexture()) {
+                widget_style->pressed.draw(target, row, states);
+            } else {
+                target.fillRect(row, Color{60, 90, 150, 220});
+            }
         }
         if (text == nullptr || !text->valid()) {
             return;
@@ -312,10 +327,18 @@ void UITableWidget::draw(RenderTarget& target, RenderStates states) const {
     };
 
     if (!impl_->headers.empty()) {
-        target.fillRect({{bounds.position.x, bounds.position.y},
-                         {bounds.size.x, impl_->header_height}},
-                        Color{48, 52, 64, 255});
-        draw_cells(impl_->headers, bounds.position.y, Color{220, 220, 230, 255},
+        const Rect header{{bounds.position.x, bounds.position.y},
+                          {bounds.size.x, impl_->header_height}};
+        if (widget_style != nullptr && widget_style->hover.isTexture()) {
+            widget_style->hover.draw(target, header, states);
+        } else {
+            target.fillRect(header, Color{48, 52, 64, 255});
+        }
+        draw_cells(impl_->headers, bounds.position.y,
+                   (widget_style != nullptr &&
+                    widget_style->hover.isTexture())
+                       ? Color{26, 36, 56, 255}
+                       : Color{220, 220, 230, 255},
                    false);
     }
 
@@ -335,18 +358,21 @@ void UITableWidget::draw(RenderTarget& target, RenderStates states) const {
                 y > body.bottom()) {
                 continue;
             }
-            if (impl_->alternate && (i % 2u) == 1u &&
+            if (!textured_body && impl_->alternate && (i % 2u) == 1u &&
                 static_cast<int>(i) != impl_->selected) {
                 target.fillRect({{bounds.position.x, y},
-                                 {bounds.size.x - 12.0f, impl_->row_height}},
+                                 {bounds.size.x - sizes::kScrollbarWidth,
+                                  impl_->row_height}},
                                 Color{42, 44, 54, 255});
             }
-            draw_cells(impl_->rows[i], y, Color{210, 214, 222, 255},
+            draw_cells(impl_->rows[i], y,
+                       textured_body ? Color{26, 36, 56, 255}
+                                     : Color{210, 214, 222, 255},
                        static_cast<int>(i) == impl_->selected);
             if (impl_->row_lines) {
                 target.fillRect(
                     {{bounds.position.x, y + impl_->row_height - 1.0f},
-                     {bounds.size.x - 12.0f, 1.0f}},
+                     {bounds.size.x - sizes::kScrollbarWidth, 1.0f}},
                     Color{70, 70, 80, 150});
             }
         }

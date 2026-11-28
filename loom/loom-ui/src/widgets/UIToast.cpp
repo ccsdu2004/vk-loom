@@ -1,6 +1,7 @@
 #include <loom_ext/ui/widgets/UIToast.h>
 
 #include <loom_ext/ui/UiText.h>
+#include <loom_ext/ui/style/UIWidgetStyle.h>
 #include <loom_ext/ui/widgets/UIManager.h>
 
 #include <algorithm>
@@ -89,7 +90,6 @@ Vec2 UIToast::naturalSize() const {
 }
 
 void UIToast::draw(RenderTarget& target, RenderStates states) const {
-    (void)states;
     if (!impl_->started || impl_->finished) {
         return;
     }
@@ -128,7 +128,15 @@ void UIToast::draw(RenderTarget& target, RenderStates states) const {
 
     Rect bounds{position(), size()};
     bounds.position.y += impl_->slide;
-    target.fillRect(bounds, background, 4.0f);
+    const UIWidgetStyle* widget_style = effectiveStyle();
+    const bool textured =
+        widget_style != nullptr && widget_style->normal.isTexture();
+    if (textured) {
+        widget_style->normal.draw(target, bounds, states);
+        text_color = Color{26, 36, 56, 255};
+    } else {
+        target.fillRect(bounds, background, 4.0f);
+    }
 
     const UIManager* ui_manager = manager();
     UiText* text = ui_manager != nullptr ? ui_manager->textRenderer() : nullptr;

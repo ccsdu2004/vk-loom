@@ -79,6 +79,9 @@ public:
     /// once their exit animation completes.
     void showToast(const String& text, const ToastOptions& opts = {});
 
+    /// Number of live toasts (including exit animations).
+    std::size_t toastCount() const noexcept;
+
     // -- Keyboard focus ------------------------------------------
     /// Assign keyboard focus to a widget (nullptr clears). Emits
     /// handleFocusLost() on the previous holder and handleFocusGained()

@@ -3,6 +3,7 @@
 #include <loom_ext/ui/style/Background.h>
 #include <loom_ext/ui/style/UICheckBoxStyle.h>
 #include <loom_ext/ui/style/UIRadioButtonStyle.h>
+#include <loom_ext/ui/style/UISliderStyle.h>
 #include <loom_ext/ui/style/UIWidgetStyle.h>
 #include <loom_ext/ui/widgets/UIManager.h>
 
@@ -181,6 +182,12 @@ void UiTheme::apply(UIManager& manager) const {
             rb->pressedFill = style->pressed;
             rb->disabledFill = style->disabled;
             if (style->checked) rb->checkedFill = *style->checked;
+        } else if (auto* slider = dynamic_cast<UISliderStyle*>(merged.get());
+                   slider != nullptr && type == WidgetType::ScrollBar) {
+            slider->trackFill = style->normal;
+            slider->normalThumb = style->hover;
+            slider->hoverThumb = style->hover;
+            slider->pressedThumb = style->pressed;
         }
         merged->normalText = style->normalText;
         merged->hoverText = style->hoverText;

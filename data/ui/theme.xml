@@ -66,4 +66,57 @@
     <pressed color="#16202DFF"/>
     <textColor color="#E6F0FFFF"/>
   </style>
+  <style type="SegmentedControl">
+    <normal texture="blue/button_rectangle_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </normal>
+    <hover texture="blue/button_rectangle_gloss">
+      <middle x="16" y="16" w="16" h="16"/>
+    </hover>
+    <pressed texture="blue/button_rectangle_gloss">
+      <middle x="16" y="16" w="16" h="16"/>
+    </pressed>
+    <textColor color="#1A2438FF"/>
+  </style>
+
+  <style type="Toast">
+    <normal texture="blue/button_rectangle_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </normal>
+    <textColor color="#E6F0FFFF"/>
+  </style>
+
+  <style type="ScrollBar">
+    <normal color="#3C4258FF"/>
+    <hover texture="blue/button_rectangle_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </hover>
+    <pressed texture="blue/button_rectangle_gloss">
+      <middle x="16" y="16" w="16" h="16"/>
+    </pressed>
+  </style>
+
+  <style type="Table">
+    <normal texture="blue/button_rectangle_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </normal>
+    <hover texture="blue/button_rectangle_gloss">
+      <middle x="16" y="16" w="16" h="16"/>
+    </hover>
+    <pressed texture="blue/button_rectangle_gloss">
+      <middle x="16" y="16" w="16" h="16"/>
+    </pressed>
+    <textColor color="#E6F0FFFF"/>
+  </style>
+
+  <style type="Tree">
+    <normal texture="blue/button_rectangle_flat">
+      <middle x="16" y="16" w="16" h="16"/>
+    </normal>
+    <pressed texture="blue/button_rectangle_gloss">
+      <middle x="16" y="16" w="16" h="16"/>
+    </pressed>
+    <textColor color="#E6F0FFFF"/>
+  </style>
+
 </ui>
