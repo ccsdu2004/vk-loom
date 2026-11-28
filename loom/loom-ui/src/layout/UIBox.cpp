@@ -128,8 +128,8 @@ void collectVisibleChildren(
         const UIUnit& mu = isH ? c->widthUnit() : c->heightUnit();
         const UIUnit& cu = isH ? c->heightUnit() : c->widthUnit();
         Vec2 sz = c->size();
-        cm.mainFixed = mu.type == UIUnitType::Pixels || c->hasFixedSize();
-        cm.crossFixed = cu.type == UIUnitType::Pixels || c->hasFixedSize();
+        cm.mainFixed = mu.type == UIUnitType::Pixels;
+        cm.crossFixed = cu.type == UIUnitType::Pixels;
         cm.mainOwned = mu.type == UIUnitType::Pixels
             ? mu.value : (isH ? sz.x : sz.y);
         cm.crossOwned = cu.type == UIUnitType::Pixels

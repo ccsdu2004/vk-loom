@@ -226,6 +226,9 @@ void UISlider::draw(RenderTarget& target, RenderStates states) const {
     target.fillRect(track, track_color);
 
     const float thumb_len = thumbLength();
+    if (thumb_len <= 0.0f) {
+        return;
+    }
     const float travel =
         impl_->orientation == Orientation::Horizontal
             ? std::max(0.0f, content.size.x - thumb_len)

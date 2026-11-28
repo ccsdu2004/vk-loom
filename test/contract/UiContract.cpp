@@ -952,6 +952,54 @@ TEST(UiContract, TableHeaderClickDoesNotSelect) {
     EXPECT_EQ(table->selectedRow(), 0);
 }
 
+TEST(UiContract, TreeChildRowClickCollapses) {
+    UIManager manager;
+    auto tree = std::make_shared<UITreeWidget>();
+    tree->setPosition({10.0f, 10.0f});
+    tree->setSize({220.0f, 160.0f});
+    auto* root = tree->root();
+    auto* parent = tree->addNode(root, "Parent");
+    auto* child = tree->addNode(parent, "Child");
+    tree->addNode(child, "Leaf");
+    tree->addNode(root, "Sibling");
+    manager.addWidget(tree);
+    tree->update(0.0f);
+
+    EXPECT_TRUE(tree->isExpanded(child));
+    EXPECT_TRUE(manager.processEvent(mousePressed({80.0f, 43.0f})));
+    EXPECT_FALSE(tree->isExpanded(child));
+    EXPECT_EQ(tree->selectedNode(), child);
+}
+
+TEST(UiContract, ScrollBarStyleHasFullTrackBackground) {
+    auto style = UIScrollBarStyle::makeDefault();
+    ASSERT_NE(style, nullptr);
+    EXPECT_EQ(style->trackThickness, sizes::kScrollbarWidth);
+    EXPECT_EQ(style->thumbWidth, sizes::kScrollbarWidth);
+    EXPECT_EQ(style->trackFill.color(), colors::kScrollbarTrack);
+    EXPECT_EQ(style->normalThumb.color(), colors::kScrollbarThumb);
+    EXPECT_EQ(style->hoverThumb.color(), colors::kScrollbarThumb);
+    EXPECT_EQ(style->pressedThumb.color(), colors::kScrollbarThumb);
+}
+
+TEST(UiContract, ListRowsFillContentWidth) {
+    UIManager manager;
+    auto list = std::make_shared<UIListWidget>();
+    list->setPosition({30.0f, 40.0f});
+    list->setSize({180.0f, 260.0f});
+    list->setItems({"One", "Two", "Three"});
+    manager.addWidget(list);
+    list->update(0.0f);
+
+    auto* box = dynamic_cast<UILayout*>(list->content());
+    ASSERT_NE(box, nullptr);
+    ASSERT_EQ(box->children().size(), 3u);
+    for (UIWidget* row : box->children()) {
+        EXPECT_GT(row->size().x, 100.0f);
+        EXPECT_NE(row->manager(), nullptr);
+    }
+}
+
 TEST(UiContract, TreeClickSelectsVisibleRow) {
     UIManager manager;
     auto tree = std::make_shared<UITreeWidget>();

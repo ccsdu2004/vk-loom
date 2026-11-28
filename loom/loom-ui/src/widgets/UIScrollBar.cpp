@@ -44,7 +44,7 @@ float UIScrollBar::thumbLength() const {
                                   : size().y;
     if (impl_->content_size <= impl_->viewport_size ||
         impl_->content_size <= 0.0f) {
-        return main_extent;
+        return 0.0f;
     }
     const float ratio = impl_->viewport_size / impl_->content_size;
     return std::max(20.0f, main_extent * ratio);

@@ -64,8 +64,8 @@ int runCollectionsScene(int frames, uint32_t size, const std::string& output) {
     list->setItems({"A", "B", "C", "D"});
 
     auto table = std::make_shared<loom::ui::UITableWidget>();
-    table->setPosition({48.0f, 4.0f});
-    table->setSize({64.0f, 120.0f});
+    table->setPosition({46.0f, 4.0f});
+    table->setSize({60.0f, 120.0f});
     table->setColumnCount(2);
     table->setColumnWidth(0, 30.0f);
     table->setColumnWidth(1, 22.0f);
@@ -75,8 +75,8 @@ int runCollectionsScene(int frames, uint32_t size, const std::string& output) {
     table->addRow({"3", "C"});
 
     auto tree = std::make_shared<loom::ui::UITreeWidget>();
-    tree->setPosition({116.0f, 4.0f});
-    tree->setSize({40.0f, 120.0f});
+    tree->setPosition({108.0f, 4.0f});
+    tree->setSize({52.0f, 120.0f});
     auto* root = tree->root();
     auto* a = tree->addNode(root, "Root");
     tree->addNode(a, "A");

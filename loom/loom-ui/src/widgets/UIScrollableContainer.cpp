@@ -1,5 +1,6 @@
 #include <loom_ext/ui/widgets/UIScrollableContainer.h>
 
+#include <loom_ext/ui/style/UISizes.h>
 #include <loom_ext/ui/widgets/UIScrollBar.h>
 
 #include <algorithm>
@@ -31,7 +32,7 @@ UIScrollableContainer::~UIScrollableContainer() = default;
 
 void UIScrollableContainer::createScrollBar() {
     auto bar = std::make_shared<UIScrollBar>();
-    bar->setSize({12.0f, 160.0f});
+    bar->setSize({sizes::kScrollbarWidth, 160.0f});
     impl_->scroll_bar = bar.get();
     UILayout::addWidget(bar);
     bar->onValueChanged().connect([this](float value) {
@@ -95,7 +96,7 @@ void UIScrollableContainer::doRelayout() {
     }
     impl_->in_relayout = true;
     const Rect bounds = contentRect();
-    const float bar_width = 12.0f;
+    const float bar_width = sizes::kScrollbarWidth;
     if (impl_->content) {
         impl_->content_height = impl_->content->naturalSize().y;
         impl_->content->setPosition({0.0f, -impl_->offset});

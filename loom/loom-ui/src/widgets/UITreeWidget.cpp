@@ -1,6 +1,7 @@
 #include <loom_ext/ui/widgets/UITreeWidget.h>
 
 #include <loom_ext/ui/UiText.h>
+#include <loom_ext/ui/style/UISizes.h>
 #include <loom_ext/ui/widgets/UIManager.h>
 #include <loom_ext/ui/widgets/UIScrollBar.h>
 
@@ -189,7 +190,7 @@ void UITreeWidget::rebuild() {
     walk(walk, impl_->root.get(), 0);
     if (impl_->spacer) {
         impl_->spacer->setSize(
-            {std::max(1.0f, size().x - 12.0f),
+            {std::max(1.0f, size().x - sizes::kScrollbarWidth),
              std::max(1.0f, static_cast<float>(impl_->visible.size()) *
                                 impl_->row_height)});
     }
@@ -199,8 +200,8 @@ void UITreeWidget::rebuild() {
 void UITreeWidget::doRelayout() {
     UIScrollableContainer::doRelayout();
     if (auto* bar = scrollBar()) {
-        bar->setPosition({size().x - 12.0f, 0.0f});
-        bar->setSize({12.0f, size().y});
+        bar->setPosition({size().x - sizes::kScrollbarWidth, 0.0f});
+        bar->setSize({sizes::kScrollbarWidth, size().y});
         bar->setScrollArea(static_cast<float>(impl_->visible.size()) *
                                impl_->row_height,
                            size().y);
@@ -241,15 +242,14 @@ bool UITreeWidget::processEvent(const Event& event) {
             return false;
         }
         Node* node = impl_->visible[static_cast<std::size_t>(row)];
-        const float indent = 8.0f + static_cast<float>(impl_->depths[
-                                  static_cast<std::size_t>(row)]) * 16.0f;
-        if (!node->children.empty() &&
-            point.x >= bounds.position.x + indent - 12.0f &&
-            point.x <= bounds.position.x + indent) {
-            setExpanded(node, !node->expanded);
-        } else {
-            setSelected(node);
+        if (point.x >=
+            bounds.right() - sizes::kScrollbarWidth) {
+            return UIScrollableContainer::processEvent(event);
         }
+        if (!node->children.empty()) {
+            setExpanded(node, !node->expanded);
+        }
+        setSelected(node);
         return true;
     }
     return UIScrollableContainer::processEvent(event);
@@ -284,11 +284,12 @@ void UITreeWidget::draw(RenderTarget& target, RenderStates states) const {
             8.0f + static_cast<float>(impl_->depths[i]) * 16.0f;
         if (node == impl_->selected) {
             target.fillRect({{bounds.position.x, y},
-                             {bounds.size.x - 12.0f, impl_->row_height}},
+                             {bounds.size.x - sizes::kScrollbarWidth,
+                              impl_->row_height}},
                             Color{60, 90, 150, 220});
         }
         if (!node->children.empty()) {
-            const float cx = bounds.position.x + indent - 7.0f;
+            const float cx = bounds.position.x + indent;
             const float cy = y + impl_->row_height * 0.5f;
             if (node->expanded) {
                 target.fillRect({{cx - 4.0f, cy - 1.0f}, {8.0f, 2.0f}},
@@ -307,7 +308,7 @@ void UITreeWidget::draw(RenderTarget& target, RenderStates states) const {
             const TextMetrics metrics = text->measure(node->text, style);
             TextDrawCommand command;
             command.text = node->text;
-            command.rect = {{bounds.position.x + indent,
+            command.rect = {{bounds.position.x + indent + 8.0f,
                              y + (impl_->row_height - metrics.height) * 0.5f},
                             {metrics.width, metrics.height}};
             command.style = style;
