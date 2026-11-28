@@ -12,7 +12,7 @@ if(LOOM_BUILD_SHARED_LIBS)
     target_compile_definitions(loom-manipulator PRIVATE LOOM_MANIPULATOR_EXPORTS)
 endif()
 set_target_properties(loom-manipulator PROPERTIES
-    POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
+    POSITION_INDEPENDENT_CODE ON)
 target_include_directories(
     loom-manipulator PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

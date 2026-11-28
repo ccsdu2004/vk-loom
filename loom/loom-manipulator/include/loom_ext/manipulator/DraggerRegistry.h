@@ -12,7 +12,7 @@ namespace loom::manipulator {
 
 // Named factory registry for dragger modes. `builtins()` contains the standard
 // axis/plane/ring/scale/free draggers; applications can register their own.
-class DraggerRegistry {
+class LOOM_MANIPULATOR_API DraggerRegistry {
 public:
     using Factory = std::function<std::unique_ptr<Dragger>()>;
 

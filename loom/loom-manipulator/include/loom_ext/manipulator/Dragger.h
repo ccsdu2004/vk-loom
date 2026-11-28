@@ -15,7 +15,7 @@ namespace loom::manipulator {
 
 // OSG-style dragger: hit-tests handles, runs a start/move/finish interaction,
 // and dispatches constrained commands to callbacks.
-class Dragger {
+class LOOM_MANIPULATOR_API Dragger {
 public:
     Dragger() = default;
     virtual ~Dragger() = default;
@@ -48,7 +48,7 @@ protected:
 };
 
 // Composes several draggers and routes the interaction to the first hit child.
-class CompositeDragger final : public Dragger {
+class LOOM_MANIPULATOR_API CompositeDragger final : public Dragger {
 public:
     std::string_view name() const noexcept override;
 

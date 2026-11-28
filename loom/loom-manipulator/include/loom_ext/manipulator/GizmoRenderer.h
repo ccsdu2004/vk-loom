@@ -16,7 +16,7 @@ class Renderer;
 
 namespace loom::manipulator {
 
-struct GizmoRendererOptions {
+struct LOOM_MANIPULATOR_API GizmoRendererOptions {
     std::string shader_dir;
     std::string vertex_shader = "gizmo.vert.spv";
     std::string fragment_shader = "gizmo.frag.spv";
@@ -26,7 +26,7 @@ struct GizmoRendererOptions {
 
 // Expands GizmoGeometry lines into camera-facing quads and draws them with a
 // small unlit material. Call update() after the camera is finalized.
-class GizmoRenderer {
+class LOOM_MANIPULATOR_API GizmoRenderer {
 public:
     GizmoRenderer();
     ~GizmoRenderer();

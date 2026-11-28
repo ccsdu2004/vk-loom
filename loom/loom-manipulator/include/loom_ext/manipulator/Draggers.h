@@ -9,7 +9,7 @@
 
 namespace loom::manipulator {
 
-class TranslateAxisDragger final : public Dragger {
+class LOOM_MANIPULATOR_API TranslateAxisDragger final : public Dragger {
 public:
     explicit TranslateAxisDragger(glm::dvec3 local_axis = {1.0, 0.0, 0.0});
 
@@ -34,7 +34,7 @@ private:
     bool             active_ = false;
 };
 
-class TranslatePlaneDragger final : public Dragger {
+class LOOM_MANIPULATOR_API TranslatePlaneDragger final : public Dragger {
 public:
     explicit TranslatePlaneDragger(glm::dvec3 local_normal = {0.0, 0.0, 1.0});
 
@@ -58,7 +58,7 @@ private:
     bool             active_ = false;
 };
 
-class RotateRingDragger final : public Dragger {
+class LOOM_MANIPULATOR_API RotateRingDragger final : public Dragger {
 public:
     explicit RotateRingDragger(glm::dvec3 local_axis = {0.0, 0.0, 1.0});
 
@@ -83,7 +83,7 @@ private:
     bool             active_ = false;
 };
 
-class ScaleAxisDragger final : public Dragger {
+class LOOM_MANIPULATOR_API ScaleAxisDragger final : public Dragger {
 public:
     explicit ScaleAxisDragger(glm::dvec3 local_axis = {1.0, 0.0, 0.0});
 
@@ -108,7 +108,7 @@ private:
     bool             active_ = false;
 };
 
-class UniformScaleDragger final : public Dragger {
+class LOOM_MANIPULATOR_API UniformScaleDragger final : public Dragger {
 public:
     UniformScaleDragger() = default;
 
@@ -129,7 +129,7 @@ private:
     bool             active_ = false;
 };
 
-class FreeTranslateDragger final : public Dragger {
+class LOOM_MANIPULATOR_API FreeTranslateDragger final : public Dragger {
 public:
     FreeTranslateDragger() = default;
 

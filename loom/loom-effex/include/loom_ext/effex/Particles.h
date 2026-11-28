@@ -38,20 +38,20 @@ struct Particle {
 };
 
 // Initializes a newly spawned particle (position, velocity, color, lifetime).
-class ParticleInitializer {
+class LOOM_EFFEX_API ParticleInitializer {
 public:
     virtual ~ParticleInitializer() = default;
     virtual void initialize(Particle& particle) = 0;
 };
 
 // Updates a live particle each frame (gravity, drag, color/scale changes...).
-class ParticleAffector {
+class LOOM_EFFEX_API ParticleAffector {
 public:
     virtual ~ParticleAffector() = default;
     virtual void update(Particle& particle, float delta_seconds) = 0;
 };
 
-class ParticleSystem {
+class LOOM_EFFEX_API ParticleSystem {
 public:
     ParticleSystem() = default;
 
@@ -338,7 +338,7 @@ private:
 // Fluent construction for the common emitter/affector combinations. Custom
 // behavior can still be added through ParticleSystem::addInitializer() /
 // addAffector().
-class ParticleBuilder {
+class LOOM_EFFEX_API ParticleBuilder {
 public:
     ParticleBuilder();
     ~ParticleBuilder();

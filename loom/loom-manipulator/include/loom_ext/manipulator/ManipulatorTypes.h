@@ -21,7 +21,7 @@ enum class Handle : uint8_t { None, X, Y, Z, XY, YZ, ZX, Screen };
 
 using DofMask = uint32_t;
 
-struct Dof {
+struct LOOM_MANIPULATOR_API Dof {
     static constexpr DofMask TranslationX = 1u << 0;
     static constexpr DofMask TranslationY = 1u << 1;
     static constexpr DofMask TranslationZ = 1u << 2;
@@ -38,18 +38,18 @@ struct Dof {
     static constexpr DofMask All = Translation | Rotation | Scale;
 };
 
-struct Ray {
+struct LOOM_MANIPULATOR_API Ray {
     glm::dvec3 origin{0.0};
     glm::dvec3 direction{0.0, 0.0, -1.0};
 };
 
-struct Hit {
+struct LOOM_MANIPULATOR_API Hit {
     Handle handle = Handle::None;
     double distance = std::numeric_limits<double>::infinity();
     bool valid() const noexcept { return handle != Handle::None; }
 };
 
-struct TransformDelta {
+struct LOOM_MANIPULATOR_API TransformDelta {
     glm::dvec3 translation{0.0};
     glm::dquat rotation{1.0, 0.0, 0.0, 0.0};
     glm::dvec3 scale{1.0};

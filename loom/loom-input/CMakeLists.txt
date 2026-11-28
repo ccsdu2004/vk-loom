@@ -6,7 +6,7 @@ if(LOOM_BUILD_SHARED_LIBS)
     target_compile_definitions(loom-input PRIVATE LOOM_INPUT_EXPORTS)
 endif()
 set_target_properties(loom-input PROPERTIES
-    POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
+    POSITION_INDEPENDENT_CODE ON)
 target_include_directories(
     loom-input PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

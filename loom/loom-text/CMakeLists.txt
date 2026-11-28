@@ -5,7 +5,7 @@ if(LOOM_BUILD_SHARED_LIBS)
     target_compile_definitions(loom-text PRIVATE LOOM_TEXT_EXPORTS)
 endif()
 set_target_properties(loom-text PROPERTIES
-    POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON
+    POSITION_INDEPENDENT_CODE ON
     EXPORT_NAME text)
 target_include_directories(
     loom-text PUBLIC

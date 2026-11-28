@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom_ext/Export.h>
+
 #include <loom/MeshData.h>
 
 #include <cstdint>
@@ -27,30 +29,30 @@ enum class GeometryErrorCode : uint8_t {
     MeshValidationFailed,
 };
 
-struct GeometryError {
+struct LOOM_GEOMETRY_API GeometryError {
     GeometryErrorCode code;
     std::string        message;
 };
 
-struct TriangleOptions {
+struct LOOM_GEOMETRY_API TriangleOptions {
     bool with_normals = false;
     bool with_texcoords = false;
 };
 
-struct QuadOptions {
+struct LOOM_GEOMETRY_API QuadOptions {
     float width = 1.0f;
     float depth = 1.0f;
     bool  with_normals = true;
     bool  with_texcoords = true;
 };
 
-struct CubeOptions {
+struct LOOM_GEOMETRY_API CubeOptions {
     float size = 1.0f;
     bool  with_normals = true;
     bool  with_texcoords = true;
 };
 
-struct PlaneOptions {
+struct LOOM_GEOMETRY_API PlaneOptions {
     float    width = 1.0f;
     float    depth = 1.0f;
     uint32_t segments_x = 1;
@@ -60,14 +62,14 @@ struct PlaneOptions {
     bool     with_tangents = false;
 };
 
-struct CircleOptions {
+struct LOOM_GEOMETRY_API CircleOptions {
     float    radius = 0.5f;
     uint32_t segments = 32;
     bool     with_normals = true;
     bool     with_texcoords = true;
 };
 
-struct EllipseOptions {
+struct LOOM_GEOMETRY_API EllipseOptions {
     float    radius_x = 0.5f;
     float    radius_z = 0.5f;
     uint32_t segments = 32;
@@ -75,7 +77,7 @@ struct EllipseOptions {
     bool     with_texcoords = true;
 };
 
-struct SphereOptions {
+struct LOOM_GEOMETRY_API SphereOptions {
     float    radius = 0.5f;
     uint32_t segments = 32;
     uint32_t rings = 16;
@@ -83,7 +85,7 @@ struct SphereOptions {
     bool     with_texcoords = true;
 };
 
-struct CylinderOptions {
+struct LOOM_GEOMETRY_API CylinderOptions {
     float    radius = 0.5f;
     float    height = 1.0f;
     uint32_t segments = 32;
@@ -92,7 +94,7 @@ struct CylinderOptions {
     bool     with_texcoords = true;
 };
 
-struct ConeOptions {
+struct LOOM_GEOMETRY_API ConeOptions {
     float    radius = 0.5f;
     float    height = 1.0f;
     uint32_t segments = 32;
@@ -101,7 +103,7 @@ struct ConeOptions {
     bool     with_texcoords = true;
 };
 
-struct TorusOptions {
+struct LOOM_GEOMETRY_API TorusOptions {
     float    major_radius = 0.5f;
     float    minor_radius = 0.2f;
     uint32_t major_segments = 48;
@@ -128,21 +130,21 @@ using PrimitiveSpec =
                  CircleOptions, EllipseOptions, SphereOptions, CylinderOptions,
                  ConeOptions, TorusOptions>;
 
-Expected<MeshData, GeometryError> makeTriangle(
+LOOM_GEOMETRY_API Expected<MeshData, GeometryError> makeTriangle(
     const TriangleOptions& options = {});
-Expected<MeshData, GeometryError> makeQuad(const QuadOptions& options = {});
-Expected<MeshData, GeometryError> makeCube(const CubeOptions& options = {});
-Expected<MeshData, GeometryError> makePlane(const PlaneOptions& options = {});
-Expected<MeshData, GeometryError> makeCircle(const CircleOptions& options = {});
-Expected<MeshData, GeometryError> makeEllipse(
+LOOM_GEOMETRY_API Expected<MeshData, GeometryError> makeQuad(const QuadOptions& options = {});
+LOOM_GEOMETRY_API Expected<MeshData, GeometryError> makeCube(const CubeOptions& options = {});
+LOOM_GEOMETRY_API Expected<MeshData, GeometryError> makePlane(const PlaneOptions& options = {});
+LOOM_GEOMETRY_API Expected<MeshData, GeometryError> makeCircle(const CircleOptions& options = {});
+LOOM_GEOMETRY_API Expected<MeshData, GeometryError> makeEllipse(
     const EllipseOptions& options = {});
-Expected<MeshData, GeometryError> makeSphere(const SphereOptions& options = {});
-Expected<MeshData, GeometryError> makeCylinder(
+LOOM_GEOMETRY_API Expected<MeshData, GeometryError> makeSphere(const SphereOptions& options = {});
+LOOM_GEOMETRY_API Expected<MeshData, GeometryError> makeCylinder(
     const CylinderOptions& options = {});
-Expected<MeshData, GeometryError> makeCone(const ConeOptions& options = {});
-Expected<MeshData, GeometryError> makeTorus(const TorusOptions& options = {});
+LOOM_GEOMETRY_API Expected<MeshData, GeometryError> makeCone(const ConeOptions& options = {});
+LOOM_GEOMETRY_API Expected<MeshData, GeometryError> makeTorus(const TorusOptions& options = {});
 
-PrimitiveType primitiveType(const PrimitiveSpec& spec);
-Expected<MeshData, GeometryError> makePrimitive(const PrimitiveSpec& spec);
+LOOM_GEOMETRY_API PrimitiveType primitiveType(const PrimitiveSpec& spec);
+LOOM_GEOMETRY_API Expected<MeshData, GeometryError> makePrimitive(const PrimitiveSpec& spec);
 
 }  // namespace loom::geometry

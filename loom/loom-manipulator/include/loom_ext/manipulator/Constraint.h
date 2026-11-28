@@ -16,7 +16,7 @@ namespace loom::manipulator {
 
 // Constraints inspect and modify a motion command before callbacks receive it.
 // Derived constraints may implement only the command types they understand.
-class Constraint {
+class LOOM_MANIPULATOR_API Constraint {
 public:
     virtual ~Constraint() = default;
 
@@ -29,7 +29,7 @@ public:
 };
 
 // Locks selected translation/rotation/scale axes.
-class DofConstraint : public Constraint {
+class LOOM_MANIPULATOR_API DofConstraint : public Constraint {
 public:
     explicit DofConstraint(DofMask mask = Dof::All) : mask_(mask) {}
 
@@ -137,7 +137,7 @@ inline bool DofConstraint::constrain(ScaleUniformCommand& command) const {
     return false;
 }
 
-class GridConstraint : public Constraint {
+class LOOM_MANIPULATOR_API GridConstraint : public Constraint {
 public:
     GridConstraint(glm::dvec3 origin, glm::dvec3 spacing)
         : origin_(origin), spacing_(spacing) {}
@@ -172,7 +172,7 @@ private:
     glm::dvec3 spacing_;
 };
 
-class PlaneConstraint : public Constraint {
+class LOOM_MANIPULATOR_API PlaneConstraint : public Constraint {
 public:
     explicit PlaneConstraint(glm::dvec3 normal)
         : normal_(glm::normalize(normal)) {}
@@ -201,7 +201,7 @@ private:
     glm::dvec3 normal_;
 };
 
-class SurfaceConstraint : public Constraint {
+class LOOM_MANIPULATOR_API SurfaceConstraint : public Constraint {
 public:
     using Projector = std::function<glm::dvec3(const glm::dvec3&)>;
 

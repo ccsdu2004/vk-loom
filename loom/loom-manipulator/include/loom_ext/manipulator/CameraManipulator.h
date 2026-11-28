@@ -7,7 +7,7 @@
 
 namespace loom::manipulator {
 
-struct CameraInput {
+struct LOOM_MANIPULATOR_API CameraInput {
     glm::dvec2 mouse{0.0};
     glm::dvec2 delta{0.0};
     glm::dvec3 movement{0.0};
@@ -18,14 +18,14 @@ struct CameraInput {
     bool       middle_down = false;
 };
 
-class CameraManipulator {
+class LOOM_MANIPULATOR_API CameraManipulator {
 public:
     virtual ~CameraManipulator() = default;
     virtual bool handle(const CameraInput& input, Camera& camera) = 0;
     virtual void apply(Camera& camera) const = 0;
 };
 
-class OrbitCameraManipulator
+class LOOM_MANIPULATOR_API OrbitCameraManipulator
     : public CameraManipulator {
 public:
     void setTarget(const glm::dvec3& target) noexcept;
@@ -61,7 +61,7 @@ private:
     double     max_distance_ = 1000.0;
 };
 
-class FlyCameraManipulator : public CameraManipulator {
+class LOOM_MANIPULATOR_API FlyCameraManipulator : public CameraManipulator {
 public:
     void setPosition(const glm::dvec3& position) noexcept;
     const glm::dvec3& position() const noexcept;
@@ -92,7 +92,7 @@ private:
     double     max_pitch_ = 1.5;
 };
 
-class FirstPersonCameraManipulator
+class LOOM_MANIPULATOR_API FirstPersonCameraManipulator
     : public CameraManipulator {
 public:
     void setPosition(const glm::dvec3& position) noexcept;

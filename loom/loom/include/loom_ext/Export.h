@@ -55,3 +55,15 @@
 #else
 #define LOOM_UI_API
 #endif
+
+#if defined(LOOM_GEOMETRY_EXPORTS)
+#define LOOM_GEOMETRY_API LOOM_EXT_DLL_EXPORT
+#else
+#define LOOM_GEOMETRY_API
+#endif
+
+#if defined(LOOM_IMPORTER_EXPORTS)
+#define LOOM_IMPORTER_API LOOM_EXT_DLL_EXPORT
+#else
+#define LOOM_IMPORTER_API
+#endif

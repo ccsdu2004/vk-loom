@@ -9,13 +9,13 @@
 
 namespace loom::manipulator {
 
-struct GizmoLine {
+struct LOOM_MANIPULATOR_API GizmoLine {
     glm::vec3 start{0.0f};
     glm::vec3 end{0.0f};
     glm::vec4 color{1.0f};
 };
 
-struct GizmoGeometry {
+struct LOOM_MANIPULATOR_API GizmoGeometry {
     std::vector<GizmoLine> lines;
 
     void addLine(const glm::vec3& start, const glm::vec3& end,

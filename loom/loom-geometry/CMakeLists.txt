@@ -3,7 +3,7 @@ if(LOOM_BUILD_SHARED_LIBS)
     target_compile_definitions(loom-geometry PRIVATE LOOM_GEOMETRY_EXPORTS)
 endif()
 set_target_properties(loom-geometry PROPERTIES
-    POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON
+    POSITION_INDEPENDENT_CODE ON
     EXPORT_NAME geometry)
 target_include_directories(
     loom-geometry PUBLIC

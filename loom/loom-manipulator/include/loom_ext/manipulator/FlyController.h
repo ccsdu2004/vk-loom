@@ -6,7 +6,7 @@
 namespace loom::manipulator {
 
 // Local-space flight input: x = right, y = up, z = forward.
-struct FlyInput {
+struct LOOM_MANIPULATOR_API FlyInput {
     glm::dvec3 movement{0.0};
     double     yaw = 0.0;
     double     pitch = 0.0;

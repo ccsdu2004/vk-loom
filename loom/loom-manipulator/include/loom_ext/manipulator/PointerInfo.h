@@ -23,7 +23,7 @@ enum class PointerButton : uint8_t {
 
 // Snapshot passed to draggers. Unlike a raw Ray this also carries the camera
 // basis and interaction state needed by OSG-style draggers/constraints.
-struct PointerInfo {
+struct LOOM_MANIPULATOR_API PointerInfo {
     Ray            ray{};
     glm::dvec2     screen{0.0};
     glm::dvec2     viewport{0.0};

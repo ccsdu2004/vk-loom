@@ -12,9 +12,12 @@ add_library(loom-importer ${LOOM_LIBRARY_TYPE}
     src/import/GltfSkinnedImporter.cpp
 )
 add_library(loom::importer ALIAS loom-importer)
+if(LOOM_BUILD_SHARED_LIBS)
+    target_compile_definitions(loom-importer PRIVATE LOOM_IMPORTER_EXPORTS)
+endif()
 set_target_properties(
     loom-importer PROPERTIES
-    POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON
+    POSITION_INDEPENDENT_CODE ON
     EXPORT_NAME importer
 )
 target_include_directories(
