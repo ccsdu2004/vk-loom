@@ -2,6 +2,7 @@
 
 #include <loom_ext/ui/UiText.h>
 #include <loom_ext/ui/layout/UIVBox.h>
+#include <loom_ext/ui/style/UIButtonStyle.h>
 #include <loom_ext/ui/style/UIWidgetStyle.h>
 #include <loom_ext/ui/widgets/SizePolicy.h>
 #include <loom_ext/ui/widgets/UIManager.h>
@@ -86,17 +87,18 @@ void UIComboBox::open() {
     if (impl_->manager == nullptr || impl_->items.empty() || impl_->open) {
         return;
     }
-    auto popup = std::make_shared<UIVBox>(2.0f);
+    const Color background{28, 31, 40, 255};
+    const Color hover{48, 62, 88, 255};
+    const Color pressed{60, 90, 150, 255};
+
+    auto popup = std::make_shared<UIVBox>(0.0f);
     popup->setSize({size().x,
                     static_cast<float>(impl_->items.size()) *
-                            impl_->item_height +
-                        4.0f});
-    auto style = std::make_unique<UIWidgetStyle>(WidgetType::Box);
-    style->normal = Background(Color{28, 31, 40, 250});
-    style->hover = style->normal;
-    style->pressed = style->normal;
-    popup->setOwnedDefaultStyle(std::move(style));
+                        impl_->item_height});
+    popup->setDrawBackground(true);
 
+    std::vector<std::shared_ptr<UITextButton>> buttons;
+    buttons.reserve(impl_->items.size());
     for (std::size_t i = 0; i < impl_->items.size(); ++i) {
         auto button = std::make_shared<UITextButton>();
         button->setText(impl_->items[i]);
@@ -111,13 +113,35 @@ void UIComboBox::open() {
             impl_->selection_changed.emit(index);
             close();
         });
-        popup->addWidget(std::move(button));
+        popup->addWidget(button);
+        buttons.push_back(std::move(button));
     }
 
     const Vec2 origin = position();
     popup->setPosition({origin.x, origin.y + size().y});
     popup->relayout();
     impl_->manager->setPopup(popup);
+
+    auto popup_style = std::make_unique<UIWidgetStyle>(WidgetType::Box);
+    popup_style->normal = Background(background);
+    popup_style->hover = Background(background);
+    popup_style->pressed = Background(background);
+    popup->setOwnedDefaultStyle(std::move(popup_style));
+
+    for (auto& button : buttons) {
+        auto item_style =
+            std::make_unique<UIButtonStyle>(WidgetType::Button);
+        item_style->normal = Background(background);
+        item_style->hover = Background(hover);
+        item_style->pressed = Background(pressed);
+        item_style->disabled = Background(background);
+        item_style->normalText = Color{214, 220, 232, 255};
+        item_style->hoverText = Color{255, 255, 255, 255};
+        item_style->pressedText = Color{255, 255, 255, 255};
+        item_style->disabledText = Color{150, 156, 170, 255};
+        button->setOwnedDefaultStyle(std::move(item_style));
+    }
+
     impl_->popup = popup.get();
     impl_->open = true;
 }

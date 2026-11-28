@@ -1109,6 +1109,12 @@ TEST(UiContract, ComboBoxOpensAndSelects) {
     EXPECT_TRUE(manager.processEvent(mousePressed({20.0f, 20.0f})));
     EXPECT_TRUE(combo->isPopupOpen());
     EXPECT_NE(manager.popupWidget(), nullptr);
+    auto* popup = dynamic_cast<UILayout*>(manager.popupWidget());
+    ASSERT_NE(popup, nullptr);
+    ASSERT_EQ(popup->children().size(), 3u);
+    if (auto* box = dynamic_cast<UIVBox*>(popup)) {
+        EXPECT_FLOAT_EQ(box->spacing(), 0.0f);
+    }
     combo->close();
     EXPECT_FALSE(combo->isPopupOpen());
 }
