@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/ResourceDesc.h>
 #include <loom/ResourceHandle.h>
 
@@ -15,13 +17,13 @@ enum class TexelBufferType : uint8_t {
     Storage,
 };
 
-struct BufferViewDesc {
+struct LOOM_API BufferViewDesc {
     BufferHandle    buffer;
     TextureFormat   format = TextureFormat::RGBA8_UNORM;
     TexelBufferType type = TexelBufferType::Uniform;
 };
 
-class BufferView {
+class LOOM_API BufferView {
 public:
     BufferView() = default;
 

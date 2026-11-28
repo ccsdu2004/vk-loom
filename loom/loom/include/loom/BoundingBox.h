@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <glm/glm.hpp>
 
 #include <limits>
@@ -7,7 +9,7 @@
 
 namespace loom {
 
-struct BoundingBox {
+struct LOOM_API BoundingBox {
     glm::vec3 min{std::numeric_limits<float>::infinity()};
     glm::vec3 max{-std::numeric_limits<float>::infinity()};
 
@@ -16,6 +18,6 @@ struct BoundingBox {
     static BoundingBox fromPositions(std::span<const glm::vec3> positions);
 };
 
-BoundingBox transformBounds(const BoundingBox& local, const glm::mat4& transform);
+LOOM_API BoundingBox transformBounds(const BoundingBox& local, const glm::mat4& transform);
 
 }  // namespace loom

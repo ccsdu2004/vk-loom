@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/EscapeHatch.h>
 #include <loom/ResourceHandle.h>
 
@@ -10,7 +12,7 @@
 
 namespace loom {
 
-struct Viewport {
+struct LOOM_API Viewport {
     float x = 0.0f;
     float y = 0.0f;
     float width = 0.0f;
@@ -19,7 +21,7 @@ struct Viewport {
     float max_depth = 1.0f;
 };
 
-struct Rect2D {
+struct LOOM_API Rect2D {
     int32_t  x = 0;
     int32_t  y = 0;
     uint32_t width = 0;
@@ -28,7 +30,7 @@ struct Rect2D {
 
 inline constexpr uint32_t kInstanceVertexBinding = 1;
 
-class ComputeCommands {
+class LOOM_API ComputeCommands {
 public:
     virtual ~ComputeCommands() = default;
 
@@ -37,7 +39,7 @@ public:
                           uint32_t group_count_z = 1) = 0;
 };
 
-class IndirectDrawCommands {
+class LOOM_API IndirectDrawCommands {
 public:
     virtual ~IndirectDrawCommands() = default;
 
@@ -49,7 +51,7 @@ public:
                               uint32_t draw_count, uint32_t stride) = 0;
 };
 
-class QueryCommands {
+class LOOM_API QueryCommands {
 public:
     virtual ~QueryCommands() = default;
 
@@ -61,7 +63,7 @@ public:
     virtual void endQuery(QueryPoolHandle pool) = 0;
 };
 
-class SecondaryCommands {
+class LOOM_API SecondaryCommands {
 public:
     virtual ~SecondaryCommands() = default;
 
@@ -72,7 +74,7 @@ public:
 // Minimal frame-local recording interface. Backends implement this in src/;
 // tests use a recording fake. Optional capabilities are exposed through the
 // nullable accessors below (ADR-025).
-class CommandBuffer {
+class LOOM_API CommandBuffer {
 public:
     virtual ~CommandBuffer() = default;
 

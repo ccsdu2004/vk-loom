@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/policy/AllocatorPolicy.h>
 #include <loom/policy/BackendPolicy.h>
 #include <loom/policy/CommandPoolPolicy.h>
@@ -13,7 +15,7 @@
 
 namespace loom {
 
-struct Profile {
+struct LOOM_API Profile {
     std::unique_ptr<SyncPolicy>        sync;
     std::unique_ptr<LifetimePolicy>    lifetime;
     std::unique_ptr<SubmitPolicy>      submit;

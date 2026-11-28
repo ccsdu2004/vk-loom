@@ -1,10 +1,12 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <glm/glm.hpp>
 
 namespace loom {
 
-class Camera {
+class LOOM_API Camera {
 public:
     void setPerspective(float fov_deg, float aspect, float near_plane, float far_plane);
     void lookAt(const glm::vec3& eye, const glm::vec3& target, const glm::vec3& up);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/CommandBuffer.h>
 #include <loom/FrameContext.h>
 #include <loom/RenderItem.h>
@@ -10,7 +12,7 @@
 
 namespace loom {
 
-struct SubmitContext {
+struct LOOM_API SubmitContext {
     CommandBuffer&              command_buffer;
     const FrameParams&          frame_params;
     const FrameContext&         frame;
@@ -32,7 +34,7 @@ struct SubmitContext {
     bool supports_draw_indirect_first_instance = true;
 };
 
-class SubmitPolicy {
+class LOOM_API SubmitPolicy {
 public:
     virtual ~SubmitPolicy() = default;
 
@@ -44,16 +46,16 @@ public:
 };
 
 // Sorts by pipeline then sort_key. The binding receives world_transform.
-std::unique_ptr<SubmitPolicy> createCpuSortedSubmitPolicy(
+LOOM_API std::unique_ptr<SubmitPolicy> createCpuSortedSubmitPolicy(
     uint32_t per_item_transform_binding = 1);
 
 // Draws in input order without sorting.
-std::unique_ptr<SubmitPolicy> createImmediateSubmitPolicy(
+LOOM_API std::unique_ptr<SubmitPolicy> createImmediateSubmitPolicy(
     uint32_t per_item_transform_binding = 1);
 
 // Consumes GPU-written indirect commands when GpuCullPolicy produced them;
 // otherwise falls back to the CPU sorted path.
-std::unique_ptr<SubmitPolicy> createGpuDrivenSubmitPolicy(
+LOOM_API std::unique_ptr<SubmitPolicy> createGpuDrivenSubmitPolicy(
     uint32_t per_item_transform_binding = 1);
 
 }  // namespace loom

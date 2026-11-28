@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Error.h>
 #include <loom/FrameContext.h>
 #include <loom/Material.h>
@@ -16,7 +18,7 @@ namespace loom::detail {
 
 class RenderGraphBackend;
 
-class ResourceFactory {
+class LOOM_API ResourceFactory {
 public:
     static Expected<std::unique_ptr<Mesh>, Error> makeMesh(const MeshData& data);
     static Expected<std::unique_ptr<Material>, Error> makeMaterial(

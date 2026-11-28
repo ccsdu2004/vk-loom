@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Predef.h>
 
 #include <loom/BoundingBox.h>

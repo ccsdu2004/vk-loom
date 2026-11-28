@@ -1,12 +1,14 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <cstdint>
 
 namespace loom {
 
 // Device features that affect which rendering paths are available. Values are
 // resolved once when the Renderer creates its Vulkan device.
-struct DeviceCapabilities {
+struct LOOM_API DeviceCapabilities {
     bool dynamic_rendering = false;
     bool timeline_semaphore = false;
     bool compute = false;

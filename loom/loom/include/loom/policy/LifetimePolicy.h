@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/DeletionQueue.h>
 #include <loom/Error.h>
 
@@ -14,7 +16,7 @@ using LifetimeToken = uint64_t;
 
 inline constexpr LifetimeToken kInvalidLifetimeToken = 0;
 
-class LifetimePolicy {
+class LOOM_API LifetimePolicy {
 public:
     virtual ~LifetimePolicy() = default;
 
@@ -53,13 +55,13 @@ public:
 
 // Dependency analysis is the framework's job; retire() is called when the
 // resource's last known use has been submitted.
-std::unique_ptr<LifetimePolicy> createAutoLifetimePolicy();
+LOOM_API std::unique_ptr<LifetimePolicy> createAutoLifetimePolicy();
 
 // The caller chooses the retire point explicitly.
-std::unique_ptr<LifetimePolicy> createManualLifetimePolicy();
+LOOM_API std::unique_ptr<LifetimePolicy> createManualLifetimePolicy();
 
 // Reference-counted policy: acquire() creates a token with count 1; retain()
 // and release() adjust the count; the deleter is queued on the last release.
-std::unique_ptr<LifetimePolicy> createRefCountLifetimePolicy();
+LOOM_API std::unique_ptr<LifetimePolicy> createRefCountLifetimePolicy();
 
 }  // namespace loom

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <cstddef>
 #include <cstdint>
 
@@ -28,8 +30,8 @@ std::size_t rendererGpuResourceRegistrationCount(Renderer& renderer);
 uint64_t rendererPresentCount(Renderer& renderer);
 
 // Process-wide Vulkan validation warning/error counter.
-uint64_t validationIssueCount();
-void resetValidationIssueCount();
+LOOM_API uint64_t validationIssueCount();
+LOOM_API void resetValidationIssueCount();
 
 }  // namespace loom::detail
 

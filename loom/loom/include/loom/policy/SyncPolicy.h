@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Error.h>
 #include <loom/EscapeHatch.h>
 #include <loom/Predef.h>
@@ -10,7 +12,7 @@
 namespace loom {
 
 // Per-frame sync token owned by the policy. Valid until destroyFrameSync().
-struct FrameSync {
+struct LOOM_API FrameSync {
     uint32_t frame_index = 0;
     uint64_t timeline_value = 0;
     NativeSemaphoreHandle signal_semaphore = nullptr;
@@ -18,12 +20,12 @@ struct FrameSync {
 };
 
 // Value/semaphore handed back by submitAndSignal() for the caller to wait on.
-struct FrameSignal {
+struct LOOM_API FrameSignal {
     uint64_t timeline_value = 0;
     NativeSemaphoreHandle semaphore = nullptr;
 };
 
-class SyncPolicy {
+class LOOM_API SyncPolicy {
 public:
     virtual ~SyncPolicy() = default;
 
@@ -42,11 +44,11 @@ public:
 };
 
 // Borrows an externally owned semaphore. Pair with ManualLifetimePolicy.
-std::unique_ptr<SyncPolicy> createExternalSyncPolicy(
+LOOM_API std::unique_ptr<SyncPolicy> createExternalSyncPolicy(
     ExternalSemaphore& semaphore);
 
 // Placeholder implementations until the Vulkan device layer exists.
-std::unique_ptr<SyncPolicy> createTimelineSyncPolicy();
-std::unique_ptr<SyncPolicy> createFenceArraySyncPolicy();
+LOOM_API std::unique_ptr<SyncPolicy> createTimelineSyncPolicy();
+LOOM_API std::unique_ptr<SyncPolicy> createFenceArraySyncPolicy();
 
 }  // namespace loom

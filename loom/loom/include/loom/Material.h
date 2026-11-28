@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Error.h>
 #include <loom/MeshData.h>
 #include <loom/ResourceDesc.h>
@@ -53,7 +55,7 @@ enum class BlendOp : uint8_t {
     Max,
 };
 
-struct BlendState {
+struct LOOM_API BlendState {
     bool        enable = true;
     BlendFactor src_color = BlendFactor::SrcAlpha;
     BlendFactor dst_color = BlendFactor::OneMinusSrcAlpha;
@@ -75,21 +77,21 @@ enum class PolygonMode : uint8_t {
     Point,
 };
 
-struct UniformBufferDesc {
+struct LOOM_API UniformBufferDesc {
     uint32_t binding;
     uint32_t size;
 };
 
-struct StorageBufferDesc {
+struct LOOM_API StorageBufferDesc {
     uint32_t binding;
 };
 
-struct UniformTexelBufferDesc {
+struct LOOM_API UniformTexelBufferDesc {
     uint32_t      binding;
     TextureFormat format = TextureFormat::RGBA8_UNORM;
 };
 
-struct StorageTexelBufferDesc {
+struct LOOM_API StorageTexelBufferDesc {
     uint32_t      binding;
     TextureFormat format = TextureFormat::RGBA8_UNORM;
 };
@@ -112,7 +114,7 @@ enum class AddressMode : uint8_t {
     MirrorClampToEdge,
 };
 
-struct SamplerDesc {
+struct LOOM_API SamplerDesc {
     FilterMode  mag_filter = FilterMode::Linear;
     FilterMode  min_filter = FilterMode::Linear;
     MipmapMode  mipmap_mode = MipmapMode::Linear;
@@ -126,7 +128,7 @@ struct SamplerDesc {
     bool        anisotropy_enable = false;
 };
 
-struct ImageViewDesc {
+struct LOOM_API ImageViewDesc {
     uint32_t    binding;
     // Descriptor count. Set this to the number of texture array elements when
     // the shader declares a fixed-size sampler array.
@@ -142,19 +144,19 @@ struct ImageViewDesc {
     uint32_t    max_descriptors = 256;
 };
 
-struct StorageImageDesc {
+struct LOOM_API StorageImageDesc {
     uint32_t      binding = 0;
     TextureFormat format = TextureFormat::RGBA8_UNORM;
     bool          runtime_array = false;
     uint32_t      max_descriptors = 256;
 };
 
-struct InputAttachmentDesc {
+struct LOOM_API InputAttachmentDesc {
     uint32_t      binding = 0;
     TextureFormat format = TextureFormat::RGBA8_UNORM;
 };
 
-struct PushConstantRangeDesc {
+struct LOOM_API PushConstantRangeDesc {
     uint32_t offset;
     uint32_t size;
 };
@@ -181,7 +183,7 @@ enum class StencilOp : uint8_t {
     DecrementWrap,
 };
 
-struct StencilState {
+struct LOOM_API StencilState {
     bool      enable = true;
     CompareOp compare = CompareOp::Always;
     StencilOp fail = StencilOp::Keep;
@@ -191,7 +193,7 @@ struct StencilState {
     uint8_t   write_mask = 0xFF;
 };
 
-struct MaterialDesc {
+struct LOOM_API MaterialDesc {
     std::string vertex_shader;
     std::string fragment_shader;
     std::string geometry_shader;
@@ -244,7 +246,7 @@ struct MaterialDesc {
     bool push_descriptors = false;
 };
 
-class Material {
+class LOOM_API Material {
 public:
     ~Material();
 

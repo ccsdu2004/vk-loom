@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Error.h>
 #include <loom/FrameContext.h>
 #include <loom/PassBuilder.h>
@@ -21,7 +23,7 @@ class PassExecutor;
 class GraphDiagnostics;
 }  // namespace detail
 
-class RenderGraph {
+class LOOM_API RenderGraph {
 public:
     ~RenderGraph();
 

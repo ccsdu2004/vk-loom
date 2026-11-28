@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Predef.h>
 #include <loom/ResourceDesc.h>
 #include <loom/ResourceHandle.h>
@@ -20,7 +22,7 @@ enum class LoadOp : uint8_t {
     Load,
 };
 
-struct SubpassDesc {
+struct LOOM_API SubpassDesc {
     // Color attachment written by this subpass. `colors` takes precedence
     // and may list multiple attachments for MRT. When `write_swapchain` is
     // true, the swapchain is attachment 0.
@@ -40,7 +42,7 @@ struct SubpassDesc {
 // Valid only for the duration of the RenderGraph::addPass() declaration
 // callback. It points at a stack-owned declaration state and cannot be copied,
 // moved or retained.
-class PassBuilder {
+class LOOM_API PassBuilder {
 public:
     PassBuilder(const PassBuilder&) = delete;
     PassBuilder& operator=(const PassBuilder&) = delete;

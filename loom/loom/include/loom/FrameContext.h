@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Predef.h>
 
 #include <cstdint>
@@ -9,12 +11,12 @@
 
 namespace loom {
 
-struct GpuPassTiming {
+struct LOOM_API GpuPassTiming {
     std::string name;
     float       seconds = 0.0f;
 };
 
-struct FrameParams {
+struct LOOM_API FrameParams {
     glm::mat4 view_matrix{1.0f};
     glm::mat4 projection_matrix{1.0f};
     glm::vec3 camera_position{0.0f};
@@ -28,7 +30,7 @@ class ResourceFactory;
 
 // Frame-local view. Valid only between Renderer::beginFrame() and
 // Renderer::endFrame(); do not retain it across frames.
-class FrameContext {
+class LOOM_API FrameContext {
 public:
     // False when Renderer::beginFrame() failed (for example an out-of-date
     // swapchain or minimized window) or after Renderer::endFrame().

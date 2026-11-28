@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/FrameContext.h>
 #include <loom/RenderItem.h>
 
@@ -12,13 +14,13 @@ namespace loom {
 
 // Optional GPU culling output. When `valid` is true, the submit policy may
 // consume `indirect_commands` instead of recording CPU draws.
-struct GpuCullResult {
+struct LOOM_API GpuCullResult {
     BufferHandle indirect_commands;
     uint32_t     indirect_stride = 0;
     bool         valid = false;
 };
 
-class CullPolicy {
+class LOOM_API CullPolicy {
 public:
     virtual ~CullPolicy() = default;
 
@@ -43,11 +45,11 @@ public:
     virtual bool requiresGpuBackend() const noexcept { return false; }
 };
 
-std::unique_ptr<CullPolicy> createNoneCullPolicy();
-std::unique_ptr<CullPolicy> createFrustumCullPolicy();
+LOOM_API std::unique_ptr<CullPolicy> createNoneCullPolicy();
+LOOM_API std::unique_ptr<CullPolicy> createFrustumCullPolicy();
 
 // Uses a compute dispatch to write per-item indirect commands when a compute
 // backend is available; otherwise falls back to CPU frustum culling.
-std::unique_ptr<CullPolicy> createGpuCullPolicy();
+LOOM_API std::unique_ptr<CullPolicy> createGpuCullPolicy();
 
 }  // namespace loom

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <cassert>
 #include <cstdint>
 #include <string>
@@ -9,7 +11,7 @@
 
 namespace loom {
 
-struct Error {
+struct LOOM_API Error {
     enum class Code : uint8_t {
         // Resource creation
         ShaderFileNotFound,

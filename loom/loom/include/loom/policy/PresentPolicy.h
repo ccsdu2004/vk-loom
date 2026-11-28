@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -13,7 +15,7 @@ enum class PresentMode : uint8_t {
     Immediate,
 };
 
-class PresentPolicy {
+class LOOM_API PresentPolicy {
 public:
     virtual ~PresentPolicy() = default;
 
@@ -27,10 +29,10 @@ public:
     virtual uint32_t frameRateLimit() const noexcept = 0;
 };
 
-std::unique_ptr<PresentPolicy> createVSyncPresentPolicy();
-std::unique_ptr<PresentPolicy> createMailboxPresentPolicy();
-std::unique_ptr<PresentPolicy> createFixedRatePresentPolicy(
+LOOM_API std::unique_ptr<PresentPolicy> createVSyncPresentPolicy();
+LOOM_API std::unique_ptr<PresentPolicy> createMailboxPresentPolicy();
+LOOM_API std::unique_ptr<PresentPolicy> createFixedRatePresentPolicy(
     uint32_t frames_per_second);
-std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
+LOOM_API std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 
 }  // namespace loom

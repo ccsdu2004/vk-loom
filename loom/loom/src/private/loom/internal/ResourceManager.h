@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/DeletionQueue.h>
 #include <loom/ResourceHandle.h>
 
@@ -14,7 +16,7 @@ namespace loom {
 
 class LifetimePolicy;
 
-class ResourceManager : public std::enable_shared_from_this<ResourceManager> {
+class LOOM_API ResourceManager : public std::enable_shared_from_this<ResourceManager> {
 public:
     ResourceManager() = default;
     ~ResourceManager();

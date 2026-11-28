@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Error.h>
 
 #include <cstdint>
@@ -11,7 +13,7 @@ using CommandPoolToken = uint64_t;
 
 inline constexpr CommandPoolToken kInvalidCommandPoolToken = 0;
 
-class CommandPoolPolicy {
+class LOOM_API CommandPoolPolicy {
 public:
     virtual ~CommandPoolPolicy() = default;
 
@@ -25,8 +27,8 @@ public:
     virtual void release(CommandPoolToken token) noexcept = 0;
 };
 
-std::unique_ptr<CommandPoolPolicy> createPerFrameCommandPool();
-std::unique_ptr<CommandPoolPolicy> createPerThreadCommandPool();
-std::unique_ptr<CommandPoolPolicy> createPerPassCommandPool();
+LOOM_API std::unique_ptr<CommandPoolPolicy> createPerFrameCommandPool();
+LOOM_API std::unique_ptr<CommandPoolPolicy> createPerThreadCommandPool();
+LOOM_API std::unique_ptr<CommandPoolPolicy> createPerPassCommandPool();
 
 }  // namespace loom

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/ResourceHandle.h>
 
 #include <cstdint>
@@ -14,12 +16,12 @@ enum class QueryType : uint8_t {
     PipelineStatistics,
 };
 
-struct QueryPoolDesc {
+struct LOOM_API QueryPoolDesc {
     QueryType type = QueryType::Occlusion;
     uint32_t  count = 1;
 };
 
-class QueryPool {
+class LOOM_API QueryPool {
 public:
     QueryPool() = default;
 

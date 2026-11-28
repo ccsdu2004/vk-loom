@@ -1,10 +1,12 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <memory>
 
 namespace loom {
 
-class BackendPolicy {
+class LOOM_API BackendPolicy {
 public:
     virtual ~BackendPolicy() = default;
 
@@ -15,7 +17,7 @@ public:
     virtual bool supportsDynamicRendering() const noexcept = 0;
 };
 
-std::unique_ptr<BackendPolicy> createDynamicRenderingBackend();
-std::unique_ptr<BackendPolicy> createLegacyRenderPassBackend();
+LOOM_API std::unique_ptr<BackendPolicy> createDynamicRenderingBackend();
+LOOM_API std::unique_ptr<BackendPolicy> createLegacyRenderPassBackend();
 
 }  // namespace loom

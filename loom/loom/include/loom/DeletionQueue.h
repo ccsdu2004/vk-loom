@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -7,7 +9,7 @@
 
 namespace loom {
 
-class DeletionQueue {
+class LOOM_API DeletionQueue {
 public:
     DeletionQueue();
     ~DeletionQueue();

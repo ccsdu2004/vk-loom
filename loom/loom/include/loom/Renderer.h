@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/BufferView.h>
 #include <loom/DeviceCapabilities.h>
 #include <loom/Error.h>
@@ -33,28 +35,28 @@ class Renderer;
 // Asynchronous device-local upload. The resource is immediately usable by the
 // caller only after waitAsyncUpload(token) succeeds; pollAsyncUploads()
 // reclaims completed transfers without blocking.
-struct AsyncBufferUpload {
+struct LOOM_API AsyncBufferUpload {
     BufferOwner buffer;
     uint64_t    token = 0;
 };
 
-struct AsyncTextureUpload {
+struct LOOM_API AsyncTextureUpload {
     TextureOwner texture;
     uint64_t     token = 0;
 };
 
 namespace detail {
 class GpuDrivenBackend;
-std::shared_ptr<GpuDrivenBackend> rendererGpuDrivenBackend(Renderer& renderer);
-void rendererWaitIdle(Renderer& renderer);
-std::size_t rendererPolicyAllocationCount(Renderer& renderer);
-bool rendererGpuAllocatorActive(Renderer& renderer);
-bool rendererSupportsDrawIndirectFirstInstance(Renderer& renderer);
-std::size_t rendererGpuResourceRegistrationCount(Renderer& renderer);
-uint64_t rendererPresentCount(Renderer& renderer);
+LOOM_API std::shared_ptr<GpuDrivenBackend> rendererGpuDrivenBackend(Renderer& renderer);
+LOOM_API void rendererWaitIdle(Renderer& renderer);
+LOOM_API std::size_t rendererPolicyAllocationCount(Renderer& renderer);
+LOOM_API bool rendererGpuAllocatorActive(Renderer& renderer);
+LOOM_API bool rendererSupportsDrawIndirectFirstInstance(Renderer& renderer);
+LOOM_API std::size_t rendererGpuResourceRegistrationCount(Renderer& renderer);
+LOOM_API uint64_t rendererPresentCount(Renderer& renderer);
 }  // namespace detail
 
-class Renderer {
+class LOOM_API Renderer {
 public:
     static Expected<Renderer, Error> create(Window& window, Profile profile);
     static Expected<Renderer, Error> createHeadless(

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/BoundingBox.h>
 #include <loom/Error.h>
 
@@ -26,9 +28,9 @@ enum class VertexFormat : uint8_t {
     UINT10_10_10_2,
 };
 
-uint32_t formatSize(VertexFormat format) noexcept;
+LOOM_API uint32_t formatSize(VertexFormat format) noexcept;
 
-struct VertexAttribute {
+struct LOOM_API VertexAttribute {
     uint32_t     location;
     VertexFormat format;
     uint32_t     offset;
@@ -39,13 +41,13 @@ enum class VertexInputRate : uint8_t {
     PerInstance,
 };
 
-struct VertexLayout {
+struct LOOM_API VertexLayout {
     uint32_t                     stride;
     std::vector<VertexAttribute> attributes;
     VertexInputRate              input_rate = VertexInputRate::PerVertex;
 };
 
-struct MeshData {
+struct LOOM_API MeshData {
     std::vector<std::byte> vertex_data;
     std::vector<uint32_t>  indices;
     VertexLayout           layout;
@@ -56,7 +58,7 @@ struct MeshData {
 
 namespace detail {
 
-BoundingBox computeBoundsFromVertices(std::span<const std::byte> vertex_data,
+LOOM_API BoundingBox computeBoundsFromVertices(std::span<const std::byte> vertex_data,
                                       const VertexLayout& layout);
 
 }  // namespace detail
@@ -65,36 +67,36 @@ namespace mesh_data {
 
 // Convenience builders return an empty MeshData on failure. Use the try*
 // variants when the failure reason matters.
-MeshData fromPositions(std::span<const glm::vec3> positions);
-Expected<MeshData, Error> tryFromPositions(
+LOOM_API MeshData fromPositions(std::span<const glm::vec3> positions);
+LOOM_API Expected<MeshData, Error> tryFromPositions(
     std::span<const glm::vec3> positions);
 
-MeshData fromPositionsNormals(std::span<const glm::vec3> positions,
+LOOM_API MeshData fromPositionsNormals(std::span<const glm::vec3> positions,
                               std::span<const glm::vec3> normals);
-Expected<MeshData, Error> tryFromPositionsNormals(
+LOOM_API Expected<MeshData, Error> tryFromPositionsNormals(
     std::span<const glm::vec3> positions,
     std::span<const glm::vec3> normals);
 
-MeshData fromPositionsTexcoords(std::span<const glm::vec3> positions,
+LOOM_API MeshData fromPositionsTexcoords(std::span<const glm::vec3> positions,
                                 std::span<const glm::vec2> texcoords);
-Expected<MeshData, Error> tryFromPositionsTexcoords(
+LOOM_API Expected<MeshData, Error> tryFromPositionsTexcoords(
     std::span<const glm::vec3> positions,
     std::span<const glm::vec2> texcoords);
 
-MeshData fromPositionsNormalsTexcoords(std::span<const glm::vec3> positions,
+LOOM_API MeshData fromPositionsNormalsTexcoords(std::span<const glm::vec3> positions,
                                        std::span<const glm::vec3> normals,
                                        std::span<const glm::vec2> texcoords);
-Expected<MeshData, Error> tryFromPositionsNormalsTexcoords(
+LOOM_API Expected<MeshData, Error> tryFromPositionsNormalsTexcoords(
     std::span<const glm::vec3> positions,
     std::span<const glm::vec3> normals,
     std::span<const glm::vec2> texcoords);
 
-MeshData fromPositionsNormalsTexcoordsTangents(
+LOOM_API MeshData fromPositionsNormalsTexcoordsTangents(
     std::span<const glm::vec3> positions,
     std::span<const glm::vec3> normals,
     std::span<const glm::vec2> texcoords,
     std::span<const glm::vec4> tangents);
-Expected<MeshData, Error> tryFromPositionsNormalsTexcoordsTangents(
+LOOM_API Expected<MeshData, Error> tryFromPositionsNormalsTexcoordsTangents(
     std::span<const glm::vec3> positions,
     std::span<const glm::vec3> normals,
     std::span<const glm::vec2> texcoords,

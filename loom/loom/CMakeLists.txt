@@ -67,8 +67,11 @@ add_library(loom::loom ALIAS loom)
 set_target_properties(
     loom PROPERTIES
     POSITION_INDEPENDENT_CODE ON
-    WINDOWS_EXPORT_ALL_SYMBOLS ON
 )
+if(LOOM_BUILD_SHARED_LIBS)
+    target_compile_definitions(loom PRIVATE LOOM_SHARED LOOM_BUILDING_LOOM)
+    target_compile_definitions(loom INTERFACE LOOM_SHARED)
+endif()
 
 target_compile_features(loom PUBLIC cxx_std_20)
 target_include_directories(

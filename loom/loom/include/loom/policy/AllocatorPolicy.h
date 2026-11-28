@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Error.h>
 
 #include <cstdint>
@@ -10,7 +12,7 @@ namespace loom {
 
 enum class AllocationKind : uint8_t { Buffer, Image };
 
-struct ImageAllocationDesc {
+struct LOOM_API ImageAllocationDesc {
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t depth = 1;
@@ -22,7 +24,7 @@ struct ImageAllocationDesc {
     std::vector<uint32_t> concurrent_families;
 };
 
-struct AllocationRequest {
+struct LOOM_API AllocationRequest {
     AllocationKind kind = AllocationKind::Buffer;
     uint64_t size_bytes = 0;
     uint64_t alignment = 1;
@@ -33,7 +35,7 @@ struct AllocationRequest {
     ImageAllocationDesc image;
 };
 
-struct Allocation {
+struct LOOM_API Allocation {
     AllocationKind kind = AllocationKind::Buffer;
     void*    handle = nullptr;      // VkBuffer / VkImage when GPU-backed
     void*    memory = nullptr;      // VkDeviceMemory
@@ -43,7 +45,7 @@ struct Allocation {
     uint64_t alignment = 1;
 };
 
-class AllocatorPolicy {
+class LOOM_API AllocatorPolicy {
 public:
     virtual ~AllocatorPolicy() = default;
 
@@ -59,8 +61,8 @@ public:
     virtual bool supportsGpuAllocation() const noexcept { return false; }
 };
 
-std::unique_ptr<AllocatorPolicy> createVmaAllocatorPolicy();
-std::unique_ptr<AllocatorPolicy> createCustomAllocatorPolicy();
-std::unique_ptr<AllocatorPolicy> createExternalMemoryPolicy();
+LOOM_API std::unique_ptr<AllocatorPolicy> createVmaAllocatorPolicy();
+LOOM_API std::unique_ptr<AllocatorPolicy> createCustomAllocatorPolicy();
+LOOM_API std::unique_ptr<AllocatorPolicy> createExternalMemoryPolicy();
 
 }  // namespace loom

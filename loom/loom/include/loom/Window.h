@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Error.h>
 
 #include <cstdint>
@@ -12,7 +14,7 @@ namespace loom {
 
 using NativeWindowHandle = void*;
 
-struct WindowDesc {
+struct LOOM_API WindowDesc {
     std::string title = "Loom";
     uint32_t    width = 1280;
     uint32_t    height = 720;
@@ -20,12 +22,12 @@ struct WindowDesc {
     bool        fullscreen = false;
 };
 
-struct DpiScale {
+struct LOOM_API DpiScale {
     float x = 1.0f;
     float y = 1.0f;
 };
 
-struct KeyState {
+struct LOOM_API KeyState {
     bool down = false;
     bool pressed = false;
     bool released = false;
@@ -76,13 +78,13 @@ enum class Key : uint16_t {
     RightSuper = 347,
 };
 
-struct MouseButtonState {
+struct LOOM_API MouseButtonState {
     bool down = false;
     bool pressed = false;
     bool released = false;
 };
 
-struct MouseState {
+struct LOOM_API MouseState {
     double x = 0.0;
     double y = 0.0;
     double delta_x = 0.0;
@@ -94,7 +96,7 @@ struct MouseState {
     MouseButtonState middle;
 };
 
-class Window {
+class LOOM_API Window {
 public:
     // GLFW-backed. Create, poll and destroy the window on the thread that owns
     // the platform event loop (normally the main thread).

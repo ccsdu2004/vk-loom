@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/ResourceHandle.h>
 
 #include <functional>
@@ -11,7 +13,7 @@ namespace loom {
 // A reusable secondary command buffer. Recording may happen on any thread;
 // execution must happen from a pass callback that is outside a render pass
 // instance (for example a compute or transfer pass).
-class RecordedCommands {
+class LOOM_API RecordedCommands {
 public:
     RecordedCommands() = default;
 

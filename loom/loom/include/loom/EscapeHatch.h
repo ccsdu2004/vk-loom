@@ -1,12 +1,14 @@
 #pragma once
 
+#include <loom/Export.h>
+
 namespace loom {
 
 using NativeCommandBuffer   = void*;
 using NativeDevice          = void*;
 using NativeSemaphoreHandle = void*;
 
-class EscapeHatch {
+class LOOM_API EscapeHatch {
 public:
     EscapeHatch() noexcept = default;
     EscapeHatch(NativeCommandBuffer command_buffer, NativeDevice device) noexcept

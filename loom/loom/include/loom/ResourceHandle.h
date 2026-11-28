@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Predef.h>
 #include <loom/policy/LifetimePolicy.h>
 
@@ -12,15 +14,15 @@ namespace loom {
 
 namespace detail {
 
-struct LifetimeHandle {
+struct LOOM_API LifetimeHandle {
     LifetimeToken token = kInvalidLifetimeToken;
     bool          managed = false;
 };
 
-LifetimeHandle acquireLifetimeHandle(
+LOOM_API LifetimeHandle acquireLifetimeHandle(
     const std::weak_ptr<ResourceManager>& manager);
 
-Expected<void, Error> retireLifetimeHandle(
+LOOM_API Expected<void, Error> retireLifetimeHandle(
     const std::weak_ptr<ResourceManager>& manager, LifetimeHandle handle,
     std::function<void()> deleter, bool defer_manual);
 

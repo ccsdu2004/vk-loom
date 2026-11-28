@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 // Central forward declarations for Loom types. Headers that only need a
 // pointer/reference include this file instead of repeating declarations.
 

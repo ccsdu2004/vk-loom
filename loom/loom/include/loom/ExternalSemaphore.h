@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/Error.h>
 #include <loom/EscapeHatch.h>
 
@@ -11,7 +13,7 @@ namespace loom {
 
 // Fifth ownership role: an externally owned native semaphore that the
 // framework cooperates with but never destroys.
-class ExternalSemaphore {
+class LOOM_API ExternalSemaphore {
 public:
     static Expected<ExternalSemaphore, Error> create(NativeSemaphoreHandle handle);
 

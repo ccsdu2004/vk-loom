@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/BoundingBox.h>
 #include <loom/ResourceHandle.h>
 
@@ -12,7 +14,7 @@ namespace detail {
 class ResourceFactory;
 }
 
-class Mesh {
+class LOOM_API Mesh {
 public:
     ~Mesh();
 

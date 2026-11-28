@@ -1,5 +1,7 @@
 #pragma once
 
+#include <loom/Export.h>
+
 #include <loom/BoundingBox.h>
 #include <loom/ResourceHandle.h>
 
@@ -9,7 +11,7 @@
 
 namespace loom {
 
-struct RenderItem {
+struct LOOM_API RenderItem {
     MeshHandle     mesh;
     MaterialHandle material;
     glm::mat4      world_transform = glm::mat4(1.0f);
