@@ -1,5 +1,32 @@
 include(GoogleTest)
 
+add_executable(abi_contract abi/AbiContract.cpp)
+target_link_libraries(abi_contract PRIVATE loom::loom)
+add_test(NAME abi_contract_layout COMMAND abi_contract)
+set_tests_properties(abi_contract_layout PROPERTIES LABELS "policy;cpu")
+
+add_executable(abi_consumer abi/AbiConsumer.cpp)
+target_link_libraries(abi_consumer PRIVATE loom::loom)
+add_test(NAME abi_consumer_smoke COMMAND abi_consumer)
+set_tests_properties(abi_consumer_smoke PROPERTIES LABELS "policy;cpu")
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(WIN32 AND MSVC AND Python3_FOUND)
+    get_filename_component(LOOM_DUMPBIN_DIR "${CMAKE_LINKER}" DIRECTORY)
+    find_program(LOOM_DUMPBIN dumpbin HINTS "${LOOM_DUMPBIN_DIR}")
+    if(LOOM_DUMPBIN)
+        add_test(
+            NAME abi_exports
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/abi_check/check_exports.py
+                --dumpbin ${LOOM_DUMPBIN}
+                --dll $<TARGET_FILE:loom>
+                --baseline ${CMAKE_CURRENT_SOURCE_DIR}/abi/loom_exports.json
+                --config $<CONFIG>)
+        set_tests_properties(abi_exports PROPERTIES LABELS "policy;cpu")
+    endif()
+endif()
+
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_FOUND)
     add_test(

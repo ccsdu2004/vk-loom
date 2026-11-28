@@ -24,7 +24,9 @@ engine.
 
 Current project version: **0.6.0**. The core renderer and the published helper
 libraries are usable for development and sample work. The project is still
-pre-1.0 and does not promise API/ABI stability yet.
+pre-1.0 and does not promise API/ABI stability yet. A preliminary ABI scope,
+support matrix, and verification plan are documented in
+[doc/17-LOOM-ABI-POLICY.md](doc/17-LOOM-ABI-POLICY.md).
 
 Important: **`loom-ui` and `loom-world` are not part of the published library
 surface at this time.** They remain in-tree and are built for samples and
@@ -184,6 +186,7 @@ third_party/            vendored dependencies
 - [`doc/07-LOOM-DATA-CONTRACTS.md`](doc/07-LOOM-DATA-CONTRACTS.md) â€?public contracts
 - [`doc/10-LOOM-LIBRARY-STRUCTURE.md`](doc/10-LOOM-LIBRARY-STRUCTURE.md) â€?module boundaries
 - [`doc/15-LOOM-SRP-AUDIT.md`](doc/15-LOOM-SRP-AUDIT.md) â€?SRP audit and refactors
+- [doc/17-LOOM-ABI-POLICY.md](doc/17-LOOM-ABI-POLICY.md) - ABI scope and gates
 - [`doc/adr/`](doc/adr/) â€?architecture decision records
 
 ## License
