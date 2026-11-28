@@ -10,6 +10,33 @@ target_link_libraries(abi_consumer PRIVATE loom::loom)
 add_test(NAME abi_consumer_smoke COMMAND abi_consumer)
 set_tests_properties(abi_consumer_smoke PROPERTIES LABELS "policy;cpu")
 
+if(MSVC)
+    set(LOOM_ABI_ARCH "${CMAKE_GENERATOR_PLATFORM}")
+    if(NOT LOOM_ABI_ARCH)
+        set(LOOM_ABI_ARCH "x64")
+    endif()
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/abi_toolchain.txt"
+        "compiler_id=${CMAKE_CXX_COMPILER_ID}\n"
+        "compiler_version=${CMAKE_CXX_COMPILER_VERSION}\n"
+        "msvc_version=${MSVC_VERSION}\n"
+        "architecture=${LOOM_ABI_ARCH}\n"
+        "cxx_standard=20\n"
+        "generator=${CMAKE_GENERATOR}\n"
+        "runtime=dynamic\n")
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_FOUND)
+        add_test(
+            NAME abi_toolchain_matrix
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/abi_check/check_toolchain.py
+                --actual ${CMAKE_CURRENT_BINARY_DIR}/abi_toolchain.txt
+                --baseline
+                    ${CMAKE_CURRENT_SOURCE_DIR}/abi/toolchain_baseline.txt)
+        set_tests_properties(
+            abi_toolchain_matrix PROPERTIES LABELS "policy;cpu")
+    endif()
+endif()
+
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(WIN32 AND MSVC AND Python3_FOUND)
     get_filename_component(LOOM_DUMPBIN_DIR "${CMAKE_LINKER}" DIRECTORY)

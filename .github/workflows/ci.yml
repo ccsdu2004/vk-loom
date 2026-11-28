@@ -50,6 +50,11 @@ jobs:
       - name: Build Release
         run: cmake --build build --config Release --parallel
 
+      - name: Policy and ABI checks (Debug/Release)
+        run: |
+          ctest --test-dir build -C Debug -L policy --output-on-failure
+          ctest --test-dir build -C Release -L policy --output-on-failure
+
   vulkan-tests:
     name: Vulkan tests (self-hosted)
     if: ${{ vars.LOOM_ENABLE_GPU_CI == 'true' }}

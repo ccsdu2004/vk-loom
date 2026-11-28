@@ -1,0 +1,7 @@
+compiler_id=MSVC
+compiler_version=19.44
+msvc_version=1944
+architecture=x64
+cxx_standard=20
+generator=Visual Studio 17 2022
+runtime=dynamic

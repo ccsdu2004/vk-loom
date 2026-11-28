@@ -51,6 +51,8 @@ architecture is treated as a potential ABI break until explicitly tested.
 ## 4. Verification gates
 
 - `abi_contract_layout` freezes published value-type layouts in CTest.
+- `abi_toolchain_matrix` pins the supported compiler/toolset/architecture/C++
+  standard baseline and fails on drift.
 - `abi_exports*` hashes the core and published helper DLL export lists
   (Debug and Release baselines) and fails on unreviewed symbol changes.
 - `abi_consumer_smoke` compiles and links a minimal external consumer.
