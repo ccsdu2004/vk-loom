@@ -505,6 +505,85 @@ int main(int argc, char** argv) {
     vertical_row->addWidget(makeLabel("Vertical rule", 16));
     layout_page->addWidget(vertical_row);
 
+    auto stress_page = makePage();
+    stress_page->addWidget(
+        makeLabel("Layout stress: wrap, overflow, nested flex", 18));
+    auto stress_row = makeRow(16.0f, 300.0f);
+
+    auto wrap_panel = std::make_shared<loom::ui::UIPanel>();
+    wrap_panel->setTitle("Wrap");
+    wrap_panel->setSizePolicy(
+        loom::ui::SizePolicy::fixed(280.0f, 300.0f));
+    auto wrap_label = std::make_shared<loom::ui::UILabel>();
+    wrap_label->setText(
+        "This narrow panel contains a long paragraph. It should wrap at "
+        "the available width without escaping the panel or overlapping "
+        "the next widget.");
+    wrap_label->setCharacterSize(15);
+    wrap_panel->setContent(wrap_label);
+
+    auto overflow_panel = std::make_shared<loom::ui::UIPanel>();
+    overflow_panel->setTitle("Overflow");
+    overflow_panel->setSizePolicy(
+        loom::ui::SizePolicy::fixed(280.0f, 300.0f));
+    auto overflow_list = std::make_shared<loom::ui::UIListWidget>();
+    std::vector<loom::ui::String> many_items;
+    for (int item = 1; item <= 24; ++item) {
+        char text[16];
+        std::snprintf(text, sizeof(text), "Item %02d", item);
+        many_items.emplace_back(text);
+    }
+    overflow_list->setItems(many_items);
+    overflow_panel->setContent(overflow_list);
+
+    auto nested_panel = std::make_shared<loom::ui::UIPanel>();
+    nested_panel->setTitle("Nested");
+    nested_panel->setSizePolicy(
+        loom::ui::SizePolicy::fixed(280.0f, 300.0f));
+    auto nested = std::make_shared<loom::ui::UIVBox>(8.0f);
+    nested->setDrawBackground(false);
+    nested->addWidget(makeLabel("Fixed row", 15));
+    auto fixed_row = std::make_shared<loom::ui::UIHBox>(8.0f);
+    fixed_row->setDrawBackground(false);
+    fixed_row->setSizePolicy(
+        loom::ui::SizePolicy::fixed(240.0f, 36.0f));
+    for (int i = 0; i < 3; ++i) {
+        auto button = std::make_shared<loom::ui::UITextButton>();
+        button->setText("Fixed");
+        button->setCharacterSize(13);
+        button->setSizePolicy(
+            loom::ui::SizePolicy::fixed(72.0f, 36.0f));
+        fixed_row->addWidget(button);
+    }
+    nested->addWidget(fixed_row);
+    nested->addWidget(makeLabel("Flex row", 15));
+    auto flex_row = std::make_shared<loom::ui::UIHBox>(8.0f);
+    flex_row->setDrawBackground(false);
+    flex_row->setSizePolicy(
+        loom::ui::SizePolicy::fixed(240.0f, 36.0f));
+    auto left_fixed = std::make_shared<loom::ui::UITextButton>();
+    left_fixed->setText("Left");
+    left_fixed->setCharacterSize(13);
+    left_fixed->setSizePolicy(
+        loom::ui::SizePolicy::fixed(64.0f, 36.0f));
+    auto right_fixed = std::make_shared<loom::ui::UITextButton>();
+    right_fixed->setText("Right");
+    right_fixed->setCharacterSize(13);
+    right_fixed->setSizePolicy(
+        loom::ui::SizePolicy::fixed(64.0f, 36.0f));
+    auto flex_spacer = std::make_shared<loom::ui::UISpacer>();
+    flex_spacer->setSizePolicy(loom::ui::SizePolicy::flex(1.0f, 1.0f));
+    flex_row->addWidget(left_fixed);
+    flex_row->addWidget(flex_spacer);
+    flex_row->addWidget(right_fixed);
+    nested->addWidget(flex_row);
+    nested_panel->setContent(nested);
+
+    stress_row->addWidget(wrap_panel);
+    stress_row->addWidget(overflow_panel);
+    stress_row->addWidget(nested_panel);
+    stress_page->addWidget(stress_row);
+
     auto tabs = std::make_shared<loom::ui::UITabWidget>();
     tabs->setPosition({20.0f, 20.0f});
     tabs->setSize({920.0f, 500.0f});
@@ -519,6 +598,7 @@ int main(int argc, char** argv) {
     tabs->addTab("Pictures", pictures_page);
     tabs->addTab("Rich", rich_page);
     tabs->addTab("Layout", layout_page);
+    tabs->addTab("Stress", stress_page);
     ui_manager.addWidget(tabs);
     tabs->relayout();
 
