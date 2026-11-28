@@ -1,0 +1,73 @@
+# Changelog
+
+All notable changes to Loom are recorded here. Loom is pre-1.0; API and ABI
+stability are not yet promised outside the scope documented in
+`doc/17-LOOM-ABI-POLICY.md`.
+
+## 0.6.0 - 2026-11-28
+
+### Added
+
+- English project README with build, test, sample, and publication status.
+- `doc/16-LOOM-POSITIONING.md`: positioning, use-case boundaries, and VSG
+  comparison.
+- `doc/17-LOOM-ABI-POLICY.md`: published ABI scope, support matrix, rules,
+  verification gates, and deprecation process.
+- `samples/showcase`: spotlight-lit scene with PCF shadows, bloom, ACES tone
+  mapping, dynamic lights, snow particles, and a UI FPS/technology plaque.
+- Tabbed `ui_widgets` gallery (960x540): buttons, text, toggles, sliders,
+  collections, panels, segments, toasts, pictures, rich text, layout, and
+  layout-stress pages.
+- Golden scenes for segments, toasts, pictures, rich text, line/spacer layout,
+  and layout stress.
+- `sample_geometry_check` policy test: samples must use `loom-geometry` for
+  cube/sphere/plane primitives.
+- ABI tests: `abi_contract_layout`, `abi_exports*`, and
+  `abi_consumer_smoke`.
+
+### Changed
+
+- Core DLL and published helper DLLs now use explicit export macros instead
+  of `WINDOWS_EXPORT_ALL_SYMBOLS`.
+- Core export surface reduced from 11k+ auto-exported symbols to 535 reviewed
+  symbols in both Debug and Release.
+- Export baselines now cover `loom`, `loom-geometry`, `loom-text`,
+  `loom-input`, `loom-animation`, `loom-scene`, `loom-effex`,
+  `loom-manipulator`, and `loom-importer`.
+- ComboBox popup rows are continuous, with flat item backgrounds and
+  `0` spacing.
+- SegmentedControl, Toast, ScrollBar, Table, and Tree support texture
+  backgrounds; textured states use dark text without color overlays.
+- List/Table/Tree scrollbars use the shared `kScrollbarWidth` and visible
+  track backgrounds.
+- Tree rows collapse on row click and root expand markers are fully visible.
+- `README.md` includes the showcase screenshot and explicit publication
+  warnings.
+
+### Fixed
+
+- `UIBox` no longer treats a Percent-width child as fixed when the other axis
+  is fixed, restoring list row widths.
+- Toast stacking now respects `kToastMaxStack` and no longer double-erases
+  expired entries.
+- `normal_mapping` uses `loom-geometry` plane tangents.
+- Theme golden references updated for the current blue skin.
+
+### ABI and publication notes
+
+- Published ABI scope: core `loom` plus the published helper libraries.
+- `loom-ui` and `loom-world` remain in-tree but are **not** part of the stable
+  published surface. `loom-field` is design-only.
+- `loom-ui` and `loom-world` still use automatic DLL exports and may change
+  layout and behaviour between builds.
+- Support matrix baseline: Windows 10/11 x64, MSVC 2022 (VS 17.x), C++20,
+  MSVC dynamic runtime, Vulkan SDK used by the build.
+- Consumers should rebuild against 0.6.0. Internal symbols that were previously
+  auto-exported are no longer public imports.
+
+### Validation
+
+- Debug and Release full builds pass.
+- `golden_ui`: 16/16 pass.
+- ABI/policy tests: 11/11 pass (`ctest -R "^abi_"`).
+- `ui_contract` and `doc_check --frozen` pass.
