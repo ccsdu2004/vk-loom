@@ -7,77 +7,38 @@
 
 无。
 
-## loom-ui 逐控件测试与修复
+## Showcase / GitHub release
 
-> 原则：一次只处理一个控件；固定场景 + 契约测试 + 鼠标命中/截图验收，通过后再进入下一个控件。
-> UI golden 统一使用 `ui_golden` 可执行文件，通过 `--scene` 选择场景；服务端测试只保留一个 exe。
+- [ ] 新增 `samples/showcase`：复用 `scene_demo` 层级场景 + bloom/SSAO/天空 + 自动相机漫游，作为 GitHub 首屏演示。
+- [ ] README 增加 showcase 截图/GIF 与性能说明。
+- [ ] 发布说明明确 `loom-ui` / `loom-world` 当前不纳入公开库面。
 
-- [x] UIButton
-  - [x] 固定尺寸下检查背景、文字对齐、hover/pressed 状态
-  - [x] 文本或字号变化后标记 layout dirty
-  - [x] 点击命中：边缘、移动后坐标
-  - [x] golden 截图：normal / hover / pressed
-  - [ ] 窗口坐标/DPI 命中测试（与 UiInput 专项一起做）
-- [x] UIImageButton
-  - [x] 图标/文本/字号变化后标记 layout dirty
-  - [x] 点击、hover/pressed、取消、disabled 测试
-  - [x] golden 截图：icon / icon+text / hover
-- [x] UILabel
-  - [x] 左/中/右对齐与换行渲染 golden
-  - [x] 文本/字号/换行变化后标记 layout dirty
-  - [x] 被动控件：不消费鼠标事件
-- [x] UICheckBox / UIRadioButton
-  - [x] 文本/字号变化后标记 layout dirty
-  - [x] checkbox toggle、outside release 取消、disabled 测试
-  - [x] radio group 互斥选择、取消、disabled 测试
-  - [x] golden 截图：checkbox off/on、radio off/on
-- [x] UILineEdit
-  - [x] 文本/字号/占位符变化后标记 layout dirty
-  - [x] 光标移动、Delete/Home/End、max length、read-only 测试
-  - [x] disabled 不聚焦、不响应输入
-  - [x] golden 截图：placeholder / text / focused+caret
-- [x] UISlider / UIProgressBar
-  - [x] slider 点击/拖动/释放、disabled 测试
-  - [x] orientation 变化后标记 layout dirty，natural size 切换
-  - [x] progress bar 被动，不消费鼠标事件
-  - [x] golden 截图：horizontal slider / progress bar text / vertical slider
-- [x] UIListWidget / UITableWidget / UITreeWidget
-  - [x] list 滚动与行构建测试
-  - [x] table header 不触发选择，正文行点击选择
-  - [x] tree 可见行点击选择
-  - [x] 字号回退修复：atlas 缺 12/13px 时使用最近字号
-  - [x] golden 截图：list + table + tree 同场景
-- [x] UIPanel / UIComboBox / UITabWidget
-  - [x] panel 内容布局与标题栏拖动测试
-  - [x] combo 打开/关闭/选择/外部关闭测试
-  - [x] tab 页切换、可见性与信号测试
-  - [x] golden 截图：panel + combo + tabs 同场景
-- [x] `UiInput` 坐标转换与 DPI 专项测试
-  - [x] 使用 framebuffer / window 实际尺寸比例，不再依赖 contentScale
-  - [x] `Window::windowWidth/windowHeight` 暴露窗口坐标尺寸
-  - [x] `mapWindowPointToFramebuffer` 纯函数契约测试（缩放/零尺寸/1:1）
-- [x] `data/ui/grey-ui` theme
-  - [x] 恢复 Kenney UI Pack Grey/Double 全量资源并接入 `theme.xml`
-  - [x] `UiTheme` 支持 nine-slice `<middle>` 与通用 textColor 映射
-  - [x] `Background` 九宫格在小于边框的控件内压缩目标边框
-  - [x] `ui_widgets` 默认加载 grey theme 并注册 `grey/*` 纹理
-  - [x] `golden_ui_theme`：button / line edit / panel 的 grey theme 渲染验收
-  - [x] 当前示例主题切换为 `data/ui/blue-ui` + `data/ui/theme.xml`
-- [x] `ui_widgets` 单控件示例
-  - [x] 只渲染 Button
-  - [x] VBox + 两个 HBox 布局多个 Button
-  - [x] 切换为 UILabel + UILineEdit（VBox + 两个 HBox）
-- [ ] 纹理皮肤统一规则
-  - [x] `UILineEdit`：纹理背景时不再绘制颜色状态/焦点边框
-  - [x] `UIPanel`：纹理 body 时不再绘制外围颜色边框
-  - [ ] `UIButton/ImageButton`：纹理状态不叠加颜色 fill/outline
-  - [ ] `UICheckBox/RadioButton`：支持图片 indicator；纹理时不保留颜色底/边框
-  - [ ] `UISlider/ProgressBar`：track/thumb/fill 支持图片；纹理时不叠加颜色层
-  - [ ] `UIScrollBar`：箭头、轨道、滑块接入图片
-  - [ ] `UIListWidget/UITableWidget/UITreeWidget`：行/表头/分隔线接入图片，纹理时不画硬编码颜色背景
-  - [ ] `UIPanel/UIComboBox/UITabWidget/UIToast`：标题、弹层、页签全部使用图片皮肤
-  - [ ] 启用 blue-ui 主题；删除 grey-ui 默认路径引用
-  - [ ] 每个控件增加纹理主题 golden，禁止出现图片之外的纯色边框/底色
+## loom-ui 剩余工作
+
+> 已完成基础控件、布局、主题、坐标映射和 golden 框架；下面只保留未完成项。
+
+- [ ] `UISegmentedControl`
+  - [ ] 点击命中、选中态、disabled、键盘切换
+  - [ ] golden：未选/选中/disabled
+- [ ] `UIToast`
+  - [ ] 显示位置、持续时间、堆叠、点击穿透
+  - [ ] golden + 自动消失测试
+- [ ] `UIPicture`
+  - [ ] fit/fill/保持宽高比、缺图 fallback、hover 开关
+  - [ ] golden
+- [ ] `UIRichLabel`
+  - [ ] 多颜色/换行/measure、被动事件
+  - [ ] golden
+- [ ] `UILine / UISpacer`
+  - [ ] 方向/厚度/比例、被动事件
+  - [ ] golden
+- [ ] 布局容器压力测试
+  - [ ] HBox/VBox/Grid/Relative/Stack/Dock 嵌套、尺寸策略、重排
+  - [ ] 固定场景 golden
+- [ ] 纹理皮肤收尾
+  - [ ] SegmentedControl/Toast/ScrollBar/List/Table/Tree 的图片皮肤
+  - [ ] 纹理状态禁止叠加颜色底/边框
+  - [ ] 每类控件 blue-ui golden
 
 ## 规划中
 

@@ -1,0 +1,168 @@
+# Loom
+
+Loom is a C++20 / Vulkan rendering framework focused on explicit renderer
+architecture, reusable scene data, and practical sample programs. It is built
+around a small core plus independent helper libraries rather than a monolithic
+engine.
+
+## Highlights
+
+- Vulkan core with render graph, material/pipeline ownership, frame sync,
+  command recording, async transfer, and GPU-driven draw policies.
+- Modern C++20 API with `Expected`-style error handling and value-oriented
+  resource handles.
+- Import layer for OBJ, glTF/GLB, images, and KTX.
+- Geometry primitives, FreeType/SDF text, input snapshots/action mapping,
+  animation sampling, scene hierarchy, particle/effect helpers, and a
+  manipulator toolkit.
+- Contract tests, headless GPU tests, visual golden tests, install/export
+  checks, and a samples suite.
+- One executable per test area, including a single `ui_golden` executable with
+  selectable scenes.
+
+## Current status
+
+The core renderer and the published helper libraries are usable for development
+and sample work. The project is still evolving and does not promise API/ABI
+stability yet.
+
+Important: **`loom-ui` and `loom-world` are not part of the published library
+surface at this time.** They remain in-tree and are built for samples and
+internal validation, but should be treated as experimental and unpublished:
+
+- `loom-ui`: widget/layout/theme work is still under active review; APIs and
+  rendering behavior may change.
+- `loom-world`: terrain/world integration is still a first-slice capability;
+  LOD, paging, collision, and cube-sphere work are not part of a published
+  contract.
+- `loom-field`: design-only; no target, build option, or release schedule.
+
+See [`doc/10-LOOM-LIBRARY-STRUCTURE.md`](doc/10-LOOM-LIBRARY-STRUCTURE.md) for
+the module boundaries and [`TODO.md`](TODO.md) for remaining work.
+
+## Requirements
+
+- Windows 10/11 (current primary platform)
+- Visual Studio 2022 with the Desktop C++ workload
+- CMake 3.20+
+- Vulkan SDK with `glslangValidator`
+- A Vulkan-capable GPU/driver for GPU samples and tests
+
+Third-party dependencies are vendored or available as submodules. The default
+build does not download dependencies.
+
+## Build
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DLOOM_FETCH_DEPS=OFF
+cmake --build build --config Debug --parallel
+```
+
+Release:
+
+```powershell
+cmake --build build --config Release --parallel
+```
+
+Useful CMake options:
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `LOOM_BUILD_SAMPLES` | `ON` | Build sample programs |
+| `LOOM_BUILD_TESTS` | `ON` | Build contract/golden tests |
+| `LOOM_BUILD_SHARED_LIBS` | `ON` | Build shared libraries |
+| `LOOM_VULKAN_VALIDATION` | `ON` | Enable validation in Debug |
+| `LOOM_FETCH_DEPS` | `OFF` | Fetch missing dependencies |
+
+Individual helper libraries can be disabled with `LOOM_BUILD_INPUT`,
+`LOOM_BUILD_ANIM`, `LOOM_BUILD_GEOMETRY`, `LOOM_BUILD_SCENE`,
+`LOOM_BUILD_TEXT`, `LOOM_BUILD_EFFEX`, `LOOM_BUILD_WORLD`,
+`LOOM_BUILD_MANIPULATOR`, and `LOOM_BUILD_UI`.
+
+## Tests
+
+```powershell
+ctest --test-dir build -C Debug -L core --output-on-failure
+ctest --test-dir build -C Debug -L samples --output-on-failure
+```
+
+CPU-only checks (no Vulkan device required):
+
+```powershell
+ctest --test-dir build -C Debug -L cpu --output-on-failure
+```
+
+Documentation and install checks:
+
+```powershell
+python tools/doc_check/doc_check.py --frozen
+python tools/install_check/run_install_check.py --config Release
+```
+
+## Samples
+
+Build output binaries are written to `output/<Config>/` and sample shaders to
+`build/samples/...`. See [`samples/README.md`](samples/README.md) for the full
+matrix.
+
+Representative samples:
+
+```powershell
+output\Debug\hello_loom.exe --frames 3
+output\Debug\postfx_gallery.exe --frames 3 --effect bloom
+output\Debug\scene_demo.exe --frames 3
+output\Debug\manipulator_demo.exe --frames 3 --world earth
+output\Debug\ui_widgets.exe --frames 3
+```
+
+Press `F12` in a sample using `samples/common/FrameLoop.h` to save a PNG under
+`screenshots/`.
+
+### Showcase / walkthrough
+
+The current best cinematic entry point is `scene_demo`: it renders a
+hierarchical solar system with animated orbits, an automatic camera path, HUD
+text, visibility toggles, and layer filtering.
+
+For image quality and post-processing, use `postfx_gallery` (`bloom`, `ssao`,
+`dof`, `fog`, `godrays`, `fxaa`, `msaa`) together with `pbr_demo`,
+`reflection_demo`, and `skybox`.
+
+A dedicated `showcase` sample that combines the animated scene with bloom,
+sky, and a scripted camera path is tracked in `TODO.md`.
+
+## Consuming Loom
+
+```cmake
+find_package(Loom CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE loom::loom)
+```
+
+Optional published helper targets are discovered from the same package. Do not
+depend on `loom::ui` or `loom::world` as stable public dependencies yet.
+
+## Repository layout
+
+```text
+loom/loom/              core renderer and platform layer
+loom/loom-*/            helper libraries
+samples/                sample programs and shared sample utilities
+test/                   contract, golden, and install tests
+doc/                    design notes, contracts, ADRs, and roadmaps
+data/                   sample fonts, images, UI skins, and assets
+tools/                  documentation, golden-image, and install checks
+third_party/            vendored dependencies
+```
+
+## Documentation
+
+- [`doc/04-LOOM-HELLOWORLD.md`](doc/04-LOOM-HELLOWORLD.md) â€?first renderer
+- [`doc/05-LOOM-ARCHITECTURE.md`](doc/05-LOOM-ARCHITECTURE.md) â€?architecture
+- [`doc/07-LOOM-DATA-CONTRACTS.md`](doc/07-LOOM-DATA-CONTRACTS.md) â€?public contracts
+- [`doc/10-LOOM-LIBRARY-STRUCTURE.md`](doc/10-LOOM-LIBRARY-STRUCTURE.md) â€?module boundaries
+- [`doc/15-LOOM-SRP-AUDIT.md`](doc/15-LOOM-SRP-AUDIT.md) â€?SRP audit and refactors
+- [`doc/adr/`](doc/adr/) â€?architecture decision records
+
+## License
+
+See [`LICENSE`](LICENSE).
