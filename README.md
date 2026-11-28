@@ -188,7 +188,7 @@ third_party/            vendored dependencies
 - [`doc/15-LOOM-SRP-AUDIT.md`](doc/15-LOOM-SRP-AUDIT.md) â€?SRP audit and refactors
 - [doc/17-LOOM-ABI-POLICY.md](doc/17-LOOM-ABI-POLICY.md) - ABI scope and gates
 - [`CHANGELOG.md`](CHANGELOG.md) - release notes and ABI notes
-- [`doc/adr/`](doc/adr/) â€?architecture decision records
+- [`doc/adr/`](doc/adr/) architecture decision records
 
 ## License
 
