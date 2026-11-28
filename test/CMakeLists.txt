@@ -1,5 +1,15 @@
 include(GoogleTest)
 
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+    add_test(
+        NAME sample_geometry_policy
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tools/sample_geometry_check/check.py
+            --root ${CMAKE_SOURCE_DIR})
+    set_tests_properties(sample_geometry_policy PROPERTIES LABELS "policy;cpu")
+endif()
+
 if(NOT LOOM_BUILD_GEOMETRY)
     message(FATAL_ERROR "LOOM_BUILD_TESTS requires LOOM_BUILD_GEOMETRY")
 endif()

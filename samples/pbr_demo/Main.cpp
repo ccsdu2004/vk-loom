@@ -27,48 +27,6 @@ namespace {
 
 constexpr float kPi = 3.14159265359f;
 
-loom::MeshData makeSphere(uint32_t stacks, uint32_t slices,
-                          float radius) {
-    std::vector<glm::vec3> positions;
-    std::vector<glm::vec3> normals;
-    positions.reserve((stacks + 1) * (slices + 1));
-    normals.reserve((stacks + 1) * (slices + 1));
-
-    for (uint32_t stack = 0; stack <= stacks; ++stack) {
-        const float phi =
-            kPi * static_cast<float>(stack) / static_cast<float>(stacks);
-        for (uint32_t slice = 0; slice <= slices; ++slice) {
-            const float theta =
-                2.0f * kPi * static_cast<float>(slice) /
-                static_cast<float>(slices);
-            const glm::vec3 normal(
-                std::sin(phi) * std::cos(theta), std::cos(phi),
-                std::sin(phi) * std::sin(theta));
-            normals.push_back(normal);
-            positions.push_back(normal * radius);
-        }
-    }
-
-    std::vector<uint32_t> indices;
-    indices.reserve(stacks * slices * 6);
-    for (uint32_t stack = 0; stack < stacks; ++stack) {
-        for (uint32_t slice = 0; slice < slices; ++slice) {
-            const uint32_t a = stack * (slices + 1) + slice;
-            const uint32_t b = a + slices + 1;
-            const uint32_t c = b + 1;
-            const uint32_t d = a + 1;
-            const uint32_t quad[6] = {a, c, b, a, d, c};
-            indices.insert(indices.end(), quad, quad + 6);
-        }
-    }
-
-    loom::MeshData mesh = loom::mesh_data::fromPositionsNormals(
-        std::span<const glm::vec3>(positions),
-        std::span<const glm::vec3>(normals));
-    mesh.indices = std::move(indices);
-    return mesh;
-}
-
 struct MaterialSpec {
     glm::vec3 base_color;
     float     metallic;
@@ -217,7 +175,7 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto sphere_result = renderer.createMesh(makeSphere(32, 64, 0.9f));
+    auto sphere_result = renderer.createMesh(*loom::geometry::makeSphere(loom::geometry::SphereOptions{.radius = 0.9f, .segments = 64, .rings = 32, .with_normals = true, .with_texcoords = false}));
     if (!sphere_result) {
         std::fprintf(stderr, "createMesh (sphere) failed: %s\n",
                      sphere_result.error().message.c_str());

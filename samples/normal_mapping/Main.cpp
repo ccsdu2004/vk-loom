@@ -1,5 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -21,47 +22,6 @@
 namespace {
 
 constexpr float kPi = 3.14159265359f;
-
-struct PlaneVertex {
-    glm::vec3 position;
-    glm::vec3 normal;
-    glm::vec2 uv;
-    glm::vec4 tangent;
-};
-
-loom::MeshData makePlane() {
-    const glm::vec3 positions[4] = {
-        {-1.0f, -1.0f, 0.0f},
-        {1.0f, -1.0f, 0.0f},
-        {1.0f, 1.0f, 0.0f},
-        {-1.0f, 1.0f, 0.0f},
-    };
-    const glm::vec2 texcoords[4] = {
-        {0.0f, 1.0f}, {2.0f, 1.0f}, {2.0f, 0.0f}, {0.0f, 0.0f}};
-    std::vector<PlaneVertex> vertices;
-    vertices.reserve(4);
-    for (int index = 0; index < 4; ++index) {
-        vertices.push_back({positions[index], glm::vec3(0.0f, 0.0f, 1.0f),
-                            texcoords[index], glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)});
-    }
-    const uint32_t indices[6] = {0, 1, 2, 0, 2, 3};
-    const loom::VertexLayout layout{
-        .stride = static_cast<uint32_t>(sizeof(PlaneVertex)),
-        .attributes = {
-            {0, loom::VertexFormat::FLOAT3,
-             static_cast<uint32_t>(offsetof(PlaneVertex, position))},
-            {1, loom::VertexFormat::FLOAT3,
-             static_cast<uint32_t>(offsetof(PlaneVertex, normal))},
-            {2, loom::VertexFormat::FLOAT2,
-             static_cast<uint32_t>(offsetof(PlaneVertex, uv))},
-            {3, loom::VertexFormat::FLOAT4,
-             static_cast<uint32_t>(offsetof(PlaneVertex, tangent))},
-        },
-    };
-    return loom::mesh_data::fromInterleavedIndexed(
-        std::span<const PlaneVertex>(vertices),
-        std::span<const uint32_t>(indices, 6), layout);
-}
 
 std::vector<std::byte> makeNormalMap(uint32_t size) {
     const auto height = [size](int x, int y) {
@@ -170,7 +130,7 @@ int main(int argc, char** argv) {
     }
     auto normal_map = std::move(*normal_result);
 
-    auto plane_result = renderer.createMesh(makePlane());
+    auto plane_result = renderer.createMesh(*loom::geometry::makePlane(loom::geometry::PlaneOptions{.width = 2.0f, .depth = 2.0f, .with_normals = true, .with_texcoords = true, .with_tangents = true}));
     if (!plane_result) {
         std::fprintf(stderr, "createMesh failed: %s\n",
                      plane_result.error().message.c_str());
@@ -317,7 +277,8 @@ int main(int argc, char** argv) {
             (void)material.get()->setUniform(2, std::as_bytes(vp_span));
 
             glm::mat4 world = glm::rotate(
-                glm::mat4(1.0f), 0.12f, glm::vec3(0.0f, 1.0f, 0.0f));
+                glm::mat4(1.0f), kPi * 0.5f, glm::vec3(1.0f, 0.0f, 0.0f));
+            world = glm::rotate(world, 0.12f, glm::vec3(0.0f, 1.0f, 0.0f));
             world = glm::rotate(world, -0.08f, glm::vec3(1.0f, 0.0f, 0.0f));
             const std::span<const glm::mat4> world_span(&world, 1);
             (void)material.get()->setUniform(1, std::as_bytes(world_span));

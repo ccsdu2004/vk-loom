@@ -133,17 +133,26 @@ Press `F12` in a sample using `samples/common/FrameLoop.h` to save a PNG under
 
 ### Showcase / walkthrough
 
-The current best cinematic entry point is `scene_demo`: it renders a
-hierarchical solar system with animated orbits, an automatic camera path, HUD
-text, visibility toggles, and layer filtering.
+![Loom showcase](data/showcase/showcase.png)
+
+Run the showcase:
+
+```powershell
+output\Debug\showcase.exe
+```
+
+It renders a spotlight-lit dragon with PCF shadows, ACES tone mapping, bloom,
+animated lights, and falling snow particles. The screenshot above is captured
+at 1280x720; the UI plaque shows 60 FPS on a typical discrete GPU alongside the
+active techniques.
+
+`scene_demo` remains the hierarchical-solar-system walkthrough with animated
+orbits, an automatic camera path, HUD text, visibility toggles, and layer
+filtering.
 
 For image quality and post-processing, use `postfx_gallery` (`bloom`, `ssao`,
 `dof`, `fog`, `godrays`, `fxaa`, `msaa`) together with `pbr_demo`,
 `reflection_demo`, and `skybox`.
-
-A dedicated `showcase` v2 is tracked in `TODO.md`: load real models, add
-directional/key lights, PBR/IBL, shadow pass, bloom, and a scripted camera
-dolly. The current `showcase` target is only an interim scene-demo variant.
 
 ## Consuming Loom
 

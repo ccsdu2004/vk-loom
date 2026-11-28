@@ -57,6 +57,7 @@ struct PlaneOptions {
     uint32_t segments_z = 1;
     bool     with_normals = true;
     bool     with_texcoords = true;
+    bool     with_tangents = false;
 };
 
 struct CircleOptions {

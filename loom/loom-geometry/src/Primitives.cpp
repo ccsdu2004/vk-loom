@@ -223,6 +223,29 @@ Expected<MeshData, GeometryError> makePlane(const PlaneOptions& options) {
         }
     }
 
+    if (options.with_tangents) {
+        if (!options.with_normals || !options.with_texcoords) {
+            return invalid(GeometryErrorCode::MeshValidationFailed,
+                           "PlaneOptions::with_tangents requires normals and "
+                           "texcoords");
+        }
+        std::vector<glm::vec4> tangents(
+            positions.size(), glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
+        auto built = mesh_data::tryFromPositionsNormalsTexcoordsTangents(
+            std::span<const glm::vec3>(positions),
+            std::span<const glm::vec3>(normals),
+            std::span<const glm::vec2>(texcoords),
+            std::span<const glm::vec4>(tangents));
+        if (!built) {
+            return meshError("makePlane", built.error());
+        }
+        built->indices = std::move(indices);
+        if (auto valid = built->validate(); !valid) {
+            return meshError("makePlane", valid.error());
+        }
+        return std::move(*built);
+    }
+
     return buildMesh("makePlane", positions, normals, texcoords,
                      std::move(indices), options.with_normals,
                      options.with_texcoords);

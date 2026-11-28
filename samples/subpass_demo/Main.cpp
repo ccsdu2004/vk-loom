@@ -1,5 +1,6 @@
 #include <loom/Loom.h>
 #include <loom/LoomImport.h>
+#include <loom_ext/geometry/Primitives.h>
 
 #include <CLI/CLI.hpp>
 
@@ -26,66 +27,6 @@ enum class Mode {
 
 const char* modeName(Mode mode) {
     return mode == Mode::Input ? "input" : "subpasses";
-}
-
-loom::MeshData makeCube(bool textured) {
-    const glm::vec3 positions[24] = {
-        {-0.5f, -0.5f, 0.5f},  {0.5f, -0.5f, 0.5f},
-        {0.5f, 0.5f, 0.5f},    {-0.5f, 0.5f, 0.5f},
-        {0.5f, -0.5f, -0.5f},  {-0.5f, -0.5f, -0.5f},
-        {-0.5f, 0.5f, -0.5f},  {0.5f, 0.5f, -0.5f},
-        {0.5f, -0.5f, 0.5f},   {0.5f, -0.5f, -0.5f},
-        {0.5f, 0.5f, -0.5f},   {0.5f, 0.5f, 0.5f},
-        {-0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f, 0.5f},
-        {-0.5f, 0.5f, 0.5f},   {-0.5f, 0.5f, -0.5f},
-        {-0.5f, 0.5f, 0.5f},   {0.5f, 0.5f, 0.5f},
-        {0.5f, 0.5f, -0.5f},   {-0.5f, 0.5f, -0.5f},
-        {-0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, -0.5f},
-        {0.5f, -0.5f, 0.5f},   {-0.5f, -0.5f, 0.5f},
-    };
-    const glm::vec3 normals[24] = {
-        {0.0f, 0.0f, 1.0f},  {0.0f, 0.0f, 1.0f},
-        {0.0f, 0.0f, 1.0f},  {0.0f, 0.0f, 1.0f},
-        {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f},
-        {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f},
-        {1.0f, 0.0f, 0.0f},  {1.0f, 0.0f, 0.0f},
-        {1.0f, 0.0f, 0.0f},  {1.0f, 0.0f, 0.0f},
-        {-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f},
-        {-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f},
-        {0.0f, 1.0f, 0.0f},  {0.0f, 1.0f, 0.0f},
-        {0.0f, 1.0f, 0.0f},  {0.0f, 1.0f, 0.0f},
-        {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f},
-        {0.0f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.0f},
-    };
-    const glm::vec2 texcoords[24] = {
-        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
-        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
-        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
-        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
-        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
-        {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
-    };
-
-    std::vector<uint32_t> indices;
-    indices.reserve(36);
-    for (uint32_t face = 0; face < 6; ++face) {
-        const uint32_t base = face * 4;
-        const uint32_t face_indices[6] = {
-            base, base + 1, base + 2, base, base + 2, base + 3};
-        indices.insert(indices.end(), face_indices, face_indices + 6);
-    }
-
-    loom::MeshData result =
-        textured
-            ? loom::mesh_data::fromPositionsNormalsTexcoords(
-                  std::span<const glm::vec3>(positions, 24),
-                  std::span<const glm::vec3>(normals, 24),
-                  std::span<const glm::vec2>(texcoords, 24))
-            : loom::mesh_data::fromPositionsNormals(
-                  std::span<const glm::vec3>(positions, 24),
-                  std::span<const glm::vec3>(normals, 24));
-    result.indices = std::move(indices);
-    return result;
 }
 
 }  // namespace
@@ -168,7 +109,7 @@ int main(int argc, char** argv) {
                   glm::vec3(0.0f, 1.0f, 0.0f));
     renderer.setCamera(&camera);
 
-    auto textured_scene_mesh_result = renderer.createMesh(makeCube(true));
+    auto textured_scene_mesh_result = renderer.createMesh(*loom::geometry::makeCube(loom::geometry::CubeOptions{.with_texcoords = true}));
     if (!textured_scene_mesh_result) {
         std::fprintf(stderr, "createMesh (input scene) failed: %s\n",
                      textured_scene_mesh_result.error().message.c_str());
@@ -176,7 +117,7 @@ int main(int argc, char** argv) {
     }
     auto textured_scene_mesh = std::move(*textured_scene_mesh_result);
 
-    auto solid_scene_mesh_result = renderer.createMesh(makeCube(false));
+    auto solid_scene_mesh_result = renderer.createMesh(*loom::geometry::makeCube(loom::geometry::CubeOptions{.with_texcoords = false}));
     if (!solid_scene_mesh_result) {
         std::fprintf(stderr, "createMesh (subpass scene) failed: %s\n",
                      solid_scene_mesh_result.error().message.c_str());
