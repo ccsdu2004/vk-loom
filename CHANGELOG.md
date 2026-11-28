@@ -14,7 +14,7 @@ stability are not yet promised outside the scope documented in
 - `doc/17-LOOM-ABI-POLICY.md`: published ABI scope, support matrix, rules,
   verification gates, and deprecation process.
 - `samples/showcase`: spotlight-lit scene with PCF shadows, bloom, ACES tone
-  mapping, dynamic lights, snow particles, and a UI FPS/technology plaque.
+  mapping, dynamic lights, snow particles, impact sparks, and a UI FPS/technology plaque.
 - Tabbed `ui_widgets` gallery (960x540): buttons, text, toggles, sliders,
   collections, panels, segments, toasts, pictures, rich text, layout, and
   layout-stress pages.

@@ -510,6 +510,33 @@ int main(int argc, char** argv) {
     }
     auto particles = std::move(*particle_result);
 
+    loom::effex::particles::ParticleBuilder impact_builder;
+    impact_builder.setRateOverTime(0.0f)
+        .setDuration(0.0f)
+        .addDiscPositionInitializer(glm::vec3(0.0f, 0.08f, 0.0f),
+                                    glm::vec3(0.0f, 1.0f, 0.0f), 0.9f)
+        .addConeSpeedInitializer(glm::vec3(0.0f, 1.0f, 0.0f), 2.6f, 0.0f,
+                                 62.0f)
+        .addRandomRangeLifetimeInitializer(1.0f, 2.0f)
+        .addGradientColorInitializer(glm::vec4(1.0f, 0.9f, 0.45f, 1.0f),
+                                     glm::vec4(1.0f, 0.18f, 0.03f, 0.0f))
+        .addGravityAffector(glm::vec3(0.0f, -2.8f, 0.0f))
+        .addDragAffector(0.9f)
+        .addAlphaAffector(1.6f);
+    auto impact_options = particle_options;
+    impact_options.max_particles = 512;
+    impact_options.blend_mode = loom::BlendMode::Additive;
+    auto impact_system = impact_builder.build();
+    impact_system.addInitializer(std::make_shared<ScaleInitializer>());
+    auto impact_result = loom::effex::particles::ParticleEffect::create(
+        renderer, std::move(impact_system), impact_options);
+    if (!impact_result) {
+        std::fprintf(stderr, "Impact ParticleEffect::create failed: %s\n",
+                     impact_result.error().message.c_str());
+        return 1;
+    }
+    auto impact_particles = std::move(*impact_result);
+
 
     loom::TextureHandle shadow_map;
     loom::TextureHandle scene_color;
@@ -626,12 +653,13 @@ int main(int argc, char** argv) {
             composite.setTexture(7, bloom_blur_v);
             composite.draw(cb);
             ui_overlay.begin(window.width(), window.height());
-            ui_overlay.fillRect({{12.0f, 12.0f}, {270.0f, 112.0f}},
+            ui_overlay.fillRect({{12.0f, 12.0f}, {270.0f, 136.0f}},
                                loom::ui::Color{8, 12, 20, 200}, 10.0f);
             loom::ui::TextDrawCommand command;
             command.text = fps_label +
-                "\nSpotlight PBR\nPCF Shadows + Bloom\nDynamic Lights";
-            command.rect = {{24.0f, 22.0f}, {250.0f, 92.0f}};
+                "\nSpotlight PBR\nPCF Shadows + Bloom\nDynamic Lights"
+                "\nSnow + Impact Sparks";
+            command.rect = {{24.0f, 22.0f}, {250.0f, 116.0f}};
             command.style.size = 18;
             command.style.color = loom::ui::Color{190, 220, 255, 255};
             ui_text.draw(ui_overlay, command);
@@ -659,6 +687,13 @@ int main(int argc, char** argv) {
             particle_last = now;
             update_scene(now);
             particles.update(particle_delta);
+            impact_particles.update(particle_delta);
+            static float impact_timer = 0.0f;
+            impact_timer += particle_delta;
+            if (impact_timer >= 0.75f) {
+                impact_timer = 0.0f;
+                impact_particles.system().emitOnce(18);
+            }
             loom::effex::particles::ParticleRenderParams particle_params;
             particle_params.view_projection = view_projection;
             const glm::mat4 view = camera.view();
@@ -666,6 +701,7 @@ int main(int argc, char** argv) {
             particle_params.camera_up = glm::vec3(view[1][0], view[1][1], view[1][2]);
             particle_params.camera_position = glm::vec3(5.2f, 3.4f, 7.2f);
             (void)particles.render(renderer, particle_params);
+            (void)impact_particles.render(renderer, particle_params);
             if (accumulated >= 0.25f) {
                 const int fps = static_cast<int>(frames_seen / accumulated + 0.5f);
                 char label[32];

@@ -144,7 +144,7 @@ output\Debug\showcase.exe
 ```
 
 It renders a spotlight-lit dragon with PCF shadows, ACES tone mapping, bloom,
-animated lights, and falling snow particles. The screenshot above is captured
+animated lights, falling snow, and periodic impact sparks. The screenshot above is captured
 at 1280x720; the UI plaque shows 60 FPS on a typical discrete GPU alongside the
 active techniques.
 
