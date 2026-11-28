@@ -40,7 +40,21 @@ internal validation, but should be treated as experimental and unpublished:
 See [`doc/10-LOOM-LIBRARY-STRUCTURE.md`](doc/10-LOOM-LIBRARY-STRUCTURE.md) for
 the module boundaries and [`TODO.md`](TODO.md) for remaining work.
 
-## What Loom is / is not\n\nLoom is a good fit for custom Vulkan renderers, technical tools, headless\nrendering, renderer experiments, and small-to-medium C++ scenes that need\nexplicit control over passes, resources, and ownership.\n\nIt is not a replacement for a mature scene-graph ecosystem, a production game\nengine, an editor, or a content-complete demo suite. `loom-ui` and `loom-world`\nare not published yet; `loom-field` is design-only.\n\nSee [doc/16-LOOM-POSITIONING.md](doc/16-LOOM-POSITIONING.md) for the full\npositioning, use-case boundaries, and a comparison with VulkanSceneGraph (VSG).\n\n## Requirements
+## What Loom is / is not
+
+## Loom is a good fit for custom Vulkan renderers, technical tools, headless
+
+## rendering, renderer experiments, and small-to-medium C++ scenes that need
+
+## explicit control over passes, resources, and ownership.\n\nIt is not a replacement for a mature scene-graph ecosystem, a production game
+
+## engine, an editor, or a content-complete demo suite. `loom-ui` and `loom-world`
+
+## are not published yet; `loom-field` is design-only.\n\nSee [doc/16-LOOM-POSITIONING.md](doc/16-LOOM-POSITIONING.md) for the full
+
+positioning, use-case boundaries, and a comparison with VulkanSceneGraph (VSG).
+
+## ## Requirements
 
 - Windows 10/11 (current primary platform)
 - Visual Studio 2022 with the Desktop C++ workload

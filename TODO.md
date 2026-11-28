@@ -3,6 +3,19 @@
 > 当前阶段：核心库与已发布辅助库接口已收敛；Debug/Release、golden、install_check 均已建立基线。后续只保留未完成项。
 > 验证门槛：Debug/Release 构建、`ctest -L core`、`ctest -L samples`、`install_check`、`doc_check --frozen`。
 
+## Sample geometry policy
+
+> Samples must not hand-roll cube/sphere/plane vertex or index generation. All
+> primitive geometry must come from `loom-geometry`.
+
+- [ ] `subpass_demo`：删除本地 `makeCube(bool)`，改用 `geometry::makeCube(CubeOptions)`。
+- [ ] `point_lights`：删除本地 `makeSphere()`，改用 `geometry::makeSphere(SphereOptions)`。
+- [ ] `pbr_demo`：删除本地 `makeSphere()`，改用 `geometry::makeSphere(SphereOptions)`。
+- [ ] `normal_mapping`：删除本地 `makePlane()`；先给 `loom-geometry` 的 plane/quad 增加 tangent 支持，再迁移。
+- [ ] 全量审计 `samples/`：禁止本地 `MeshData make*`、手写 `vertices.push_back` / `indices.push_back` 生成基础图元。
+- [ ] 增加 CI/脚本检查：发现 samples 内本地 primitive 生成器即失败。
+- [ ] 迁移后跑 Debug/Release samples、golden、`doc_check`。
+
 ## ABI stability
 
 > 目标：在 1.0 前建立可验证的稳定 ABI 策略；当前仍不承诺稳定 ABI。

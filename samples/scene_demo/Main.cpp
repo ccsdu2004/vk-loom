@@ -27,6 +27,10 @@
 #define LOOM_TEXT_SHADER_DIR "shaders"
 #endif
 
+#ifndef LOOM_SHOWCASE_DEFAULT
+#define LOOM_SHOWCASE_DEFAULT 0
+#endif
+
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -49,9 +53,12 @@ loom::scene::Transform localTransform(glm::dvec3 translation,
 
 int main(int argc, char** argv) {
     int frames = 0;
+    bool showcase = LOOM_SHOWCASE_DEFAULT != 0;
     CLI::App app{"Loom complex Scene hierarchy demo"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
+    app.add_flag("--showcase", showcase,
+                 "Cinematic camera walkthrough for the showcase sample");
     CLI11_PARSE(app, argc, argv);
 
     auto window_result = loom::Window::create(loom::WindowDesc{
@@ -355,9 +362,17 @@ int main(int argc, char** argv) {
 
             scene.updateWorldTransforms();
 
-            camera_manipulator.setYawPitch(
-                0.18 * std::sin(static_cast<double>(time) * 0.12),
-                0.42 + 0.08 * std::sin(static_cast<double>(time) * 0.19));
+            if (showcase) {
+                camera_manipulator.setDistance(
+                    14.0 + 4.0 * std::sin(static_cast<double>(time) * 0.17));
+                camera_manipulator.setYawPitch(
+                    static_cast<double>(time) * 0.16,
+                    0.34 + 0.18 * std::sin(static_cast<double>(time) * 0.23));
+            } else {
+                camera_manipulator.setYawPitch(
+                    0.18 * std::sin(static_cast<double>(time) * 0.12),
+                    0.42 + 0.08 * std::sin(static_cast<double>(time) * 0.19));
+            }
             camera_manipulator.apply(camera);
 
             loom::scene::RenderItemFilter filter;

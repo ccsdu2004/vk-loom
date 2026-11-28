@@ -603,6 +603,23 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
+    add_executable(showcase scene_demo/Main.cpp)
+    target_link_libraries(
+        showcase PRIVATE
+        loom::loom loom::geometry loom::scene loom::manipulator loom::input loom::text
+    )
+    target_compile_definitions(showcase PRIVATE LOOM_SHOWCASE_DEFAULT=1)
+    loom_compile_shaders(
+        showcase LOOM_SCENE_DEMO_SHADER_DIR
+        scene_demo/shaders/scene.vert
+        scene_demo/shaders/scene.frag
+    )
+    loom_compile_shaders(
+        showcase LOOM_TEXT_SHADER_DIR
+        common/shaders/text.vert
+        common/shaders/text.frag
+    )
+
     add_executable(geometry_gallery geometry_gallery/Main.cpp)
     target_link_libraries(
         geometry_gallery PRIVATE loom::loom loom::importer loom::text
@@ -693,6 +710,7 @@ if(LOOM_VULKAN_FOUND)
         morph_target
         multiview
         scene_demo
+        showcase
         geometry_gallery
         headless_offscreen
         async_transfer
