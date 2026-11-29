@@ -28,12 +28,23 @@ jobs:
         uses: jakoch/install-vulkan-sdk-action@v1
         with:
           vulkan_version: latest
+          install_runtime: true
           cache: true
+
+      - name: Install Vulkan runtime
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: latest
+          install_runtime_only: true
+          cache: false
 
       - name: Add runtime dependencies to PATH
         shell: pwsh
         run: |
           $paths = @()
+          if (Test-Path "$env:VULKAN_SDK\runtime\x64") {
+            $paths += "$env:VULKAN_SDK\runtime\x64"
+          }
           if (Test-Path "$env:VULKAN_SDK\Bin") {
             $paths += "$env:VULKAN_SDK\Bin"
           }
@@ -63,9 +74,13 @@ jobs:
           $release = Join-Path $PWD "output\Release"
           New-Item -ItemType Directory -Force $debug, $release | Out-Null
 
-          $loader = Join-Path $env:VULKAN_SDK "Bin\vulkan-1.dll"
-          if (-not (Test-Path $loader)) {
-            $loader = Get-ChildItem $env:VULKAN_SDK -Recurse -Filter vulkan-1.dll -ErrorAction SilentlyContinue |
+          $loader = @(
+            (Join-Path $env:VULKAN_SDK "runtime\x64\vulkan-1.dll"),
+            (Join-Path $env:VULKAN_SDK "Bin\vulkan-1.dll"),
+            "$env:SystemRoot\System32\vulkan-1.dll"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $loader) {
+            $loader = Get-ChildItem "C:\VulkanSDK" -Recurse -Filter vulkan-1.dll -ErrorAction SilentlyContinue |
               Select-Object -First 1 -ExpandProperty FullName
           }
           if ($loader) {
