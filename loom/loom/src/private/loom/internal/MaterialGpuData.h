@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 namespace loom::detail {
@@ -51,6 +52,7 @@ struct MaterialDescriptorPool {
 // the same material is bound with different textures/samplers/buffers.
 struct MaterialDescriptorSet {
     std::vector<uint64_t> key;
+    uint64_t              hash = 0;
     void*                 set = nullptr;
 };
 
@@ -75,6 +77,9 @@ struct MaterialGpuData {
     std::vector<MaterialDescriptorPool> descriptor_pools;
     std::vector<MaterialDescriptorPoolSize> descriptor_pool_sizes;
     std::vector<MaterialDescriptorSet> descriptor_sets;
+    // Hash -> indices into descriptor_sets. Avoids scanning every variant on
+    // each bind while keeping the key for exact collision checks.
+    std::unordered_map<uint64_t, std::vector<size_t>> descriptor_set_index;
     void* descriptor_set = nullptr;
     bool  has_descriptor_bindings = false;
     bool  first_descriptor_set_used = false;

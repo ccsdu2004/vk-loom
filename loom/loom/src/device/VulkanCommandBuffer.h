@@ -14,6 +14,16 @@ namespace loom::detail {
 class VulkanPipelineCache;
 struct MaterialGpuData;
 
+// Resolved descriptor data for one bind. Stored separately from the snapshot so
+// the pointers written into VkDescriptorImageInfo/BufferInfo stay stable.
+struct ResolvedBinding {
+    uint32_t                  binding = 0;
+    VkDescriptorType          type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    std::vector<VkDescriptorImageInfo> images;
+    VkDescriptorBufferInfo    buffer{};
+    VkBufferView              texel = VK_NULL_HANDLE;
+};
+
 class VulkanCommandBuffer final : public CommandBuffer,
                                   public ComputeCommands,
                                   public IndirectDrawCommands,
@@ -25,6 +35,13 @@ public:
         VulkanPipelineCache* pipeline_cache = nullptr,
         PFN_vkCmdPushDescriptorSetKHR push_descriptor_set = nullptr,
         uint32_t frame_slot = 0) noexcept;
+
+    // Rebinds a pooled wrapper to a new native command buffer without
+    // releasing the descriptor/push-constant scratch storage.
+    void reset(VkCommandBuffer command_buffer, VkDevice device,
+               VulkanPipelineCache* pipeline_cache,
+               PFN_vkCmdPushDescriptorSetKHR push_descriptor_set,
+               uint32_t frame_slot) noexcept;
 
     void bindVertexBuffer(uint32_t binding, BufferHandle buffer,
                           uint64_t offset = 0) override;
@@ -95,11 +112,18 @@ public:
     }
 
 private:
+    struct DescriptorWrite {
+        VkDescriptorType type;
+        uint32_t         binding;
+        uint32_t         count;
+        uint32_t         first;
+    };
+
     void uploadUniforms(
         const MaterialGpuData& gpu,
         std::span<const Material::BindingSnapshot> bindings, uint32_t slice);
-    std::vector<uint32_t> dynamicUniformOffsets(const MaterialGpuData& gpu,
-                                                uint32_t slice) const;
+    void dynamicUniformOffsets(const MaterialGpuData& gpu, uint32_t slice,
+                               std::vector<uint32_t>& out) const;
     bool pushDescriptors(
         const MaterialGpuData& gpu,
         std::span<const Material::BindingSnapshot> bindings, uint32_t slice,
@@ -122,6 +146,14 @@ private:
     uint32_t             active_subpass_ = 0;
     std::vector<Material::BindingSnapshot> bindings_scratch_;
     std::vector<std::byte>                 push_constants_scratch_;
+    std::vector<uint32_t>                  dynamic_offsets_scratch_;
+    std::vector<VkDescriptorBufferInfo>    buffer_infos_scratch_;
+    std::vector<VkDescriptorImageInfo>     image_infos_scratch_;
+    std::vector<VkBufferView>              texel_views_scratch_;
+    std::vector<DescriptorWrite>           pending_writes_scratch_;
+    std::vector<VkWriteDescriptorSet>      writes_scratch_;
+    std::vector<ResolvedBinding>           resolved_scratch_;
+    std::vector<uint64_t>                  resolved_key_scratch_;
 };
 
 }  // namespace loom::detail

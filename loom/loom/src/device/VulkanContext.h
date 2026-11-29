@@ -329,6 +329,10 @@ private:
     std::vector<VkSemaphore>     image_available_;
     std::vector<VkSemaphore>     render_finished_;
     std::vector<VkFence>         in_flight_;
+    // Reused per-submit arrays so endFrame() does not allocate every frame.
+    std::vector<VkSemaphore>          submit_wait_semaphores_;
+    std::vector<VkPipelineStageFlags> submit_wait_stages_;
+    std::vector<uint64_t>             submit_wait_values_;
 
     VkCommandPool upload_pool_ = VK_NULL_HANDLE;
     VkFence       upload_fence_ = VK_NULL_HANDLE;

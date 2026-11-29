@@ -30,6 +30,7 @@ namespace detail {
 class GraphValidator {
 public:
     static bool validate(RenderGraph::Impl& graph);
+    static bool rebuildStructure(RenderGraph::Impl& graph);
 };
 
 class PassExecutor {
@@ -105,6 +106,18 @@ struct RenderGraph::Impl {
             std::function<void(CommandBuffer&, const FrameParams&)> callback;
         };
 
+        // Render state derived from the pass declarations. Built once when the
+        // graph structure changes so execute() does not rebuild attachment
+        // lists or subpass descriptors every frame.
+        struct RenderInfo {
+            std::vector<const void*> color_attachments;
+            std::vector<const void*> input_attachments;
+            const void*              depth_attachment = nullptr;
+            bool                     needs_multi_pass = false;
+            detail::SubpassBeginInfo         single_pass_info;
+            std::vector<detail::SubpassBeginInfo> subpass_infos;
+        };
+
         std::optional<Camera> camera;
         std::vector<MaterialHandle> submit_batches;
         std::function<void(CommandBuffer&, const FrameParams&)> callback;
@@ -115,6 +128,8 @@ struct RenderGraph::Impl {
         bool write_swapchain = false;
         bool compute_queue = false;
         bool has_undeclared_resource = false;
+
+        RenderInfo render_info;
     };
 
     SubmitPolicy*                   submit_policy = nullptr;
@@ -128,6 +143,15 @@ struct RenderGraph::Impl {
 
     std::vector<uint32_t> execution_order;
     std::vector<Barrier>  barriers;
+    // Barrier storage is contiguous per pass because planBarriers() emits them
+    // in execution order. Ranges avoid a per-pass scan of the barrier list.
+    std::vector<std::pair<uint32_t, uint32_t>> barrier_ranges;
+    // Reusable scratch for planBarriers(); avoids per-pass heap allocation.
+    std::vector<detail::GraphResourceUsage> barrier_last_usage;
+    std::vector<uint8_t>                    barrier_last_write;
+    std::vector<detail::GraphResourceUsage> barrier_usage;
+    std::vector<uint8_t>                    barrier_reads;
+    std::vector<uint8_t>                    barrier_writes;
     BufferHandle          indirect_commands;
     uint32_t              indirect_stride = 0;
     bool                  indirect_enabled = false;
@@ -137,6 +161,9 @@ struct RenderGraph::Impl {
     bool                  supports_multi_draw_indirect = true;
     bool                  supports_draw_indirect_first_instance = true;
     bool                  compiled = false;
+    // True when passes or resources changed and the dependency graph,
+    // execution order and per-pass render info must be rebuilt.
+    bool                  structure_dirty = true;
     bool                  require_swapchain = true;
     std::string           last_error;
 
@@ -158,6 +185,7 @@ struct RenderGraph::Impl {
         const uint32_t id = static_cast<uint32_t>(resources.size());
         resources.push_back(std::move(record));
         resource_ids[raw] = id;
+        structure_dirty = true;
         return id;
     }
 
@@ -176,6 +204,7 @@ struct RenderGraph::Impl {
         const uint32_t id = static_cast<uint32_t>(resources.size());
         resources.push_back(std::move(record));
         resource_ids[raw] = id;
+        structure_dirty = true;
         return id;
     }
 
@@ -193,6 +222,7 @@ struct RenderGraph::Impl {
         const uint32_t id = static_cast<uint32_t>(resources.size());
         resources.push_back(std::move(record));
         resource_ids[raw] = id;
+        structure_dirty = true;
         return id;
     }
 
@@ -216,6 +246,7 @@ struct RenderGraph::Impl {
         const uint32_t id = static_cast<uint32_t>(resources.size());
         resources.push_back(std::move(record));
         resource_ids[raw] = id;
+        structure_dirty = true;
         return id;
     }
 
@@ -239,6 +270,7 @@ struct RenderGraph::Impl {
         const uint32_t id = static_cast<uint32_t>(resources.size());
         resources.push_back(std::move(record));
         resource_ids[raw] = id;
+        structure_dirty = true;
         return id;
     }
 
@@ -383,80 +415,186 @@ struct RenderGraph::Impl {
         }
     }
 
+    void prepareRenderInfo() {
+        for (Pass& pass : passes) {
+            Pass::RenderInfo& info = pass.render_info;
+            info.color_attachments.clear();
+            info.input_attachments.clear();
+            info.depth_attachment = nullptr;
+            info.needs_multi_pass = false;
+            info.single_pass_info = {};
+            info.subpass_infos.clear();
+
+            const auto add_colors = [&](const std::vector<uint32_t>& list) {
+                for (uint32_t resource : list) {
+                    const ResourceRecord& record = resources[resource];
+                    if (record.kind != ResourceKind::Texture ||
+                        record.is_depth) {
+                        continue;
+                    }
+                    if (std::find(info.color_attachments.begin(),
+                                  info.color_attachments.end(),
+                                  record.pointer) ==
+                        info.color_attachments.end()) {
+                        info.color_attachments.push_back(record.pointer);
+                    }
+                }
+            };
+            add_colors(pass.writes);
+            add_colors(pass.read_writes);
+
+            for (uint32_t resource : pass.writes) {
+                const ResourceRecord& record = resources[resource];
+                if (record.kind == ResourceKind::Texture && record.is_depth) {
+                    info.depth_attachment = record.pointer;
+                    break;
+                }
+            }
+            if (info.depth_attachment == nullptr) {
+                for (uint32_t resource : pass.read_writes) {
+                    const ResourceRecord& record = resources[resource];
+                    if (record.kind == ResourceKind::Texture &&
+                        record.is_depth) {
+                        info.depth_attachment = record.pointer;
+                        break;
+                    }
+                }
+            }
+
+            info.input_attachments.reserve(pass.input_attachments.size());
+            for (uint32_t resource : pass.input_attachments) {
+                info.input_attachments.push_back(resources[resource].pointer);
+            }
+
+            info.needs_multi_pass =
+                info.color_attachments.size() > 1 ||
+                (pass.write_swapchain && !info.color_attachments.empty());
+
+            info.single_pass_info.swapchain = pass.write_swapchain;
+            info.single_pass_info.colors = info.color_attachments;
+            info.single_pass_info.inputs = info.input_attachments;
+            info.single_pass_info.color_load_op = pass.color_load_op;
+            info.single_pass_info.depth_load_op = pass.depth_load_op;
+
+            if (!pass.subpasses.empty()) {
+                info.subpass_infos.reserve(pass.subpasses.size());
+                for (const Pass::Subpass& subpass : pass.subpasses) {
+                    detail::SubpassBeginInfo sub_info;
+                    sub_info.swapchain = subpass.write_swapchain;
+                    sub_info.color_load_op = subpass.color_load_op;
+                    sub_info.depth_load_op = subpass.depth_load_op;
+                    sub_info.colors.reserve(subpass.colors.size());
+                    for (uint32_t resource : subpass.colors) {
+                        sub_info.colors.push_back(resources[resource].pointer);
+                    }
+                    sub_info.inputs.reserve(subpass.inputs.size());
+                    for (uint32_t resource : subpass.inputs) {
+                        sub_info.inputs.push_back(resources[resource].pointer);
+                    }
+                    info.subpass_infos.push_back(std::move(sub_info));
+                }
+                if (pass.write_swapchain && !info.subpass_infos.empty()) {
+                    const bool has_swapchain =
+                        std::any_of(info.subpass_infos.begin(),
+                                    info.subpass_infos.end(),
+                                    [](const detail::SubpassBeginInfo& sub_info) {
+                                        return sub_info.swapchain;
+                                    });
+                    if (!has_swapchain) {
+                        info.subpass_infos.front().swapchain = true;
+                    }
+                }
+            }
+        }
+    }
+
     void planBarriers() {
         barriers.clear();
-        if (resources.empty()) {
+        barrier_ranges.assign(passes.size(), {0u, 0u});
+        const size_t resource_count = resources.size();
+        if (resource_count == 0) {
             return;
         }
 
-        std::vector<detail::GraphResourceUsage> last_usage(
-            resources.size(), detail::GraphResourceUsage::Undefined);
-        std::vector<bool> last_write(resources.size(), false);
+        barrier_last_usage.assign(
+            resource_count, detail::GraphResourceUsage::Undefined);
+        barrier_last_write.assign(resource_count, 0);
+        barrier_usage.resize(resource_count);
+        barrier_reads.resize(resource_count);
+        barrier_writes.resize(resource_count);
+
         if (backend != nullptr) {
-            for (uint32_t index = 0; index < resources.size(); ++index) {
+            for (uint32_t index = 0; index < resource_count; ++index) {
                 const ResourceRecord& resource = resources[index];
-                last_usage[index] = backend->lastUsage(
+                barrier_last_usage[index] = backend->lastUsage(
                     resource.pointer,
                     resource.kind == ResourceKind::Buffer);
-                last_write[index] = isWriteUsage(last_usage[index]);
+                barrier_last_write[index] =
+                    isWriteUsage(barrier_last_usage[index]) ? 1 : 0;
             }
         }
 
         for (uint32_t pass_index : execution_order) {
             const Pass& pass = passes[pass_index];
-            std::vector<detail::GraphResourceUsage> usage(
-                resources.size(), detail::GraphResourceUsage::Undefined);
-            std::vector<bool> reads(resources.size(), false);
-            std::vector<bool> writes(resources.size(), false);
+            const uint32_t barrier_begin =
+                static_cast<uint32_t>(barriers.size());
+
+            std::fill(barrier_usage.begin(), barrier_usage.end(),
+                      detail::GraphResourceUsage::Undefined);
+            std::fill(barrier_reads.begin(), barrier_reads.end(), 0);
+            std::fill(barrier_writes.begin(), barrier_writes.end(), 0);
 
             for (uint32_t resource : pass.writes) {
-                usage[resource] = writeUsage(resources[resource]);
-                writes[resource] = true;
+                barrier_usage[resource] = writeUsage(resources[resource]);
+                barrier_writes[resource] = 1;
             }
             for (uint32_t resource : pass.read_writes) {
-                if (usage[resource] ==
+                if (barrier_usage[resource] ==
                         detail::GraphResourceUsage::Undefined ||
-                    usage[resource] ==
+                    barrier_usage[resource] ==
                         detail::GraphResourceUsage::ShaderWrite) {
-                    usage[resource] = readWriteUsage(resources[resource]);
+                    barrier_usage[resource] =
+                        readWriteUsage(resources[resource]);
                 }
-                reads[resource] = true;
-                writes[resource] = true;
+                barrier_reads[resource] = 1;
+                barrier_writes[resource] = 1;
             }
             for (uint32_t resource : pass.storage_writes) {
-                if (usage[resource] ==
+                if (barrier_usage[resource] ==
                     detail::GraphResourceUsage::Undefined) {
-                    usage[resource] = detail::GraphResourceUsage::ShaderWrite;
+                    barrier_usage[resource] =
+                        detail::GraphResourceUsage::ShaderWrite;
                 }
-                writes[resource] = true;
+                barrier_writes[resource] = 1;
             }
             for (uint32_t resource : pass.reads) {
-                reads[resource] = true;
-                if (usage[resource] ==
+                barrier_reads[resource] = 1;
+                if (barrier_usage[resource] ==
                     detail::GraphResourceUsage::Undefined) {
-                    usage[resource] = readUsage(resources[resource]);
-                } else if (usage[resource] ==
+                    barrier_usage[resource] = readUsage(resources[resource]);
+                } else if (barrier_usage[resource] ==
                            detail::GraphResourceUsage::ShaderWrite) {
-                    usage[resource] =
+                    barrier_usage[resource] =
                         detail::GraphResourceUsage::ShaderReadWrite;
                 }
             }
             for (uint32_t resource : pass.input_attachments) {
-                reads[resource] = true;
-                if (usage[resource] ==
+                barrier_reads[resource] = 1;
+                if (barrier_usage[resource] ==
                     detail::GraphResourceUsage::Undefined) {
-                    usage[resource] =
+                    barrier_usage[resource] =
                         detail::GraphResourceUsage::InputAttachment;
-                } else if (usage[resource] ==
+                } else if (barrier_usage[resource] ==
                            detail::GraphResourceUsage::ShaderWrite) {
-                    usage[resource] =
+                    barrier_usage[resource] =
                         detail::GraphResourceUsage::ShaderReadWrite;
                 }
             }
 
-            for (uint32_t resource = 0; resource < resources.size();
+            for (uint32_t resource = 0; resource < resource_count;
                  ++resource) {
-                const detail::GraphResourceUsage current = usage[resource];
+                const detail::GraphResourceUsage current =
+                    barrier_usage[resource];
                 if (current == detail::GraphResourceUsage::Undefined) {
                     continue;
                 }
@@ -464,19 +602,29 @@ struct RenderGraph::Impl {
                 // when access hazards exist even with an unchanged usage:
                 // WAW/RAW after a write, WAR after a read.
                 const bool after_write_hazard =
-                    last_write[resource] &&
-                    (reads[resource] || writes[resource]);
+                    barrier_last_write[resource] != 0 &&
+                    (barrier_reads[resource] != 0 ||
+                     barrier_writes[resource] != 0);
                 const bool after_read_hazard =
-                    !last_write[resource] && writes[resource];
-                if (current == last_usage[resource] &&
+                    barrier_last_write[resource] == 0 &&
+                    barrier_writes[resource] != 0;
+                if (current == barrier_last_usage[resource] &&
                     !after_write_hazard && !after_read_hazard) {
                     continue;
                 }
-                barriers.push_back(
-                    Barrier{pass_index, resource, last_usage[resource], current});
-                last_usage[resource] = current;
-                last_write[resource] = writes[resource] || isWriteUsage(current);
+                barriers.push_back(Barrier{pass_index, resource,
+                                           barrier_last_usage[resource],
+                                           current});
+                barrier_last_usage[resource] = current;
+                barrier_last_write[resource] =
+                    (barrier_writes[resource] != 0 ||
+                     isWriteUsage(current))
+                        ? 1
+                        : 0;
             }
+
+            barrier_ranges[pass_index] = {
+                barrier_begin, static_cast<uint32_t>(barriers.size())};
         }
     }
 
@@ -489,11 +637,13 @@ struct RenderGraph::Impl {
         resource_ids.clear();
         execution_order.clear();
         barriers.clear();
+        barrier_ranges.clear();
         indirect_commands = {};
         indirect_stride = 0;
         indirect_enabled = false;
         item_transforms = {};
         compiled = false;
+        structure_dirty = true;
     }
 };
 

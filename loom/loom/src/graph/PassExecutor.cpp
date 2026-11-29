@@ -1,6 +1,5 @@
 #include <loom/internal/GraphInternal.h>
 
-#include <algorithm>
 #include <cstdio>
 
 namespace loom::detail {
@@ -30,73 +29,23 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
         RenderGraph::Impl::Pass& pass = graph.passes[pass_index];
 
         const auto applyBarriers = [&](CommandBuffer& target) {
-            if (graph.backend == nullptr) {
+            if (graph.backend == nullptr ||
+                pass_index >= graph.barrier_ranges.size()) {
                 return;
             }
-            for (const RenderGraph::Impl::Barrier& barrier : graph.barriers) {
-                if (barrier.pass != pass_index) {
-                    continue;
-                }
+            const auto [begin, end] = graph.barrier_ranges[pass_index];
+            for (uint32_t index = begin; index < end; ++index) {
+                const RenderGraph::Impl::Barrier& barrier =
+                    graph.barriers[index];
                 const RenderGraph::Impl::ResourceRecord& resource =
                     graph.resources[barrier.resource];
                 graph.backend->transition(
                     target, resource.pointer,
-                    resource.kind == RenderGraph::Impl::ResourceKind::Buffer,
+                    resource.kind ==
+                        RenderGraph::Impl::ResourceKind::Buffer,
                     barrier.before, barrier.after);
             }
         };
-
-        std::vector<const void*> color_attachments;
-        color_attachments.reserve(pass.writes.size() +
-                                  pass.read_writes.size());
-        const auto addColors = [&](const std::vector<uint32_t>& resources) {
-            for (uint32_t resource : resources) {
-                const RenderGraph::Impl::ResourceRecord& record =
-                    graph.resources[resource];
-                if (record.kind !=
-                        RenderGraph::Impl::ResourceKind::Texture ||
-                    record.is_depth) {
-                    continue;
-                }
-                if (std::find(color_attachments.begin(),
-                              color_attachments.end(),
-                              record.pointer) == color_attachments.end()) {
-                    color_attachments.push_back(record.pointer);
-                }
-            }
-        };
-        addColors(pass.writes);
-        addColors(pass.read_writes);
-        const void* first_color =
-            color_attachments.empty() ? nullptr : color_attachments.front();
-
-        const void* depth_attachment = nullptr;
-        for (uint32_t resource : pass.writes) {
-            const RenderGraph::Impl::ResourceRecord& record =
-                graph.resources[resource];
-            if (record.kind == RenderGraph::Impl::ResourceKind::Texture &&
-                record.is_depth) {
-                depth_attachment = record.pointer;
-                break;
-            }
-        }
-        if (depth_attachment == nullptr) {
-            for (uint32_t resource : pass.read_writes) {
-                const RenderGraph::Impl::ResourceRecord& record =
-                    graph.resources[resource];
-                if (record.kind == RenderGraph::Impl::ResourceKind::Texture &&
-                    record.is_depth) {
-                    depth_attachment = record.pointer;
-                    break;
-                }
-            }
-        }
-
-        std::vector<const void*> input_attachments;
-        input_attachments.reserve(pass.input_attachments.size());
-        for (uint32_t resource : pass.input_attachments) {
-            input_attachments.push_back(graph.resources[resource].pointer);
-        }
 
         FrameParams pass_params = params;
         if (pass.camera.has_value()) {
@@ -161,41 +110,13 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
             }
         };
 
-        if (!pass.subpasses.empty() && graph.backend != nullptr) {
-            std::vector<detail::SubpassBeginInfo> subpass_infos;
-            subpass_infos.reserve(pass.subpasses.size());
-            for (const RenderGraph::Impl::Pass::Subpass& subpass :
-                 pass.subpasses) {
-                detail::SubpassBeginInfo info;
-                info.swapchain = subpass.write_swapchain;
-                info.color_load_op = subpass.color_load_op;
-                info.depth_load_op = subpass.depth_load_op;
-                info.colors.reserve(subpass.colors.size());
-                for (uint32_t resource : subpass.colors) {
-                    info.colors.push_back(
-                        graph.resources[resource].pointer);
-                }
-                info.inputs.reserve(subpass.inputs.size());
-                for (uint32_t resource : subpass.inputs) {
-                    info.inputs.push_back(
-                        graph.resources[resource].pointer);
-                }
-                subpass_infos.push_back(std::move(info));
-            }
+        RenderGraph::Impl::Pass::RenderInfo& render_info =
+            pass.render_info;
 
-            if (pass.write_swapchain) {
-                const bool has_swapchain =
-                    std::any_of(subpass_infos.begin(), subpass_infos.end(),
-                                [](const detail::SubpassBeginInfo& info) {
-                                    return info.swapchain;
-                                });
-                if (!has_swapchain) {
-                    subpass_infos.front().swapchain = true;
-                }
-            }
-
+        if (!render_info.subpass_infos.empty() && graph.backend != nullptr) {
             const bool rendering = graph.backend->beginMultiPass(
-                command_buffer, subpass_infos, depth_attachment);
+                command_buffer, render_info.subpass_infos,
+                render_info.depth_attachment);
             for (size_t index = 0; index < pass.subpasses.size(); ++index) {
                 if (index > 0 && rendering) {
                     graph.backend->nextSubpass(command_buffer);
@@ -215,21 +136,12 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
             continue;
         }
 
-        const bool needs_multi_pass =
-            color_attachments.size() > 1 ||
-            (pass.write_swapchain && !color_attachments.empty());
-        if (needs_multi_pass && graph.backend != nullptr) {
-            detail::SubpassBeginInfo info;
-            info.swapchain = pass.write_swapchain;
-            info.colors = std::move(color_attachments);
-            info.inputs = std::move(input_attachments);
-            info.color_load_op = pass.color_load_op;
-            info.depth_load_op = pass.depth_load_op;
-
+        if (render_info.needs_multi_pass && graph.backend != nullptr) {
             const bool rendering = graph.backend->beginMultiPass(
-                command_buffer, std::span<const detail::SubpassBeginInfo>(
-                                    &info, 1),
-                depth_attachment);
+                command_buffer,
+                std::span<const detail::SubpassBeginInfo>(
+                    &render_info.single_pass_info, 1),
+                render_info.depth_attachment);
             recordPassWork();
             if (rendering) {
                 graph.backend->endPass(command_buffer);
@@ -242,10 +154,14 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
 
         bool rendering = false;
         if (graph.backend != nullptr) {
+            const void* first_color =
+                render_info.color_attachments.empty()
+                    ? nullptr
+                    : render_info.color_attachments.front();
             rendering = graph.backend->beginPass(
                 command_buffer, pass.write_swapchain, first_color,
-                depth_attachment, input_attachments, pass.color_load_op,
-                pass.depth_load_op);
+                render_info.depth_attachment, render_info.input_attachments,
+                pass.color_load_op, pass.depth_load_op);
         }
 
         recordPassWork();

@@ -36,15 +36,8 @@ public:
     return slot * kUniformBufferSlices + within_slot;
 }
 
-// Resolved descriptor data for one bind. Stored separately from the snapshot so
-// the pointers written into VkDescriptorImageInfo/BufferInfo stay stable.
-struct ResolvedBinding {
-    uint32_t                  binding = 0;
-    VkDescriptorType          type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    std::vector<VkDescriptorImageInfo> images;
-    VkDescriptorBufferInfo    buffer{};
-    VkBufferView              texel = VK_NULL_HANDLE;
-};
+// Resolved descriptor data for one bind is declared in VulkanCommandBuffer.h so
+// the wrapper can retain scratch storage across binds.
 
     static const MaterialSampler* findSampler(const MaterialGpuData& gpu,
                                     uint32_t binding) {
@@ -63,9 +56,21 @@ struct ResolvedBinding {
     const MaterialGpuData& gpu,
     std::span<const Material::BindingSnapshot> bindings,
     std::vector<ResolvedBinding>& resolved, std::vector<uint64_t>& key) {
-    resolved.clear();
     key.clear();
-    resolved.reserve(bindings.size());
+    size_t out_count = 0;
+    // Reuse previously allocated ResolvedBinding slots (and their image
+    // storage) instead of rebuilding the whole vector per draw.
+    const auto acquire = [&resolved, &out_count]() -> ResolvedBinding& {
+        if (out_count < resolved.size()) {
+            ResolvedBinding& slot = resolved[out_count];
+            slot.images.clear();
+            slot.buffer = {};
+            slot.texel = VK_NULL_HANDLE;
+            return slot;
+        }
+        resolved.emplace_back();
+        return resolved.back();
+    };
 
     for (const Material::BindingSnapshot& binding : bindings) {
         if (!binding.uniform_data.empty()) {
@@ -97,7 +102,7 @@ struct ResolvedBinding {
                 }
             }
 
-            ResolvedBinding candidate;
+            ResolvedBinding& candidate = acquire();
             candidate.binding = binding.binding;
             candidate.type =
                 binding.input_attachment
@@ -136,8 +141,10 @@ struct ResolvedBinding {
                     key.push_back(reinterpret_cast<uintptr_t>(info.sampler));
                     key.push_back(reinterpret_cast<uintptr_t>(info.imageView));
                 }
-                resolved.push_back(std::move(candidate));
+                ++out_count;
                 handled = true;
+            } else {
+                candidate.images.clear();
             }
         }
 
@@ -152,7 +159,7 @@ struct ResolvedBinding {
             if (vk_buffer == VK_NULL_HANDLE) {
                 continue;
             }
-            ResolvedBinding candidate;
+            ResolvedBinding& candidate = acquire();
             candidate.binding = binding.binding;
             candidate.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
             candidate.buffer.buffer = vk_buffer;
@@ -162,14 +169,14 @@ struct ResolvedBinding {
             key.push_back(static_cast<uint64_t>(candidate.type));
             key.push_back(1);
             key.push_back(reinterpret_cast<uintptr_t>(vk_buffer));
-            resolved.push_back(std::move(candidate));
+            ++out_count;
             handled = true;
         }
 
         if (!handled && binding.buffer_view &&
             binding.buffer_view.get()->nativeHandle() != nullptr) {
             auto* view = binding.buffer_view.get();
-            ResolvedBinding candidate;
+            ResolvedBinding& candidate = acquire();
             candidate.binding = binding.binding;
             candidate.type =
                 view->type() == TexelBufferType::Storage
@@ -181,9 +188,11 @@ struct ResolvedBinding {
             key.push_back(static_cast<uint64_t>(candidate.type));
             key.push_back(1);
             key.push_back(reinterpret_cast<uintptr_t>(candidate.texel));
-            resolved.push_back(std::move(candidate));
+            ++out_count;
         }
     }
+
+    resolved.resize(out_count);
 }
 
     static void writeDescriptorSet(VkDevice device, const MaterialGpuData& gpu,
@@ -305,13 +314,28 @@ struct ResolvedBinding {
 
 // Returns an immutable descriptor set for this binding variant, creating one if
 // the variant has not been seen before.
+    static uint64_t hashDescriptorKey(
+    const std::vector<uint64_t>& key) noexcept {
+    uint64_t hash = 1469598103934665603ull;
+    for (uint64_t value : key) {
+        hash ^= value;
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
+
     static VkDescriptorSet selectDescriptorSet(
     VkDevice device, MaterialGpuData& gpu,
     const std::vector<ResolvedBinding>& resolved,
     const std::vector<uint64_t>& key) {
-    for (const MaterialDescriptorSet& entry : gpu.descriptor_sets) {
-        if (entry.key == key) {
-            return reinterpret_cast<VkDescriptorSet>(entry.set);
+    const uint64_t hash = hashDescriptorKey(key);
+    const auto indexed = gpu.descriptor_set_index.find(hash);
+    if (indexed != gpu.descriptor_set_index.end()) {
+        for (size_t index : indexed->second) {
+            const MaterialDescriptorSet& entry = gpu.descriptor_sets[index];
+            if (entry.key == key) {
+                return reinterpret_cast<VkDescriptorSet>(entry.set);
+            }
         }
     }
 
@@ -327,14 +351,14 @@ struct ResolvedBinding {
     }
 
     writeDescriptorSet(device, gpu, descriptor_set, resolved);
+    const size_t record_index = gpu.descriptor_sets.size();
     gpu.descriptor_sets.push_back(MaterialDescriptorSet{
-        key, reinterpret_cast<void*>(descriptor_set)});
+        key, hash, reinterpret_cast<void*>(descriptor_set)});
+    gpu.descriptor_set_index[hash].push_back(record_index);
     return descriptor_set;
 }
 
 };
-
-using ResolvedBinding = CommandBufferBindings::ResolvedBinding;
 
 }  // namespace
 
@@ -348,6 +372,28 @@ VulkanCommandBuffer::VulkanCommandBuffer(
       pipeline_cache_(pipeline_cache),
       push_descriptor_set_(push_descriptor_set),
       frame_slot_(frame_slot < kMaterialFrameSlots ? frame_slot : 0) {}
+
+void VulkanCommandBuffer::reset(
+    VkCommandBuffer command_buffer, VkDevice device,
+    VulkanPipelineCache* pipeline_cache,
+    PFN_vkCmdPushDescriptorSetKHR push_descriptor_set,
+    uint32_t frame_slot) noexcept {
+    command_buffer_ = command_buffer;
+    device_ = device;
+    pipeline_cache_ = pipeline_cache;
+    push_descriptor_set_ = push_descriptor_set;
+    frame_slot_ = frame_slot < kMaterialFrameSlots ? frame_slot : 0;
+    pipeline_bound_ = false;
+    compute_pipeline_bound_ = false;
+    rendering_active_ = false;
+    active_query_pool_ = VK_NULL_HANDLE;
+    active_query_index_ = 0;
+    depth_attachment_ = false;
+    depth_format_ = VK_FORMAT_UNDEFINED;
+    color_attachment_formats_.clear();
+    active_render_pass_ = VK_NULL_HANDLE;
+    active_subpass_ = 0;
+}
 
 void VulkanCommandBuffer::uploadUniforms(
     const MaterialGpuData& gpu,
@@ -385,26 +431,17 @@ void VulkanCommandBuffer::uploadUniforms(
     }
 }
 
-std::vector<uint32_t> VulkanCommandBuffer::dynamicUniformOffsets(
-    const MaterialGpuData& gpu, uint32_t slice) const {
-    std::vector<const MaterialUniformBuffer*> sorted;
-    sorted.reserve(gpu.uniform_buffers.size());
-    for (const MaterialUniformBuffer& uniform : gpu.uniform_buffers) {
-        sorted.push_back(&uniform);
+void VulkanCommandBuffer::dynamicUniformOffsets(
+    const MaterialGpuData& gpu, uint32_t slice,
+    std::vector<uint32_t>& out) const {
+    // uniform_buffers is sorted by binding at material creation, which matches
+    // the order in which Vulkan consumes dynamic offsets. This avoids sorting
+    // (and allocating) on every bind.
+    out.resize(gpu.uniform_buffers.size());
+    for (size_t index = 0; index < gpu.uniform_buffers.size(); ++index) {
+        out[index] = static_cast<uint32_t>(
+            static_cast<uint64_t>(slice) * gpu.uniform_buffers[index].stride);
     }
-    std::sort(sorted.begin(), sorted.end(),
-              [](const MaterialUniformBuffer* lhs,
-                 const MaterialUniformBuffer* rhs) {
-                  return lhs->binding < rhs->binding;
-              });
-
-    std::vector<uint32_t> offsets;
-    offsets.reserve(sorted.size());
-    for (const MaterialUniformBuffer* uniform : sorted) {
-        offsets.push_back(
-            static_cast<uint32_t>(static_cast<uint64_t>(slice) * uniform->stride));
-    }
-    return offsets;
 }
 
 void VulkanCommandBuffer::bindVertexBuffer(uint32_t binding,
@@ -454,16 +491,16 @@ bool VulkanCommandBuffer::pushDescriptors(
     const auto pipeline_layout =
         reinterpret_cast<VkPipelineLayout>(gpu.pipeline_layout);
 
-    std::vector<VkDescriptorBufferInfo> buffer_infos;
-    std::vector<VkDescriptorImageInfo> image_infos;
-    std::vector<VkBufferView> texel_views;
-    struct PendingWrite {
-        VkDescriptorType type;
-        uint32_t         binding;
-        uint32_t         count;
-        uint32_t         first;
-    };
-    std::vector<PendingWrite> pending;
+    auto& buffer_infos = buffer_infos_scratch_;
+    auto& image_infos = image_infos_scratch_;
+    auto& texel_views = texel_views_scratch_;
+    auto& pending = pending_writes_scratch_;
+    auto& writes = writes_scratch_;
+    buffer_infos.clear();
+    image_infos.clear();
+    texel_views.clear();
+    pending.clear();
+    writes.clear();
     buffer_infos.reserve(bindings.size() + gpu.uniform_buffers.size());
     image_infos.reserve(bindings.size());
     texel_views.reserve(bindings.size());
@@ -582,9 +619,8 @@ bool VulkanCommandBuffer::pushDescriptors(
         return true;
     }
 
-    std::vector<VkWriteDescriptorSet> writes;
     writes.reserve(pending.size());
-    for (const PendingWrite& entry : pending) {
+    for (const DescriptorWrite& entry : pending) {
         VkWriteDescriptorSet write{};
         write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         write.dstBinding = entry.binding;
@@ -661,15 +697,14 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
 
     const uint32_t uniform_slice = CommandBufferBindings::allocateUniformSlice(gpu, frame_slot_);
     uploadUniforms(gpu, bindings, uniform_slice);
-    const std::vector<uint32_t> dynamic_offsets =
-        dynamicUniformOffsets(gpu, uniform_slice);
+    dynamicUniformOffsets(gpu, uniform_slice, dynamic_offsets_scratch_);
 
     if (gpu.push_descriptors) {
         (void)pushDescriptors(gpu, bindings, uniform_slice,
                               VK_PIPELINE_BIND_POINT_GRAPHICS);
     } else if (gpu.has_descriptor_bindings) {
-        std::vector<ResolvedBinding> resolved;
-        std::vector<uint64_t> key;
+        auto& resolved = resolved_scratch_;
+        auto& key = resolved_key_scratch_;
         CommandBufferBindings::resolveBindings(gpu, bindings, resolved, key);
         VkDescriptorSet descriptor_set =
             CommandBufferBindings::selectDescriptorSet(device_, mutable_gpu, resolved, key);
@@ -684,8 +719,9 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
         vkCmdBindDescriptorSets(
             command_buffer_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
             0, 1, &descriptor_set,
-            static_cast<uint32_t>(dynamic_offsets.size()),
-            dynamic_offsets.empty() ? nullptr : dynamic_offsets.data());
+            static_cast<uint32_t>(dynamic_offsets_scratch_.size()),
+            dynamic_offsets_scratch_.empty() ? nullptr
+                                             : dynamic_offsets_scratch_.data());
     }
 
     const auto pipeline_layout =
@@ -739,15 +775,14 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
 
     const uint32_t uniform_slice = CommandBufferBindings::allocateUniformSlice(gpu, frame_slot_);
     uploadUniforms(gpu, bindings, uniform_slice);
-    const std::vector<uint32_t> dynamic_offsets =
-        dynamicUniformOffsets(gpu, uniform_slice);
+    dynamicUniformOffsets(gpu, uniform_slice, dynamic_offsets_scratch_);
 
     if (gpu.push_descriptors) {
         (void)pushDescriptors(gpu, bindings, uniform_slice,
                               VK_PIPELINE_BIND_POINT_COMPUTE);
     } else if (gpu.has_descriptor_bindings) {
-        std::vector<ResolvedBinding> resolved;
-        std::vector<uint64_t> key;
+        auto& resolved = resolved_scratch_;
+        auto& key = resolved_key_scratch_;
         CommandBufferBindings::resolveBindings(gpu, bindings, resolved, key);
         VkDescriptorSet descriptor_set =
             CommandBufferBindings::selectDescriptorSet(device_, mutable_gpu, resolved, key);
@@ -762,8 +797,9 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
         vkCmdBindDescriptorSets(
             command_buffer_, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_layout,
             0, 1, &descriptor_set,
-            static_cast<uint32_t>(dynamic_offsets.size()),
-            dynamic_offsets.empty() ? nullptr : dynamic_offsets.data());
+            static_cast<uint32_t>(dynamic_offsets_scratch_.size()),
+            dynamic_offsets_scratch_.empty() ? nullptr
+                                             : dynamic_offsets_scratch_.data());
     }
 
     const auto pipeline_layout =

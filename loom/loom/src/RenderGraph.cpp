@@ -71,6 +71,7 @@ void RenderGraph::addPass(std::string_view name,
     impl_->passes.push_back(Impl::Pass{});
     impl_->passes.back().name = std::string(name);
     impl_->compiled = false;
+    impl_->structure_dirty = true;
 
     detail::PassBuilderState state;
     state.graph = impl_.get();
@@ -84,6 +85,7 @@ void RenderGraph::setRequireSwapchain(bool required) {
     if (impl_ != nullptr && impl_->require_swapchain != required) {
         impl_->require_swapchain = required;
         impl_->compiled = false;
+        impl_->structure_dirty = true;
     }
 }
 

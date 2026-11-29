@@ -490,6 +490,14 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
         gpu.uniform_buffers.push_back(uniform);
     }
 
+    // Dynamic offsets are consumed in binding order. Sort once here so binds
+    // do not need to allocate/sort a temporary index list every draw.
+    std::sort(gpu.uniform_buffers.begin(), gpu.uniform_buffers.end(),
+              [](const MaterialUniformBuffer& lhs,
+                 const MaterialUniformBuffer& rhs) {
+                  return lhs.binding < rhs.binding;
+              });
+
     gpu.destroy = [lifetime, vertex_shader = gpu.vertex_shader,
                    fragment_shader = gpu.fragment_shader,
                    geometry_shader = gpu.geometry_shader,

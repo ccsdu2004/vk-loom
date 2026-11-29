@@ -8,6 +8,29 @@
 namespace loom::detail {
 
 bool GraphValidator::validate(RenderGraph::Impl& graph) {
+    if (graph.structure_dirty) {
+        if (!rebuildStructure(graph)) {
+            graph.compiled = false;
+            return false;
+        }
+        graph.structure_dirty = false;
+    }
+
+    graph.compiled = false;
+    if (!graph.prepareBackendResources()) {
+        const std::string message = "resource creation failed";
+        std::fprintf(stderr, "loom: RenderGraph::compile: %s\n",
+                     message.c_str());
+        graph.last_error = message;
+        return false;
+    }
+
+    graph.planBarriers();
+    graph.compiled = true;
+    return true;
+}
+
+bool GraphValidator::rebuildStructure(RenderGraph::Impl& graph) {
     graph.compiled = false;
     graph.execution_order.clear();
     for (RenderGraph::Impl::Pass& pass : graph.passes) {
@@ -135,13 +158,7 @@ bool GraphValidator::validate(RenderGraph::Impl& graph) {
         return fail("dependency cycle detected");
     }
 
-    if (!graph.prepareBackendResources()) {
-        return fail("resource creation failed");
-    }
-
-    graph.planBarriers();
-
-    graph.compiled = true;
+    graph.prepareRenderInfo();
     return true;
 }
 

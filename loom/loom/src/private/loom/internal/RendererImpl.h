@@ -489,14 +489,22 @@ struct Renderer::Impl {
         default_camera.setPerspective(45.0f, aspect, 0.1f, 100.0f);
         frame_params = Impl::makeFrameParams(camera, default_camera, elapsed);
 
-        active_command_buffer =
-            std::make_unique<detail::VulkanCommandBuffer>(
-                frame_command_buffer != VK_NULL_HANDLE
-                    ? frame_command_buffer
-                    : context->commandBuffer(slot),
-                context->device(), pipeline_cache.get(),
-                context->cmdPushDescriptorSet(),
+        const VkCommandBuffer native_command_buffer =
+            frame_command_buffer != VK_NULL_HANDLE
+                ? frame_command_buffer
+                : context->commandBuffer(slot);
+        if (!active_command_buffer) {
+            active_command_buffer =
+                std::make_unique<detail::VulkanCommandBuffer>(
+                    native_command_buffer, context->device(),
+                    pipeline_cache.get(), context->cmdPushDescriptorSet(),
+                    static_cast<uint32_t>(slot));
+        } else {
+            active_command_buffer->reset(
+                native_command_buffer, context->device(),
+                pipeline_cache.get(), context->cmdPushDescriptorSet(),
                 static_cast<uint32_t>(slot));
+        }
 
         ++retire_value;
         frame_retire_values[slot] = retire_value;
@@ -511,12 +519,12 @@ struct Renderer::Impl {
         resource_manager->setCurrentRetireValue(retire_value);
     }
 
-    std::vector<RenderItem> cullVisibleItems() {
+    std::span<const RenderItem> cullVisibleItems() {
         const FrameContext frame =
             detail::ResourceFactory::makeFrameContext(frame_state);
 
-        std::vector<uint32_t> visible_indices;
-        profile.cull->cull(items, frame, frame_params, visible_indices);
+        cull_indices.clear();
+        profile.cull->cull(items, frame, frame_params, cull_indices);
 
         GpuCullResult gpu_cull;
         if (profile.cull->gpuResult(gpu_cull)) {
@@ -526,14 +534,15 @@ struct Renderer::Impl {
             graph.setIndirectDraw({}, 0, false);
         }
 
-        std::vector<RenderItem> visible_items;
-        visible_items.reserve(visible_indices.size());
-        for (uint32_t index : visible_indices) {
+        culled_items.clear();
+        culled_items.reserve(cull_indices.size());
+        for (uint32_t index : cull_indices) {
             if (index < items.size()) {
-                visible_items.push_back(items[index]);
+                culled_items.push_back(items[index]);
             }
         }
-        return visible_items;
+        return std::span<const RenderItem>(culled_items.data(),
+                                           culled_items.size());
     }
 
     void prepareItemTransforms(std::span<const RenderItem> visible_items) {
@@ -673,7 +682,8 @@ struct Renderer::Impl {
             }
         }
 
-        std::vector<VkSemaphore> extra_waits;
+        auto& extra_waits = extra_waits_scratch;
+        extra_waits.clear();
         extra_waits.reserve(async_waits[slot].size() +
                             pending_upload_waits.size());
         for (const AsyncWait& wait : async_waits[slot]) {
@@ -734,7 +744,10 @@ struct Renderer::Impl {
                 }),
             gpu_resources.end());
 
-        active_command_buffer.reset();
+        if (active_command_buffer) {
+            active_command_buffer->reset(VK_NULL_HANDLE, VK_NULL_HANDLE,
+                                         nullptr, nullptr, 0);
+        }
         frame_command_buffer = VK_NULL_HANDLE;
         frame_state.command_buffer = nullptr;
         frame_state.deletion_queue = nullptr;
@@ -760,11 +773,12 @@ struct Renderer::Impl {
         const uint32_t base = frame_slot * kMaxTimedPasses * 2;
         const uint32_t query_count =
             static_cast<uint32_t>(names.size()) * 2;
-        std::vector<uint64_t> values(query_count, 0);
+        pass_timing_values.assign(query_count, 0);
         const VkResult result = vkGetQueryPoolResults(
             context->device(), pass_timestamp_pool, base, query_count,
-            values.size() * sizeof(uint64_t), values.data(),
-            sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+            pass_timing_values.size() * sizeof(uint64_t),
+            pass_timing_values.data(), sizeof(uint64_t),
+            VK_QUERY_RESULT_64_BIT);
         if (result != VK_SUCCESS) {
             return;
         }
@@ -772,8 +786,8 @@ struct Renderer::Impl {
         pass_timings.clear();
         pass_timings.reserve(names.size());
         for (size_t index = 0; index < names.size(); ++index) {
-            const uint64_t begin = values[index * 2];
-            const uint64_t end = values[index * 2 + 1];
+            const uint64_t begin = pass_timing_values[index * 2];
+            const uint64_t end = pass_timing_values[index * 2 + 1];
             GpuPassTiming timing;
             timing.name = names[index];
             if (end >= begin) {
@@ -816,6 +830,11 @@ struct Renderer::Impl {
     Camera                   default_camera;
     DeviceCapabilities       capabilities;
     std::vector<RenderItem>  items;
+    // Reused across frames so culling does not allocate per frame.
+    std::vector<uint32_t>    cull_indices;
+    std::vector<RenderItem>  culled_items;
+    std::vector<VkSemaphore> extra_waits_scratch;
+    std::vector<uint64_t>    pass_timing_values;
     detail::FrameContextState frame_state;
     FrameParams               frame_params;
     std::array<FrameSync, detail::VulkanContext::kMaxFramesInFlight>

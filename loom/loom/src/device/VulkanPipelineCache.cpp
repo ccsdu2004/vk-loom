@@ -5,6 +5,7 @@
 #include "VulkanContext.h"
 #include "VulkanRenderPass.h"
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <vector>
@@ -78,9 +79,11 @@ VulkanPipelineCache::VulkanPipelineCache(VulkanContext& context)
 VulkanPipelineCache::~VulkanPipelineCache() {
     if (context_.device() != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(context_.device());
-        for (auto& [key, pipeline] : pipelines_) {
-            (void)key;
-            vkDestroyPipeline(context_.device(), pipeline, nullptr);
+        for (auto& [hash, entries] : pipelines_) {
+            (void)hash;
+            for (PipelineEntry& entry : entries) {
+                vkDestroyPipeline(context_.device(), entry.pipeline, nullptr);
+            }
         }
         pipelines_.clear();
         for (auto& [key, pipeline] : compute_pipelines_) {
@@ -114,6 +117,29 @@ uint64_t VulkanPipelineCache::hashLayout(const VertexLayout& layout) noexcept {
         mix(static_cast<uint64_t>(attribute.format));
         mix(attribute.offset);
     }
+    return hash;
+}
+
+uint64_t VulkanPipelineCache::hashPipelineKey(
+    const void* material, uint64_t layout_hash, bool has_depth,
+    VkFormat depth_format, std::span<const VkFormat> color_formats,
+    VkRenderPass render_pass, uint32_t subpass_index) noexcept {
+    uint64_t hash = 1469598103934665603ull;
+    auto mix = [&hash](uint64_t value) {
+        hash ^= value;
+        hash *= 1099511628211ull;
+    };
+
+    mix(reinterpret_cast<uintptr_t>(material));
+    mix(layout_hash);
+    mix(has_depth ? 1u : 0u);
+    mix(static_cast<uint64_t>(depth_format));
+    mix(color_formats.size());
+    for (VkFormat format : color_formats) {
+        mix(static_cast<uint64_t>(format));
+    }
+    mix(reinterpret_cast<uintptr_t>(render_pass));
+    mix(subpass_index);
     return hash;
 }
 
@@ -471,21 +497,44 @@ VkPipeline VulkanPipelineCache::getOrCreate(
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
-    const PipelineKey key{&material, hashLayout(layout), has_depth,
-                          depth_format,
-                          std::vector<VkFormat>(color_formats.begin(),
-                                                color_formats.end()),
-                          render_pass, subpass_index};
-    auto found = pipelines_.find(key);
-    if (found != pipelines_.end()) {
-        return found->second;
+    const uint64_t layout_hash = hashLayout(layout);
+    const uint64_t key_hash = hashPipelineKey(
+        &material, layout_hash, has_depth, depth_format, color_formats,
+        render_pass, subpass_index);
+
+    const auto bucket = pipelines_.find(key_hash);
+    if (bucket != pipelines_.end()) {
+        for (const PipelineEntry& entry : bucket->second) {
+            if (entry.material == &material &&
+                entry.layout_hash == layout_hash &&
+                entry.has_depth == has_depth &&
+                entry.depth_format == depth_format &&
+                entry.render_pass == render_pass &&
+                entry.subpass_index == subpass_index &&
+                entry.color_formats.size() == color_formats.size() &&
+                std::equal(entry.color_formats.begin(),
+                           entry.color_formats.end(),
+                           color_formats.begin())) {
+                return entry.pipeline;
+            }
+        }
     }
 
     VkPipeline pipeline =
         createPipeline(material, layout, has_depth, depth_format,
                        color_formats, render_pass, subpass_index);
     if (pipeline != VK_NULL_HANDLE) {
-        pipelines_.emplace(key, pipeline);
+        PipelineEntry entry;
+        entry.material = &material;
+        entry.layout_hash = layout_hash;
+        entry.has_depth = has_depth;
+        entry.depth_format = depth_format;
+        entry.render_pass = render_pass;
+        entry.subpass_index = subpass_index;
+        entry.color_formats.assign(color_formats.begin(),
+                                   color_formats.end());
+        entry.pipeline = pipeline;
+        pipelines_[key_hash].push_back(std::move(entry));
     }
     return pipeline;
 }
@@ -493,10 +542,19 @@ VkPipeline VulkanPipelineCache::getOrCreate(
 void VulkanPipelineCache::removeMaterial(const void* material_key) {
     std::lock_guard<std::mutex> lock(mutex_);
     for (auto it = pipelines_.begin(); it != pipelines_.end();) {
-        if (std::get<0>(it->first) == material_key) {
-            if (context_.device() != VK_NULL_HANDLE) {
-                vkDestroyPipeline(context_.device(), it->second, nullptr);
+        std::vector<PipelineEntry>& entries = it->second;
+        for (auto entry = entries.begin(); entry != entries.end();) {
+            if (entry->material == material_key) {
+                if (context_.device() != VK_NULL_HANDLE) {
+                    vkDestroyPipeline(context_.device(), entry->pipeline,
+                                      nullptr);
+                }
+                entry = entries.erase(entry);
+            } else {
+                ++entry;
             }
+        }
+        if (entries.empty()) {
             it = pipelines_.erase(it);
         } else {
             ++it;
@@ -506,7 +564,12 @@ void VulkanPipelineCache::removeMaterial(const void* material_key) {
 
 size_t VulkanPipelineCache::pipelineCount() const noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
-    return pipelines_.size() + compute_pipelines_.size();
+    size_t count = compute_pipelines_.size();
+    for (const auto& [hash, entries] : pipelines_) {
+        (void)hash;
+        count += entries.size();
+    }
+    return count;
 }
 
 size_t VulkanPipelineCache::cacheSize() const {
