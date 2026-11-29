@@ -31,13 +31,6 @@ jobs:
           install_runtime: true
           cache: true
 
-      - name: Install Vulkan runtime
-        uses: jakoch/install-vulkan-sdk-action@v1
-        with:
-          vulkan_version: latest
-          install_runtime_only: true
-          cache: false
-
       - name: Add runtime dependencies to PATH
         shell: pwsh
         run: |
