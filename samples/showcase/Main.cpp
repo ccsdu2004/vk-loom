@@ -10,6 +10,7 @@
 #include <CLI/CLI.hpp>
 
 #include "../common/FrameLoop.h"
+#include "../common/Passes.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -570,31 +571,33 @@ int main(int argc, char** argv) {
     auto impact_particles = std::move(*impact_result);
 
 
-    loom::TextureHandle shadow_map;
-    loom::TextureHandle scene_color;
-    loom::TextureHandle bloom_bright;
-    loom::TextureHandle bloom_blur_h;
-    loom::TextureHandle bloom_blur_v;
     renderer.graph().clear();
-    renderer.graph().addPass("shadow", [&](loom::PassBuilder& builder) {
-        shadow_map = builder.createDepth(
-            "shadow", loom::DepthDesc{.format = loom::DepthFormat::D32,
-                                      .width = 2048,
-                                      .height = 2048});
-        builder.write(loom::ResourceHandle{shadow_map});
-        builder.setCallback([&](loom::CommandBuffer& cb, const loom::FrameParams&) {
-            cb.bindVertexBuffer(0, pedestal_mesh.get()->vertexBuffer());
-            cb.bindIndexBuffer(pedestal_mesh.get()->indexBuffer());
-            cb.bindMaterial(pedestal_shadow_material.view(),
-                            pedestal_mesh.get()->vertexLayout());
-            cb.drawIndexed(pedestal_mesh.get()->indexCount());
-            cb.bindVertexBuffer(0, dragon_mesh.get()->vertexBuffer());
-            cb.bindIndexBuffer(dragon_mesh.get()->indexBuffer());
-            cb.bindMaterial(dragon_shadow_material.view(),
-                            dragon_mesh.get()->vertexLayout());
-            cb.drawIndexed(dragon_mesh.get()->indexCount());
-        });
-    });
+
+    const loom::samples::CallbackPassResult shadow_pass =
+        loom::samples::addCallbackPass(
+            renderer.graph(),
+            loom::samples::CallbackPassDesc{
+                .name = "shadow",
+                .depth_desc = loom::DepthDesc{.format = loom::DepthFormat::D32,
+                                              .width = 2048,
+                                              .height = 2048},
+                .create_depth = true,
+                .callback = [&](loom::CommandBuffer& cb,
+                                const loom::FrameParams&) {
+                    cb.bindVertexBuffer(
+                        0, pedestal_mesh.get()->vertexBuffer());
+                    cb.bindIndexBuffer(pedestal_mesh.get()->indexBuffer());
+                    cb.bindMaterial(pedestal_shadow_material.view(),
+                                    pedestal_mesh.get()->vertexLayout());
+                    cb.drawIndexed(pedestal_mesh.get()->indexCount());
+                    cb.bindVertexBuffer(0, dragon_mesh.get()->vertexBuffer());
+                    cb.bindIndexBuffer(dragon_mesh.get()->indexBuffer());
+                    cb.bindMaterial(dragon_shadow_material.view(),
+                                    dragon_mesh.get()->vertexLayout());
+                    cb.drawIndexed(dragon_mesh.get()->indexCount());
+                },
+            });
+    const loom::TextureHandle shadow_map = shadow_pass.depth;
 
     const auto draw_scene = [&](loom::CommandBuffer& cb) {
         cb.bindVertexBuffer(0, ground_mesh.get()->vertexBuffer());
@@ -612,109 +615,129 @@ int main(int argc, char** argv) {
         particles.draw(cb);
     };
 
-    renderer.graph().addPass("background", [&](loom::PassBuilder& builder) {
-        scene_color = builder.createTexture(
-            "scene_color", loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT,
-                                             .width = window.width(),
-                                             .height = window.height()});
-        builder.write(loom::ResourceHandle{scene_color});
-        builder.setCallback([&](loom::CommandBuffer& cb, const loom::FrameParams&) {
-            background.draw(cb);
-        });
-    });
+    const loom::TextureHandle scene_color =
+        loom::samples::addFullscreenPass(
+            renderer.graph(),
+            loom::samples::FullscreenPassDesc{
+                .name = "background",
+                .effect = &background,
+                .write_desc = loom::TextureDesc{
+                    .format = loom::TextureFormat::RGBA16_FLOAT,
+                    .width = window.width(),
+                    .height = window.height()},
+            });
 
-    renderer.graph().addPass("scene", [&](loom::PassBuilder& builder) {
-        const auto depth = builder.createDepth("depth", loom::DepthDesc{});
-        builder.read(loom::ResourceHandle{shadow_map});
-        builder.read(loom::ResourceHandle{scene_color});
-        builder.write(loom::ResourceHandle{depth});
-        builder.write(loom::ResourceHandle{scene_color});
-        builder.setLoadOp(loom::LoadOp::Load, loom::LoadOp::Clear);
-        builder.setCallback([&](loom::CommandBuffer& cb, const loom::FrameParams&) {
-            draw_scene(cb);
-        });
-    });
+    const loom::samples::CallbackPassResult scene_pass =
+        loom::samples::addCallbackPass(
+            renderer.graph(),
+            loom::samples::CallbackPassDesc{
+                .name = "scene",
+                .color = scene_color,
+                .depth_desc = loom::DepthDesc{},
+                .create_depth = true,
+                .reads = {scene_color, shadow_map},
+                .color_load_op = loom::LoadOp::Load,
+                .depth_load_op = loom::LoadOp::Clear,
+                .callback = [&](loom::CommandBuffer& cb,
+                                const loom::FrameParams&) {
+                    draw_scene(cb);
+                },
+            });
+    (void)scene_pass;
 
-    renderer.graph().addPass("bright", [&](loom::PassBuilder& builder) {
-        bloom_bright = builder.createTexture(
-            "bloom_bright", loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT,
-                                              .width = window.width(),
-                                              .height = window.height()});
-        builder.read(loom::ResourceHandle{scene_color});
-        builder.write(loom::ResourceHandle{bloom_bright});
-        builder.setCallback([&](loom::CommandBuffer& cb, const loom::FrameParams&) {
-            bright.setTexture(0, scene_color);
-            bright.draw(cb);
-        });
-    });
+    const loom::TextureDesc bloom_desc{
+        .format = loom::TextureFormat::RGBA16_FLOAT,
+        .width = window.width(),
+        .height = window.height()};
 
-    renderer.graph().addPass("blur_h", [&](loom::PassBuilder& builder) {
-        bloom_blur_h = builder.createTexture(
-            "bloom_blur_h", loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT,
-                                              .width = window.width(),
-                                              .height = window.height()});
-        builder.read(loom::ResourceHandle{bloom_bright});
-        builder.write(loom::ResourceHandle{bloom_blur_h});
-        builder.setCallback([&](loom::CommandBuffer& cb, const loom::FrameParams&) {
-            blur_h.setTexture(0, bloom_bright);
-            blur_h.setUniform(1, glm::vec2(1.0f / window.width(), 0.0f));
-            blur_h.draw(cb);
-        });
-    });
+    const loom::TextureHandle bloom_bright =
+        loom::samples::addFullscreenPass(
+            renderer.graph(),
+            loom::samples::FullscreenPassDesc{
+                .name = "bright",
+                .effect = &bright,
+                .reads = {scene_color},
+                .write_desc = bloom_desc,
+                .prepare = [&](loom::effex::FullscreenEffect& effect) {
+                    effect.setTexture(0, scene_color);
+                },
+            });
 
-    renderer.graph().addPass("blur_v", [&](loom::PassBuilder& builder) {
-        bloom_blur_v = builder.createTexture(
-            "bloom_blur_v", loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT,
-                                              .width = window.width(),
-                                              .height = window.height()});
-        builder.read(loom::ResourceHandle{bloom_blur_h});
-        builder.write(loom::ResourceHandle{bloom_blur_v});
-        builder.setCallback([&](loom::CommandBuffer& cb, const loom::FrameParams&) {
-            blur_v.setTexture(0, bloom_blur_h);
-            blur_v.setUniform(1, glm::vec2(0.0f, 1.0f / window.height()));
-            blur_v.draw(cb);
-        });
-    });
+    const loom::TextureHandle bloom_blur_h =
+        loom::samples::addFullscreenPass(
+            renderer.graph(),
+            loom::samples::FullscreenPassDesc{
+                .name = "blur_h",
+                .effect = &blur_h,
+                .reads = {bloom_bright},
+                .write_desc = bloom_desc,
+                .prepare = [&](loom::effex::FullscreenEffect& effect) {
+                    effect.setTexture(0, bloom_bright);
+                    effect.setUniform(
+                        1, glm::vec2(1.0f / window.width(), 0.0f));
+                },
+            });
 
-    loom::TextureHandle ldr_color;
+    const loom::TextureHandle bloom_blur_v =
+        loom::samples::addFullscreenPass(
+            renderer.graph(),
+            loom::samples::FullscreenPassDesc{
+                .name = "blur_v",
+                .effect = &blur_v,
+                .reads = {bloom_blur_h},
+                .write_desc = bloom_desc,
+                .prepare = [&](loom::effex::FullscreenEffect& effect) {
+                    effect.setTexture(0, bloom_blur_h);
+                    effect.setUniform(
+                        1, glm::vec2(0.0f, 1.0f / window.height()));
+                },
+            });
+
     if (use_fxaa) {
-        renderer.graph().addPass("composite", [&](loom::PassBuilder& builder) {
-            ldr_color = builder.createTexture(
-                "ldr_color",
-                loom::TextureDesc{.format = loom::TextureFormat::RGBA8_SRGB});
-            builder.read(loom::ResourceHandle{scene_color});
-            builder.read(loom::ResourceHandle{bloom_blur_v});
-            builder.write(loom::ResourceHandle{ldr_color});
-            builder.setCallback([&](loom::CommandBuffer& cb,
-                                    const loom::FrameParams&) {
-                composite.setTexture(0, scene_color);
-                composite.setTexture(7, bloom_blur_v);
-                composite.draw(cb);
+        const loom::TextureHandle ldr_color =
+            loom::samples::addFullscreenPass(
+                renderer.graph(),
+                loom::samples::FullscreenPassDesc{
+                    .name = "composite",
+                    .effect = &composite,
+                    .reads = {scene_color, bloom_blur_v},
+                    .write_desc = loom::TextureDesc{
+                        .format = loom::TextureFormat::RGBA8_SRGB},
+                    .prepare = [&](loom::effex::FullscreenEffect& effect) {
+                        effect.setTexture(0, scene_color);
+                        effect.setTexture(7, bloom_blur_v);
+                    },
+                });
+        loom::samples::addFullscreenPass(
+            renderer.graph(),
+            loom::samples::FullscreenPassDesc{
+                .name = "present",
+                .effect = &fxaa,
+                .reads = {ldr_color},
+                .write_swapchain = true,
+                .prepare = [&](loom::effex::FullscreenEffect& effect) {
+                    effect.setTexture(0, ldr_color);
+                },
+                .after_draw = [&](loom::CommandBuffer& cb) {
+                    draw_overlay(cb);
+                },
             });
-        });
-        renderer.graph().addPass("present", [&](loom::PassBuilder& builder) {
-            builder.read(loom::ResourceHandle{ldr_color});
-            builder.writeSwapchain();
-            builder.setCallback([&](loom::CommandBuffer& cb,
-                                    const loom::FrameParams&) {
-                fxaa.setTexture(0, ldr_color);
-                fxaa.draw(cb);
-                draw_overlay(cb);
-            });
-        });
     } else {
-        renderer.graph().addPass("composite", [&](loom::PassBuilder& builder) {
-            builder.read(loom::ResourceHandle{scene_color});
-            builder.read(loom::ResourceHandle{bloom_blur_v});
-            builder.writeSwapchain();
-            builder.setCallback([&](loom::CommandBuffer& cb,
-                                    const loom::FrameParams&) {
-                composite.setTexture(0, scene_color);
-                composite.setTexture(7, bloom_blur_v);
-                composite.draw(cb);
-                draw_overlay(cb);
+        loom::samples::addFullscreenPass(
+            renderer.graph(),
+            loom::samples::FullscreenPassDesc{
+                .name = "composite",
+                .effect = &composite,
+                .reads = {scene_color, bloom_blur_v},
+                .write_swapchain = true,
+                .prepare = [&](loom::effex::FullscreenEffect& effect) {
+                    effect.setTexture(0, scene_color);
+                    effect.setTexture(7, bloom_blur_v);
+                },
+                .after_draw = [&](loom::CommandBuffer& cb) {
+                    draw_overlay(cb);
+                },
             });
-        });
     }
 
     dragon_material.get()->setTexture(0, shadow_map);

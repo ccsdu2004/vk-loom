@@ -15,7 +15,9 @@ concurrency:
 jobs:
   build:
     name: Windows build
-    runs-on: windows-latest
+    # Pin to the image that still ships the VS 2022 toolchain required by the
+    # current build instructions and ABI baseline.
+    runs-on: windows-2022
     steps:
       - name: Checkout
         uses: actions/checkout@v4

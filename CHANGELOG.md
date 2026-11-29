@@ -19,6 +19,9 @@ stability are not yet promised outside the scope documented in
   `PassBuilder::resolve()` / `resolveSwapchain()` declare multisample
   resolves, pipelines use the active color attachment sample count, and
   `DeviceCapabilities::max_sample_count` reports device support.
+- `samples/common/Passes.h`: composition-based `addCallbackPass()`,
+  `addScenePass()`, and `addFullscreenPass()` helpers. `showcase` now uses them
+  instead of hand-written pass lambdas; no core pass base class is introduced.
 
 ### Changed
 
