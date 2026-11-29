@@ -36,6 +36,7 @@ struct LOOM_API DeviceCapabilities {
     uint32_t max_viewports = 1;
     uint32_t max_color_attachments = 1;
     uint32_t max_sample_count = 1;
+    bool     depth_resolve = false;
     float    max_sampler_anisotropy = 1.0f;
     float    max_line_width = 1.0f;
 };

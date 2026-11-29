@@ -125,6 +125,17 @@ struct Renderer::Impl {
         capabilities.max_sampler_anisotropy = context.maxSamplerAnisotropy();
         capabilities.max_line_width = context.maxLineWidth();
 
+        VkPhysicalDeviceProperties2 properties2{};
+        properties2.sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        VkPhysicalDeviceDepthStencilResolveProperties resolve_properties{};
+        resolve_properties.sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_STENCIL_RESOLVE_PROPERTIES;
+        properties2.pNext = &resolve_properties;
+        vkGetPhysicalDeviceProperties2(context.physicalDevice(), &properties2);
+        capabilities.depth_resolve =
+            (resolve_properties.supportedDepthResolveModes &
+             VK_RESOLVE_MODE_AVERAGE_BIT) != 0;
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(context.physicalDevice(), &properties);
         const VkSampleCountFlags sample_counts =

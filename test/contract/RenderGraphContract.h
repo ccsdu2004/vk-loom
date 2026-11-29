@@ -40,6 +40,7 @@ concept HasPassBuilderApi = requires(T& builder, std::string_view name,
     builder.readWrite(resource);
     builder.writeSwapchain();
     builder.resolve(resource, resource);
+    builder.resolveDepth(resource, resource);
     builder.resolveSwapchain(resource);
     builder.submitItems(material);
     builder.setCamera(camera);
@@ -182,6 +183,11 @@ public:
         const void*              resolve_source = nullptr;
         const void*              resolve_target = nullptr;
         bool                     resolve_swapchain = false;
+        bool                     has_depth_resolve = false;
+        const void*              depth_resolve_source = nullptr;
+        const void*              depth_resolve_target = nullptr;
+        loom::DepthResolveMode   depth_resolve_mode =
+            loom::DepthResolveMode::Average;
     };
 
     struct MultiPassBegin {
@@ -266,6 +272,12 @@ public:
             begin.resolve_source = resolve->source;
             begin.resolve_target = resolve->target;
             begin.resolve_swapchain = resolve->swapchain;
+            if (resolve->depth_source != nullptr) {
+                begin.has_depth_resolve = true;
+                begin.depth_resolve_source = resolve->depth_source;
+                begin.depth_resolve_target = resolve->depth_target;
+                begin.depth_resolve_mode = resolve->depth_mode;
+            }
         }
         pass_begins.push_back(std::move(begin));
         return true;
@@ -457,6 +469,51 @@ TEST(RenderGraph, ForwardsSwapchainResolveToBackend) {
     EXPECT_TRUE(backend.pass_begins[0].has_resolve);
     EXPECT_TRUE(backend.pass_begins[0].resolve_swapchain);
     EXPECT_EQ(backend.pass_begins[0].resolve_target, nullptr);
+}
+
+TEST(RenderGraph, ForwardsDepthResolveToBackend) {
+    CountingSubmitPolicy policy;
+    RecordingGraphBackend backend;
+    auto graph = makeGraph(policy, &backend);
+    NullCommandBuffer command_buffer;
+
+    loom::TextureHandle resolved_color;
+    loom::TextureHandle resolved_depth;
+    graph.addPass("msaa", [&](loom::PassBuilder& builder) {
+        const loom::TextureHandle color = builder.createTexture(
+            "color",
+            loom::TextureDesc{.width = 64, .height = 64, .sample_count = 4});
+        const loom::TextureHandle depth = builder.createDepth(
+            "depth",
+            loom::DepthDesc{.width = 64, .height = 64, .sample_count = 4});
+        resolved_color = builder.createTexture(
+            "resolved_color",
+            loom::TextureDesc{.width = 64, .height = 64});
+        resolved_depth = builder.createDepth(
+            "resolved_depth",
+            loom::DepthDesc{.width = 64, .height = 64});
+        builder.write(loom::ResourceHandle{color});
+        builder.write(loom::ResourceHandle{depth});
+        builder.resolve(loom::ResourceHandle{color},
+                        loom::ResourceHandle{resolved_color});
+        builder.resolveDepth(loom::ResourceHandle{depth},
+                             loom::ResourceHandle{resolved_depth},
+                             loom::DepthResolveMode::Min);
+    });
+    graph.addPass("present", [&](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{resolved_color});
+        builder.read(loom::ResourceHandle{resolved_depth});
+        builder.writeSwapchain();
+    });
+
+    ASSERT_TRUE(graph.compile());
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+    ASSERT_GE(backend.pass_begins.size(), 1u);
+    EXPECT_TRUE(backend.pass_begins[0].has_depth_resolve);
+    EXPECT_EQ(backend.pass_begins[0].depth_resolve_target,
+              resolved_depth.get());
+    EXPECT_EQ(backend.pass_begins[0].depth_resolve_mode,
+              loom::DepthResolveMode::Min);
 }
 
 TEST(RenderGraph, ExecuteRequiresCompile) {

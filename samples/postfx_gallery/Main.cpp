@@ -4,6 +4,8 @@
 #include <CLI/CLI.hpp>
 
 #include "../common/FrameLoop.h"
+#include "../common/FullscreenPasses.h"
+#include "../common/Passes.h"
 #include "../common/SampleHud.h"
 
 #include "../common/PostProcess.h"
@@ -325,36 +327,45 @@ int main(int argc, char** argv) {
     loom::TextureHandle ssaa_color;
     loom::TextureHandle msaa_color;
     loom::TextureHandle msaa_resolved;
+    loom::TextureHandle msaa_depth_resolved;
     loom::TextureHandle ao_texture;
     loom::TextureHandle bloom_bright;
     loom::TextureHandle bloom_blur_h;
     loom::TextureHandle bloom_blur_v;
 
     renderer.graph().clear();
-    renderer.graph().addPass("scene", [&](loom::PassBuilder& builder) {
-        scene_color = builder.createTexture(
-            "scene_color",
-            loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT});
-        scene_depth = builder.createDepth("scene_depth", loom::DepthDesc{});
-        builder.write(loom::ResourceHandle{scene_color});
-        builder.write(loom::ResourceHandle{scene_depth});
-        builder.submitItems();
-    });
-    renderer.graph().addPass("scene_ssaa", [&](loom::PassBuilder& builder) {
-        ssaa_color = builder.createTexture(
-            "ssaa_color",
-            loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT,
-                              .width = render_width * kSsaaScale,
-                              .height = render_height * kSsaaScale});
-        const loom::TextureHandle ssaa_depth = builder.createDepth(
-            "ssaa_depth",
-            loom::DepthDesc{.format = loom::DepthFormat::D32,
-                            .width = render_width * kSsaaScale,
-                            .height = render_height * kSsaaScale});
-        builder.write(loom::ResourceHandle{ssaa_color});
-        builder.write(loom::ResourceHandle{ssaa_depth});
-        builder.submitItems();
-    });
+
+    const uint32_t kScenePass = renderer.graph().passCount();
+    const loom::samples::ScenePassResult scene_pass =
+        loom::samples::addScenePass(
+            renderer.graph(),
+            loom::samples::ScenePassDesc{
+                .name = "scene",
+                .color_desc = loom::TextureDesc{
+                    .format = loom::TextureFormat::RGBA16_FLOAT},
+                .depth_desc = loom::DepthDesc{},
+            });
+    scene_color = scene_pass.color;
+    scene_depth = scene_pass.depth;
+
+    const uint32_t kSsaaPass = renderer.graph().passCount();
+    const loom::samples::ScenePassResult ssaa_pass =
+        loom::samples::addScenePass(
+            renderer.graph(),
+            loom::samples::ScenePassDesc{
+                .name = "scene_ssaa",
+                .color_desc = loom::TextureDesc{
+                    .format = loom::TextureFormat::RGBA16_FLOAT,
+                    .width = render_width * kSsaaScale,
+                    .height = render_height * kSsaaScale},
+                .depth_desc = loom::DepthDesc{
+                    .format = loom::DepthFormat::D32,
+                    .width = render_width * kSsaaScale,
+                    .height = render_height * kSsaaScale},
+            });
+    ssaa_color = ssaa_pass.color;
+
+    const uint32_t kMsaaPass = renderer.graph().passCount();
     renderer.graph().addPass("scene_msaa", [&](loom::PassBuilder& builder) {
         msaa_color = builder.createTexture(
             "msaa_color",
@@ -367,67 +378,61 @@ int main(int argc, char** argv) {
         msaa_resolved = builder.createTexture(
             "msaa_resolved",
             loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT});
+        msaa_depth_resolved = builder.createDepth(
+            "msaa_depth_resolved", loom::DepthDesc{});
         builder.write(loom::ResourceHandle{msaa_color});
         builder.write(loom::ResourceHandle{msaa_depth});
         builder.resolve(loom::ResourceHandle{msaa_color},
                         loom::ResourceHandle{msaa_resolved});
+        builder.resolveDepth(loom::ResourceHandle{msaa_depth},
+                             loom::ResourceHandle{msaa_depth_resolved});
         builder.submitItems();
     });
-    renderer.graph().addPass("ssao", [&](loom::PassBuilder& builder) {
-        ao_texture = builder.createTexture(
-            "ao", loom::TextureDesc{.format = loom::TextureFormat::R8_UNORM});
-        builder.read(loom::ResourceHandle{scene_depth});
-        builder.write(loom::ResourceHandle{ao_texture});
-        builder.setCallback(
-            [&](loom::CommandBuffer& command_buffer,
-                const loom::FrameParams&) {
-                if (effect == Effect::Ssao && ssao_material) {
-                    ssao_material.draw(command_buffer);
-                }
-            });
-    });
-    renderer.graph().addPass("bright", [&](loom::PassBuilder& builder) {
-        bloom_bright = builder.createTexture(
-            "bloom_bright",
-            loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT});
-        builder.read(loom::ResourceHandle{scene_color});
-        builder.write(loom::ResourceHandle{bloom_bright});
-        builder.setCallback(
-            [&](loom::CommandBuffer& command_buffer,
-                const loom::FrameParams&) {
-                if (effect == Effect::Bloom && bright_material) {
-                    bright_material.draw(command_buffer);
-                }
-            });
-    });
-    renderer.graph().addPass("blur_h", [&](loom::PassBuilder& builder) {
-        bloom_blur_h = builder.createTexture(
-            "bloom_blur_h",
-            loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT});
-        builder.read(loom::ResourceHandle{bloom_bright});
-        builder.write(loom::ResourceHandle{bloom_blur_h});
-        builder.setCallback(
-            [&](loom::CommandBuffer& command_buffer,
-                const loom::FrameParams&) {
-                if (effect == Effect::Bloom && blur_h_material) {
-                    blur_h_material.draw(command_buffer);
-                }
-            });
-    });
-    renderer.graph().addPass("blur_v", [&](loom::PassBuilder& builder) {
-        bloom_blur_v = builder.createTexture(
-            "bloom_blur_v",
-            loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT});
-        builder.read(loom::ResourceHandle{bloom_blur_h});
-        builder.write(loom::ResourceHandle{bloom_blur_v});
-        builder.setCallback(
-            [&](loom::CommandBuffer& command_buffer,
-                const loom::FrameParams&) {
-                if (effect == Effect::Bloom && blur_v_material) {
-                    blur_v_material.draw(command_buffer);
-                }
-            });
-    });
+
+    const uint32_t kSsaoPass = renderer.graph().passCount();
+    ao_texture = loom::samples::addFullscreenPass(
+        renderer.graph(),
+        loom::samples::FullscreenPassDesc{
+            .name = "ssao",
+            .effect = &ssao_material,
+            .reads = {scene_depth},
+            .write_desc = loom::TextureDesc{
+                .format = loom::TextureFormat::R8_UNORM},
+        });
+
+    const uint32_t kBrightPass = renderer.graph().passCount();
+    bloom_bright = loom::samples::addFullscreenPass(
+        renderer.graph(),
+        loom::samples::FullscreenPassDesc{
+            .name = "bright",
+            .effect = &bright_material,
+            .reads = {scene_color},
+            .write_desc = loom::TextureDesc{
+                .format = loom::TextureFormat::RGBA16_FLOAT},
+        });
+
+    const uint32_t kBlurHorizontalPass = renderer.graph().passCount();
+    bloom_blur_h = loom::samples::addFullscreenPass(
+        renderer.graph(),
+        loom::samples::FullscreenPassDesc{
+            .name = "blur_h",
+            .effect = &blur_h_material,
+            .reads = {bloom_bright},
+            .write_desc = loom::TextureDesc{
+                .format = loom::TextureFormat::RGBA16_FLOAT},
+        });
+
+    const uint32_t kBlurVerticalPass = renderer.graph().passCount();
+    bloom_blur_v = loom::samples::addFullscreenPass(
+        renderer.graph(),
+        loom::samples::FullscreenPassDesc{
+            .name = "blur_v",
+            .effect = &blur_v_material,
+            .reads = {bloom_blur_h},
+            .write_desc = loom::TextureDesc{
+                .format = loom::TextureFormat::RGBA16_FLOAT},
+        });
+
     renderer.graph().addPass("display", [&](loom::PassBuilder& builder) {
         builder.read(loom::ResourceHandle{scene_color});
         builder.read(loom::ResourceHandle{scene_depth});
@@ -480,17 +485,6 @@ int main(int argc, char** argv) {
             });
     });
 
-    // Pass indices in declaration order. Only the passes needed by the current
-    // effect are enabled each frame; disabled passes keep their resources but
-    // are skipped by the render graph.
-    constexpr uint32_t kScenePass = 0;
-    constexpr uint32_t kSsaaPass = 1;
-    constexpr uint32_t kMsaaPass = 2;
-    constexpr uint32_t kSsaoPass = 3;
-    constexpr uint32_t kBrightPass = 4;
-    constexpr uint32_t kBlurHorizontalPass = 5;
-    constexpr uint32_t kBlurVerticalPass = 6;
-
     (void)bindTexture(copy_material, 0, scene_color);
     (void)bindTexture(fxaa_material, 0, scene_color);
     (void)bindTexture(ssaa_material, 0, ssaa_color);
@@ -526,7 +520,8 @@ int main(int argc, char** argv) {
             case Effect::Msaa:
                 return static_cast<bool>(msaa_material) &&
                        renderer.capabilities().dynamic_rendering &&
-                       renderer.capabilities().max_sample_count >= 4;
+                       renderer.capabilities().max_sample_count >= 4 &&
+                       renderer.capabilities().depth_resolve;
             case Effect::Ssao:
                 return static_cast<bool>(ssao_material) &&
                        static_cast<bool>(ssao_composite_material);

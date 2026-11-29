@@ -400,3 +400,10 @@ Loom 的整体架构是**方向正确且哲学一致**的：策略 + Profile 提
 - `AllocatorPolicy::isAvailable()`；VMA 不可用时返回 `UnavailableVmaAllocatorPolicy`，不再伪装成可用的 `VmaAllocatorPolicy`。
 - `VulkanGraphBackendPasses.cpp` 拆分为 `VulkanGraphBackendMultiPass.cpp`、`VulkanGraphBackendTransitions.cpp`、`VulkanGraphBackendSwapchain.cpp`。
 - 验证：Debug `-L cpu` 439/439；Debug/Release `-L samples` 81/81；Release `-L policy` 13/13。
+
+### 9.3 样例、编码与 depth resolve（2026-11-29）
+
+- `samples/common/Passes.h` 拆出 `FullscreenPasses.h`；`showcase`、`shadow_demo` 完成迁移，`postfx_gallery` 的 scene/fullscreen passes 完成迁移。
+- `TODO.md` 统一为 UTF-8，历史乱码已清理。
+- 核心 MSAA 增加 depth resolve：`PassBuilder::resolveDepth()`、`DepthResolveMode`、`DeviceCapabilities::depth_resolve`；dynamic rendering 支持深度 resolve attachment。
+- `postfx_gallery` 的 4x MSAA 路径同时 resolve color 与 depth，并在 Debug 验证层下通过。

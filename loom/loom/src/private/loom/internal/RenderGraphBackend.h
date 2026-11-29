@@ -40,6 +40,10 @@ struct PassResolveInfo {
     const void* target = nullptr;
     bool        swapchain = false;
     bool        average = true;
+
+    const void* depth_source = nullptr;
+    const void* depth_target = nullptr;
+    DepthResolveMode depth_mode = DepthResolveMode::Average;
 };
 
 class RenderGraphBackend {

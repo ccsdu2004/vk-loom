@@ -92,6 +92,8 @@ struct RenderGraph::Impl {
             uint32_t source = ~0u;
             uint32_t target = ~0u;
             bool     target_swapchain = false;
+            bool     depth = false;
+            DepthResolveMode mode = DepthResolveMode::Average;
         };
 
         std::string name;
@@ -127,6 +129,10 @@ struct RenderGraph::Impl {
             bool                     resolve_swapchain = false;
             const void*              resolve_source = nullptr;
             const void*              resolve_target = nullptr;
+            bool                     has_depth_resolve = false;
+            const void*              depth_resolve_source = nullptr;
+            const void*              depth_resolve_target = nullptr;
+            DepthResolveMode         depth_resolve_mode = DepthResolveMode::Average;
         };
 
         std::optional<Camera> camera;
@@ -442,6 +448,10 @@ struct RenderGraph::Impl {
             info.resolve_swapchain = false;
             info.resolve_source = nullptr;
             info.resolve_target = nullptr;
+            info.has_depth_resolve = false;
+            info.depth_resolve_source = nullptr;
+            info.depth_resolve_target = nullptr;
+            info.depth_resolve_mode = DepthResolveMode::Average;
 
             const auto add_colors = [&](const std::vector<uint32_t>& list) {
                 for (uint32_t resource : list) {
@@ -484,13 +494,22 @@ struct RenderGraph::Impl {
                 info.input_attachments.push_back(resources[resource].pointer);
             }
 
-            if (!pass.resolves.empty()) {
-                const Pass::Resolve& resolve = pass.resolves.front();
-                info.has_resolve = true;
-                info.resolve_swapchain = resolve.target_swapchain;
-                info.resolve_source = resources[resolve.source].pointer;
-                if (!resolve.target_swapchain) {
-                    info.resolve_target = resources[resolve.target].pointer;
+            for (const Pass::Resolve& resolve : pass.resolves) {
+                if (resolve.depth) {
+                    info.has_depth_resolve = true;
+                    info.depth_resolve_source =
+                        resources[resolve.source].pointer;
+                    info.depth_resolve_target =
+                        resources[resolve.target].pointer;
+                    info.depth_resolve_mode = resolve.mode;
+                } else {
+                    info.has_resolve = true;
+                    info.resolve_swapchain = resolve.target_swapchain;
+                    info.resolve_source = resources[resolve.source].pointer;
+                    if (!resolve.target_swapchain) {
+                        info.resolve_target =
+                            resources[resolve.target].pointer;
+                    }
                 }
             }
 

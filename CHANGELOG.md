@@ -39,6 +39,13 @@ stability are not yet promised outside the scope documented in
   swapchain translation units.
 - Split `VulkanContextSwapchain.cpp` into frame/recovery units and
   `VulkanCommandBufferBindings.cpp` into descriptor/binding units.
+- Added MSAA depth resolve: `PassBuilder::resolveDepth()`,
+  `DepthResolveMode`, and `DeviceCapabilities::depth_resolve`; dynamic
+  rendering now writes a depth resolve attachment.
+- Split `samples/common/Passes.h` into core callback/scene helpers and
+  `FullscreenPasses.h`; `showcase`, `shadow_demo`, and the scene/fullscreen
+  passes in `postfx_gallery` use the helpers.
+- Normalized `TODO.md` to UTF-8 and removed historical mojibake.
 - `doc/18-LOOM-DESIGN-REVIEW.md`: holistic review against the framework
   philosophy, OO six principles, and design patterns, with prioritized
   remediation items.

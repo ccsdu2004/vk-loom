@@ -80,6 +80,10 @@ bool VulkanGraphBackend::beginPass(
     const bool resolve_swapchain = resolve != nullptr && resolve->swapchain;
     VkImageView resolve_view = VK_NULL_HANDLE;
     VkImageLayout resolve_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    VkImageView depth_resolve_view = VK_NULL_HANDLE;
+    VkImageLayout depth_resolve_layout =
+        VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    VkResolveModeFlagBits depth_resolve_mode = VK_RESOLVE_MODE_NONE;
     if (resolve != nullptr) {
         if (!context_.supportsDynamicRendering()) {
             std::fprintf(stderr,
@@ -87,31 +91,56 @@ bool VulkanGraphBackend::beginPass(
                          "dynamic rendering\n");
             return false;
         }
-        if (color_view == VK_NULL_HANDLE || color_sample_count <= 1) {
+        const bool has_color_resolve = resolve->source != nullptr;
+        const bool has_depth_resolve = resolve->depth_source != nullptr;
+        if (!has_color_resolve && !has_depth_resolve) {
             return false;
         }
-        if (depth_view != VK_NULL_HANDLE &&
-            depth_sample_count != color_sample_count) {
+        if (has_color_resolve &&
+            (color_view == VK_NULL_HANDLE || color_sample_count <= 1)) {
             return false;
         }
-        if (resolve_swapchain) {
-            transitionSwapchain(command_buffer,
-                                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
-                                VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                                VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
-            resolve_view = context_.imageViews()[current_image_];
-            resolve_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-            present_prepared_ = false;
-        } else {
-            auto found = textures_.find(resolve->target);
+        if (has_depth_resolve &&
+            (depth_view == VK_NULL_HANDLE || depth_sample_count <= 1 ||
+             resolve->depth_source != depth)) {
+            return false;
+        }
+        if (color_view != VK_NULL_HANDLE && depth_view != VK_NULL_HANDLE &&
+            color_sample_count != depth_sample_count) {
+            return false;
+        }
+        if (has_color_resolve) {
+            if (resolve_swapchain) {
+                transitionSwapchain(
+                    command_buffer, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    0, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
+                resolve_view = context_.imageViews()[current_image_];
+                resolve_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+                present_prepared_ = false;
+            } else {
+                auto found = textures_.find(resolve->target);
+                if (found == textures_.end() ||
+                    found->second.view == VK_NULL_HANDLE ||
+                    found->second.sample_count != 1) {
+                    return false;
+                }
+                resolve_view = found->second.view;
+                resolve_layout = found->second.layout;
+            }
+        }
+        if (has_depth_resolve) {
+            auto found = textures_.find(resolve->depth_target);
             if (found == textures_.end() ||
                 found->second.view == VK_NULL_HANDLE ||
                 found->second.sample_count != 1) {
                 return false;
             }
-            resolve_view = found->second.view;
-            resolve_layout = found->second.layout;
+            depth_resolve_view = found->second.view;
+            depth_resolve_layout =
+                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+            depth_resolve_mode = toVulkanResolveMode(resolve->depth_mode);
         }
     }
 
@@ -239,6 +268,11 @@ bool VulkanGraphBackend::beginPass(
     depth_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     depth_attachment.clearValue.depthStencil.depth = 1.0f;
     depth_attachment.clearValue.depthStencil.stencil = 0;
+    if (depth_resolve_view != VK_NULL_HANDLE) {
+        depth_attachment.resolveMode = depth_resolve_mode;
+        depth_attachment.resolveImageView = depth_resolve_view;
+        depth_attachment.resolveImageLayout = depth_resolve_layout;
+    }
 
     VkRenderingInfo rendering{};
     rendering.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;

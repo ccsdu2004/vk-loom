@@ -1,6 +1,7 @@
 #pragma once
 
 #include <loom/Material.h>
+#include <loom/PassBuilder.h>
 #include <loom/MeshData.h>
 #include <loom/ResourceDesc.h>
 
@@ -53,6 +54,18 @@ inline VkSampleCountFlagBits toVulkanSampleCount(uint32_t sample_count) noexcept
         default:
             return VK_SAMPLE_COUNT_1_BIT;
     }
+}
+
+inline VkResolveModeFlagBits toVulkanResolveMode(DepthResolveMode mode) noexcept {
+    switch (mode) {
+        case DepthResolveMode::Average:
+            return VK_RESOLVE_MODE_AVERAGE_BIT;
+        case DepthResolveMode::Min:
+            return VK_RESOLVE_MODE_MIN_BIT;
+        case DepthResolveMode::Max:
+            return VK_RESOLVE_MODE_MAX_BIT;
+    }
+    return VK_RESOLVE_MODE_AVERAGE_BIT;
 }
 
 inline uint32_t textureFormatBytes(TextureFormat format) noexcept {

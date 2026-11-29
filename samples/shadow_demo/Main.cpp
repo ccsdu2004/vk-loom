@@ -4,6 +4,7 @@
 #include <CLI/CLI.hpp>
 
 #include "../common/FrameLoop.h"
+#include "../common/Passes.h"
 
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -349,30 +350,36 @@ int main(int argc, char** argv) {
     std::array<loom::TextureHandle, kCascadeCount> cascade_shadow_maps{};
 
     renderer.graph().clear();
-    renderer.graph().addPass("single_shadow", [&](loom::PassBuilder& builder) {
-        single_shadow_map = builder.createDepth(
-            "single_shadow", loom::DepthDesc{
-                                 .format = loom::DepthFormat::D32,
-                                 .width = 2048,
-                                 .height = 2048,
-                             });
-        builder.write(loom::ResourceHandle{single_shadow_map});
-        builder.submitItems(single_shadow_material.view());
-    });
+    const loom::samples::CallbackPassResult single_shadow_pass =
+        loom::samples::addCallbackPass(
+            renderer.graph(),
+            loom::samples::CallbackPassDesc{
+                .name = "single_shadow",
+                .depth_desc = loom::DepthDesc{.format = loom::DepthFormat::D32,
+                                              .width = 2048,
+                                              .height = 2048},
+                .create_depth = true,
+                .override_material = single_shadow_material.view(),
+                .submit_items = true,
+            });
+    single_shadow_map = single_shadow_pass.depth;
 
     for (uint32_t i = 0; i < kCascadeCount; ++i) {
         const std::string name = "cascade_shadow" + std::to_string(i);
-        renderer.graph().addPass(
-            name, [&, i, name](loom::PassBuilder& builder) {
-                cascade_shadow_maps[i] = builder.createDepth(
-                    name, loom::DepthDesc{
-                              .format = loom::DepthFormat::D32,
-                              .width = 1024,
-                              .height = 1024,
-                          });
-                builder.write(loom::ResourceHandle{cascade_shadow_maps[i]});
-                builder.submitItems(cascade_shadow_materials[i].view());
-            });
+        const loom::samples::CallbackPassResult cascade_pass =
+            loom::samples::addCallbackPass(
+                renderer.graph(),
+                loom::samples::CallbackPassDesc{
+                    .name = name,
+                    .depth_desc = loom::DepthDesc{
+                        .format = loom::DepthFormat::D32,
+                        .width = 1024,
+                        .height = 1024},
+                    .create_depth = true,
+                    .override_material = cascade_shadow_materials[i].view(),
+                    .submit_items = true,
+                });
+        cascade_shadow_maps[i] = cascade_pass.depth;
     }
 
     renderer.graph().addPass("forward", [&](loom::PassBuilder& builder) {

@@ -268,7 +268,28 @@ void PassBuilder::resolve(ResourceHandle source, ResourceHandle target) {
         pass.writes.end()) {
         pass.writes.push_back(source_id);
     }
-    pass.resolves.push_back({source_id, target_id, false});
+    pass.resolves.push_back({source_id, target_id, false, false,
+                             DepthResolveMode::Average});
+    graph.structure_dirty = true;
+}
+
+void PassBuilder::resolveDepth(ResourceHandle source, ResourceHandle target,
+                               DepthResolveMode mode) {
+    RenderGraph::Impl& graph = *state_->graph;
+    RenderGraph::Impl::Pass& pass = graph.passes[state_->pass_index];
+    const uint32_t source_id = graph.resolve(source);
+    const uint32_t target_id = graph.resolve(target);
+    if (source_id == RenderGraph::Impl::kInvalidResource ||
+        target_id == RenderGraph::Impl::kInvalidResource) {
+        pass.has_undeclared_resource = true;
+        return;
+    }
+    if (std::find(pass.writes.begin(), pass.writes.end(), source_id) ==
+        pass.writes.end()) {
+        pass.writes.push_back(source_id);
+    }
+    pass.resolves.push_back(
+        {source_id, target_id, false, true, mode});
     graph.structure_dirty = true;
 }
 
@@ -285,8 +306,9 @@ void PassBuilder::resolveSwapchain(ResourceHandle source) {
         pass.writes.push_back(source_id);
     }
     pass.write_swapchain = true;
-    pass.resolves.push_back(
-        {source_id, RenderGraph::Impl::kInvalidResource, true});
+    pass.resolves.push_back({source_id,
+                             RenderGraph::Impl::kInvalidResource, true,
+                             false, DepthResolveMode::Average});
     graph.structure_dirty = true;
 }
 

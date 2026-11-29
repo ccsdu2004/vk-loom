@@ -163,10 +163,16 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
                     : render_info.color_attachments.front();
             detail::PassResolveInfo resolve_info;
             const detail::PassResolveInfo* resolve_ptr = nullptr;
-            if (render_info.has_resolve) {
+            if (render_info.has_resolve ||
+                render_info.has_depth_resolve) {
                 resolve_info.source = render_info.resolve_source;
                 resolve_info.target = render_info.resolve_target;
                 resolve_info.swapchain = render_info.resolve_swapchain;
+                resolve_info.depth_source =
+                    render_info.depth_resolve_source;
+                resolve_info.depth_target =
+                    render_info.depth_resolve_target;
+                resolve_info.depth_mode = render_info.depth_resolve_mode;
                 resolve_ptr = &resolve_info;
             }
             const bool direct_swapchain =

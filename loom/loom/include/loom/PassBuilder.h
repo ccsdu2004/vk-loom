@@ -22,6 +22,12 @@ enum class LoadOp : uint8_t {
     Load,
 };
 
+enum class DepthResolveMode : uint8_t {
+    Average,
+    Min,
+    Max,
+};
+
 struct LOOM_API SubpassDesc {
     // Color attachment written by this subpass. `colors` takes precedence
     // and may list multiple attachments for MRT. When `write_swapchain` is
@@ -73,6 +79,10 @@ public:
     // a single-sample texture. The source is implicitly written as a color
     // attachment. Not compatible with setSubpasses().
     void resolve(ResourceHandle source, ResourceHandle target);
+    // Resolves a multisampled depth attachment into a single-sample depth
+    // texture. The source is implicitly written as the pass depth attachment.
+    void resolveDepth(ResourceHandle source, ResourceHandle target,
+                      DepthResolveMode mode = DepthResolveMode::Average);
     // Resolves a multisampled color attachment directly into the swapchain.
     // The pass becomes the present source.
     void resolveSwapchain(ResourceHandle source);

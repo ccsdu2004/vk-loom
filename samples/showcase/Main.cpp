@@ -10,6 +10,7 @@
 #include <CLI/CLI.hpp>
 
 #include "../common/FrameLoop.h"
+#include "../common/FullscreenPasses.h"
 #include "../common/Passes.h"
 
 #include <glm/gtc/matrix_transform.hpp>
