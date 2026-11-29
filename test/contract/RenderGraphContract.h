@@ -516,6 +516,93 @@ TEST(RenderGraph, ForwardsDepthResolveToBackend) {
               loom::DepthResolveMode::Min);
 }
 
+TEST(RenderGraph, RejectsDepthResolveFromColorSource) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    graph.addPass("bad", [](loom::PassBuilder& builder) {
+        const loom::TextureHandle color = builder.createTexture(
+            "color",
+            loom::TextureDesc{.width = 64, .height = 64, .sample_count = 4});
+        const loom::TextureHandle target = builder.createDepth(
+            "target", loom::DepthDesc{.width = 64, .height = 64});
+        builder.write(loom::ResourceHandle{color});
+        builder.resolveDepth(loom::ResourceHandle{color},
+                             loom::ResourceHandle{target});
+        builder.writeSwapchain();
+    });
+
+    EXPECT_FALSE(graph.compile());
+}
+
+TEST(RenderGraph, RejectsDepthResolveToMultisampledTarget) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    graph.addPass("bad", [](loom::PassBuilder& builder) {
+        const loom::TextureHandle depth = builder.createDepth(
+            "depth",
+            loom::DepthDesc{.width = 64, .height = 64, .sample_count = 4});
+        const loom::TextureHandle target = builder.createDepth(
+            "target",
+            loom::DepthDesc{.width = 64, .height = 64, .sample_count = 4});
+        builder.write(loom::ResourceHandle{depth});
+        builder.resolveDepth(loom::ResourceHandle{depth},
+                             loom::ResourceHandle{target});
+        builder.writeSwapchain();
+    });
+
+    EXPECT_FALSE(graph.compile());
+}
+
+TEST(RenderGraph, RejectsDepthResolveFormatMismatch) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    graph.addPass("bad", [](loom::PassBuilder& builder) {
+        const loom::TextureHandle depth = builder.createDepth(
+            "depth",
+            loom::DepthDesc{.format = loom::DepthFormat::D32,
+                            .width = 64,
+                            .height = 64,
+                            .sample_count = 4});
+        const loom::TextureHandle target = builder.createDepth(
+            "target",
+            loom::DepthDesc{.format = loom::DepthFormat::D24S8,
+                            .width = 64,
+                            .height = 64});
+        builder.write(loom::ResourceHandle{depth});
+        builder.resolveDepth(loom::ResourceHandle{depth},
+                             loom::ResourceHandle{target});
+        builder.writeSwapchain();
+    });
+
+    EXPECT_FALSE(graph.compile());
+}
+
+TEST(RenderGraph, RejectsResolveWithMismatchedAttachmentSamples) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    graph.addPass("bad", [](loom::PassBuilder& builder) {
+        const loom::TextureHandle color = builder.createTexture(
+            "color",
+            loom::TextureDesc{.width = 64, .height = 64, .sample_count = 4});
+        const loom::TextureHandle depth = builder.createDepth(
+            "depth",
+            loom::DepthDesc{.width = 64, .height = 64, .sample_count = 2});
+        const loom::TextureHandle target = builder.createTexture(
+            "target", loom::TextureDesc{.width = 64, .height = 64});
+        builder.write(loom::ResourceHandle{color});
+        builder.write(loom::ResourceHandle{depth});
+        builder.resolve(loom::ResourceHandle{color},
+                        loom::ResourceHandle{target});
+        builder.writeSwapchain();
+    });
+
+    EXPECT_FALSE(graph.compile());
+}
+
 TEST(RenderGraph, ExecuteRequiresCompile) {
     CountingSubmitPolicy policy;
     auto graph = makeGraph(policy);
