@@ -20,6 +20,11 @@ struct LOOM_API WindowDesc {
     uint32_t    height = 720;
     bool        resizable = true;
     bool        fullscreen = false;
+    // When false the window is created hidden. Renderer shows it automatically
+    // after the first frame has been recorded, which avoids a white window
+    // while the device, assets and pipelines are initialized. Window-only
+    // callers must call Window::show() themselves.
+    bool        visible = false;
 };
 
 struct LOOM_API DpiScale {
@@ -113,6 +118,13 @@ public:
     bool isOpen() const noexcept;
     void pollEvents();
     void requestClose();
+
+    // Window visibility. Windows are created hidden by default (see
+    // WindowDesc::visible); Renderer shows them automatically after the first
+    // recorded frame. These calls are idempotent.
+    void show();
+    void hide();
+    bool visible() const noexcept;
 
     // Window client size. The platform may adjust for DPI; pollEvents()
     // refreshes the framebuffer size reported by width()/height().

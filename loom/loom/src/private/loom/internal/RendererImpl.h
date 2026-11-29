@@ -800,6 +800,7 @@ struct Renderer::Impl {
     }
 
     Window*                          window = nullptr;
+    bool                             window_shown = false;
     Profile                          profile;
     std::shared_ptr<ResourceManager> resource_manager;
     std::shared_ptr<detail::VulkanContext> context;

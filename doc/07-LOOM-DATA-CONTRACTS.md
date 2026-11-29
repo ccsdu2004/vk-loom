@@ -850,6 +850,9 @@ struct WindowDesc {
     uint32_t    width = 1280;
     uint32_t    height = 720;
     bool        resizable = true;
+    bool        fullscreen = false;
+    // 默认隐藏；Renderer 在首帧录制完成后自动 show()，避免首帧白屏。
+    bool        visible = false;
 };
 
 struct MouseButtonState {
@@ -876,6 +879,9 @@ public:
 
     bool isOpen() const noexcept;
     void pollEvents();
+    void show();
+    void hide();
+    bool visible() const noexcept;
 
     uint32_t width() const noexcept;
     uint32_t height() const noexcept;
@@ -902,6 +908,8 @@ public:
 - `width()` / `height()` 返回 **framebuffer 像素尺寸**，供 swapchain 使用；`WindowDesc::width` / `height` 是窗口逻辑尺寸。
 - `pollEvents()` 在调用平台事件循环前清零 `delta_x` / `delta_y` / `scroll_*` 与 `pressed` / `released`；`down` 与光标位置持续保留。
 - `MouseState` 的坐标使用窗口逻辑坐标；鼠标按钮只暴露左 / 右 / 中键。
+- `WindowDesc::visible` 默认 `false`：窗口创建后保持隐藏，`Renderer` 在首帧录制完成且未失败时自动调用 `show()`，避免设备/资产/管线初始化期间出现白屏。只使用 `Window` 而不创建 `Renderer` 的调用方需要自行 `show()`。
+- `show()` / `hide()` 幂等；`visible()` 返回当前平台可见状态。`setFullscreen()` 保持调用前的可见性。
 
 ### 4.2 `Camera`
 

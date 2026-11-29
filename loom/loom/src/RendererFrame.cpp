@@ -411,6 +411,14 @@ void Renderer::endFrame() {
         auto visible_items = self.cullVisibleItems();
         self.prepareItemTransforms(visible_items);
         self.recordFrame(visible_items);
+        // Show the window only once the first frame has been recorded. This
+        // keeps the window hidden during device/asset/pipeline initialization
+        // and presents directly into a visible surface, avoiding a white flash.
+        if (self.window != nullptr && !self.window_shown &&
+            !self.frame_failed) {
+            self.window->show();
+            self.window_shown = true;
+        }
         self.submitFrame();
     }
     self.finalizeFrame();

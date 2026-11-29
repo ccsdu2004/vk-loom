@@ -66,6 +66,21 @@ TEST(Window, WindowMovePreservesHandle) {
     ASSERT_TRUE(moved.isOpen());
 }
 
+TEST(Window, WindowVisibilityCanBeControlled) {
+    loom::Window window = requireWindow(loom::WindowDesc{
+        .title = "visibility",
+        .width = 320,
+        .height = 240,
+        .resizable = true,
+    });
+
+    EXPECT_FALSE(window.visible());
+    window.show();
+    EXPECT_TRUE(window.visible());
+    window.hide();
+    EXPECT_FALSE(window.visible());
+}
+
 TEST(Window, WindowResizeUpdatesFramebufferSize) {
     loom::Window window = requireWindow(loom::WindowDesc{
         .title = "resize",

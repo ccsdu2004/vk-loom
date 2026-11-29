@@ -118,6 +118,7 @@ Expected<Window, Error> Window::create(WindowDesc desc) {
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, desc.resizable ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_VISIBLE, desc.visible ? GLFW_TRUE : GLFW_FALSE);
 
     impl->handle_ = glfwCreateWindow(static_cast<int>(desc.width),
                                      static_cast<int>(desc.height),
@@ -138,6 +139,11 @@ Expected<Window, Error> Window::create(WindowDesc desc) {
                                      mode->height, GLFW_DONT_CARE);
             }
         }
+    }
+    // Switching monitors can force the window visible; preserve the requested
+    // visibility until the first frame is ready.
+    if (!desc.visible) {
+        glfwHideWindow(impl->handle_);
     }
     impl->refreshContentScale();
 
@@ -279,6 +285,23 @@ void Window::requestClose() {
     }
 }
 
+void Window::show() {
+    if (impl_ != nullptr && impl_->handle_ != nullptr) {
+        glfwShowWindow(impl_->handle_);
+    }
+}
+
+void Window::hide() {
+    if (impl_ != nullptr && impl_->handle_ != nullptr) {
+        glfwHideWindow(impl_->handle_);
+    }
+}
+
+bool Window::visible() const noexcept {
+    return impl_ != nullptr && impl_->handle_ != nullptr &&
+           glfwGetWindowAttrib(impl_->handle_, GLFW_VISIBLE) == GLFW_TRUE;
+}
+
 void Window::setSize(uint32_t width, uint32_t height) {
     if (impl_ != nullptr && impl_->handle_ != nullptr && width > 0 &&
         height > 0) {
@@ -295,6 +318,7 @@ void Window::setFullscreen(bool enabled) {
     if (current == enabled) {
         return;
     }
+    const bool was_visible = visible();
     if (enabled) {
         glfwGetWindowPos(impl_->handle_, &impl_->windowed_x_,
                          &impl_->windowed_y_);
@@ -312,6 +336,9 @@ void Window::setFullscreen(bool enabled) {
         glfwSetWindowMonitor(impl_->handle_, nullptr, impl_->windowed_x_,
                              impl_->windowed_y_, impl_->windowed_width_,
                              impl_->windowed_height_, GLFW_DONT_CARE);
+    }
+    if (!was_visible) {
+        glfwHideWindow(impl_->handle_);
     }
     impl_->refreshContentScale();
     int width = 0;

@@ -4,6 +4,27 @@ All notable changes to Loom are recorded here. Loom is pre-1.0; API and ABI
 stability are not yet promised outside the scope documented in
 `doc/17-LOOM-ABI-POLICY.md`.
 
+## Unreleased
+
+### Changed
+
+- Render graph structural validation (dependency graph, execution order, pass
+  render info) is cached until passes or resources change; per-frame barrier
+  planning reuses scratch storage and barriers are bucketed per pass.
+- Per-draw material binding reuses pipeline/descriptor lookup storage, and
+  uniform dynamic offsets are pre-sorted at material creation.
+- Per-frame renderer state (culled items, submit waits, command buffer wrapper,
+  timing queries) is reused instead of allocated every frame.
+- Windows are created hidden by default (`WindowDesc::visible = false`); the
+  `Renderer` shows the window after the first recorded frame to avoid a white
+  flash during startup. Added `Window::show()`, `Window::hide()`, and
+  `Window::visible()`.
+
+### Fixed
+
+- Headless timeline submissions no longer reference a stack-local signal value
+  that went out of scope before `vkQueueSubmit`.
+
 ## 0.6.0 - 2026-11-28
 
 ### Added

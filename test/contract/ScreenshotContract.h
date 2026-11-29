@@ -17,6 +17,7 @@ TEST(ScreenshotContract, CapturesAWindowToPng) {
         .title = "Loom screenshot test",
         .width = 160,
         .height = 120,
+        .visible = true,
     });
     if (!window) {
         GTEST_SKIP() << "window creation unavailable";
