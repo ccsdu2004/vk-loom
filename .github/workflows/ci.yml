@@ -29,7 +29,9 @@ jobs:
         with:
           vulkan_version: latest
           install_runtime: true
-          cache: true
+          # The cached SDK predates the runtime component; disable the cache
+          # until a cache key includes the installed runtime.
+          cache: false
 
       - name: Add runtime dependencies to PATH
         shell: pwsh
