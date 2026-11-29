@@ -366,28 +366,23 @@ int main(int argc, char** argv) {
     ssaa_color = ssaa_pass.color;
 
     const uint32_t kMsaaPass = renderer.graph().passCount();
-    renderer.graph().addPass("scene_msaa", [&](loom::PassBuilder& builder) {
-        msaa_color = builder.createTexture(
-            "msaa_color",
-            loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT,
-                              .sample_count = 4});
-        const loom::TextureHandle msaa_depth = builder.createDepth(
-            "msaa_depth",
-            loom::DepthDesc{.format = loom::DepthFormat::D32,
-                            .sample_count = 4});
-        msaa_resolved = builder.createTexture(
-            "msaa_resolved",
-            loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT});
-        msaa_depth_resolved = builder.createDepth(
-            "msaa_depth_resolved", loom::DepthDesc{});
-        builder.write(loom::ResourceHandle{msaa_color});
-        builder.write(loom::ResourceHandle{msaa_depth});
-        builder.resolve(loom::ResourceHandle{msaa_color},
-                        loom::ResourceHandle{msaa_resolved});
-        builder.resolveDepth(loom::ResourceHandle{msaa_depth},
-                             loom::ResourceHandle{msaa_depth_resolved});
-        builder.submitItems();
-    });
+    const loom::samples::ScenePassResult msaa_pass =
+        loom::samples::addScenePass(
+            renderer.graph(),
+            loom::samples::ScenePassDesc{
+                .name = "scene_msaa",
+                .color_desc = loom::TextureDesc{
+                    .format = loom::TextureFormat::RGBA16_FLOAT,
+                    .sample_count = 4},
+                .depth_desc = loom::DepthDesc{
+                    .format = loom::DepthFormat::D32,
+                    .sample_count = 4},
+                .resolve_color = true,
+                .resolve_depth = true,
+            });
+    msaa_color = msaa_pass.color;
+    msaa_resolved = msaa_pass.resolved_color;
+    msaa_depth_resolved = msaa_pass.resolved_depth;
 
     const uint32_t kSsaoPass = renderer.graph().passCount();
     ao_texture = loom::samples::addFullscreenPass(
@@ -433,57 +428,54 @@ int main(int argc, char** argv) {
                 .format = loom::TextureFormat::RGBA16_FLOAT},
         });
 
-    renderer.graph().addPass("display", [&](loom::PassBuilder& builder) {
-        builder.read(loom::ResourceHandle{scene_color});
-        builder.read(loom::ResourceHandle{scene_depth});
-        builder.read(loom::ResourceHandle{ssaa_color});
-        builder.read(loom::ResourceHandle{msaa_resolved});
-        builder.read(loom::ResourceHandle{ao_texture});
-        builder.read(loom::ResourceHandle{bloom_blur_v});
-        builder.writeSwapchain();
-        builder.setCallback(
-            [&](loom::CommandBuffer& command_buffer,
-                const loom::FrameParams&) {
-                const auto draw_if_available =
-                    [&](const loom::effex::FullscreenEffect& effect) {
-                        if (effect) {
-                            effect.draw(command_buffer);
-                        }
-                    };
-                switch (effect) {
-                    case Effect::Copy:
-                        draw_if_available(copy_material);
-                        break;
-                    case Effect::Fxaa:
-                        draw_if_available(fxaa_material);
-                        break;
-                    case Effect::Ssaa:
-                        draw_if_available(ssaa_material);
-                        break;
-                    case Effect::Msaa:
-                        draw_if_available(msaa_material);
-                        break;
-                    case Effect::Ssao:
-                        draw_if_available(
-                            ssao_composite_material);
-                        break;
-                    case Effect::Dof:
-                        draw_if_available(dof_material);
-                        break;
-                    case Effect::Fog:
-                        draw_if_available(fog_material);
-                        break;
-                    case Effect::GodRays:
-                        draw_if_available(godrays_material);
-                        break;
-                    case Effect::Bloom:
-                        draw_if_available(
-                            bloom_composite_material);
-                        break;
-                }
-                hud.draw(command_buffer);
-            });
-    });
+    loom::samples::addCallbackPass(
+        renderer.graph(),
+        loom::samples::CallbackPassDesc{
+            .name = "display",
+            .reads = {scene_color, scene_depth, ssaa_color, msaa_resolved,
+                      ao_texture, bloom_blur_v},
+            .write_swapchain = true,
+            .callback =
+                [&](loom::CommandBuffer& command_buffer,
+                    const loom::FrameParams&) {
+                    const auto draw_if_available =
+                        [&](const loom::effex::FullscreenEffect& effect) {
+                            if (effect) {
+                                effect.draw(command_buffer);
+                            }
+                        };
+                    switch (effect) {
+                        case Effect::Copy:
+                            draw_if_available(copy_material);
+                            break;
+                        case Effect::Fxaa:
+                            draw_if_available(fxaa_material);
+                            break;
+                        case Effect::Ssaa:
+                            draw_if_available(ssaa_material);
+                            break;
+                        case Effect::Msaa:
+                            draw_if_available(msaa_material);
+                            break;
+                        case Effect::Ssao:
+                            draw_if_available(ssao_composite_material);
+                            break;
+                        case Effect::Dof:
+                            draw_if_available(dof_material);
+                            break;
+                        case Effect::Fog:
+                            draw_if_available(fog_material);
+                            break;
+                        case Effect::GodRays:
+                            draw_if_available(godrays_material);
+                            break;
+                        case Effect::Bloom:
+                            draw_if_available(bloom_composite_material);
+                            break;
+                    }
+                    hud.draw(command_buffer);
+                },
+        });
 
     (void)bindTexture(copy_material, 0, scene_color);
     (void)bindTexture(fxaa_material, 0, scene_color);

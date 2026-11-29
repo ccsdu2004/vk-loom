@@ -30,6 +30,15 @@ struct CallbackPassDesc {
     LoadOp color_load_op = LoadOp::Clear;
     LoadOp depth_load_op = LoadOp::Clear;
 
+    // Optional MSAA resolve. When enabled and the resolved handle is empty,
+    // the helper creates a single-sample target derived from the attachment
+    // descriptor. The source color/depth attachments stay as declared above.
+    bool             resolve_color = false;
+    TextureHandle    resolved_color;
+    bool             resolve_depth = false;
+    TextureHandle    resolved_depth;
+    DepthResolveMode depth_resolve_mode = DepthResolveMode::Average;
+
     // Optional pass camera, submit batch, and compute-queue routing.
     std::optional<Camera> camera;
     MaterialHandle        override_material;
@@ -46,6 +55,8 @@ struct CallbackPassDesc {
 struct CallbackPassResult {
     TextureHandle color;
     TextureHandle depth;
+    TextureHandle resolved_color;
+    TextureHandle resolved_depth;
 };
 
 // Declares one pass. The declaration callback runs immediately inside
@@ -53,7 +64,8 @@ struct CallbackPassResult {
 // function returns.
 inline CallbackPassResult addCallbackPass(RenderGraph& graph,
                                           CallbackPassDesc desc) {
-    CallbackPassResult result{desc.color, desc.depth};
+    CallbackPassResult result{desc.color, desc.depth, desc.resolved_color,
+                              desc.resolved_depth};
     if (desc.name.empty()) {
         return result;
     }
@@ -69,6 +81,9 @@ inline CallbackPassResult addCallbackPass(RenderGraph& graph,
     const DepthDesc depth_desc = desc.depth_desc;
     const LoadOp color_load_op = desc.color_load_op;
     const LoadOp depth_load_op = desc.depth_load_op;
+    const bool resolve_color = desc.resolve_color;
+    const bool resolve_depth = desc.resolve_depth;
+    const DepthResolveMode depth_resolve_mode = desc.depth_resolve_mode;
     const bool submit_items = desc.submit_items;
     const bool compute_queue = desc.compute_queue;
     const bool write_swapchain = desc.write_swapchain;
@@ -78,7 +93,8 @@ inline CallbackPassResult addCallbackPass(RenderGraph& graph,
         name,
         [&result, reads, callback, camera, override_material, create_color,
          create_depth, color_desc, depth_desc, color_load_op, depth_load_op,
-         submit_items, compute_queue, write_swapchain,
+         resolve_color, resolve_depth, depth_resolve_mode, submit_items,
+         compute_queue, write_swapchain,
          name](PassBuilder& builder) {
             for (const TextureHandle& read : reads) {
                 builder.read(ResourceHandle{read});
@@ -97,6 +113,27 @@ inline CallbackPassResult addCallbackPass(RenderGraph& graph,
             }
             if (result.depth) {
                 builder.write(ResourceHandle{result.depth});
+            }
+            if (resolve_color && result.color) {
+                if (!result.resolved_color) {
+                    TextureDesc resolved_desc = color_desc;
+                    resolved_desc.sample_count = 1;
+                    result.resolved_color = builder.createTexture(
+                        name + ".color_resolve", resolved_desc);
+                }
+                builder.resolve(ResourceHandle{result.color},
+                                ResourceHandle{result.resolved_color});
+            }
+            if (resolve_depth && result.depth) {
+                if (!result.resolved_depth) {
+                    DepthDesc resolved_desc = depth_desc;
+                    resolved_desc.sample_count = 1;
+                    result.resolved_depth = builder.createDepth(
+                        name + ".depth_resolve", resolved_desc);
+                }
+                builder.resolveDepth(ResourceHandle{result.depth},
+                                     ResourceHandle{result.resolved_depth},
+                                     depth_resolve_mode);
             }
             builder.setLoadOp(color_load_op, depth_load_op);
             if (compute_queue) {
@@ -125,6 +162,11 @@ struct ScenePassDesc {
     std::vector<TextureHandle> reads;
     LoadOp color_load_op = LoadOp::Clear;
     LoadOp depth_load_op = LoadOp::Clear;
+    bool             resolve_color = false;
+    TextureHandle    resolved_color;
+    bool             resolve_depth = false;
+    TextureHandle    resolved_depth;
+    DepthResolveMode depth_resolve_mode = DepthResolveMode::Average;
     std::optional<Camera> camera;
     MaterialHandle        override_material;
 };
@@ -132,6 +174,8 @@ struct ScenePassDesc {
 struct ScenePassResult {
     TextureHandle color;
     TextureHandle depth;
+    TextureHandle resolved_color;
+    TextureHandle resolved_depth;
 };
 
 // Convenience factory for the common "color + depth + submitItems" pass.
@@ -147,13 +191,19 @@ inline ScenePassResult addScenePass(RenderGraph& graph, ScenePassDesc desc) {
     pass.reads = std::move(desc.reads);
     pass.color_load_op = desc.color_load_op;
     pass.depth_load_op = desc.depth_load_op;
+    pass.resolve_color = desc.resolve_color;
+    pass.resolved_color = desc.resolved_color;
+    pass.resolve_depth = desc.resolve_depth;
+    pass.resolved_depth = desc.resolved_depth;
+    pass.depth_resolve_mode = desc.depth_resolve_mode;
     pass.camera = std::move(desc.camera);
     pass.override_material = desc.override_material;
     pass.submit_items = true;
 
     const CallbackPassResult result =
         addCallbackPass(graph, std::move(pass));
-    return ScenePassResult{result.color, result.depth};
+    return ScenePassResult{result.color, result.depth, result.resolved_color,
+                           result.resolved_depth};
 }
 
 }  // namespace loom::samples
