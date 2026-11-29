@@ -36,11 +36,14 @@ if(LOOM_VULKAN_FOUND)
         src/RendererResources.cpp
         src/device/VulkanCommandBufferBindings.cpp
         src/device/VulkanCommandBufferCommands.cpp
+        src/device/VulkanCommandBufferDescriptors.cpp
         src/device/VulkanComputePipeline.cpp
         src/device/FrameDriver.cpp
         src/device/VulkanContextBuffers.cpp
         src/device/VulkanContextDevice.cpp
+        src/device/VulkanContextFrame.cpp
         src/device/VulkanContextImages.cpp
+        src/device/VulkanContextRecovery.cpp
         src/device/VulkanContextSwapchain.cpp
         src/device/VulkanGpuDriven.cpp
         src/device/VulkanGraphBackend.cpp

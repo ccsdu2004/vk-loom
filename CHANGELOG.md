@@ -37,6 +37,8 @@ stability are not yet promised outside the scope documented in
   as a usable VMA policy.
 - Split `VulkanGraphBackendPasses.cpp` into multi-pass, transition, and
   swapchain translation units.
+- Split `VulkanContextSwapchain.cpp` into frame/recovery units and
+  `VulkanCommandBufferBindings.cpp` into descriptor/binding units.
 - `doc/18-LOOM-DESIGN-REVIEW.md`: holistic review against the framework
   philosophy, OO six principles, and design patterns, with prioritized
   remediation items.
