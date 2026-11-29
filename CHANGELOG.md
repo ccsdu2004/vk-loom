@@ -22,6 +22,13 @@ stability are not yet promised outside the scope documented in
 - `samples/common/Passes.h`: composition-based `addCallbackPass()`,
   `addScenePass()`, and `addFullscreenPass()` helpers. `showcase` now uses them
   instead of hand-written pass lambdas; no core pass base class is introduced.
+- Extracted `detail::FrameDriver` from `Renderer::Impl`: frame slots, sync,
+  command pools, culling scratch, item transforms, pass timing, and submission
+  now live in a dedicated internal unit. `RendererImpl` keeps the public
+  facade/resource/policy state; the public API is unchanged.
+- `doc/18-LOOM-DESIGN-REVIEW.md`: holistic review against the framework
+  philosophy, OO six principles, and design patterns, with prioritized
+  remediation items.
 
 ### Changed
 

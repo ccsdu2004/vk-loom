@@ -36,6 +36,7 @@ if(LOOM_VULKAN_FOUND)
         src/device/VulkanCommandBufferBindings.cpp
         src/device/VulkanCommandBufferCommands.cpp
         src/device/VulkanComputePipeline.cpp
+        src/device/FrameDriver.cpp
         src/device/VulkanContextBuffers.cpp
         src/device/VulkanContextDevice.cpp
         src/device/VulkanContextImages.cpp
@@ -80,6 +81,7 @@ target_include_directories(
     $<INSTALL_INTERFACE:include>
 )
 target_include_directories(loom PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/private
 )
 find_package(Threads REQUIRED)

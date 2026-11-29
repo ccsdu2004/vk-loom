@@ -7,6 +7,7 @@
 #include <loom/internal/FrameContextState.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/internal/ResourceManager.h>
+#include <loom/internal/FrameDriver.h>
 #include <loom/internal/RendererImpl.h>
 
 #include "device/GpuResourceLifetime.h"
@@ -135,7 +136,7 @@ Expected<void, Error> Renderer::updateMaterialSamplers(
         return Error{Error::Code::InvalidMaterialBinding,
                      "Renderer::updateMaterialSamplers: invalid material"};
     }
-    if (impl_->frame_begun) {
+    if (impl_->frame && impl_->frame->frameBegun()) {
         return Error{Error::Code::PolicyChangeMidFrame,
                      "Renderer::updateMaterialSamplers: call outside a frame"};
     }
@@ -223,7 +224,7 @@ Expected<AsyncBufferUpload, Error> Renderer::uploadBufferAsync(
         return buffer.error();
     }
     if (token != 0) {
-        impl_->pending_upload_waits.push_back({semaphore, token});
+        if (impl_->frame) { impl_->frame->addPendingUploadWait(semaphore, token); }
     } else {
         vkDestroySemaphore(impl_->context->device(), semaphore, nullptr);
     }
@@ -253,7 +254,7 @@ Expected<AsyncTextureUpload, Error> Renderer::uploadTextureAsync(
         return texture.error();
     }
     if (token != 0) {
-        impl_->pending_upload_waits.push_back({semaphore, token});
+        if (impl_->frame) { impl_->frame->addPendingUploadWait(semaphore, token); }
     } else {
         vkDestroySemaphore(impl_->context->device(), semaphore, nullptr);
     }

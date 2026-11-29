@@ -9,6 +9,7 @@
 #include <loom/internal/ResourceManager.h>
 #include <loom/internal/RendererImpl.h>
 
+#include <loom/internal/FrameDriver.h>
 #include "device/GpuResourceLifetime.h"
 #include "device/RendererResourceService.h"
 #include "device/TextureService.h"
@@ -40,6 +41,47 @@
 
 namespace loom {
 
+Renderer::Impl::Impl(Window* window_ref, Profile&& profile_ref)
+    : window(window_ref),
+      profile(std::move(profile_ref)),
+      resource_manager(std::make_shared<ResourceManager>()),
+      graph(detail::ResourceFactory::makeRenderGraph(*profile.submit)),
+      start_time(std::chrono::steady_clock::now()) {
+    resource_manager->setLifetimePolicy(profile.lifetime.get());
+}
+
+bool Renderer::Impl::inFrame() const noexcept {
+    return frame && frame->inFrame();
+}
+
+Renderer::Impl::~Impl() {
+    if (auto* binding = detail::asGpuCullBackendBinding(*profile.cull)) {
+        binding->setGpuDrivenBackend(nullptr);
+    }
+    if (context != nullptr) {
+        (void)context->waitIdle();
+    }
+    // The frame driver releases async waits, frame syncs, command pools and
+    // the item-transform buffer while the context and policies are alive.
+    frame.reset();
+    if (resource_manager != nullptr) {
+        resource_manager->deletionQueue().process(
+            std::numeric_limits<uint64_t>::max());
+    }
+    for (const auto& resource : gpu_resources) {
+        if (auto locked = resource.lock()) {
+            locked->release();
+        }
+    }
+    gpu_resources.clear();
+    if (context != nullptr && pass_timestamp_pool != VK_NULL_HANDLE) {
+        vkDestroyQueryPool(context->device(), pass_timestamp_pool, nullptr);
+        pass_timestamp_pool = VK_NULL_HANDLE;
+    }
+    profile.sync.reset();
+    profile.command_pool.reset();
+}
+
 void Renderer::setCamera(Camera* camera) noexcept {
     if (impl_ != nullptr) {
         impl_->camera = camera;
@@ -59,10 +101,10 @@ const DeviceCapabilities& Renderer::capabilities() const noexcept {
 }
 
 std::span<const GpuPassTiming> Renderer::gpuPassTimings() const noexcept {
-    if (impl_ == nullptr) {
+    if (impl_ == nullptr || impl_->frame == nullptr) {
         return {};
     }
-    return impl_->pass_timings;
+    return impl_->frame->gpuPassTimings();
 }
 
 Expected<void, Error> Renderer::loadPipelineCache(
@@ -114,7 +156,9 @@ void Renderer::draw(MeshHandle mesh, MaterialHandle material,
     if (mesh) {
         item.bounds = transformBounds(mesh.get()->localBounds(), world_transform);
     }
-    impl_->items.push_back(item);
+    if (impl_->frame != nullptr) {
+        impl_->frame->addItem(std::move(item));
+    }
 }
 
 void Renderer::drawInstanced(MeshHandle mesh, MaterialHandle material,
@@ -134,7 +178,9 @@ void Renderer::drawInstanced(MeshHandle mesh, MaterialHandle material,
     if (mesh) {
         item.bounds = transformBounds(mesh.get()->localBounds(), world_transform);
     }
-    impl_->items.push_back(item);
+    if (impl_->frame != nullptr) {
+        impl_->frame->addItem(std::move(item));
+    }
 }
 
 void Renderer::submit(std::span<const RenderItem> items) {
@@ -142,13 +188,16 @@ void Renderer::submit(std::span<const RenderItem> items) {
         return;
     }
 
+    if (impl_->frame == nullptr) {
+        return;
+    }
     for (const RenderItem& incoming : items) {
         RenderItem item = incoming;
         if (!item.bounds.isValid() && item.mesh) {
             item.bounds = transformBounds(item.mesh.get()->localBounds(),
                                           item.world_transform);
         }
-        impl_->items.push_back(item);
+        impl_->frame->addItem(std::move(item));
     }
 }
 
@@ -166,18 +215,8 @@ Expected<void, Error> Renderer::setSyncPolicy(
     auto replaced = impl_->replacePolicy(
         "Renderer::setSyncPolicy", impl_->profile.sync, std::move(policy),
         [&] {
-            if (impl_->profile.sync) {
-                for (size_t index = 0;
-                     index < impl_->frame_sync_valid.size(); ++index) {
-                    if (!impl_->frame_sync_valid[index]) {
-                        continue;
-                    }
-                    impl_->profile.sync->waitForFrame(
-                        impl_->frame_syncs[index]);
-                    impl_->profile.sync->destroyFrameSync(
-                        impl_->frame_syncs[index]);
-                    impl_->frame_sync_valid[index] = false;
-                }
+            if (impl_->frame) {
+                impl_->frame->destroyFrameSyncs();
             }
             return Expected<void, Error>{};
         });
@@ -224,7 +263,7 @@ Expected<void, Error> Renderer::setBackendPolicy(
         return Error{Error::Code::InvalidPolicyCombination,
                      "Renderer::setBackendPolicy: policy is null"};
     }
-    if (impl_->in_frame) {
+    if (impl_->frame && impl_->frame->inFrame()) {
         return Error{Error::Code::PolicyChangeMidFrame,
                      "Renderer::setBackendPolicy: cannot change policies while "
                      "a frame is in flight"};
@@ -246,7 +285,7 @@ Expected<void, Error> Renderer::setAllocatorPolicy(
         return Error{Error::Code::InvalidPolicyCombination,
                      "Renderer::setAllocatorPolicy: renderer is empty"};
     }
-    if (impl_->in_frame) {
+    if (impl_->frame && impl_->frame->inFrame()) {
         return Error{Error::Code::PolicyChangeMidFrame,
                      "Renderer::setAllocatorPolicy: cannot change policies "
                      "while a frame is in flight"};
@@ -311,15 +350,10 @@ Expected<void, Error> Renderer::setCommandPoolPolicy(
 
     auto replaced = impl_->replacePolicy(
         "Renderer::setCommandPoolPolicy", impl_->profile.command_pool,
-        std::move(policy), [&] {
+        std::move(policy),         [&] {
             (void)impl_->context->waitIdle();
-            for (size_t index = 0; index < impl_->command_pool_valid.size();
-                 ++index) {
-                if (impl_->command_pool_valid[index]) {
-                    impl_->profile.command_pool->release(
-                        impl_->command_pool_tokens[index]);
-                    impl_->command_pool_valid[index] = false;
-                }
+            if (impl_->frame) {
+                impl_->frame->releaseCommandPools();
             }
             return Expected<void, Error>{};
         });
@@ -358,70 +392,17 @@ Expected<void, Error> Renderer::setPresentPolicy(
 }
 
 FrameContext Renderer::beginFrame() {
-    if (impl_ == nullptr) {
+    if (impl_ == nullptr || impl_->frame == nullptr) {
         return FrameContext(nullptr);
     }
-
-    Impl& self = *impl_;
-    if (self.in_frame) {
-        std::fprintf(stderr,
-                     "loom: Renderer::beginFrame: a frame is already open\n");
-        return FrameContext(nullptr);
-    }
-
-    if (const uint32_t limit = self.profile.present->frameRateLimit();
-        limit > 0) {
-        const auto now = std::chrono::steady_clock::now();
-        if (self.has_last_frame_time) {
-            const auto interval = std::chrono::duration_cast<
-                std::chrono::steady_clock::duration>(
-                std::chrono::duration<double>(1.0 / static_cast<double>(limit)));
-            std::this_thread::sleep_until(self.last_frame_time + interval);
-        }
-        self.last_frame_time = std::chrono::steady_clock::now();
-        self.has_last_frame_time = true;
-    }
-
-    if (!self.recreateSwapchainForFrame()) {
-        return FrameContext(nullptr);
-    }
-    self.prepareFrameSlot();
-    if (!self.acquireFrameImage()) {
-        return FrameContext(nullptr);
-    }
-    self.readPassTimingsIfReady();
-    self.createFrameSync();
-    self.publishFrameState();
-    return detail::ResourceFactory::makeFrameContext(self.frame_state);
+    return impl_->frame->beginFrame();
 }
 
 void Renderer::endFrame() {
-    if (impl_ == nullptr) {
+    if (impl_ == nullptr || impl_->frame == nullptr) {
         return;
     }
-
-    Impl& self = *impl_;
-    if (!self.in_frame) {
-        std::fprintf(stderr,
-                     "loom: Renderer::endFrame: no frame is open\n");
-        return;
-    }
-
-    if (self.frame_begun) {
-        auto visible_items = self.cullVisibleItems();
-        self.prepareItemTransforms(visible_items);
-        self.recordFrame(visible_items);
-        // Show the window only once the first frame has been recorded. This
-        // keeps the window hidden during device/asset/pipeline initialization
-        // and presents directly into a visible surface, avoiding a white flash.
-        if (self.window != nullptr && !self.window_shown &&
-            !self.frame_failed) {
-            self.window->show();
-            self.window_shown = true;
-        }
-        self.submitFrame();
-    }
-    self.finalizeFrame();
+    impl_->frame->endFrame();
 }
 
 }  // namespace loom

@@ -187,6 +187,7 @@ third_party/            vendored dependencies
 - [`doc/10-LOOM-LIBRARY-STRUCTURE.md`](doc/10-LOOM-LIBRARY-STRUCTURE.md) - module boundaries
 - [`doc/15-LOOM-SRP-AUDIT.md`](doc/15-LOOM-SRP-AUDIT.md) - SRP audit and refactors
 - [doc/17-LOOM-ABI-POLICY.md](doc/17-LOOM-ABI-POLICY.md) - ABI scope and gates
+- [doc/18-LOOM-DESIGN-REVIEW.md](doc/18-LOOM-DESIGN-REVIEW.md) - philosophy, OO principles, and design-pattern review
 - [`CHANGELOG.md`](CHANGELOG.md) - release notes and ABI notes
 - [`doc/adr/`](doc/adr/) architecture decision records
 

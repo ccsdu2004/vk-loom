@@ -47,6 +47,7 @@ struct LOOM_API AsyncTextureUpload {
 
 namespace detail {
 class GpuDrivenBackend;
+class FrameDriver;
 LOOM_API std::shared_ptr<GpuDrivenBackend> rendererGpuDrivenBackend(Renderer& renderer);
 LOOM_API void rendererWaitIdle(Renderer& renderer);
 LOOM_API std::size_t rendererPolicyAllocationCount(Renderer& renderer);
@@ -207,6 +208,7 @@ private:
 
     explicit Renderer(std::unique_ptr<Impl> impl) noexcept;
 
+    friend class detail::FrameDriver;
     friend std::shared_ptr<detail::GpuDrivenBackend>
     detail::rendererGpuDrivenBackend(Renderer& renderer);
     friend void detail::rendererWaitIdle(Renderer& renderer);

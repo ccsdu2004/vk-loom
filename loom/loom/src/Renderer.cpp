@@ -12,6 +12,7 @@
 #include "device/GpuResourceLifetime.h"
 #include "device/RendererResourceService.h"
 #include "device/TextureService.h"
+#include <loom/internal/FrameDriver.h>
 #include "device/VulkanCommandBuffer.h"
 
 #include <mutex>
@@ -146,7 +147,8 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     impl->graph.setSubmitCapabilities(impl->context->supportsMultiDrawIndirect(),
                                       impl->context
                                           ->supportsDrawIndirectFirstInstance());
-    impl->installAsyncSubmitter();
+    impl->frame = std::make_unique<detail::FrameDriver>(*impl);
+    impl->frame->installAsyncSubmitter();
     Impl::addDefaultForwardPass(impl->graph);
     if (!impl->graph.compile()) {
         return Error{Error::Code::VulkanCreationFailed,
@@ -259,7 +261,8 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
         impl->context->supportsMultiDrawIndirect(),
         impl->context->supportsDrawIndirectFirstInstance());
     impl->graph.setRequireSwapchain(false);
-    impl->installAsyncSubmitter();
+    impl->frame = std::make_unique<detail::FrameDriver>(*impl);
+    impl->frame->installAsyncSubmitter();
 
     return Renderer(std::move(impl));
 }

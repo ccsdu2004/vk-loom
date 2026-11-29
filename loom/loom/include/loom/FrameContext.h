@@ -26,6 +26,7 @@ struct LOOM_API FrameParams {
 namespace detail {
 struct FrameContextState;
 class ResourceFactory;
+class FrameDriver;
 }
 
 // Frame-local view. Valid only between Renderer::beginFrame() and
@@ -55,6 +56,7 @@ public:
 private:
     friend class Renderer;
     friend class detail::ResourceFactory;
+    friend class detail::FrameDriver;
 
     explicit FrameContext(detail::FrameContextState* state) noexcept;
 
