@@ -30,6 +30,12 @@ jobs:
           vulkan_version: latest
           cache: true
 
+      - name: Add Vulkan runtime to PATH
+        shell: pwsh
+        run: |
+          "$env:VULKAN_SDK\Bin" |
+            Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
       - name: Documentation checks
         run: python tools/doc_check/doc_check.py --frozen
 
