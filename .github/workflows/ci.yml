@@ -30,11 +30,22 @@ jobs:
           vulkan_version: latest
           cache: true
 
-      - name: Add Vulkan runtime to PATH
+      - name: Add runtime dependencies to PATH
         shell: pwsh
         run: |
-          "$env:VULKAN_SDK\Bin" |
-            Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          $paths = @()
+          if (Test-Path "$env:VULKAN_SDK\Bin") {
+            $paths += "$env:VULKAN_SDK\Bin"
+          }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\debug_nonredist\x64\Microsoft.VC*.DebugCRT" -Directory |
+            Sort-Object Name -Descending |
+            Select-Object -First 1
+          if ($crt) {
+            $paths += $crt.FullName
+          }
+          $paths | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Documentation checks
         run: python tools/doc_check/doc_check.py --frozen
