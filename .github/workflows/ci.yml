@@ -56,6 +56,38 @@ jobs:
           -G "Visual Studio 17 2022" -A x64
           -DLOOM_FETCH_DEPS=OFF
 
+      - name: Stage runtime DLLs
+        shell: pwsh
+        run: |
+          $debug = Join-Path $PWD "output\Debug"
+          $release = Join-Path $PWD "output\Release"
+          New-Item -ItemType Directory -Force $debug, $release | Out-Null
+
+          $loader = Join-Path $env:VULKAN_SDK "Bin\vulkan-1.dll"
+          if (-not (Test-Path $loader)) {
+            $loader = Get-ChildItem $env:VULKAN_SDK -Recurse -Filter vulkan-1.dll -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
+          if ($loader) {
+            Copy-Item $loader $debug -Force
+            Copy-Item $loader $release -Force
+            "vulkan-1.dll: $loader"
+          } else {
+            Write-Error "vulkan-1.dll not found in VULKAN_SDK"
+          }
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\debug_nonredist\x64\Microsoft.VC*.DebugCRT" -Directory |
+            Sort-Object Name -Descending |
+            Select-Object -First 1
+          if ($crt) {
+            Copy-Item "$($crt.FullName)\*.dll" $debug -Force
+            "debug CRT: $($crt.FullName)"
+          } else {
+            Write-Error "Visual C++ debug CRT not found"
+          }
+
       - name: Build Debug
         run: cmake --build build --config Debug --parallel
 
