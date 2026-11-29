@@ -178,10 +178,10 @@
 
 - `CommandBuffer` 基接口仍包含绑定、绘制、viewport/scissor、debug、escape 等较多方法；对只需要绘制的消费者偏宽。
 - `MaterialDesc` / `Material::Binding` 是宽聚合体，容易出现非法组合；虽然 `MaterialValidation` 会校验，但类型层面没有分组。
-- `include/loom/internal/*` 暴露了 `void*` GPU 快照、`ResourceFactory`、backend 接口等实现细节；这削弱了 pimpl 和封装，也让消费者容易依赖内部头。
+- `include/loom/internal/*` 已迁入 `src/private/loom/internal`，只对内部 target 和契约测试可见，不再安装到公开 include。
 - `Profile` 聚合 8 个 `unique_ptr`，是组合根而不是服务定位器；这是合理的宽接口，但 `Expert()` 要求调用方填满所有槽位，使用门槛较高。
 
-建议：优先清理 `include/loom/internal/*` 的公开可见性；`CommandBuffer` 是否继续拆分为“图形状态/调试”子接口，应基于真实消费者需求，而不是为了形式上的 ISP。
+建议：内部头可见性已收敛；`CommandBuffer` 是否继续拆分为“图形状态/调试”子接口，应基于真实消费者需求，而不是形式上的 ISP。
 
 ### 4.5 依赖倒置（DIP）
 
@@ -283,7 +283,7 @@
 | `dynamic_cast` 发现 Vulkan 策略能力 | 能力下转型 | 局部合理，需收敛为显式服务接口 |
 | 可选命令接口默认 `nullptr`/空实现 | Null Object 滥用 | 应显式表达不支持 |
 | `Profile` 聚合 8 个策略 | 组合根 | 合理，不是 Service Locator |
-| 公开 `include/loom/internal/*` | 内部实现泄漏 | 应迁入私有头或明确标注非公开 |
+| ~~公开 `include/loom/internal/*`~~ | 已收敛 | 已迁入 `src/private/loom/internal` |
 | 样例手写大量 pass lambda | 缺少复用 | 已用 `samples/common/Passes.h` 缓解，继续迁移重样例 |
 
 ## 6. 架构热点与风险
@@ -355,12 +355,12 @@
 
 ### 7.2 P1：维护成本与一致性
 
-1. 拆分 `VulkanContextSwapchain.cpp` 和 `VulkanCommandBufferBindings.cpp`。
-2. 把 `include/loom/internal/*` 迁入 `src/private` 或明确标注“非公开实现头”。
-3. 为 `MaterialDesc` 的互斥能力分组（depth/stencil/blend/descriptor）提供更清晰的校验或子结构。
-4. 统一文档编码为 UTF-8，加入 mojibake 检查。
-5. 补充 `ResourceView` 生命周期负面测试和 `LifetimePolicy` 调用路径文档。
-6. 将 `samples/common/Passes.h` 推广到 `postfx_gallery` / `shadow_demo`，稳定后评估上移 `loom-effex`。
+1. [x] 拆分 `VulkanContextSwapchain.cpp` 和 `VulkanCommandBufferBindings.cpp`。
+2. [x] 将 `include/loom/internal/*` 迁入 `src/private`，并明确为非公开实现头。
+3. [ ] 为 `MaterialDesc` 的互斥能力分组（depth/stencil/blend/descriptor）提供更清晰的校验或子结构。
+4. [x] 统一文档编码为 UTF-8，清理 mojibake 残留。
+5. [x] 补充 `ResourceView` 生命周期负面测试；`BorrowedResource` 构造改为 `explicit`，禁止裸指针隐式生成 view。
+6. [x] 将 `samples/common/Passes.h` 推广到 `postfx_gallery` / `shadow_demo`；`FullscreenPasses.h` 拆分，稳定后评估上移 `loom-effex`。
 
 ### 7.3 P2：体验与性能
 
@@ -391,7 +391,7 @@ Loom 的整体架构是**方向正确且哲学一致**的：策略 + Profile 提
 - `RendererImpl.h` 从约 900 行降到约 200 行；帧生命周期移入 `detail::FrameDriver`（`src/private/loom/internal/FrameDriver.h`、`src/device/FrameDriver.cpp`）。
 - `Renderer` 的 `beginFrame` / `endFrame` 委托给 `FrameDriver`；`draw` / `submit` 通过 `addItem` / `addItems` 喂入帧驱动；策略切换使用 `destroyFrameSyncs` / `releaseCommandPools`。
 - 验证：Debug `-L cpu` 439/439；Debug/Release `-L samples` 81/81；Release `-L policy` 13/13。
-- 仍待：`FrameDriver` 内部继续拆分；`VulkanContextSwapchain.cpp` / `VulkanCommandBufferBindings.cpp` 拆分；样例 pass helpers 迁移。
+- 已收敛：`FrameDriver`、`VulkanContextSwapchain.cpp` / `VulkanCommandBufferBindings.cpp`、样例 pass helpers；`include/loom/internal/*` 已迁入 `src/private/loom/internal`。
 
 ### 9.2 能力边界与契约修正（2026-11-29）
 
@@ -403,7 +403,13 @@ Loom 的整体架构是**方向正确且哲学一致**的：策略 + Profile 提
 
 ### 9.3 样例、编码与 depth resolve（2026-11-29）
 
-- `samples/common/Passes.h` 拆出 `FullscreenPasses.h`；`showcase`、`shadow_demo` 完成迁移，`postfx_gallery` 的 scene/fullscreen passes 完成迁移。
+- `samples/common/Passes.h` 拆出 `FullscreenPasses.h`；`showcase`、`shadow_demo` 完成迁移，`postfx_gallery` 的 scene/fullscreen/MSAA/display passes 完成迁移。
 - `TODO.md` 统一为 UTF-8，历史乱码已清理。
 - 核心 MSAA 增加 depth resolve：`PassBuilder::resolveDepth()`、`DepthResolveMode`、`DeviceCapabilities::depth_resolve`；dynamic rendering 支持深度 resolve attachment。
 - `postfx_gallery` 的 4x MSAA 路径同时 resolve color 与 depth，并在 Debug 验证层下通过。
+
+### 9.4 内部头与 ResourceView 约束（2026-11-29）
+
+- `include/loom/internal/*` 已不存在；内部头位于 `src/private/loom/internal`，通过 PRIVATE include 目录暴露给库内部和契约测试，安装规则只复制公开 `include/loom`。
+- `BorrowedResource` 构造函数改为 `explicit`，禁止 `ResourceView<T> view = raw_ptr` 这类隐式生命周期假设。
+- 新增 `Resource` 契约测试：裸指针拒绝、null borrow/shared、move-only 所有权、view 不延长 shared 生命周期。
