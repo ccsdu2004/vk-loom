@@ -181,14 +181,18 @@ third_party/            vendored dependencies
 
 ## Documentation
 
-- [`doc/04-LOOM-HELLOWORLD.md`](doc/04-LOOM-HELLOWORLD.md) â€?first renderer
-- [`doc/05-LOOM-ARCHITECTURE.md`](doc/05-LOOM-ARCHITECTURE.md) â€?architecture
-- [`doc/07-LOOM-DATA-CONTRACTS.md`](doc/07-LOOM-DATA-CONTRACTS.md) â€?public contracts
-- [`doc/10-LOOM-LIBRARY-STRUCTURE.md`](doc/10-LOOM-LIBRARY-STRUCTURE.md) â€?module boundaries
-- [`doc/15-LOOM-SRP-AUDIT.md`](doc/15-LOOM-SRP-AUDIT.md) â€?SRP audit and refactors
+- [`doc/04-LOOM-HELLOWORLD.md`](doc/04-LOOM-HELLOWORLD.md) - first renderer
+- [`doc/05-LOOM-ARCHITECTURE.md`](doc/05-LOOM-ARCHITECTURE.md) - architecture
+- [`doc/07-LOOM-DATA-CONTRACTS.md`](doc/07-LOOM-DATA-CONTRACTS.md) - public contracts
+- [`doc/10-LOOM-LIBRARY-STRUCTURE.md`](doc/10-LOOM-LIBRARY-STRUCTURE.md) - module boundaries
+- [`doc/15-LOOM-SRP-AUDIT.md`](doc/15-LOOM-SRP-AUDIT.md) - SRP audit and refactors
 - [doc/17-LOOM-ABI-POLICY.md](doc/17-LOOM-ABI-POLICY.md) - ABI scope and gates
 - [`CHANGELOG.md`](CHANGELOG.md) - release notes and ABI notes
 - [`doc/adr/`](doc/adr/) architecture decision records
+
+## Author
+
+ccsdu2004 <283317457@qq.com>
 
 ## License
 
