@@ -1,5 +1,9 @@
 include(GoogleTest)
 
+# Test executables live next to the DLLs in output/<Config>. Allow slower CI
+# machines to start the process during post-build discovery.
+
+
 add_executable(abi_contract abi/AbiContract.cpp)
 target_link_libraries(abi_contract PRIVATE loom::loom)
 add_test(NAME abi_contract_layout COMMAND abi_contract)
@@ -134,19 +138,19 @@ string(REPLACE ";" ":" LOOM_DISPLAY_RENDERER_FILTER
 string(REPLACE ";" ":" LOOM_DISPLAY_RENDERER_EXCLUDE
        "${LOOM_DISPLAY_RENDERER_TESTS}")
 
-gtest_discover_tests(
-    loom_core_tests
+gtest_discover_tests(loom_core_tests
+    DISCOVERY_TIMEOUT 120
     TEST_LIST core_tests_nodisplay
     TEST_FILTER "-Window.*:${LOOM_DISPLAY_RENDERER_EXCLUDE}"
     PROPERTIES LABELS "core;cpu")
-gtest_discover_tests(
-    loom_core_tests
+gtest_discover_tests(loom_core_tests
+    DISCOVERY_TIMEOUT 120
     TEST_LIST core_tests_window
     TEST_FILTER "Window.*"
     PROPERTIES LABELS "core;requires_display")
 if(LOOM_VULKAN_FOUND)
-    gtest_discover_tests(
-        loom_core_tests
+    gtest_discover_tests(loom_core_tests
+    DISCOVERY_TIMEOUT 120
         TEST_LIST core_tests_renderer
         TEST_FILTER "${LOOM_DISPLAY_RENDERER_FILTER}"
         PROPERTIES LABELS "core;requires_display")
@@ -163,13 +167,15 @@ if(LOOM_BUILD_MANIPULATOR)
     target_link_libraries(
         manipulator_contract PRIVATE loom::manipulator loom::gtest)
     gtest_discover_tests(manipulator_contract
+    DISCOVERY_TIMEOUT 120
                          PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_BUILD_WORLD)
     add_executable(world_contract contract/WorldContract.cpp)
     target_link_libraries(world_contract PRIVATE loom::world loom::gtest)
-    gtest_discover_tests(world_contract PROPERTIES LABELS "cpu")
+    gtest_discover_tests(world_contract
+    DISCOVERY_TIMEOUT 120 PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_BUILD_EFFEX)
@@ -182,7 +188,8 @@ if(LOOM_BUILD_EFFEX)
             ../samples/particle_demo/shaders/particle.vert
             ../samples/particle_demo/shaders/particle.frag)
     endif()
-    gtest_discover_tests(effex_contract PROPERTIES LABELS "cpu")
+    gtest_discover_tests(effex_contract
+    DISCOVERY_TIMEOUT 120 PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_BUILD_TEXT)
@@ -198,7 +205,8 @@ if(LOOM_BUILD_TEXT)
             ../samples/common/shaders/text.vert
             ../samples/common/shaders/text.frag)
     endif()
-    gtest_discover_tests(text_contract PROPERTIES LABELS "cpu")
+    gtest_discover_tests(text_contract
+    DISCOVERY_TIMEOUT 120 PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_BUILD_SAMPLES)
@@ -206,13 +214,15 @@ if(LOOM_BUILD_SAMPLES)
     target_link_libraries(screenshot_contract PRIVATE loom::loom loom_samples_common loom::gtest)
     target_include_directories(screenshot_contract PRIVATE
         ${CMAKE_SOURCE_DIR}/samples/common)
-    gtest_discover_tests(screenshot_contract PROPERTIES LABELS "cpu")
+    gtest_discover_tests(screenshot_contract
+    DISCOVERY_TIMEOUT 120 PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_BUILD_SCENE)
     add_executable(scene_contract contract/SceneContract.cpp)
     target_link_libraries(scene_contract PRIVATE loom::scene loom::gtest)
-    gtest_discover_tests(scene_contract PROPERTIES LABELS "cpu")
+    gtest_discover_tests(scene_contract
+    DISCOVERY_TIMEOUT 120 PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
@@ -221,7 +231,8 @@ if(LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
     target_compile_definitions(
         ui_contract PRIVATE
         LOOM_UI_TEST_FONT_DIR="${CMAKE_SOURCE_DIR}/data/fonts")
-    gtest_discover_tests(ui_contract PROPERTIES LABELS "cpu")
+    gtest_discover_tests(ui_contract
+    DISCOVERY_TIMEOUT 120 PROPERTIES LABELS "cpu")
     add_test(NAME ui_contract_legacy COMMAND ui_contract)
     set_tests_properties(
         ui_contract_legacy
@@ -236,7 +247,8 @@ if(LOOM_BUILD_INPUT AND LOOM_BUILD_ANIM AND LOOM_BUILD_SCENE)
         library_contract PRIVATE
         loom::input loom::animation loom::scene loom::gtest
     )
-    gtest_discover_tests(library_contract PROPERTIES LABELS "cpu")
+    gtest_discover_tests(library_contract
+    DISCOVERY_TIMEOUT 120 PROPERTIES LABELS "cpu")
 endif()
 
 if(LOOM_VULKAN_FOUND AND LOOM_BUILD_UI AND LOOM_BUILD_TEXT)
