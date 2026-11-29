@@ -14,6 +14,8 @@ public:
     void bindIndexBuffer(loom::BufferHandle, uint64_t) override {}
     void bindInstanceBuffer(uint32_t, loom::BufferHandle, uint64_t) override {}
     void bindMaterial(loom::MaterialHandle) override {}
+    void bindMaterial(loom::MaterialHandle,
+                      const loom::VertexLayout&) override {}
     void draw(uint32_t, uint32_t, uint32_t, uint32_t) override {}
     void drawIndexed(uint32_t, uint32_t, uint32_t, int32_t,
                      uint32_t) override {}
@@ -40,6 +42,8 @@ public:
         last_instance_binding = binding;
     }
     void bindMaterial(loom::MaterialHandle) override {}
+    void bindMaterial(loom::MaterialHandle,
+                      const loom::VertexLayout&) override {}
     void draw(uint32_t, uint32_t, uint32_t, uint32_t) override {}
     void drawIndexed(uint32_t, uint32_t, uint32_t, int32_t,
                      uint32_t) override {}
@@ -51,6 +55,13 @@ public:
     void debugMarkerBegin(const char*, glm::vec4) override {}
     void debugMarkerEnd() override {}
     loom::EscapeHatch escapeHatch() noexcept override { return {}; }
+
+    loom::CommandCapability capabilities() const noexcept override {
+        return loom::CommandCapability::Compute |
+               loom::CommandCapability::IndirectDraw |
+               loom::CommandCapability::Query |
+               loom::CommandCapability::Secondary;
+    }
 
     loom::ComputeCommands* computeCommands() noexcept override { return this; }
     loom::IndirectDrawCommands* indirectDrawCommands() noexcept override {
@@ -100,6 +111,8 @@ public:
 
 TEST(CommandBuffer, OptionalCapabilitiesDefaultToNull) {
     CoreOnlyCommandBuffer command_buffer;
+    EXPECT_EQ(command_buffer.capabilities(),
+              loom::CommandCapability::None);
     EXPECT_EQ(command_buffer.computeCommands(), nullptr);
     EXPECT_EQ(command_buffer.indirectDrawCommands(), nullptr);
     EXPECT_EQ(command_buffer.queryCommands(), nullptr);
@@ -108,6 +121,18 @@ TEST(CommandBuffer, OptionalCapabilitiesDefaultToNull) {
 
 TEST(CommandBuffer, OptionalCapabilitiesExposeImplementations) {
     FullCapabilityCommandBuffer command_buffer;
+    EXPECT_TRUE(loom::hasCommandCapability(
+        command_buffer.capabilities(),
+        loom::CommandCapability::Compute));
+    EXPECT_TRUE(loom::hasCommandCapability(
+        command_buffer.capabilities(),
+        loom::CommandCapability::IndirectDraw));
+    EXPECT_TRUE(loom::hasCommandCapability(
+        command_buffer.capabilities(),
+        loom::CommandCapability::Query));
+    EXPECT_TRUE(loom::hasCommandCapability(
+        command_buffer.capabilities(),
+        loom::CommandCapability::Secondary));
     ASSERT_NE(command_buffer.computeCommands(), nullptr);
     ASSERT_NE(command_buffer.indirectDrawCommands(), nullptr);
     ASSERT_NE(command_buffer.queryCommands(), nullptr);

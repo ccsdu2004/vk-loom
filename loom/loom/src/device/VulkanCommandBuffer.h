@@ -84,6 +84,11 @@ public:
 
     EscapeHatch escapeHatch() noexcept override;
 
+    CommandCapability capabilities() const noexcept override {
+        return CommandCapability::Compute | CommandCapability::IndirectDraw |
+               CommandCapability::Query | CommandCapability::Secondary;
+    }
+
     ComputeCommands* computeCommands() noexcept override { return this; }
     IndirectDrawCommands* indirectDrawCommands() noexcept override {
         return this;

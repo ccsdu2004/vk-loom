@@ -2,6 +2,8 @@
 
 #include "AllocatorPoliciesInternal.h"
 
+#include "device/VulkanContext.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>
@@ -38,10 +40,14 @@ void freeAligned(void* pointer) noexcept {
 
 class HeapAllocatorPolicy : public AllocatorPolicy {
 public:
-    HeapAllocatorPolicy(const char* name, bool supports_external_memory) noexcept
-        : name_(name), supports_external_memory_(supports_external_memory) {}
+    HeapAllocatorPolicy(const char* name, bool supports_external_memory,
+                        bool available = true) noexcept
+        : name_(name),
+          supports_external_memory_(supports_external_memory),
+          available_(available) {}
 
     const char* name() const noexcept override;
+    bool isAvailable() const noexcept override;
     Expected<Allocation, Error> allocate(
         const AllocationRequest& request) override;
     void free(Allocation& allocation) noexcept override;
@@ -50,10 +56,15 @@ public:
 private:
     const char* name_;
     bool        supports_external_memory_;
+    bool        available_ = true;
 };
 
 const char* HeapAllocatorPolicy::name() const noexcept {
     return name_;
+}
+
+bool HeapAllocatorPolicy::isAvailable() const noexcept {
+    return available_;
 }
 
 Expected<Allocation, Error> HeapAllocatorPolicy::allocate(
@@ -110,7 +121,7 @@ class VmaAllocatorPolicy final : public HeapAllocatorPolicy,
                                  public detail::VulkanAllocatorBinding {
 public:
     VmaAllocatorPolicy() noexcept
-        : HeapAllocatorPolicy("VmaAllocatorPolicy", false) {}
+        : HeapAllocatorPolicy("VmaAllocatorPolicy", false, true) {}
 
     bool supportsGpuAllocation() const noexcept override {
         return vma_allocator_ != VK_NULL_HANDLE;
@@ -309,7 +320,8 @@ std::unique_ptr<AllocatorPolicy> createVmaAllocatorPolicy() {
 #if defined(LOOM_VMA_FOUND)
     return std::make_unique<VmaAllocatorPolicy>();
 #else
-    return std::make_unique<HeapAllocatorPolicy>("VmaAllocatorPolicy", false);
+    return std::make_unique<HeapAllocatorPolicy>(
+        "UnavailableVmaAllocatorPolicy", false, false);
 #endif
 }
 
@@ -323,6 +335,18 @@ std::unique_ptr<AllocatorPolicy> createExternalMemoryPolicy() {
 
 #if defined(LOOM_VMA_FOUND)
 namespace detail {
+
+void VulkanAllocatorBinding::attachPolicyServices(
+    const PolicyServices& services) {
+    if (services.context != nullptr) {
+        attachVma(services.context->device(),
+                  services.context->vmaAllocator());
+    }
+}
+
+void VulkanAllocatorBinding::detachPolicyServices() noexcept {
+    detachVma();
+}
 
 VulkanAllocatorBinding* asVulkanAllocatorBinding(
     AllocatorPolicy& policy) noexcept {

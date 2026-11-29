@@ -4,6 +4,7 @@
 #include <loom/Camera.h>
 #include <loom/Window.h>
 #include <loom/internal/Buffer.h>
+#include <loom/internal/GpuDriven.h>
 #include <loom/internal/FrameContextState.h>
 #include <loom/internal/ResourceFactory.h>
 #include <loom/internal/ResourceManager.h>
@@ -17,9 +18,9 @@
 #include "device/VulkanContext.h"
 #include "device/VulkanGraphBackend.h"
 #include "device/VulkanMaterial.h"
-#include "device/VulkanGpuDriven.h"
 #include "device/VulkanPipelineCache.h"
 #include "policy/CommandPoolPoliciesInternal.h"
+#include "policy/PolicyServiceHost.h"
 #include "policy/GpuDrivenPoliciesInternal.h"
 #include "policy/SyncPoliciesInternal.h"
 
@@ -209,7 +210,7 @@ struct Renderer::Impl {
     std::shared_ptr<detail::VulkanContext> context;
     std::unique_ptr<detail::VulkanGraphBackend> backend;
     std::shared_ptr<detail::VulkanPipelineCache> pipeline_cache;
-    std::shared_ptr<detail::VulkanGpuDrivenBackend> gpu_driven;
+    std::shared_ptr<detail::GpuDrivenBackend> gpu_driven;
     std::vector<std::weak_ptr<GpuResourceLifetime>> gpu_resources;
     std::unique_ptr<detail::TextureService> texture_service;
     std::unique_ptr<detail::RendererResourceService> resource_service;
@@ -223,6 +224,7 @@ struct Renderer::Impl {
     // Declared last so the frame driver is destroyed before the services it
     // references during shutdown.
     std::unique_ptr<detail::FrameDriver> frame;
+    detail::PolicyServices policy_services;
 };
 
 }  // namespace loom

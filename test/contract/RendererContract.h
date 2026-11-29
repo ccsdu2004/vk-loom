@@ -3165,10 +3165,12 @@ TEST(Renderer, SetAllocatorPolicyWithLiveAllocations) {
     auto mesh = renderer.createMesh(triangleMesh());
     ASSERT_TRUE(mesh);
     EXPECT_GT(loom::detail::rendererPolicyAllocationCount(renderer), 0u);
-    auto replaced =
-        renderer.setAllocatorPolicy(loom::createVmaAllocatorPolicy());
+    auto allocator = loom::createVmaAllocatorPolicy();
+    const bool allocator_available = allocator->isAvailable();
+    auto replaced = renderer.setAllocatorPolicy(std::move(allocator));
     EXPECT_TRUE(replaced);
-    EXPECT_TRUE(loom::detail::rendererGpuAllocatorActive(renderer));
+    EXPECT_EQ(loom::detail::rendererGpuAllocatorActive(renderer),
+              allocator_available);
 
     renderer.beginFrame();
     renderer.endFrame();

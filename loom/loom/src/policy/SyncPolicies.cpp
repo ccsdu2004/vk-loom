@@ -8,10 +8,13 @@
 
 #include "SyncPoliciesInternal.h"
 
+#include "device/VulkanContext.h"
+
 #include <limits>
 
 namespace loom {
 namespace {
+
 
 class TimelineSyncPolicy final : public SyncPolicy,
                                   public loom::detail::VulkanSyncPolicy {
@@ -357,6 +360,19 @@ namespace detail {
 VulkanSyncPolicy* asVulkanSyncPolicy(SyncPolicy& policy) noexcept {
     return dynamic_cast<VulkanSyncPolicy*>(&policy);
 }
+
+}  // namespace detail
+
+namespace detail {
+
+void VulkanSyncPolicy::attachPolicyServices(const PolicyServices& services) {
+    if (services.context != nullptr) {
+        (void)initialize(services.context->device(),
+                         VulkanContext::kMaxFramesInFlight);
+    }
+}
+
+void VulkanSyncPolicy::detachPolicyServices() noexcept {}
 
 }  // namespace detail
 

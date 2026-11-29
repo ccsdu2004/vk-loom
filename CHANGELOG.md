@@ -26,6 +26,17 @@ stability are not yet promised outside the scope documented in
   command pools, culling scratch, item transforms, pass timing, and submission
   now live in a dedicated internal unit. `RendererImpl` keeps the public
   facade/resource/policy state; the public API is unchanged.
+- Added `detail::PolicyServiceAware` / `PolicyServices`: sync, command pool,
+  allocator, and cull services are attached through one internal capability
+  interface instead of `Renderer` downcasting concrete Vulkan policy types.
+- Added `CommandBuffer::capabilities()` / `CommandCapability` and made the
+  layout-aware `bindMaterial` overload pure virtual, removing the silent
+  fallback for backends that require a vertex layout.
+- Added `AllocatorPolicy::isAvailable()`; when VMA is unavailable the factory
+  returns an explicit `UnavailableVmaAllocatorPolicy` instead of masquerading
+  as a usable VMA policy.
+- Split `VulkanGraphBackendPasses.cpp` into multi-pass, transition, and
+  swapchain translation units.
 - `doc/18-LOOM-DESIGN-REVIEW.md`: holistic review against the framework
   philosophy, OO six principles, and design patterns, with prioritized
   remediation items.

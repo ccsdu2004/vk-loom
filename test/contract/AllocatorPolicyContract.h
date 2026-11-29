@@ -10,7 +10,9 @@
 TEST(AllocatorPolicy, AllocateReturnsAlignedMemory) {
     auto policy = loom::createVmaAllocatorPolicy();
     ASSERT_TRUE(policy);
-    EXPECT_EQ(std::string_view(policy->name()), "VmaAllocatorPolicy");
+    const std::string_view name = policy->name();
+    EXPECT_TRUE(name == "VmaAllocatorPolicy" ||
+                name == "UnavailableVmaAllocatorPolicy");
 
     loom::AllocationRequest request;
     request.size_bytes = 256;

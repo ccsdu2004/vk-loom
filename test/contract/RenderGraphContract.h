@@ -88,6 +88,12 @@ public:
         (void)material;
     }
 
+    void bindMaterial(loom::MaterialHandle material,
+                      const loom::VertexLayout& layout) override {
+        (void)material;
+        (void)layout;
+    }
+
     void draw(uint32_t vertex_count, uint32_t instance_count,
               uint32_t first_vertex, uint32_t first_instance) override {
         (void)vertex_count;

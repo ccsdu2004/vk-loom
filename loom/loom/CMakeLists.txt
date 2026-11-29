@@ -20,6 +20,7 @@ add_library(loom ${LOOM_LIBRARY_TYPE}
     src/policy/AllocatorPolicies.cpp
     src/policy/CommandPoolPolicies.cpp
     src/policy/PresentPolicies.cpp
+    src/policy/PolicyServices.cpp
     src/Profile.cpp
     src/RenderGraph.cpp
     src/graph/GraphDiagnostics.cpp
@@ -43,8 +44,11 @@ if(LOOM_VULKAN_FOUND)
         src/device/VulkanContextSwapchain.cpp
         src/device/VulkanGpuDriven.cpp
         src/device/VulkanGraphBackend.cpp
+        src/device/VulkanGraphBackendMultiPass.cpp
         src/device/VulkanGraphBackendPasses.cpp
         src/device/VulkanGraphBackendResources.cpp
+        src/device/VulkanGraphBackendSwapchain.cpp
+        src/device/VulkanGraphBackendTransitions.cpp
         src/device/VulkanMaterial.cpp
         src/device/VulkanMaterialDescriptors.cpp
         src/device/VulkanPipelineCache.cpp

@@ -348,10 +348,10 @@
 ### 7.1 P0：影响扩展与正确性
 
 1. [x] 拆分 `RendererImpl` 的帧驱动职责：`FrameDriver` 已抽取；后续继续拆 `FrameDriver` 内部的提交与计时职责。
-2. 收敛 Vulkan 专用策略发现：引入 `PolicyServices` 或等价的能力注册边界，减少 `Renderer` 中的 `dynamic_cast` 分支。
-3. 修正 `createVmaAllocatorPolicy()` 的 fallback 命名与能力表达；不可用时返回明确的 `Unavailable` 策略或错误。
-4. 对可选命令接口建立“能力查询 + 不支持时显式失败”的契约，禁止静默 no-op 继续扩散。
-5. 拆分 `VulkanGraphBackendPasses.cpp` 的 resolve/legacy/subpass/present 逻辑，避免新增附件能力继续堆在一个函数。
+2. [x] 收敛 Vulkan 专用策略发现：引入 `PolicyServiceAware` / `PolicyServices`，`Renderer` 只做一次通用能力下转型，不再识别具体 Vulkan 策略类型。
+3. [x] 修正 `createVmaAllocatorPolicy()` 的 fallback：不可用时返回 `UnavailableVmaAllocatorPolicy`，并通过 `AllocatorPolicy::isAvailable()` 显式报告。
+4. [x] 对可选命令接口建立能力查询：`CommandBuffer::capabilities()` + `CommandCapability`，layout-aware `bindMaterial` 改为纯虚，不再提供静默回退。
+5. [x] 拆分 `VulkanGraphBackendPasses.cpp`：multi-pass、transition、swapchain 逻辑已移到独立编译单元。
 
 ### 7.2 P1：维护成本与一致性
 
@@ -391,4 +391,12 @@ Loom 的整体架构是**方向正确且哲学一致**的：策略 + Profile 提
 - `RendererImpl.h` 从约 900 行降到约 200 行；帧生命周期移入 `detail::FrameDriver`（`src/private/loom/internal/FrameDriver.h`、`src/device/FrameDriver.cpp`）。
 - `Renderer` 的 `beginFrame` / `endFrame` 委托给 `FrameDriver`；`draw` / `submit` 通过 `addItem` / `addItems` 喂入帧驱动；策略切换使用 `destroyFrameSyncs` / `releaseCommandPools`。
 - 验证：Debug `-L cpu` 439/439；Debug/Release `-L samples` 81/81；Release `-L policy` 13/13。
-- 仍待：`FrameDriver` 内部继续拆分；`PolicyServices` 收敛 `dynamic_cast`；可选命令接口显式化。
+- 仍待：`FrameDriver` 内部继续拆分；`VulkanContextSwapchain.cpp` / `VulkanCommandBufferBindings.cpp` 拆分；样例 pass helpers 迁移。
+
+### 9.2 能力边界与契约修正（2026-11-29）
+
+- `PolicyServiceAware` / `PolicyServices`：sync、command pool、allocator、cull 的 Vulkan 服务初始化集中到通用接口；`Renderer` 不再按具体策略类型做 `dynamic_cast`。
+- `CommandBuffer::capabilities()` + `CommandCapability`：compute/indirect/query/secondary 能力可显式查询；layout-aware `bindMaterial` 改为纯虚，移除静默 fallback。
+- `AllocatorPolicy::isAvailable()`；VMA 不可用时返回 `UnavailableVmaAllocatorPolicy`，不再伪装成可用的 `VmaAllocatorPolicy`。
+- `VulkanGraphBackendPasses.cpp` 拆分为 `VulkanGraphBackendMultiPass.cpp`、`VulkanGraphBackendTransitions.cpp`、`VulkanGraphBackendSwapchain.cpp`。
+- 验证：Debug `-L cpu` 439/439；Debug/Release `-L samples` 81/81；Release `-L policy` 13/13。

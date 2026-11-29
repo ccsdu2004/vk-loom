@@ -58,6 +58,9 @@ public:
 
     virtual bool supportsExternalMemory() const noexcept = 0;
 
+    // True when the policy backend is actually available in this build.
+    virtual bool isAvailable() const noexcept { return true; }
+
     // True when allocate() returns Vulkan buffers (handle == VkBuffer).
     virtual bool supportsGpuAllocation() const noexcept { return false; }
 };

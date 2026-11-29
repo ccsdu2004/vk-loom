@@ -13,6 +13,7 @@
 #include "device/RendererResourceService.h"
 #include "device/TextureService.h"
 #include <loom/internal/FrameDriver.h>
+#include "policy/PolicyServiceHost.h"
 #include "device/VulkanCommandBuffer.h"
 
 #include <mutex>
@@ -86,15 +87,6 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
             impl->pass_timestamp_pool = VK_NULL_HANDLE;
         }
     }
-#if defined(LOOM_VMA_FOUND)
-    if (auto* allocator_binding =
-            detail::asVulkanAllocatorBinding(*impl->profile.allocator)) {
-        allocator_binding->attachVma(impl->context->device(),
-                                     impl->context->vmaAllocator());
-    }
-#endif
-    impl->context->setAllocatorPolicy(impl->profile.allocator.get());
-
     const VkExtent2D extent = impl->context->extent();
     const float aspect =
         extent.height > 0
@@ -104,43 +96,16 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     impl->default_camera.lookAt(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f),
                                 glm::vec3(0.0f, 1.0f, 0.0f));
 
-    if (auto* sync = detail::asVulkanSyncPolicy(*impl->profile.sync)) {
-        if (!sync->initialize(impl->context->device(),
-                              detail::VulkanContext::kMaxFramesInFlight)) {
-            std::fprintf(stderr,
-                         "loom: Renderer::create: failed to initialize the "
-                         "Vulkan sync policy; using CPU timing\n");
-        }
-    }
-    if (auto* command_pool =
-            detail::asVulkanCommandPoolPolicy(*impl->profile.command_pool)) {
-        if (!command_pool->initialize(impl->context->device(),
-                                      impl->context->graphicsQueueFamily())) {
-            std::fprintf(stderr,
-                         "loom: Renderer::create: failed to initialize the "
-                         "Vulkan command pool policy\n");
-        }
-    }
     impl->backend =
         std::make_unique<detail::VulkanGraphBackend>(*impl->context);
     impl->pipeline_cache =
         std::make_shared<detail::VulkanPipelineCache>(*impl->context);
     impl->initServices();
-    if (detail::asGpuCullBackendBinding(*impl->profile.cull) != nullptr) {
-        if (impl->context->supportsCompute()) {
-            impl->gpu_driven =
-                std::make_shared<detail::VulkanGpuDrivenBackend>(
-                    *impl->context, *impl->pipeline_cache);
-        } else {
-            std::fprintf(stderr,
-                         "loom: Renderer::create: no compute-capable queue; "
-                         "GpuCullPolicy falls back to CPU frustum culling\n");
-        }
-    }
-    if (auto* gpu_cull =
-            detail::asGpuCullBackendBinding(*impl->profile.cull)) {
-        gpu_cull->setGpuDrivenBackend(impl->gpu_driven);
-    }
+    impl->policy_services.context = impl->context.get();
+    impl->policy_services.pipeline_cache = impl->pipeline_cache.get();
+    impl->policy_services.gpu_driven = &impl->gpu_driven;
+    detail::attachPolicyServices(impl->profile, impl->policy_services);
+    impl->context->setAllocatorPolicy(impl->profile.allocator.get());
     impl->backend->onSwapchainRecreated();
     impl->graph = detail::ResourceFactory::makeRenderGraph(
         *impl->profile.submit, impl->backend.get());
@@ -196,15 +161,6 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
             impl->pass_timestamp_pool = VK_NULL_HANDLE;
         }
     }
-#if defined(LOOM_VMA_FOUND)
-    if (auto* allocator_binding =
-            detail::asVulkanAllocatorBinding(*impl->profile.allocator)) {
-        allocator_binding->attachVma(impl->context->device(),
-                                     impl->context->vmaAllocator());
-    }
-#endif
-    impl->context->setAllocatorPolicy(impl->profile.allocator.get());
-
     const VkExtent2D extent = impl->context->extent();
     const float aspect =
         extent.height > 0
@@ -215,45 +171,16 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
     impl->default_camera.lookAt(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f),
                                 glm::vec3(0.0f, 1.0f, 0.0f));
 
-    if (auto* sync = detail::asVulkanSyncPolicy(*impl->profile.sync)) {
-        if (!sync->initialize(impl->context->device(),
-                              detail::VulkanContext::kMaxFramesInFlight)) {
-            std::fprintf(stderr,
-                         "loom: Renderer::createHeadless: failed to "
-                         "initialize the Vulkan sync policy; using CPU "
-                         "timing\n");
-        }
-    }
-    if (auto* command_pool =
-            detail::asVulkanCommandPoolPolicy(*impl->profile.command_pool)) {
-        if (!command_pool->initialize(impl->context->device(),
-                                      impl->context->graphicsQueueFamily())) {
-            std::fprintf(stderr,
-                         "loom: Renderer::createHeadless: failed to "
-                         "initialize the Vulkan command pool policy\n");
-        }
-    }
     impl->backend =
         std::make_unique<detail::VulkanGraphBackend>(*impl->context);
     impl->pipeline_cache =
         std::make_shared<detail::VulkanPipelineCache>(*impl->context);
     impl->initServices();
-    if (detail::asGpuCullBackendBinding(*impl->profile.cull) != nullptr) {
-        if (impl->context->supportsCompute()) {
-            impl->gpu_driven =
-                std::make_shared<detail::VulkanGpuDrivenBackend>(
-                    *impl->context, *impl->pipeline_cache);
-        } else {
-            std::fprintf(stderr,
-                         "loom: Renderer::createHeadless: no compute-capable "
-                         "queue; GpuCullPolicy falls back to CPU frustum "
-                         "culling\n");
-        }
-    }
-    if (auto* gpu_cull =
-            detail::asGpuCullBackendBinding(*impl->profile.cull)) {
-        gpu_cull->setGpuDrivenBackend(impl->gpu_driven);
-    }
+    impl->policy_services.context = impl->context.get();
+    impl->policy_services.pipeline_cache = impl->pipeline_cache.get();
+    impl->policy_services.gpu_driven = &impl->gpu_driven;
+    detail::attachPolicyServices(impl->profile, impl->policy_services);
+    impl->context->setAllocatorPolicy(impl->profile.allocator.get());
     impl->backend->onSwapchainRecreated();
     impl->graph = detail::ResourceFactory::makeRenderGraph(
         *impl->profile.submit, impl->backend.get());

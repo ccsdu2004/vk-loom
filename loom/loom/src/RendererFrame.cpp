@@ -10,6 +10,7 @@
 #include <loom/internal/RendererImpl.h>
 
 #include <loom/internal/FrameDriver.h>
+#include "policy/PolicyServiceHost.h"
 #include "device/GpuResourceLifetime.h"
 #include "device/RendererResourceService.h"
 #include "device/TextureService.h"
@@ -55,9 +56,7 @@ bool Renderer::Impl::inFrame() const noexcept {
 }
 
 Renderer::Impl::~Impl() {
-    if (auto* binding = detail::asGpuCullBackendBinding(*profile.cull)) {
-        binding->setGpuDrivenBackend(nullptr);
-    }
+    detail::detachPolicyServices(profile);
     if (context != nullptr) {
         (void)context->waitIdle();
     }
@@ -224,14 +223,8 @@ Expected<void, Error> Renderer::setSyncPolicy(
         return replaced;
     }
 
-    if (auto* sync = detail::asVulkanSyncPolicy(*impl_->profile.sync)) {
-        if (!sync->initialize(impl_->context->device(),
-                              detail::VulkanContext::kMaxFramesInFlight)) {
-            std::fprintf(stderr,
-                         "loom: Renderer::setSyncPolicy: failed to initialize "
-                         "the Vulkan sync policy\n");
-        }
-    }
+    detail::attachPolicyServices(*impl_->profile.sync,
+                                 impl_->policy_services);
     return {};
 }
 
@@ -304,13 +297,8 @@ Expected<void, Error> Renderer::setAllocatorPolicy(
         return validation.error();
     }
 
-#if defined(LOOM_VMA_FOUND)
-    if (auto* allocator_binding =
-            detail::asVulkanAllocatorBinding(*impl_->profile.allocator)) {
-        allocator_binding->attachVma(impl_->context->device(),
-                                     impl_->context->vmaAllocator());
-    }
-#endif
+    detail::attachPolicyServices(*impl_->profile.allocator,
+                                 impl_->policy_services);
     impl_->context->setAllocatorPolicy(impl_->profile.allocator.get());
     impl_->context->retireAllocatorPolicy(std::move(previous));
     return {};
@@ -328,16 +316,8 @@ Expected<void, Error> Renderer::setCullPolicy(
     if (!replaced) {
         return replaced;
     }
-    if (auto* gpu_cull =
-            detail::asGpuCullBackendBinding(*impl_->profile.cull)) {
-        if (impl_->gpu_driven == nullptr &&
-            impl_->context->supportsCompute()) {
-            impl_->gpu_driven =
-                std::make_shared<detail::VulkanGpuDrivenBackend>(
-                    *impl_->context, *impl_->pipeline_cache);
-        }
-        gpu_cull->setGpuDrivenBackend(impl_->gpu_driven);
-    }
+    detail::attachPolicyServices(*impl_->profile.cull,
+                                 impl_->policy_services);
     return {};
 }
 
@@ -361,15 +341,8 @@ Expected<void, Error> Renderer::setCommandPoolPolicy(
         return replaced;
     }
 
-    if (auto* command_pool = detail::asVulkanCommandPoolPolicy(
-            *impl_->profile.command_pool)) {
-        if (!command_pool->initialize(impl_->context->device(),
-                                      impl_->context->graphicsQueueFamily())) {
-            std::fprintf(stderr,
-                         "loom: Renderer::setCommandPoolPolicy: failed to "
-                         "initialize the Vulkan command pool policy\n");
-        }
-    }
+    detail::attachPolicyServices(*impl_->profile.command_pool,
+                                 impl_->policy_services);
     return {};
 }
 

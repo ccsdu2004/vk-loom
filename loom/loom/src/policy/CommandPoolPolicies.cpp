@@ -2,6 +2,8 @@
 
 #include "CommandPoolPoliciesInternal.h"
 
+#include "device/VulkanContext.h"
+
 #include <memory>
 #include <mutex>
 #include <string>
@@ -10,6 +12,7 @@
 
 namespace loom {
 namespace {
+
 
 class TokenTracker {
 public:
@@ -264,6 +267,20 @@ VulkanCommandPoolPolicy* asVulkanCommandPoolPolicy(
     CommandPoolPolicy& policy) noexcept {
     return dynamic_cast<VulkanCommandPoolPolicy*>(&policy);
 }
+
+}  // namespace detail
+
+namespace detail {
+
+void VulkanCommandPoolPolicy::attachPolicyServices(
+    const PolicyServices& services) {
+    if (services.context != nullptr) {
+        (void)initialize(services.context->device(),
+                         services.context->graphicsQueueFamily());
+    }
+}
+
+void VulkanCommandPoolPolicy::detachPolicyServices() noexcept {}
 
 }  // namespace detail
 

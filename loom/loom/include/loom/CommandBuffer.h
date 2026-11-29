@@ -30,6 +30,33 @@ struct LOOM_API Rect2D {
 
 inline constexpr uint32_t kInstanceVertexBinding = 1;
 
+// Optional command capabilities exposed by a backend. Callers should query
+// this before using the matching sub-interface accessor.
+enum class CommandCapability : uint32_t {
+    None = 0,
+    Compute = 1u << 0,
+    IndirectDraw = 1u << 1,
+    Query = 1u << 2,
+    Secondary = 1u << 3,
+};
+
+constexpr CommandCapability operator|(CommandCapability lhs,
+                                      CommandCapability rhs) noexcept {
+    return static_cast<CommandCapability>(static_cast<uint32_t>(lhs) |
+                                          static_cast<uint32_t>(rhs));
+}
+
+constexpr CommandCapability operator&(CommandCapability lhs,
+                                      CommandCapability rhs) noexcept {
+    return static_cast<CommandCapability>(static_cast<uint32_t>(lhs) &
+                                          static_cast<uint32_t>(rhs));
+}
+
+constexpr bool hasCommandCapability(CommandCapability set,
+                                    CommandCapability capability) noexcept {
+    return (set & capability) != CommandCapability::None;
+}
+
 class LOOM_API ComputeCommands {
 public:
     virtual ~ComputeCommands() = default;
@@ -89,10 +116,7 @@ public:
 
     // Layout-aware overload for pipelines that depend on the mesh layout.
     virtual void bindMaterial(MaterialHandle material,
-                              const VertexLayout& layout) {
-        (void)layout;
-        bindMaterial(material);
-    }
+                              const VertexLayout& layout) = 0;
 
     virtual void draw(uint32_t vertex_count, uint32_t instance_count = 1,
                       uint32_t first_vertex = 0,
@@ -111,6 +135,11 @@ public:
     virtual void debugMarkerEnd() = 0;
 
     virtual EscapeHatch escapeHatch() noexcept = 0;
+
+    // Optional capabilities; query this before using the matching accessor.
+    virtual CommandCapability capabilities() const noexcept {
+        return CommandCapability::None;
+    }
 
     // Optional capabilities; nullptr means the backend does not support them.
     virtual ComputeCommands* computeCommands() noexcept { return nullptr; }

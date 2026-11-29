@@ -2,6 +2,10 @@
 
 #include "GpuDrivenPoliciesInternal.h"
 
+#include "device/VulkanContext.h"
+#include "device/VulkanGpuDriven.h"
+#include "device/VulkanPipelineCache.h"
+
 #include <glm/glm.hpp>
 
 #include <array>
@@ -11,6 +15,7 @@
 
 namespace loom {
 namespace {
+
 
 class FrustumCuller final {
 public:
@@ -196,5 +201,27 @@ std::unique_ptr<CullPolicy> createFrustumCullPolicy() {
 std::unique_ptr<CullPolicy> createGpuCullPolicy() {
     return std::make_unique<GpuCullPolicy>();
 }
+
+namespace detail {
+
+void GpuCullBackendBinding::attachPolicyServices(
+    const PolicyServices& services) {
+    if (services.context == nullptr || services.gpu_driven == nullptr) {
+        return;
+    }
+    if (*services.gpu_driven == nullptr && services.context->supportsCompute() &&
+        services.pipeline_cache != nullptr) {
+        *services.gpu_driven =
+            std::make_shared<VulkanGpuDrivenBackend>(
+                *services.context, *services.pipeline_cache);
+    }
+    setGpuDrivenBackend(*services.gpu_driven);
+}
+
+void GpuCullBackendBinding::detachPolicyServices() noexcept {
+    setGpuDrivenBackend(nullptr);
+}
+
+}  // namespace detail
 
 }  // namespace loom
