@@ -123,7 +123,8 @@ uint64_t VulkanPipelineCache::hashLayout(const VertexLayout& layout) noexcept {
 uint64_t VulkanPipelineCache::hashPipelineKey(
     const void* material, uint64_t layout_hash, bool has_depth,
     VkFormat depth_format, std::span<const VkFormat> color_formats,
-    VkRenderPass render_pass, uint32_t subpass_index) noexcept {
+    VkRenderPass render_pass, uint32_t subpass_index,
+    uint32_t sample_count) noexcept {
     uint64_t hash = 1469598103934665603ull;
     auto mix = [&hash](uint64_t value) {
         hash ^= value;
@@ -140,6 +141,7 @@ uint64_t VulkanPipelineCache::hashPipelineKey(
     }
     mix(reinterpret_cast<uintptr_t>(render_pass));
     mix(subpass_index);
+    mix(sample_count);
     return hash;
 }
 
@@ -147,7 +149,7 @@ VkPipeline VulkanPipelineCache::createPipeline(
     const MaterialGpuData& material, const VertexLayout& layout,
     bool has_depth, VkFormat depth_format,
     std::span<const VkFormat> color_formats, VkRenderPass render_pass,
-    uint32_t subpass_index) {
+    uint32_t subpass_index, uint32_t sample_count) {
     const VkDevice device = context_.device();
 
     std::vector<VkPipelineShaderStageCreateInfo> stages;
@@ -270,7 +272,7 @@ VkPipeline VulkanPipelineCache::createPipeline(
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType =
         VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    multisample.rasterizationSamples = toVulkanSampleCount(sample_count);
 
     VkPipelineDepthStencilStateCreateInfo depth_stencil{};
     depth_stencil.sType =
@@ -488,7 +490,7 @@ VkPipeline VulkanPipelineCache::getOrCreate(
     const MaterialGpuData& material, const VertexLayout& layout,
     bool has_depth, VkFormat depth_format,
     std::span<const VkFormat> color_formats, VkRenderPass render_pass,
-    uint32_t subpass_index) {
+    uint32_t subpass_index, uint32_t sample_count) {
     if (context_.device() == VK_NULL_HANDLE ||
         material.vertex_shader == nullptr ||
         material.fragment_shader == nullptr ||
@@ -500,7 +502,7 @@ VkPipeline VulkanPipelineCache::getOrCreate(
     const uint64_t layout_hash = hashLayout(layout);
     const uint64_t key_hash = hashPipelineKey(
         &material, layout_hash, has_depth, depth_format, color_formats,
-        render_pass, subpass_index);
+        render_pass, subpass_index, sample_count);
 
     const auto bucket = pipelines_.find(key_hash);
     if (bucket != pipelines_.end()) {
@@ -511,6 +513,7 @@ VkPipeline VulkanPipelineCache::getOrCreate(
                 entry.depth_format == depth_format &&
                 entry.render_pass == render_pass &&
                 entry.subpass_index == subpass_index &&
+                entry.sample_count == sample_count &&
                 entry.color_formats.size() == color_formats.size() &&
                 std::equal(entry.color_formats.begin(),
                            entry.color_formats.end(),
@@ -522,7 +525,8 @@ VkPipeline VulkanPipelineCache::getOrCreate(
 
     VkPipeline pipeline =
         createPipeline(material, layout, has_depth, depth_format,
-                       color_formats, render_pass, subpass_index);
+                       color_formats, render_pass, subpass_index,
+                       sample_count);
     if (pipeline != VK_NULL_HANDLE) {
         PipelineEntry entry;
         entry.material = &material;
@@ -531,6 +535,7 @@ VkPipeline VulkanPipelineCache::getOrCreate(
         entry.depth_format = depth_format;
         entry.render_pass = render_pass;
         entry.subpass_index = subpass_index;
+        entry.sample_count = sample_count;
         entry.color_formats.assign(color_formats.begin(),
                                    color_formats.end());
         entry.pipeline = pipeline;

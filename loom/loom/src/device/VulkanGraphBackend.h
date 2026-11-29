@@ -43,7 +43,8 @@ public:
         CommandBuffer& command_buffer, bool swapchain, const void* color,
         const void* depth, std::span<const void*> input_attachments = {},
         LoadOp color_load_op = LoadOp::Clear,
-        LoadOp depth_load_op = LoadOp::Clear) override;
+        LoadOp depth_load_op = LoadOp::Clear,
+        const PassResolveInfo* resolve = nullptr) override;
     bool beginMultiPass(CommandBuffer& command_buffer,
                         std::span<const SubpassBeginInfo> subpasses,
                         const void* depth) override;
@@ -63,6 +64,7 @@ private:
         VkFormat           format = VK_FORMAT_UNDEFINED;
         uint32_t           width = 0;
         uint32_t           height = 0;
+        uint32_t           sample_count = 1;
         bool               depth = false;
         bool               follow_swapchain = false;
         bool               imported = false;

@@ -805,6 +805,73 @@ TEST(Renderer, InputAttachmentReadsPreviousPassTexture) {
     EXPECT_GT(static_cast<int>((*pixels)[center + 0]), 5);
 }
 
+TEST(Renderer, ResolvesMultisampleColorAttachment) {
+    auto renderer_result =
+        loom::Renderer::createHeadless(64, 64, loom::Profile::Simple());
+    if (!renderer_result) {
+        GTEST_SKIP() << "Renderer::create failed: "
+                     << renderer_result.error().message;
+    }
+    loom::Renderer renderer = std::move(*renderer_result);
+    if (!renderer.capabilities().dynamic_rendering ||
+        renderer.capabilities().max_sample_count < 4) {
+        GTEST_SKIP() << "4x MSAA resolve unavailable";
+    }
+
+    auto mesh = renderer.createMesh(triangleMesh());
+    ASSERT_TRUE(mesh);
+    auto material = renderer.createMaterial(loom::MaterialDesc{
+        .vertex_shader = testShader("triangle.vert.spv"),
+        .fragment_shader = testShader("triangle.frag.spv"),
+        .cull_mode = loom::CullMode::None,
+    });
+    ASSERT_TRUE(material);
+
+    loom::TextureHandle resolved;
+    renderer.graph().clear();
+    renderer.graph().addPass("msaa", [&](loom::PassBuilder& builder) {
+        const loom::TextureHandle color = builder.createTexture(
+            "msaa_color",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 64,
+                              .height = 64,
+                              .sample_count = 4});
+        const loom::TextureHandle depth = builder.createDepth(
+            "msaa_depth", loom::DepthDesc{.width = 64,
+                                          .height = 64,
+                                          .sample_count = 4});
+        resolved = builder.createTexture(
+            "resolved",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA8_UNORM,
+                              .width = 64,
+                              .height = 64});
+        builder.write(loom::ResourceHandle{color});
+        builder.write(loom::ResourceHandle{depth});
+        builder.resolve(loom::ResourceHandle{color},
+                        loom::ResourceHandle{resolved});
+        builder.submitItems();
+    });
+    ASSERT_TRUE(resolved);
+
+    renderer.beginFrame();
+    renderer.draw(mesh->view(), material->view());
+    renderer.endFrame();
+
+    auto pixels = renderer.readTexture(resolved);
+    ASSERT_TRUE(pixels);
+    ASSERT_EQ(pixels->size(), 64u * 64u * 4u);
+    bool non_zero = false;
+    for (size_t index = 0; index + 3 < pixels->size(); index += 4) {
+        if (static_cast<int>((*pixels)[index]) != 0 ||
+            static_cast<int>((*pixels)[index + 1]) != 0 ||
+            static_cast<int>((*pixels)[index + 2]) != 0) {
+            non_zero = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(non_zero);
+}
+
 TEST(Renderer, MultiSubpassReadsPreviousSubpassOutput) {
     ScopedEnvVar force_legacy("LOOM_FORCE_LEGACY_RENDER_PASS", "1");
 

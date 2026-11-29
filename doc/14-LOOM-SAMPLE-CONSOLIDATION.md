@@ -17,7 +17,7 @@
 
 | 新程序 | 合并来源 | 模式 |
 | --- | --- | --- |
-| `postfx_gallery` | `postprocess`, `fxaa`, `msaa`, `ssao`, `depth_of_field`, `volumetric_fog`, `god_rays`, `bloom` | `--effect copy/fxaa/msaa/ssao/dof/fog/godrays/bloom`，数字键 1-8 |
+| `postfx_gallery` | `postprocess`, `fxaa`, `msaa`, `ssaa`, `ssao`, `depth_of_field`, `volumetric_fog`, `god_rays`, `bloom` | `--effect copy/fxaa/msaa/ssaa/ssao/dof/fog/godrays/bloom`，数字键 1-9 |
 | `model_viewer` | `obj_model`, `toon_model`, `outline_model`, `textured_model` | `--mode lit/toon/outline/textured`，数字键 1-4 |
 | `gltf_viewer` | `gltf_model`, `gltf_materials`, `gltf_scene` | `--mode basic/materials/scene`，数字键 1-3 |
 | `skinned_demo` | `skinned_animation`, `animation_blending`, `instanced_skinning` | `--mode single/blend/instanced`，数字键 1-3 |

@@ -202,11 +202,21 @@ int main(int argc, char** argv) {
     int frames = 0;
     std::string model_path =
         std::string(LOOM_DATA_DIR) + "/../samples/model_viewer/assets/dragon.obj";
+    std::string aa_mode = "fxaa";
     CLI::App app{"Loom cinematic showcase"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
     app.add_option("--model", model_path, "Hero OBJ model");
+    app.add_option("--aa", aa_mode, "Anti-aliasing: fxaa or off");
     CLI11_PARSE(app, argc, argv);
+
+    bool use_fxaa = true;
+    if (aa_mode == "off") {
+        use_fxaa = false;
+    } else if (aa_mode != "fxaa") {
+        std::fprintf(stderr, "unknown --aa '%s'; using fxaa\n",
+                     aa_mode.c_str());
+    }
 
     auto window_result = loom::Window::create(loom::WindowDesc{
         .title = "Loom: Showcase",
@@ -235,6 +245,21 @@ int main(int argc, char** argv) {
     loom::ui::UiText ui_text(renderer, atlas);
     if (!ui_overlay.valid() || !ui_text.valid()) return 1;
     std::string fps_label = "FPS: --";
+
+    const auto draw_overlay = [&](loom::CommandBuffer& cb) {
+        ui_overlay.begin(window.width(), window.height());
+        ui_overlay.fillRect({{12.0f, 12.0f}, {270.0f, 136.0f}},
+                           loom::ui::Color{8, 12, 20, 200}, 10.0f);
+        loom::ui::TextDrawCommand command;
+        command.text = fps_label +
+            "\nSpotlight PBR\nPCF Shadows + Bloom\nDynamic Lights"
+            "\nSnow + Impact Sparks";
+        command.rect = {{24.0f, 22.0f}, {250.0f, 116.0f}};
+        command.style.size = 18;
+        command.style.color = loom::ui::Color{190, 220, 255, 255};
+        ui_text.draw(ui_overlay, command);
+        ui_overlay.end(cb);
+    };
 
 
     loom::Camera camera;
@@ -456,6 +481,13 @@ int main(int argc, char** argv) {
         return 1;
     }
     auto composite = std::move(*composite_result);
+    auto fxaa = use_fxaa
+                    ? create_effect("fxaa.frag.spv", {},
+                                    {{0, 1, color_sampler}})
+                    : loom::effex::FullscreenEffect{};
+    if (use_fxaa && !fxaa) {
+        return 1;
+    }
     auto background_result = loom::effex::FullscreenEffect::create(
         renderer, loom::effex::FullscreenEffectDesc{
                       .vertex_shader = postfxShader("fullscreen.vert.spv"),
@@ -644,28 +676,46 @@ int main(int argc, char** argv) {
         });
     });
 
-    renderer.graph().addPass("composite", [&](loom::PassBuilder& builder) {
-        builder.read(loom::ResourceHandle{scene_color});
-        builder.read(loom::ResourceHandle{bloom_blur_v});
-        builder.writeSwapchain();
-        builder.setCallback([&](loom::CommandBuffer& cb, const loom::FrameParams&) {
-            composite.setTexture(0, scene_color);
-            composite.setTexture(7, bloom_blur_v);
-            composite.draw(cb);
-            ui_overlay.begin(window.width(), window.height());
-            ui_overlay.fillRect({{12.0f, 12.0f}, {270.0f, 136.0f}},
-                               loom::ui::Color{8, 12, 20, 200}, 10.0f);
-            loom::ui::TextDrawCommand command;
-            command.text = fps_label +
-                "\nSpotlight PBR\nPCF Shadows + Bloom\nDynamic Lights"
-                "\nSnow + Impact Sparks";
-            command.rect = {{24.0f, 22.0f}, {250.0f, 116.0f}};
-            command.style.size = 18;
-            command.style.color = loom::ui::Color{190, 220, 255, 255};
-            ui_text.draw(ui_overlay, command);
-            ui_overlay.end(cb);
+    loom::TextureHandle ldr_color;
+    if (use_fxaa) {
+        renderer.graph().addPass("composite", [&](loom::PassBuilder& builder) {
+            ldr_color = builder.createTexture(
+                "ldr_color",
+                loom::TextureDesc{.format = loom::TextureFormat::RGBA8_SRGB});
+            builder.read(loom::ResourceHandle{scene_color});
+            builder.read(loom::ResourceHandle{bloom_blur_v});
+            builder.write(loom::ResourceHandle{ldr_color});
+            builder.setCallback([&](loom::CommandBuffer& cb,
+                                    const loom::FrameParams&) {
+                composite.setTexture(0, scene_color);
+                composite.setTexture(7, bloom_blur_v);
+                composite.draw(cb);
+            });
         });
-    });
+        renderer.graph().addPass("present", [&](loom::PassBuilder& builder) {
+            builder.read(loom::ResourceHandle{ldr_color});
+            builder.writeSwapchain();
+            builder.setCallback([&](loom::CommandBuffer& cb,
+                                    const loom::FrameParams&) {
+                fxaa.setTexture(0, ldr_color);
+                fxaa.draw(cb);
+                draw_overlay(cb);
+            });
+        });
+    } else {
+        renderer.graph().addPass("composite", [&](loom::PassBuilder& builder) {
+            builder.read(loom::ResourceHandle{scene_color});
+            builder.read(loom::ResourceHandle{bloom_blur_v});
+            builder.writeSwapchain();
+            builder.setCallback([&](loom::CommandBuffer& cb,
+                                    const loom::FrameParams&) {
+                composite.setTexture(0, scene_color);
+                composite.setTexture(7, bloom_blur_v);
+                composite.draw(cb);
+                draw_overlay(cb);
+            });
+        });
+    }
 
     dragon_material.get()->setTexture(0, shadow_map);
     pedestal_material.get()->setTexture(0, shadow_map);

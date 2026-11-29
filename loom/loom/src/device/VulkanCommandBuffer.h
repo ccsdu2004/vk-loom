@@ -105,6 +105,9 @@ public:
     void setColorAttachmentFormats(std::span<const VkFormat> formats) {
         color_attachment_formats_.assign(formats.begin(), formats.end());
     }
+    void setColorAttachmentSampleCount(uint32_t sample_count) noexcept {
+        color_sample_count_ = sample_count == 0 ? 1 : sample_count;
+    }
     void setActiveRenderPass(VkRenderPass render_pass,
                              uint32_t subpass_index) noexcept {
         active_render_pass_ = render_pass;
@@ -142,6 +145,7 @@ private:
     bool                 depth_attachment_ = false;
     VkFormat             depth_format_ = VK_FORMAT_UNDEFINED;
     std::vector<VkFormat> color_attachment_formats_;
+    uint32_t             color_sample_count_ = 1;
     VkRenderPass         active_render_pass_ = VK_NULL_HANDLE;
     uint32_t             active_subpass_ = 0;
     std::vector<Material::BindingSnapshot> bindings_scratch_;

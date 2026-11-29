@@ -391,6 +391,7 @@ void VulkanCommandBuffer::reset(
     depth_attachment_ = false;
     depth_format_ = VK_FORMAT_UNDEFINED;
     color_attachment_formats_.clear();
+    color_sample_count_ = 1;
     active_render_pass_ = VK_NULL_HANDLE;
     active_subpass_ = 0;
 }
@@ -685,7 +686,8 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
     auto& mutable_gpu = const_cast<MaterialGpuData&>(gpu);
     const VkPipeline pipeline = pipeline_cache_->getOrCreate(
         gpu, layout, depth_attachment_, depth_format_,
-        color_attachment_formats_, active_render_pass_, active_subpass_);
+        color_attachment_formats_, active_render_pass_, active_subpass_,
+        color_sample_count_);
     if (pipeline == VK_NULL_HANDLE) {
         return;
     }

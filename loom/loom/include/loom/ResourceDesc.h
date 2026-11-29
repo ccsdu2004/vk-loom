@@ -26,6 +26,9 @@ struct LOOM_API TextureDesc {
     uint32_t      height = 0;
     uint32_t      mip_levels = 1;
     uint32_t      array_layers = 1;
+    // 1 = single-sample. Values above 1 create a multisampled attachment; a
+    // resolve target must stay single-sample.
+    uint32_t      sample_count = 1;
     // Adds VK_IMAGE_USAGE_STORAGE_BIT so the texture can be bound through
     // MaterialDesc::storage_images.
     bool          storage_image = false;
@@ -41,6 +44,8 @@ struct LOOM_API DepthDesc {
     DepthFormat format = DepthFormat::D32;
     uint32_t    width = 0;
     uint32_t    height = 0;
+    // Must match the multisampled color attachment of the pass.
+    uint32_t    sample_count = 1;
 };
 
 struct LOOM_API BufferDesc {

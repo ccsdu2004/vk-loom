@@ -69,6 +69,13 @@ public:
     void inputAttachment(ResourceHandle resource);
 
     void writeSwapchain();
+    // Declares a multisample resolve from a multisampled color attachment into
+    // a single-sample texture. The source is implicitly written as a color
+    // attachment. Not compatible with setSubpasses().
+    void resolve(ResourceHandle source, ResourceHandle target);
+    // Resolves a multisampled color attachment directly into the swapchain.
+    // The pass becomes the present source.
+    void resolveSwapchain(ResourceHandle source);
     // Load operation for the pass color/depth attachments. Load preserves the
     // previous contents instead of clearing them.
     void setLoadOp(LoadOp color_load_op, LoadOp depth_load_op = LoadOp::Clear);

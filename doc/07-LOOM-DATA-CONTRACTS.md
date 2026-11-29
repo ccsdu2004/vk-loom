@@ -1604,6 +1604,11 @@ public:
     // 输出声明：本 pass 写入当前帧 swapchain 图像，并成为图的呈现源（ADR-014）
     void writeSwapchain();
 
+    // MSAA resolve：source 必须是多采样颜色附件，target 必须是同格式单采样纹理
+    void resolve(ResourceHandle source, ResourceHandle target);
+    // 直接把多采样颜色附件 resolve 到 swapchain；本 pass 成为呈现源
+    void resolveSwapchain(ResourceHandle source);
+
     // 将本帧的 RenderItem 列表喂入图；可选整批材质覆盖（ADR-015）
     void submitItems(MaterialHandle override_material = {});
 
@@ -1625,6 +1630,9 @@ public:
 - `createTexture` / `createDepth` / `createBuffer` 返回的句柄**归 `RenderGraph` 所有**。句柄的生命周期从 `create_*` 调用开始，到 `RenderGraph::clear()` 或 `Renderer` 销毁时结束。**`compile()` 不会使句柄失效**；`clear()` 之后所有句柄失效，需重新 `addPass`。
 - 跨 pass 引用资源时，在 `addPass` 之前声明句柄变量，由先执行的 `addPass` lambda 赋值、后执行的 lambda 读取（定义期按声明顺序执行，见 §7.2）。
 - `writeSwapchain()` [ADR-014]：声明当前帧的 swapchain 图像是本 pass 的颜色附件，且本 pass 是图的呈现源。每个图**恰好一个** pass 调用它；零个或多个 → `compile()` 返回 `false`。不返回句柄，swapchain 图像不可被 `read()` / `write()` / 采样。声明与 swapchain 图像索引无关，resize / 重建后无需重新 `addPass`。
+- `resolve(source, target)`：声明 MSAA resolve。`source` 的 `TextureDesc::sample_count` 必须大于 1，`target` 必须为同格式、`sample_count == 1` 的颜色纹理。`source` 会被隐式声明为本 pass 的颜色附件；resolve 目标作为本 pass 的写资源参与屏障规划。当前每个 pass 最多一个 resolve，且不能与 `setSubpasses()` 组合。
+- `resolveSwapchain(source)`：`source` 必须为多采样颜色附件；本 pass 把它 resolve 到当前 swapchain 图像并成为呈现源。与 `writeSwapchain()` 一样，每个图恰好一个呈现源。
+- 使用 MSAA 时，pass 的深度附件必须与颜色附件的 `sample_count` 一致；当前 Vulkan 后端要求动态渲染（legacy render pass 下的 resolve 会失败并回退）。多采样深度不能被普通 sampler 采样，需要 depth resolve 的场景暂不支持。
 - 一个普通 pass 可多次调用 `write()` 声明多个颜色附件；执行时按声明顺序作为 MRT 附件。`write(texture)` 与 `writeSwapchain()` 组合时 swapchain 固定为附件 0，其余颜色附件依次跟随，不再丢弃 `write(texture)`。
 - `setSubpasses()` 的 pass 级 `setCallback()` / `submitItems()` 在最后一个 subpass 内执行一次；若 pass 级调用了 `writeSwapchain()` 而所有 subpass 都未声明，则第一个 subpass 自动写入 swapchain。
 - `importTexture` / `importBuffer` 把调用方拥有的资源登记进图；图只借用原生 image/view/buffer，不销毁它们，资源必须活到 `clear()` 或图销毁。
@@ -1648,6 +1656,12 @@ public:
     // 定义期：只描述"要什么"；lambda 在 addPass 时执行一次
     void addPass(std::string_view name,
                  std::function<void(PassBuilder&)> declare);
+
+    // 已声明的 pass 数量；索引与 addPass 顺序一致
+    uint32_t passCount() const noexcept;
+
+    // 运行时启用/禁用 pass：保留资源与依赖，但跳过执行和屏障规划
+    void setPassEnabled(uint32_t pass_index, bool enabled);
 
     // 编译期：依赖分析、屏障插入、资源生命周期推断；图被修改后由 beginFrame 自动重编译
     bool compile();
@@ -1677,6 +1691,8 @@ public:
 - **呈现**：`Renderer` 在 `writeSwapchain()` [ADR-014] 声明的 pass 完成后才提交 present。该 pass 之前，框架把 swapchain 图像转为 `COLOR_ATTACHMENT_OPTIMAL`；之后转为 `PRESENT_SRC_KHR`。呈现源 pass 不必是定义顺序中的最后一个。
 - `exportDot` / `exportJson` 在 `compile()` 之后、`execute()` 之前可调用，输出包含 pass 依赖边、资源存活区间、插入的屏障，以及 swapchain 汇点与 present 边（ADR-014）。
 - `clear()` 之后，所有之前 `addPass` 的声明失效，需要重新 `addPass`。
+- `setPassEnabled(index, enabled)` 只改变执行与屏障规划，不改变 pass 的资源、依赖或拓扑顺序；被禁用的 pass 仍保留其图资源。该调用会使图需要重新 `compile()`，越界索引被忽略。
+- `passCount()` 返回当前已声明的 pass 数量，索引与 `addPass` 的调用顺序一致。
 
 **当前实现**：`addPass` 在定义期立即执行一次；`compile()` 建立 writer → reader 依赖边，用稳定拓扑排序（声明序号作为同层顺序），检测依赖环、未声明资源与 swapchain 输出数量；同时规划图资源（color / depth / buffer）的屏障与布局，交给 `RenderGraphBackend` 在 `execute()` 的 pass 前注入。`execute()` 按拓扑序执行，应用 pass 级 `Camera`，先调用 callback，再按 `submitItems()` 批次调用注入的 `SubmitPolicy`。`exportDot()` / `exportJson()` 已包含 pass 依赖边、资源存活区间、屏障计划与 swapchain 汇点 / present 边。Vulkan 后端通过 `VulkanGraphBackend` 创建 / 销毁图资源并录制屏障；swapchain 的最终 `PRESENT_SRC_KHR` 转换仍由 `VulkanContext::endFrame` 负责。
 
@@ -1696,6 +1712,7 @@ struct TextureDesc {
     uint32_t      height = 0;
     uint32_t      mip_levels = 1;
     uint32_t      array_layers = 1;
+    uint32_t      sample_count = 1;  // >1 时为 MSAA 附件
 };
 
 enum class DepthFormat : uint8_t {
@@ -1706,6 +1723,7 @@ struct DepthDesc {
     DepthFormat format = DepthFormat::D32;
     uint32_t    width  = 0;
     uint32_t    height = 0;
+    uint32_t    sample_count = 1;  // 必须与颜色附件匹配
 };
 
 struct BufferDesc {

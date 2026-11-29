@@ -32,6 +32,16 @@ struct SubpassBeginInfo {
     LoadOp                   depth_load_op = LoadOp::Clear;
 };
 
+// Optional multisample resolve for a single-color pass. `source` is the
+// multisampled color attachment; `target` is a single-sample texture or the
+// swapchain when `swapchain` is true.
+struct PassResolveInfo {
+    const void* source = nullptr;
+    const void* target = nullptr;
+    bool        swapchain = false;
+    bool        average = true;
+};
+
 class RenderGraphBackend {
 public:
     virtual ~RenderGraphBackend() = default;
@@ -68,7 +78,8 @@ public:
                            const void* color, const void* depth,
                            std::span<const void*> input_attachments = {},
                            LoadOp color_load_op = LoadOp::Clear,
-                           LoadOp depth_load_op = LoadOp::Clear) {
+                           LoadOp depth_load_op = LoadOp::Clear,
+                           const PassResolveInfo* resolve = nullptr) {
         (void)command_buffer;
         (void)swapchain;
         (void)color;
@@ -76,6 +87,7 @@ public:
         (void)input_attachments;
         (void)color_load_op;
         (void)depth_load_op;
+        (void)resolve;
         return false;
     }
 

@@ -27,6 +27,9 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
 
     for (uint32_t pass_index : graph.execution_order) {
         RenderGraph::Impl::Pass& pass = graph.passes[pass_index];
+        if (!pass.enabled) {
+            continue;
+        }
 
         const auto applyBarriers = [&](CommandBuffer& target) {
             if (graph.backend == nullptr ||
@@ -158,10 +161,20 @@ void PassExecutor::execute(RenderGraph::Impl& graph,
                 render_info.color_attachments.empty()
                     ? nullptr
                     : render_info.color_attachments.front();
+            detail::PassResolveInfo resolve_info;
+            const detail::PassResolveInfo* resolve_ptr = nullptr;
+            if (render_info.has_resolve) {
+                resolve_info.source = render_info.resolve_source;
+                resolve_info.target = render_info.resolve_target;
+                resolve_info.swapchain = render_info.resolve_swapchain;
+                resolve_ptr = &resolve_info;
+            }
+            const bool direct_swapchain =
+                pass.write_swapchain && !render_info.resolve_swapchain;
             rendering = graph.backend->beginPass(
-                command_buffer, pass.write_swapchain, first_color,
+                command_buffer, direct_swapchain, first_color,
                 render_info.depth_attachment, render_info.input_attachments,
-                pass.color_load_op, pass.depth_load_op);
+                pass.color_load_op, pass.depth_load_op, resolve_ptr);
         }
 
         recordPassWork();

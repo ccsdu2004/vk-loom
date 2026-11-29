@@ -18,6 +18,7 @@ struct LOOM_API ImageAllocationDesc {
     uint32_t depth = 1;
     uint32_t mip_levels = 1;
     uint32_t array_layers = 1;
+    uint32_t samples = 1;
     uint32_t format = 0;  // VkFormat
     uint32_t usage = 0;   // VkImageUsageFlags
     // More than one entry requests VK_SHARING_MODE_CONCURRENT.

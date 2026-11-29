@@ -39,6 +39,8 @@ concept HasPassBuilderApi = requires(T& builder, std::string_view name,
     builder.write(resource);
     builder.readWrite(resource);
     builder.writeSwapchain();
+    builder.resolve(resource, resource);
+    builder.resolveSwapchain(resource);
     builder.submitItems(material);
     builder.setCamera(camera);
     builder.setCallback(std::function<void(loom::CommandBuffer&,
@@ -53,6 +55,8 @@ concept HasRenderGraphApi = requires(T& graph, std::string_view name,
                                      std::span<const loom::RenderItem> items) {
     graph.clear();
     graph.addPass(name, declare);
+    { graph.passCount() } -> std::same_as<uint32_t>;
+    graph.setPassEnabled(0u, false);
     { graph.compile() } -> std::same_as<bool>;
     graph.execute(command_buffer, params, items);
     { graph.exportDot() } -> std::same_as<std::string>;
@@ -168,6 +172,10 @@ public:
         std::vector<const void*> inputs;
         loom::LoadOp             color_load_op = loom::LoadOp::Clear;
         loom::LoadOp             depth_load_op = loom::LoadOp::Clear;
+        bool                     has_resolve = false;
+        const void*              resolve_source = nullptr;
+        const void*              resolve_target = nullptr;
+        bool                     resolve_swapchain = false;
     };
 
     struct MultiPassBegin {
@@ -237,7 +245,8 @@ public:
                    const void* depth,
                    std::span<const void*> input_attachments,
                    loom::LoadOp color_load_op,
-                   loom::LoadOp depth_load_op) override {
+                   loom::LoadOp depth_load_op,
+                   const loom::detail::PassResolveInfo* resolve) override {
         PassBegin begin;
         begin.swapchain = swapchain;
         begin.color = color;
@@ -246,6 +255,12 @@ public:
                             input_attachments.end());
         begin.color_load_op = color_load_op;
         begin.depth_load_op = depth_load_op;
+        if (resolve != nullptr) {
+            begin.has_resolve = true;
+            begin.resolve_source = resolve->source;
+            begin.resolve_target = resolve->target;
+            begin.resolve_swapchain = resolve->swapchain;
+        }
         pass_begins.push_back(std::move(begin));
         return true;
     }
@@ -316,6 +331,126 @@ TEST(RenderGraph, AddPassRunsDeclarationOnce) {
     EXPECT_EQ(declarations, 1);
     EXPECT_TRUE(graph.compile());
     EXPECT_EQ(declarations, 1);
+}
+
+TEST(RenderGraph, DisabledPassSkipsCallbackAndBarriers) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+    NullCommandBuffer command_buffer;
+
+    int forward_callbacks = 0;
+    int extra_callbacks = 0;
+    graph.addPass("forward", [&forward_callbacks](loom::PassBuilder& builder) {
+        builder.writeSwapchain();
+        builder.setCallback(
+            [&forward_callbacks](loom::CommandBuffer&,
+                                 const loom::FrameParams&) {
+                ++forward_callbacks;
+            });
+    });
+    graph.addPass("extra", [&extra_callbacks](loom::PassBuilder& builder) {
+        builder.setCallback(
+            [&extra_callbacks](loom::CommandBuffer&,
+                               const loom::FrameParams&) {
+                ++extra_callbacks;
+            });
+    });
+
+    EXPECT_EQ(graph.passCount(), 2u);
+    EXPECT_TRUE(graph.compile());
+    const loom::FrameParams params;
+    graph.execute(command_buffer, params, {});
+    EXPECT_EQ(forward_callbacks, 1);
+    EXPECT_EQ(extra_callbacks, 1);
+
+    graph.setPassEnabled(1, false);
+    EXPECT_TRUE(graph.compile());
+    graph.execute(command_buffer, params, {});
+    EXPECT_EQ(forward_callbacks, 2);
+    EXPECT_EQ(extra_callbacks, 1);
+
+    graph.setPassEnabled(1, true);
+    EXPECT_TRUE(graph.compile());
+    graph.execute(command_buffer, params, {});
+    EXPECT_EQ(forward_callbacks, 3);
+    EXPECT_EQ(extra_callbacks, 2);
+}
+
+TEST(RenderGraph, RejectsResolveFromSingleSampleSource) {
+    CountingSubmitPolicy policy;
+    auto graph = makeGraph(policy);
+
+    graph.addPass("forward", [](loom::PassBuilder& builder) {
+        const loom::TextureHandle color = builder.createTexture(
+            "color", loom::TextureDesc{.width = 64, .height = 64});
+        const loom::TextureHandle target = builder.createTexture(
+            "target", loom::TextureDesc{.width = 64, .height = 64});
+        builder.resolve(loom::ResourceHandle{color},
+                        loom::ResourceHandle{target});
+        builder.writeSwapchain();
+    });
+
+    EXPECT_FALSE(graph.compile());
+}
+
+TEST(RenderGraph, ForwardsResolveToBackend) {
+    CountingSubmitPolicy policy;
+    RecordingGraphBackend backend;
+    auto graph = makeGraph(policy, &backend);
+    NullCommandBuffer command_buffer;
+
+    loom::TextureHandle resolved;
+    graph.addPass("msaa", [&resolved](loom::PassBuilder& builder) {
+        const loom::TextureHandle color = builder.createTexture(
+            "color",
+            loom::TextureDesc{.width = 64, .height = 64, .sample_count = 4});
+        const loom::TextureHandle depth = builder.createDepth(
+            "depth",
+            loom::DepthDesc{.width = 64, .height = 64, .sample_count = 4});
+        resolved = builder.createTexture(
+            "resolved", loom::TextureDesc{.width = 64, .height = 64});
+        builder.write(loom::ResourceHandle{color});
+        builder.write(loom::ResourceHandle{depth});
+        builder.resolve(loom::ResourceHandle{color},
+                        loom::ResourceHandle{resolved});
+    });
+    graph.addPass("present", [&resolved](loom::PassBuilder& builder) {
+        builder.read(loom::ResourceHandle{resolved});
+        builder.writeSwapchain();
+    });
+
+    ASSERT_TRUE(graph.compile());
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+    ASSERT_GE(backend.pass_begins.size(), 1u);
+    EXPECT_TRUE(backend.pass_begins[0].has_resolve);
+    EXPECT_FALSE(backend.pass_begins[0].resolve_swapchain);
+    EXPECT_EQ(backend.pass_begins[0].resolve_target, resolved.get());
+}
+
+TEST(RenderGraph, ForwardsSwapchainResolveToBackend) {
+    CountingSubmitPolicy policy;
+    RecordingGraphBackend backend;
+    auto graph = makeGraph(policy, &backend);
+    NullCommandBuffer command_buffer;
+
+    graph.addPass("msaa", [](loom::PassBuilder& builder) {
+        const loom::TextureHandle color = builder.createTexture(
+            "color",
+            loom::TextureDesc{.width = 64, .height = 64, .sample_count = 4});
+        const loom::TextureHandle depth = builder.createDepth(
+            "depth",
+            loom::DepthDesc{.width = 64, .height = 64, .sample_count = 4});
+        builder.write(loom::ResourceHandle{color});
+        builder.write(loom::ResourceHandle{depth});
+        builder.resolveSwapchain(loom::ResourceHandle{color});
+    });
+
+    ASSERT_TRUE(graph.compile());
+    graph.execute(command_buffer, loom::FrameParams{}, {});
+    ASSERT_GE(backend.pass_begins.size(), 1u);
+    EXPECT_TRUE(backend.pass_begins[0].has_resolve);
+    EXPECT_TRUE(backend.pass_begins[0].resolve_swapchain);
+    EXPECT_EQ(backend.pass_begins[0].resolve_target, nullptr);
 }
 
 TEST(RenderGraph, ExecuteRequiresCompile) {

@@ -64,6 +64,87 @@ bool GraphValidator::rebuildStructure(RenderGraph::Impl& graph) {
         return fail("no pass calls writeSwapchain()");
     }
 
+    for (uint32_t index = 0; index < graph.passes.size(); ++index) {
+        const RenderGraph::Impl::Pass& pass = graph.passes[index];
+        if (pass.resolves.size() > 1) {
+            return fail("pass '" + pass.name +
+                        "' declares more than one resolve");
+        }
+        if (!pass.resolves.empty()) {
+            if (!pass.subpasses.empty()) {
+                return fail("pass '" + pass.name +
+                            "' cannot resolve with subpasses");
+            }
+            const RenderGraph::Impl::Pass::Resolve& resolve =
+                pass.resolves.front();
+            const RenderGraph::Impl::ResourceRecord& source =
+                graph.resources[resolve.source];
+            if (source.kind != RenderGraph::Impl::ResourceKind::Texture ||
+                source.is_depth || source.texture_desc.sample_count <= 1) {
+                return fail("pass '" + pass.name +
+                            "' resolve source must be a multisampled color "
+                            "texture");
+            }
+            uint32_t color_attachment_count = 0;
+            for (uint32_t resource : pass.writes) {
+                const RenderGraph::Impl::ResourceRecord& record =
+                    graph.resources[resource];
+                if (record.kind == RenderGraph::Impl::ResourceKind::Texture &&
+                    !record.is_depth) {
+                    ++color_attachment_count;
+                }
+            }
+            if (color_attachment_count != 1) {
+                return fail("pass '" + pass.name +
+                            "' resolve requires exactly one color attachment");
+            }
+            if (!resolve.target_swapchain) {
+                if (pass.write_swapchain) {
+                    return fail("pass '" + pass.name +
+                                "' must use resolveSwapchain() when resolving "
+                                "to the swapchain");
+                }
+                const RenderGraph::Impl::ResourceRecord& target =
+                    graph.resources[resolve.target];
+                if (target.kind != RenderGraph::Impl::ResourceKind::Texture ||
+                    target.is_depth || target.texture_desc.sample_count > 1) {
+                    return fail("pass '" + pass.name +
+                                "' resolve target must be a single-sample "
+                                "color texture");
+                }
+                if (target.texture_desc.format !=
+                    source.texture_desc.format) {
+                    return fail("pass '" + pass.name +
+                                "' resolve source/target formats must match");
+                }
+            }
+            for (uint32_t resource : pass.writes) {
+                const RenderGraph::Impl::ResourceRecord& record =
+                    graph.resources[resource];
+                if (record.kind == RenderGraph::Impl::ResourceKind::Texture &&
+                    record.is_depth &&
+                    std::max(1u, record.depth_desc.sample_count) !=
+                        source.texture_desc.sample_count) {
+                    return fail("pass '" + pass.name +
+                                "' MSAA depth sample count must match the "
+                                "color attachment");
+                }
+            }
+        }
+        for (const RenderGraph::Impl::Pass::Subpass& subpass :
+             pass.subpasses) {
+            for (uint32_t resource : subpass.colors) {
+                const RenderGraph::Impl::ResourceRecord& record =
+                    graph.resources[resource];
+                if (record.kind == RenderGraph::Impl::ResourceKind::Texture &&
+                    record.texture_desc.sample_count > 1) {
+                    return fail("pass '" + pass.name +
+                                "' subpass MSAA is not supported");
+                }
+            }
+        }
+    }
+
     std::vector<std::set<uint32_t>> edges(graph.passes.size());
     std::vector<uint32_t> indegree(graph.passes.size(), 0);
 

@@ -15,7 +15,8 @@ namespace loom::detail {
 Expected<ImageAllocation, Error> VulkanContext::createImage(
     uint32_t width, uint32_t height, uint32_t depth, uint32_t mip_levels,
     uint32_t array_layers, VkFormat format, VkImageUsageFlags usage,
-    std::span<const uint32_t> concurrent_families) {
+    std::span<const uint32_t> concurrent_families,
+    VkSampleCountFlagBits samples) {
     if (device_ == VK_NULL_HANDLE || width == 0 || height == 0) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::createImage: invalid device or extent"};
@@ -29,6 +30,7 @@ Expected<ImageAllocation, Error> VulkanContext::createImage(
         request.image.depth = depth == 0 ? 1 : depth;
         request.image.mip_levels = mip_levels == 0 ? 1 : mip_levels;
         request.image.array_layers = array_layers == 0 ? 1 : array_layers;
+        request.image.samples = static_cast<uint32_t>(samples);
         request.image.format = static_cast<uint32_t>(format);
         request.image.usage = static_cast<uint32_t>(usage);
         request.image.concurrent_families.assign(concurrent_families.begin(),
@@ -58,7 +60,7 @@ Expected<ImageAllocation, Error> VulkanContext::createImage(
     image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
     image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     image_info.usage = usage;
-    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.samples = samples;
     if (concurrent_families.size() > 1) {
         image_info.sharingMode = VK_SHARING_MODE_CONCURRENT;
         image_info.queueFamilyIndexCount =

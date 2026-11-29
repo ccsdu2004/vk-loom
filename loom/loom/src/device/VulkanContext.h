@@ -224,7 +224,8 @@ public:
         uint32_t width, uint32_t height, uint32_t depth,
         uint32_t mip_levels, uint32_t array_layers, VkFormat format,
         VkImageUsageFlags usage,
-        std::span<const uint32_t> concurrent_families = {});
+        std::span<const uint32_t> concurrent_families = {},
+        VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT);
     Expected<void, Error> uploadImage(ImageAllocation& image, uint32_t width,
                                       uint32_t height,
                                       std::span<const std::byte> pixels,

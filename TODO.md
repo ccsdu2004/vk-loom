@@ -68,3 +68,19 @@
 - [ ] CI ç¼“å­˜ Vulkan SDK ä¸ sccache/ccacheï¼Œæ‹†åˆ† Debug/Release job
 - [ ] çº¹ç†è½¬ KTX2+zstd/BC/ASTCï¼ŒGLB ç”¨ Draco/meshoptï¼Œé™ä½ clone ä¸åŠ è½½æ—¶é—´
 - [ ] å¢åŠ  benchmark / å¯åŠ¨è€—æ—¶å›å½’ä»»åŠ¡
+
+
+### ¿¹¾â³İ / ²ÉÑù
+
+- [x] `postfx_gallery`£º`msaa` ÖØÃüÃûÎª `ssaa`£¨2x SSAA£¬±£Áô `msaa` ±ğÃû£©
+- [x] `RenderGraph` Ôö¼Ó `passCount()` / `setPassEnabled()`£»`postfx_gallery` Ö»Ö´ĞĞµ±Ç°Ğ§¹ûĞèÒªµÄ pass
+- [x] `showcase` Ôö¼Ó `--aa fxaa|off`£¬FXAA ºóÔÙ»æÖÆ UI
+- [x] ºËĞÄ MSAA£º`TextureDesc` / `DepthDesc` Ôö¼Ó `sample_count`
+- [x] ºËĞÄ MSAA£ºÍ¼×ÊÔ´´´½¨Óë¹ÜÏß `rasterizationSamples`
+- [x] ºËĞÄ MSAA£ºdynamic rendering µÄ color resolve attachment
+- [x] ºËĞÄ MSAA£º`RenderGraph` resolve ÓïÒå¡¢ÆÁÕÏÓë×ÊÔ´ÉúÃüÖÜÆÚ
+- [x] ÑùÀı/²âÊÔ£º`postfx_gallery` ÕæÊµ 4x MSAA¡¢ÄÜÁ¦»ØÍËÓë contract ²âÊÔ
+- [ ] legacy render pass µÄ MSAA resolve
+- [ ] depth resolve£¨`VK_KHR_depth_stencil_resolve`£©Óë MSAA ºó´¦Àí
+- [ ] MSAA multi-subpass
+- [ ] SMAA / TAA

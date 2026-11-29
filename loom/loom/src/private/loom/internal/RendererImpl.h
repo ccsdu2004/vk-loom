@@ -123,6 +123,19 @@ struct Renderer::Impl {
         capabilities.max_color_attachments = context.maxColorAttachments();
         capabilities.max_sampler_anisotropy = context.maxSamplerAnisotropy();
         capabilities.max_line_width = context.maxLineWidth();
+
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(context.physicalDevice(), &properties);
+        const VkSampleCountFlags sample_counts =
+            properties.limits.framebufferColorSampleCounts &
+            properties.limits.framebufferDepthSampleCounts;
+        for (uint32_t count : {64u, 32u, 16u, 8u, 4u, 2u}) {
+            if ((sample_counts & static_cast<VkSampleCountFlags>(count)) !=
+                0) {
+                capabilities.max_sample_count = count;
+                break;
+            }
+        }
         return capabilities;
     }
 

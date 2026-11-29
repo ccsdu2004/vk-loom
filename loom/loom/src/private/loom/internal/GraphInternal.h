@@ -88,6 +88,12 @@ struct RenderGraph::Impl {
     };
 
     struct Pass {
+        struct Resolve {
+            uint32_t source = ~0u;
+            uint32_t target = ~0u;
+            bool     target_swapchain = false;
+        };
+
         std::string name;
         std::vector<uint32_t> reads;
         std::vector<uint32_t> writes;
@@ -96,6 +102,7 @@ struct RenderGraph::Impl {
         std::vector<uint32_t> input_attachments;
         std::vector<uint32_t> dependencies;
         std::vector<uint32_t> dependents;
+        std::vector<Resolve>  resolves;
 
         struct Subpass {
             bool         write_swapchain = false;
@@ -114,8 +121,12 @@ struct RenderGraph::Impl {
             std::vector<const void*> input_attachments;
             const void*              depth_attachment = nullptr;
             bool                     needs_multi_pass = false;
-            detail::SubpassBeginInfo         single_pass_info;
+            detail::SubpassBeginInfo single_pass_info;
             std::vector<detail::SubpassBeginInfo> subpass_infos;
+            bool                     has_resolve = false;
+            bool                     resolve_swapchain = false;
+            const void*              resolve_source = nullptr;
+            const void*              resolve_target = nullptr;
         };
 
         std::optional<Camera> camera;
@@ -128,6 +139,9 @@ struct RenderGraph::Impl {
         bool write_swapchain = false;
         bool compute_queue = false;
         bool has_undeclared_resource = false;
+        // Disabled passes keep their resources and dependencies but are skipped
+        // by execute() and planBarriers().
+        bool enabled = true;
 
         RenderInfo render_info;
     };
@@ -424,6 +438,10 @@ struct RenderGraph::Impl {
             info.needs_multi_pass = false;
             info.single_pass_info = {};
             info.subpass_infos.clear();
+            info.has_resolve = false;
+            info.resolve_swapchain = false;
+            info.resolve_source = nullptr;
+            info.resolve_target = nullptr;
 
             const auto add_colors = [&](const std::vector<uint32_t>& list) {
                 for (uint32_t resource : list) {
@@ -466,9 +484,20 @@ struct RenderGraph::Impl {
                 info.input_attachments.push_back(resources[resource].pointer);
             }
 
+            if (!pass.resolves.empty()) {
+                const Pass::Resolve& resolve = pass.resolves.front();
+                info.has_resolve = true;
+                info.resolve_swapchain = resolve.target_swapchain;
+                info.resolve_source = resources[resolve.source].pointer;
+                if (!resolve.target_swapchain) {
+                    info.resolve_target = resources[resolve.target].pointer;
+                }
+            }
+
             info.needs_multi_pass =
-                info.color_attachments.size() > 1 ||
-                (pass.write_swapchain && !info.color_attachments.empty());
+                !info.resolve_swapchain &&
+                (info.color_attachments.size() > 1 ||
+                 (pass.write_swapchain && !info.color_attachments.empty()));
 
             info.single_pass_info.swapchain = pass.write_swapchain;
             info.single_pass_info.colors = info.color_attachments;
@@ -538,6 +567,10 @@ struct RenderGraph::Impl {
             const Pass& pass = passes[pass_index];
             const uint32_t barrier_begin =
                 static_cast<uint32_t>(barriers.size());
+            if (!pass.enabled) {
+                barrier_ranges[pass_index] = {barrier_begin, barrier_begin};
+                continue;
+            }
 
             std::fill(barrier_usage.begin(), barrier_usage.end(),
                       detail::GraphResourceUsage::Undefined);
@@ -589,6 +622,14 @@ struct RenderGraph::Impl {
                     barrier_usage[resource] =
                         detail::GraphResourceUsage::ShaderReadWrite;
                 }
+            }
+            for (const Pass::Resolve& resolve : pass.resolves) {
+                if (resolve.target_swapchain) {
+                    continue;
+                }
+                barrier_usage[resolve.target] =
+                    writeUsage(resources[resolve.target]);
+                barrier_writes[resolve.target] = 1;
             }
 
             for (uint32_t resource = 0; resource < resource_count;

@@ -160,7 +160,8 @@ Expected<Allocation, Error> VmaAllocatorPolicy::allocate(
         image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
         image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         image_info.usage = static_cast<VkImageUsageFlags>(image.usage);
-        image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+        image_info.samples = static_cast<VkSampleCountFlagBits>(
+            image.samples == 0 ? 1 : image.samples);
         if (image.concurrent_families.size() > 1) {
             image_info.sharingMode = VK_SHARING_MODE_CONCURRENT;
             image_info.queueFamilyIndexCount =

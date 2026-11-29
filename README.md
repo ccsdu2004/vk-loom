@@ -144,7 +144,7 @@ output\Debug\showcase.exe
 ```
 
 It renders a spotlight-lit dragon with PCF shadows, ACES tone mapping, bloom,
-animated lights, falling snow, and periodic impact sparks. The screenshot above is captured
+FXAA by default (`--aa fxaa|off`), animated lights, falling snow, and periodic impact sparks. The screenshot above is captured
 at 1280x720; the UI plaque shows 60 FPS on a typical discrete GPU alongside the
 active techniques.
 
@@ -153,7 +153,7 @@ orbits, an automatic camera path, HUD text, visibility toggles, and layer
 filtering.
 
 For image quality and post-processing, use `postfx_gallery` (`bloom`, `ssao`,
-`dof`, `fog`, `godrays`, `fxaa`, `msaa`) together with `pbr_demo`,
+`dof`, `fog`, `godrays`, `fxaa`, `msaa`, `ssaa`) together with `pbr_demo`,
 `reflection_demo`, and `skybox`.
 
 ## Consuming Loom

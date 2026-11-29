@@ -14,7 +14,8 @@
 LOOM_ABI_ASSERT(loom::BoundingBox, 24, 4);
 LOOM_ABI_ASSERT(loom::VertexAttribute, 12, 4);
 LOOM_ABI_ASSERT(loom::Profile, 64, 8);
-LOOM_ABI_ASSERT(loom::TextureDesc, 24, 4);
+LOOM_ABI_ASSERT(loom::TextureDesc, 28, 4);
+LOOM_ABI_ASSERT(loom::DepthDesc, 16, 4);
 LOOM_ABI_ASSERT(loom::BufferDesc, 16, 8);
 LOOM_ABI_ASSERT(loom::RenderItem, 144, 8);
 LOOM_ABI_ASSERT(loom::Rect2D, 16, 4);

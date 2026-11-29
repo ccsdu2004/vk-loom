@@ -6,8 +6,24 @@ stability are not yet promised outside the scope documented in
 
 ## Unreleased
 
+### Added
+
+- `RenderGraph::passCount()` and `RenderGraph::setPassEnabled()` for runtime
+  pass enable/disable without rebuilding the graph.
+- `showcase --aa fxaa|off`: optional FXAA after tone mapping, with the UI
+  overlay drawn after AA.
+- `postfx_gallery` now exposes its 2x supersampling mode as `ssaa` (`msaa` is
+  kept as a compatibility alias) and adds a real 4x MSAA mode using the new
+  core resolve path.
+- Core MSAA support: `TextureDesc` / `DepthDesc` gain `sample_count`,
+  `PassBuilder::resolve()` / `resolveSwapchain()` declare multisample
+  resolves, pipelines use the active color attachment sample count, and
+  `DeviceCapabilities::max_sample_count` reports device support.
+
 ### Changed
 
+- `postfx_gallery` enables only the passes required by the selected effect, so
+  the 2x SSAA scene is not rendered when another effect is active.
 - Render graph structural validation (dependency graph, execution order, pass
   render info) is cached until passes or resources change; per-frame barrier
   planning reuses scratch storage and barriers are bucketed per pass.

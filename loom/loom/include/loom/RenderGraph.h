@@ -36,6 +36,11 @@ public:
     void clear();
     void addPass(std::string_view name,
                  std::function<void(PassBuilder&)> declare);
+    uint32_t passCount() const noexcept;
+    // Enables or disables execution and barrier planning for a pass. Disabled
+    // passes keep their declared resources but are skipped by execute(). Takes
+    // effect on the next compile()/frame.
+    void setPassEnabled(uint32_t pass_index, bool enabled);
     bool compile();
     // Diagnostic message from the last failed compile()/execute().
     const std::string& lastError() const noexcept;

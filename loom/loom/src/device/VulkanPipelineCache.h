@@ -32,7 +32,8 @@ public:
                            VkFormat depth_format,
                            std::span<const VkFormat> color_formats,
                            VkRenderPass render_pass = VK_NULL_HANDLE,
-                           uint32_t subpass_index = 0);
+                           uint32_t subpass_index = 0,
+                           uint32_t sample_count = 1);
     VkPipeline getOrCreateCompute(void* shader_module,
                                   void* pipeline_layout);
     void removeMaterial(const void* material_key);
@@ -47,13 +48,15 @@ private:
     static uint64_t hashPipelineKey(
         const void* material, uint64_t layout_hash, bool has_depth,
         VkFormat depth_format, std::span<const VkFormat> color_formats,
-        VkRenderPass render_pass, uint32_t subpass_index) noexcept;
+        VkRenderPass render_pass, uint32_t subpass_index,
+        uint32_t sample_count) noexcept;
     VkPipeline createPipeline(const MaterialGpuData& material,
                               const VertexLayout& layout, bool has_depth,
                               VkFormat depth_format,
                               std::span<const VkFormat> color_formats,
                               VkRenderPass render_pass,
-                              uint32_t subpass_index);
+                              uint32_t subpass_index,
+                              uint32_t sample_count);
     VkPipeline createComputePipeline(void* shader_module,
                                      void* pipeline_layout);
     VkRenderPass getOrCreateRenderPass(VkFormat color_format,
@@ -71,6 +74,7 @@ private:
         VkFormat    depth_format = VK_FORMAT_UNDEFINED;
         VkRenderPass render_pass = VK_NULL_HANDLE;
         uint32_t    subpass_index = 0;
+        uint32_t    sample_count = 1;
         std::vector<VkFormat> color_formats;
         VkPipeline  pipeline = VK_NULL_HANDLE;
     };

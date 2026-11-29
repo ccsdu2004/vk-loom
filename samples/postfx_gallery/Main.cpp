@@ -32,6 +32,7 @@ namespace {
 enum class Effect {
     Copy,
     Fxaa,
+    Ssaa,
     Msaa,
     Ssao,
     Dof,
@@ -46,6 +47,8 @@ const char* effectName(Effect effect) {
             return "copy";
         case Effect::Fxaa:
             return "fxaa";
+        case Effect::Ssaa:
+            return "ssaa";
         case Effect::Msaa:
             return "msaa";
         case Effect::Ssao:
@@ -69,6 +72,10 @@ bool parseEffect(const std::string& value, Effect& effect) {
     }
     if (value == "fxaa") {
         effect = Effect::Fxaa;
+        return true;
+    }
+    if (value == "ssaa") {
+        effect = Effect::Ssaa;
         return true;
     }
     if (value == "msaa") {
@@ -107,21 +114,24 @@ bool effectFromKey(loom::Key key, Effect& effect) {
             effect = Effect::Fxaa;
             return true;
         case loom::Key::Num3:
-            effect = Effect::Msaa;
+            effect = Effect::Ssaa;
             return true;
         case loom::Key::Num4:
-            effect = Effect::Ssao;
+            effect = Effect::Msaa;
             return true;
         case loom::Key::Num5:
-            effect = Effect::Dof;
+            effect = Effect::Ssao;
             return true;
         case loom::Key::Num6:
-            effect = Effect::Fog;
+            effect = Effect::Dof;
             return true;
         case loom::Key::Num7:
-            effect = Effect::GodRays;
+            effect = Effect::Fog;
             return true;
         case loom::Key::Num8:
+            effect = Effect::GodRays;
+            return true;
+        case loom::Key::Num9:
             effect = Effect::Bloom;
             return true;
         default:
@@ -171,7 +181,7 @@ int main(int argc, char** argv) {
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
     app.add_option("--effect", initial_effect_name,
-                   "Initial effect: copy, fxaa, msaa, ssao, dof, fog, "
+                   "Initial effect: copy, fxaa, ssaa, msaa, ssao, dof, fog, "
                    "godrays, bloom");
     app.add_option("--texture", texture_path, "Albedo texture path");
     CLI11_PARSE(app, argc, argv);
@@ -247,8 +257,10 @@ int main(int argc, char** argv) {
         "copy", "copy.frag.spv", {}, {{0, 1, color_sampler}});
     loom::effex::FullscreenEffect fxaa_material = create_fullscreen_effect(
         "fxaa", "fxaa.frag.spv", {}, {{0, 1, color_sampler}});
+    loom::effex::FullscreenEffect ssaa_material = create_fullscreen_effect(
+        "ssaa", "resolve.frag.spv", {}, {{0, 1, color_sampler}});
     loom::effex::FullscreenEffect msaa_material = create_fullscreen_effect(
-        "msaa", "resolve.frag.spv", {}, {{0, 1, color_sampler}});
+        "msaa", "copy.frag.spv", {}, {{0, 1, color_sampler}});
     loom::effex::FullscreenEffect ssao_material = create_fullscreen_effect(
         "ssao", "ssao.frag.spv",
         {{1, static_cast<uint32_t>(sizeof(glm::mat4))},
@@ -294,8 +306,8 @@ int main(int argc, char** argv) {
     std::string hud_error;
     if (!hud.initialize(
             renderer, "PostFX Gallery",
-            "Test: press 1-8 to switch copy/fxaa/msaa/ssao/dof/fog/godrays/"
-            "bloom",
+            "Test: press 1-9 to switch copy/fxaa/ssaa/msaa/ssao/dof/fog/"
+            "godrays/bloom",
             LOOM_TEXT_SHADER_DIR, hud_error)) {
         std::fprintf(stderr, "SampleHud::initialize failed: %s\n",
                      hud_error.c_str());
@@ -304,13 +316,15 @@ int main(int argc, char** argv) {
 
     const uint32_t render_width = window.width();
     const uint32_t render_height = window.height();
-    constexpr uint32_t kMsaaScale = 2;
+    constexpr uint32_t kSsaaScale = 2;
 
     Effect effect = requested_effect;
 
     loom::TextureHandle scene_color;
     loom::TextureHandle scene_depth;
+    loom::TextureHandle ssaa_color;
     loom::TextureHandle msaa_color;
+    loom::TextureHandle msaa_resolved;
     loom::TextureHandle ao_texture;
     loom::TextureHandle bloom_bright;
     loom::TextureHandle bloom_blur_h;
@@ -326,19 +340,37 @@ int main(int argc, char** argv) {
         builder.write(loom::ResourceHandle{scene_depth});
         builder.submitItems();
     });
+    renderer.graph().addPass("scene_ssaa", [&](loom::PassBuilder& builder) {
+        ssaa_color = builder.createTexture(
+            "ssaa_color",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT,
+                              .width = render_width * kSsaaScale,
+                              .height = render_height * kSsaaScale});
+        const loom::TextureHandle ssaa_depth = builder.createDepth(
+            "ssaa_depth",
+            loom::DepthDesc{.format = loom::DepthFormat::D32,
+                            .width = render_width * kSsaaScale,
+                            .height = render_height * kSsaaScale});
+        builder.write(loom::ResourceHandle{ssaa_color});
+        builder.write(loom::ResourceHandle{ssaa_depth});
+        builder.submitItems();
+    });
     renderer.graph().addPass("scene_msaa", [&](loom::PassBuilder& builder) {
         msaa_color = builder.createTexture(
             "msaa_color",
             loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT,
-                              .width = render_width * kMsaaScale,
-                              .height = render_height * kMsaaScale});
+                              .sample_count = 4});
         const loom::TextureHandle msaa_depth = builder.createDepth(
             "msaa_depth",
             loom::DepthDesc{.format = loom::DepthFormat::D32,
-                            .width = render_width * kMsaaScale,
-                            .height = render_height * kMsaaScale});
+                            .sample_count = 4});
+        msaa_resolved = builder.createTexture(
+            "msaa_resolved",
+            loom::TextureDesc{.format = loom::TextureFormat::RGBA16_FLOAT});
         builder.write(loom::ResourceHandle{msaa_color});
         builder.write(loom::ResourceHandle{msaa_depth});
+        builder.resolve(loom::ResourceHandle{msaa_color},
+                        loom::ResourceHandle{msaa_resolved});
         builder.submitItems();
     });
     renderer.graph().addPass("ssao", [&](loom::PassBuilder& builder) {
@@ -399,7 +431,8 @@ int main(int argc, char** argv) {
     renderer.graph().addPass("display", [&](loom::PassBuilder& builder) {
         builder.read(loom::ResourceHandle{scene_color});
         builder.read(loom::ResourceHandle{scene_depth});
-        builder.read(loom::ResourceHandle{msaa_color});
+        builder.read(loom::ResourceHandle{ssaa_color});
+        builder.read(loom::ResourceHandle{msaa_resolved});
         builder.read(loom::ResourceHandle{ao_texture});
         builder.read(loom::ResourceHandle{bloom_blur_v});
         builder.writeSwapchain();
@@ -418,6 +451,9 @@ int main(int argc, char** argv) {
                         break;
                     case Effect::Fxaa:
                         draw_if_available(fxaa_material);
+                        break;
+                    case Effect::Ssaa:
+                        draw_if_available(ssaa_material);
                         break;
                     case Effect::Msaa:
                         draw_if_available(msaa_material);
@@ -444,9 +480,21 @@ int main(int argc, char** argv) {
             });
     });
 
+    // Pass indices in declaration order. Only the passes needed by the current
+    // effect are enabled each frame; disabled passes keep their resources but
+    // are skipped by the render graph.
+    constexpr uint32_t kScenePass = 0;
+    constexpr uint32_t kSsaaPass = 1;
+    constexpr uint32_t kMsaaPass = 2;
+    constexpr uint32_t kSsaoPass = 3;
+    constexpr uint32_t kBrightPass = 4;
+    constexpr uint32_t kBlurHorizontalPass = 5;
+    constexpr uint32_t kBlurVerticalPass = 6;
+
     (void)bindTexture(copy_material, 0, scene_color);
     (void)bindTexture(fxaa_material, 0, scene_color);
-    (void)bindTexture(msaa_material, 0, msaa_color);
+    (void)bindTexture(ssaa_material, 0, ssaa_color);
+    (void)bindTexture(msaa_material, 0, msaa_resolved);
     if (bindTexture(ssao_material, 0, scene_depth)) {
         (void)bindTexture(ssao_composite_material, 0, scene_color);
         (void)bindTexture(ssao_composite_material, 7, ao_texture);
@@ -473,8 +521,12 @@ int main(int argc, char** argv) {
                 return static_cast<bool>(copy_material);
             case Effect::Fxaa:
                 return static_cast<bool>(fxaa_material);
+            case Effect::Ssaa:
+                return static_cast<bool>(ssaa_material);
             case Effect::Msaa:
-                return static_cast<bool>(msaa_material);
+                return static_cast<bool>(msaa_material) &&
+                       renderer.capabilities().dynamic_rendering &&
+                       renderer.capabilities().max_sample_count >= 4;
             case Effect::Ssao:
                 return static_cast<bool>(ssao_material) &&
                        static_cast<bool>(ssao_composite_material);
@@ -495,9 +547,10 @@ int main(int argc, char** argv) {
     };
 
     const auto firstAvailableEffect = [&]() {
-        const std::array<Effect, 8> order = {
-            Effect::Copy, Effect::Fxaa, Effect::Msaa, Effect::Dof,
-            Effect::Fog,  Effect::GodRays, Effect::Ssao, Effect::Bloom};
+        const std::array<Effect, 9> order = {
+            Effect::Copy, Effect::Fxaa,  Effect::Ssaa, Effect::Msaa,
+            Effect::Dof,  Effect::Fog,   Effect::GodRays,
+            Effect::Ssao, Effect::Bloom};
         for (Effect candidate : order) {
             if (effectReady(candidate)) {
                 return candidate;
@@ -516,8 +569,8 @@ int main(int argc, char** argv) {
     }
 
     std::printf(
-        "effect: %s (1=copy, 2=fxaa, 3=msaa, 4=ssao, 5=dof, 6=fog, "
-        "7=godrays, 8=bloom)\n",
+        "effect: %s (1=copy, 2=fxaa, 3=ssaa, 4=msaa, 5=ssao, 6=dof, "
+        "7=fog, 8=godrays, 9=bloom)\n",
         effectName(effect));
 
     const auto selectEffect = [&](Effect candidate) {
@@ -538,7 +591,7 @@ int main(int argc, char** argv) {
             for (loom::Key key :
                  {loom::Key::Num1, loom::Key::Num2, loom::Key::Num3,
                   loom::Key::Num4, loom::Key::Num5, loom::Key::Num6,
-                  loom::Key::Num7, loom::Key::Num8}) {
+                  loom::Key::Num7, loom::Key::Num8, loom::Key::Num9}) {
                 Effect candidate = effect;
                 if (window.keyState(key).pressed &&
                     effectFromKey(key, candidate)) {
@@ -548,6 +601,18 @@ int main(int argc, char** argv) {
 
             const float time = context.frameParams().time_seconds;
             const bool bloom_effect = effect == Effect::Bloom;
+            const bool ssaa_effect = effect == Effect::Ssaa;
+            const bool msaa_effect = effect == Effect::Msaa;
+            const bool ssao_effect = effect == Effect::Ssao;
+            renderer.graph().setPassEnabled(kScenePass,
+                                            !ssaa_effect && !msaa_effect);
+            renderer.graph().setPassEnabled(kSsaaPass, ssaa_effect);
+            renderer.graph().setPassEnabled(kMsaaPass, msaa_effect);
+            renderer.graph().setPassEnabled(kSsaoPass, ssao_effect);
+            renderer.graph().setPassEnabled(kBrightPass, bloom_effect);
+            renderer.graph().setPassEnabled(kBlurHorizontalPass, bloom_effect);
+            renderer.graph().setPassEnabled(kBlurVerticalPass, bloom_effect);
+
             scene.update(time, window.width(), window.height(),
                          bloom_effect);
 

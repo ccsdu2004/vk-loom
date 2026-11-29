@@ -803,12 +803,15 @@ endfunction()
 
 if(LOOM_VULKAN_FOUND)
     loom_add_sample_mode_test(postfx_gallery copy --effect copy)
+    loom_add_sample_mode_test(postfx_gallery ssaa --effect ssaa)
     loom_add_sample_mode_test(postfx_gallery msaa --effect msaa)
     loom_add_sample_mode_test(postfx_gallery ssao --effect ssao)
     loom_add_sample_mode_test(postfx_gallery dof --effect dof)
     loom_add_sample_mode_test(postfx_gallery fog --effect fog)
     loom_add_sample_mode_test(postfx_gallery godrays --effect godrays)
     loom_add_sample_mode_test(postfx_gallery bloom --effect bloom)
+
+    loom_add_sample_mode_test(showcase aa_off --aa off)
 
     loom_add_sample_mode_test(model_viewer toon --mode toon)
     loom_add_sample_mode_test(model_viewer outline --mode outline)

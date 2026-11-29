@@ -81,6 +81,24 @@ void RenderGraph::addPass(std::string_view name,
     declare(builder);
 }
 
+uint32_t RenderGraph::passCount() const noexcept {
+    return impl_ != nullptr ? static_cast<uint32_t>(impl_->passes.size()) : 0;
+}
+
+void RenderGraph::setPassEnabled(uint32_t pass_index, bool enabled) {
+    if (impl_ == nullptr || pass_index >= impl_->passes.size()) {
+        return;
+    }
+    Impl::Pass& pass = impl_->passes[pass_index];
+    if (pass.enabled == enabled) {
+        return;
+    }
+    pass.enabled = enabled;
+    // Execution and barrier planning read the flag, but require a fresh
+    // compile() so execute() cannot use a stale barrier plan.
+    impl_->compiled = false;
+}
+
 void RenderGraph::setRequireSwapchain(bool required) {
     if (impl_ != nullptr && impl_->require_swapchain != required) {
         impl_->require_swapchain = required;
@@ -234,6 +252,42 @@ void PassBuilder::inputAttachment(ResourceHandle resource) {
 
 void PassBuilder::writeSwapchain() {
     state_->graph->passes[state_->pass_index].write_swapchain = true;
+}
+
+void PassBuilder::resolve(ResourceHandle source, ResourceHandle target) {
+    RenderGraph::Impl& graph = *state_->graph;
+    RenderGraph::Impl::Pass& pass = graph.passes[state_->pass_index];
+    const uint32_t source_id = graph.resolve(source);
+    const uint32_t target_id = graph.resolve(target);
+    if (source_id == RenderGraph::Impl::kInvalidResource ||
+        target_id == RenderGraph::Impl::kInvalidResource) {
+        pass.has_undeclared_resource = true;
+        return;
+    }
+    if (std::find(pass.writes.begin(), pass.writes.end(), source_id) ==
+        pass.writes.end()) {
+        pass.writes.push_back(source_id);
+    }
+    pass.resolves.push_back({source_id, target_id, false});
+    graph.structure_dirty = true;
+}
+
+void PassBuilder::resolveSwapchain(ResourceHandle source) {
+    RenderGraph::Impl& graph = *state_->graph;
+    RenderGraph::Impl::Pass& pass = graph.passes[state_->pass_index];
+    const uint32_t source_id = graph.resolve(source);
+    if (source_id == RenderGraph::Impl::kInvalidResource) {
+        pass.has_undeclared_resource = true;
+        return;
+    }
+    if (std::find(pass.writes.begin(), pass.writes.end(), source_id) ==
+        pass.writes.end()) {
+        pass.writes.push_back(source_id);
+    }
+    pass.write_swapchain = true;
+    pass.resolves.push_back(
+        {source_id, RenderGraph::Impl::kInvalidResource, true});
+    graph.structure_dirty = true;
 }
 
 void PassBuilder::setLoadOp(LoadOp color_load_op, LoadOp depth_load_op) {

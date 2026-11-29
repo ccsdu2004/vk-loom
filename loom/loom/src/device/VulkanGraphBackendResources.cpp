@@ -111,6 +111,7 @@ bool VulkanGraphBackend::createTexture(const void* token,
     data.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
     data.width = width;
     data.height = height;
+    data.sample_count = desc.sample_count == 0 ? 1 : desc.sample_count;
     data.follow_swapchain = desc.width == 0 || desc.height == 0;
     data.texture_desc = desc;
 
@@ -129,7 +130,8 @@ bool VulkanGraphBackend::createTexture(const void* token,
     }
     const std::vector<uint32_t> sharing = GraphVulkanHelpers::graphQueueFamilies(context_);
     auto image = context_.createImage(width, height, 1, mip_levels,
-                                      array_layers, format, usage, sharing);
+                                      array_layers, format, usage, sharing,
+                                      toVulkanSampleCount(data.sample_count));
     if (!image) {
         return false;
     }
@@ -178,6 +180,7 @@ bool VulkanGraphBackend::createDepth(const void* token,
     data.depth = true;
     data.width = width;
     data.height = height;
+    data.sample_count = desc.sample_count == 0 ? 1 : desc.sample_count;
     data.follow_swapchain = desc.width == 0 || desc.height == 0;
     data.depth_desc = desc;
     const VkFormat format = toVulkanFormat(desc.format);
@@ -194,7 +197,7 @@ bool VulkanGraphBackend::createDepth(const void* token,
         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
             VK_IMAGE_USAGE_SAMPLED_BIT |
             VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-        sharing);
+        sharing, toVulkanSampleCount(data.sample_count));
     if (!image) {
         return false;
     }
@@ -312,6 +315,7 @@ bool VulkanGraphBackend::importTexture(const void* token) {
     data.format = toVulkanFormat(desc.format);
     data.width = width;
     data.height = height;
+    data.sample_count = desc.sample_count == 0 ? 1 : desc.sample_count;
     data.texture_desc = desc;
     textures_[token] = data;
     return true;
