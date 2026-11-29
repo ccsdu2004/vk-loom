@@ -113,7 +113,8 @@ private:
 template <typename T>
 class BorrowedResource {
 public:
-    BorrowedResource(T* external, std::function<void()> on_release = {})
+    explicit BorrowedResource(T* external,
+                              std::function<void()> on_release = {})
         : handle_(external), on_release_(std::move(on_release)) {}
 
     ~BorrowedResource() { release(); }

@@ -13,6 +13,7 @@
 #include <limits>
 #include <memory>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -42,6 +43,56 @@ TEST(Resource, EmptyViewIsFalse) {
     loom::ResourceView<TestResource> view;
     ASSERT_TRUE(view.get() == nullptr);
     ASSERT_TRUE(!view);
+}
+
+TEST(Resource, ViewRejectsRawPointer) {
+    static_assert(
+        !std::is_constructible_v<loom::ResourceView<TestResource>,
+                                 TestResource*>);
+    static_assert(
+        !std::is_assignable_v<loom::ResourceView<TestResource>&,
+                              TestResource*>);
+}
+
+TEST(Resource, OwnedAndBorrowedAreMoveOnly) {
+    static_assert(
+        !std::is_copy_constructible_v<loom::OwnedResource<TestResource>>);
+    static_assert(
+        !std::is_copy_assignable_v<loom::OwnedResource<TestResource>>);
+    static_assert(
+        !std::is_copy_constructible_v<loom::BorrowedResource<TestResource>>);
+    static_assert(
+        !std::is_copy_assignable_v<loom::BorrowedResource<TestResource>>);
+}
+
+TEST(Resource, ViewFromNullBorrowIsEmpty) {
+    loom::BorrowedResource<TestResource> borrowed(nullptr);
+    loom::ResourceView<TestResource> view(borrowed);
+    EXPECT_EQ(view.get(), nullptr);
+    EXPECT_FALSE(view);
+}
+
+TEST(Resource, ViewFromEmptySharedIsEmpty) {
+    loom::SharedResource<TestResource> shared(nullptr);
+    loom::ResourceView<TestResource> view(shared);
+    EXPECT_EQ(view.get(), nullptr);
+    EXPECT_FALSE(view);
+}
+
+TEST(Resource, ViewDoesNotRetainSharedResource) {
+    loom::ResourceView<TestResource> view;
+    std::weak_ptr<TestResource> weak;
+    {
+        auto shared = std::make_shared<TestResource>();
+        weak = shared;
+        loom::SharedResource<TestResource> wrapper(shared);
+        view = loom::ResourceView<TestResource>(wrapper);
+        ASSERT_FALSE(weak.expired());
+    }
+
+    // ResourceView is non-owning; the last owner still controls lifetime.
+    EXPECT_TRUE(weak.expired());
+    (void)view;
 }
 
 TEST(Resource, DestructorPushesToQueue) {
