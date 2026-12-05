@@ -105,3 +105,29 @@ published ABI promise even though they appear in the export table. The
 discouraged unless required by one of the two patterns above; prefer keeping
 such helpers inside `src/` or behind the header templates that already need
 them.
+
+## 9. Public-header audit
+
+The exported class surface was audited against the pimpl / opaque-handle rule in
+§3.2 and ADR-019:
+
+- **pimpl / opaque (compliant).** `Renderer`, `RenderGraph`, `Material`, `Mesh`,
+  `Window`, `DeletionQueue`, and `ExternalSemaphore` hide all state behind
+  `std::unique_ptr<Impl>`; `EscapeHatch` exposes only opaque `void*` handles.
+- **Per-frame contexts (compliant).** `FrameContext` and `PassBuilder` hold
+  non-owning internal state pointers (`detail::FrameContextState*`,
+  `detail::PassBuilderState*`) and are valid only within a frame.
+- **Value types (allowed).** `MaterialDesc`, `MeshData`, `RenderItem`,
+  `VertexLayout`, `SubpassDesc`, `GpuPassTiming`, and the `*Desc` structs carry
+  STL members by design; §3.3 permits this because both sides are built by the
+  same toolchain.
+- **Open finding.** `BufferView`, `QueryPool`, and `RecordedCommands` are
+  exported classes that hold `std::string` and `std::function` members inline
+  instead of behind pimpl, exposing STL layout at the ABI boundary.
+
+Remediation: convert those three classes to pimpl (opaque `Impl` in `src/`,
+out-of-line constructor/destructor/accessors). This is an **ABI-breaking
+change** — update the layout baseline in `test/abi/AbiContract.cpp` and
+regenerate `test/abi/loom_exports.json` for Debug and Release in the same change
+(see §7). Until then they remain a known, accepted layout risk under the
+pre-1.0 policy.

@@ -21,7 +21,8 @@
 
 - [x] 定义 published ABI 范围：`loom` + 已发布辅助库；`loom-ui` / `loom-world` 暂不纳入（`17` §1、`07` §0.5）
 - [x] 固定支持的编译器、MSVC 工具集、C++ 标准、STL 版本矩阵（`17` §2，`abi_toolchain_matrix` 强制）
-- [ ] 公开头文件 ABI 审计：导出类改用 pimpl/不透明句柄，避免 STL 容器和模板实例暴露在边界
+- [x] 公开头文件 ABI 审计：门面/资源类已用 pimpl，值类型按 §3.3 允许内联 STL（见 `17` §9）
+- [ ] `BufferView` / `QueryPool` / `RecordedCommands` 改 pimpl（ABI 破坏；同提交更新布局基线与 `loom_exports.json`）
 - [x] `LOOM_API` 导出宏与 544 符号 ABI 基线（`test/abi/loom_exports.json`）
 - [x] 审计内部符号泄漏；补 Windows DLL 导出检查（`abi_exports`/`check_exports.py` dumpbin 基线；`detail` 导出为模板与白盒测试所需，见 `17` §8）
 - [ ] 建立 ABI 回归测试：用旧版 consumer 链接新库，检查符号/二进制兼容
