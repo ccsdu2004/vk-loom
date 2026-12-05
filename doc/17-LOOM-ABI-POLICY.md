@@ -1,8 +1,8 @@
 # 17. Loom ABI Policy
 
-> Status: proposed. Loom is pre-1.0 and currently does **not** promise a stable
-> ABI. This document defines the surface and gates we will use to make an ABI
-> promise at 1.0.
+> Status: adopted via `adr/ADR-028-abi-stability-policy.md`. Loom is pre-1.0 and
+> currently does **not** promise a stable ABI. This document defines the surface
+> and gates we will use to make an ABI promise at 1.0.
 
 ## 1. Published ABI scope
 
@@ -76,6 +76,8 @@ Removing a deprecated function is a major change.
 
 ## 7. Change process
 
-An ABI-breaking change requires an ADR that records the reason, the migration
+The overall policy — published scope, support matrix, semantic versioning, and
+deprecation — is codified in `adr/ADR-028-abi-stability-policy.md`. An
+ABI-breaking change requires an ADR that records the reason, the migration
 path, the affected symbols, and the version bump. Update the layout baseline in
 `test/abi/AbiContract.cpp` in the same commit as the ABI change.

@@ -2304,3 +2304,9 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | D21 | ADR-022：GPU-driven 剔除写入逐 item indirect 命令；索引/非索引共用 5-uint 槽位；无 compute 时回退 CPU | §2.6、§3.1、§4.5、§14、adr/README |
 | D22 | ADR-023：`Texture` / `Buffer` 保持单所有者；`RefCountLifetimePolicy` 保留但暂不接入图形资源 | §3.3、§9、§14、adr/README |
 | D23 | ADR-024：文字渲染采用 FreeType 运行时字形图集（位图 + SDF）；不采用 MSDF 离线管线 | §1.7 后说明、adr/README、TODO |
+| D24 | ADR-025：`CommandBuffer` 核心录制接口保持纯虚；compute / indirect / query / secondary 通过可选能力接口暴露；删除静默空实现与默认 stride | §4.5、§10、adr/README |
+| D25 | ADR-026：探测独立 transfer / compute 队列并回退 graphics；`submitAsync` + token 管理 staging / fence | §6.1、§9、adr/README |
+| D26 | ADR-027：Descriptor indexing 与 runtime sampler array；能力门控，不支持时回退单 descriptor | §2.1、§3.3、§9、adr/README |
+| D27 | ADR-028：ABI 稳定性策略——published ABI 范围、支持矩阵、语义化版本与弃用/破坏流程；pre-1.0 不承诺稳定 ABI | §0.5、adr/README、17 |
+
+> D24–D26（ADR-025 ~ ADR-027）此前仅在 `adr/README.md` 登记，本轮按变更流程补录到本表；D27 为 ADR-028（2026-12-05）。

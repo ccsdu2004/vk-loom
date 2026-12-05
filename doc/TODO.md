@@ -20,12 +20,12 @@
 > 目标：在 1.0 前建立可验证的稳定 ABI 策略；当前仍不承诺稳定 ABI。
 
 - [x] 定义 published ABI 范围：`loom` + 已发布辅助库；`loom-ui` / `loom-world` 暂不纳入（`17` §1、`07` §0.5）
-- [ ] 固定支持的编译器、MSVC 工具集、C++ 标准、STL 版本矩阵
+- [x] 固定支持的编译器、MSVC 工具集、C++ 标准、STL 版本矩阵（`17` §2，`abi_toolchain_matrix` 强制）
 - [ ] 公开头文件 ABI 审计：导出类改用 pimpl/不透明句柄，避免 STL 容器和模板实例暴露在边界
 - [x] `LOOM_API` 导出宏与 544 符号 ABI 基线（`test/abi/loom_exports.json`）
 - [ ] 审计内部符号泄漏；补 Windows DLL 导出检查
 - [ ] 建立 ABI 回归测试：用旧版 consumer 链接新库，检查符号/二进制兼容
-- [ ] 制定语义化版本、弃用周期和 ABI 破坏变更流程（ADR + release notes）
+- [x] 制定语义化版本、弃用周期和 ABI 破坏变更流程（ADR-028 + `17` §5/§7 + release notes）
 - [x] CI 已接入 `abi_exports` 与 Debug/Release policy 检查（待 P0 恢复）
 - [x] README 与 `doc/07-LOOM-DATA-CONTRACTS.md` 同步 ABI 承诺（README 指向 `17` 与 `07` §0.5）
 

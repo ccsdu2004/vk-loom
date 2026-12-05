@@ -1,6 +1,6 @@
 # Loom ADR 索引
 
-> 本目录记录影响公开 API 或架构边界的决策。每条 ADR 的完整论证在 `ADR-NNN-*.md`；当前 001–013、016 以本索引的摘要为准，待拆分单文件；014 / 015 / 017 / 018 / 019 / 020 / 021 / 022 / 023 / 024 已有单条文件。
+> 本目录记录影响公开 API 或架构边界的决策。每条 ADR 的完整论证在 `ADR-NNN-*.md`；当前 001–013、016 以本索引的摘要为准，待拆分单文件；014 / 015 / 017 / 018 / 019 / 020 / 021 / 022 / 023 / 024 / 025 / 026 / 027 / 028 已有单条文件。
 >
 > 命名约定：文档文件名使用 `-` 分隔，序号保持三位；新增 ADR 必须追加到本表，并回写 `07-LOOM-DATA-CONTRACTS.md` §14。
 
@@ -33,6 +33,7 @@
 | ADR-025 | CommandBuffer 能力拆分与显式失败 | Accepted | 核心录制接口保持纯虚；compute / indirect / query / secondary 通过可选能力接口暴露；删除静默空实现与默认 stride；见 ADR-025-command-buffer-capabilities.md |
 | ADR-026 | 异步 transfer / compute 队列 | Accepted | 探测独立队列并回退 graphics；`submitAsync` + token 管理 staging/fence；见 ADR-026-async-queues.md |
 | ADR-027 | Descriptor indexing 与 runtime sampler array | Accepted | runtime array + partially bound + 能力门控；不支持时回退单 descriptor；见 ADR-027-descriptor-indexing.md |
+| ADR-028 | ABI 稳定性策略 | Accepted | pre-1.0 不承诺稳定 ABI；固定 published ABI 范围、支持矩阵、语义化版本与弃用/破坏流程；见 ADR-028-abi-stability-policy.md |
 
 ------
 
