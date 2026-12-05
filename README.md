@@ -24,9 +24,12 @@ engine.
 
 Current project version: **0.6.0**. The core renderer and the published helper
 libraries are usable for development and sample work. The project is still
-pre-1.0 and does not promise API/ABI stability yet. A preliminary ABI scope,
-support matrix, and verification plan are documented in
-[doc/17-LOOM-ABI-POLICY.md](doc/17-LOOM-ABI-POLICY.md).
+pre-1.0 and does not promise API/ABI stability yet. The published ABI scope
+(core `loom` plus the published helper libraries), support matrix, and
+verification plan are documented in
+[doc/17-LOOM-ABI-POLICY.md](doc/17-LOOM-ABI-POLICY.md); the data-contract
+boundary is summarized in
+[doc/07-LOOM-DATA-CONTRACTS.md](doc/07-LOOM-DATA-CONTRACTS.md) §0.5.
 
 Important: **`loom-ui` and `loom-world` are not part of the published library
 surface at this time.** They remain in-tree and are built for samples and
@@ -38,9 +41,12 @@ internal validation, but should be treated as experimental and unpublished:
   LOD, paging, collision, and cube-sphere work are not part of a published
   contract.
 - `loom-field`: design-only; no target, build option, or release schedule.
+- `loom-prototype-shaders`: an experimental convenience layer
+  (`LOOM_BUILD_PROTOTYPE`); built for samples but not installed/exported, so it
+  is outside the published ABI scope.
 
 See [`doc/10-LOOM-LIBRARY-STRUCTURE.md`](doc/10-LOOM-LIBRARY-STRUCTURE.md) for
-the module boundaries and [`TODO.md`](TODO.md) for remaining work.
+the module boundaries and [`doc/TODO.md`](doc/TODO.md) for remaining work.
 
 ## What Loom is / is not
 

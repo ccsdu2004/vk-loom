@@ -101,6 +101,16 @@
 2. `Renderer::create_*` 返回 `OwnedResource<T>`（所有者），使用者可以从中派生 `ResourceView<T>`（引用）。**所有者保证生命周期，引用只是句柄。**
 3. `RenderItem` 持有 `ResourceView<T>`，因为它是可拷贝的值；所有者不由 `RenderItem` 持有，由使用者保证活到提交完成。
 
+### 0.5 ABI 边界与稳定性
+
+> 本节是 ABI 契约的入口；权威定义、支持矩阵、验证门槛与版本流程见 `17-LOOM-ABI-POLICY.md`。本文件只在数据契约层面标出边界，不重复定义流程。
+
+- **当前阶段**：pre-1.0，**不承诺稳定 ABI**。公开头文件可以发生破坏性变更，但每次变更必须回写本文档、走 ADR、更新 `04-LOOM-HELLOWORLD.md` 验收样本（与 `02-LOOM-NON-GOALS.md` §8 一致）。
+- **published ABI 范围**：核心 `loom` 与已发布辅助库（`loom-geometry`、`loom-text`、`loom-input`、`loom-animation`、`loom-scene`、`loom-effex`、`loom-manipulator`、`loom-importer`）。以下**不在**范围内：`loom-ui`、`loom-world`、`loom-field`（设计稿）、`loom-prototype-shaders`（实验便利层）、samples、tests、golden 资产与 `src/private` 内部头文件。
+- **公开类形态**：长期门面 / 资源类遵循 ADR-019（pimpl / 不透明句柄）；公开值类型的布局由 `test/abi/AbiContract.cpp` 在编译期冻结。给已导出的类新增数据成员视为 ABI 破坏。
+- **版本语义**：`MAJOR` = ABI 破坏；`MINOR` = 兼容新增与行为变更；`PATCH` = 兼容修复。弃用至少保留一个 minor 周期。
+- **验证门槛**：`abi_contract_layout`、`abi_toolchain_matrix`、`abi_exports*`、`abi_consumer_smoke` 以及 Debug/Release 构建为硬门槛（见 `17` §4）。
+
 ------
 
 ## 1. 数据契约：几何与网格
