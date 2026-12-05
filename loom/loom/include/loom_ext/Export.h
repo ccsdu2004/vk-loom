@@ -67,3 +67,9 @@
 #else
 #define LOOM_IMPORTER_API
 #endif
+
+#if defined(LOOM_PROTOTYPE_EXPORTS)
+#define LOOM_PROTOTYPE_API LOOM_EXT_DLL_EXPORT
+#else
+#define LOOM_PROTOTYPE_API
+#endif

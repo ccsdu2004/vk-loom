@@ -1,37 +1,17 @@
 #include <loom/Loom.h>
+#include <loom_ext/effex/Effects.h>
+#include <loom_ext/prototype/Prototype.h>
 
 #include <CLI/CLI.hpp>
 
 #include "../common/FrameLoop.h"
-#include "../common/PostProcess.h"
 #include "../common/SampleHud.h"
 
-#include <algorithm>
-#include <chrono>
+#include <cstdint>
 #include <cstdio>
-#include <cstdlib>
-#include <filesystem>
+#include <span>
 #include <string>
-
-#if defined(_WIN32)
-#include <process.h>
-#endif
 #include <utility>
-
-namespace {
-
-loom::Expected<loom::effex::FullscreenEffect, loom::Error> createEffect(
-    loom::Renderer& renderer, const std::string& fragment_shader) {
-    loom::effex::FullscreenEffectDesc desc;
-    desc.vertex_shader =
-        std::string(LOOM_HOT_SHADER_DIR) + "/fullscreen.vert.spv";
-    desc.fragment_shader = fragment_shader;
-    desc.uniform_buffers = {{1, static_cast<uint32_t>(sizeof(glm::vec4))}};
-    desc.cull_mode = loom::CullMode::None;
-    return loom::effex::FullscreenEffect::create(renderer, std::move(desc));
-}
-
-}  // namespace
 
 int main(int argc, char** argv) {
     int frames = 0;
@@ -66,14 +46,31 @@ int main(int argc, char** argv) {
     }
     auto renderer = std::move(*renderer_result);
 
-    auto effect_result = createEffect(
-        renderer, std::string(LOOM_HOT_SHADER_DIR) + "/hot.frag.spv");
-    if (!effect_result) {
-        std::fprintf(stderr, "FullscreenEffect::create failed: %s\n",
-                     effect_result.error().message.c_str());
+    auto mesh_result = loom::effex::createFullscreenMesh(renderer);
+    if (!mesh_result) {
+        std::fprintf(stderr, "createFullscreenMesh failed: %s\n",
+                     mesh_result.error().message.c_str());
         return 1;
     }
-    auto effect = std::move(*effect_result);
+    auto mesh = std::move(*mesh_result);
+
+    loom::prototype::PrototypeHotReloadDesc hot_desc;
+    hot_desc.fragment_source = source_path;
+    hot_desc.glslang_path = glslang_path;
+    hot_desc.material.vertex_shader =
+        std::string(LOOM_HOT_SHADER_DIR) + "/fullscreen.vert.spv";
+    hot_desc.material.uniform_buffers = {
+        {1, static_cast<std::uint32_t>(sizeof(glm::vec4))}};
+    hot_desc.material.cull_mode = loom::CullMode::None;
+
+    auto hot_result = loom::prototype::PrototypeHotReloadMaterial::create(
+        renderer, std::move(hot_desc));
+    if (!hot_result) {
+        std::fprintf(stderr, "hot reload create failed: %s\n",
+                     hot_result.error().message.c_str());
+        return 1;
+    }
+    auto hot = std::move(*hot_result);
 
     loom::samples::SampleHud hud;
     std::string hud_error;
@@ -92,64 +89,36 @@ int main(int argc, char** argv) {
         builder.setCallback(
             [&](loom::CommandBuffer& command_buffer,
                 const loom::FrameParams&) {
-                effect.draw(command_buffer);
+                const loom::Mesh& quad = *mesh.get();
+                command_buffer.bindVertexBuffer(0, quad.vertexBuffer());
+                command_buffer.bindIndexBuffer(quad.indexBuffer());
+                command_buffer.bindMaterial(hot.material(),
+                                            quad.vertexLayout());
+                command_buffer.drawIndexed(
+                    static_cast<std::uint32_t>(quad.indexCount()));
                 hud.draw(command_buffer);
             });
     });
-
-    const auto source_time = [&]() {
-        std::error_code error;
-        const auto value = std::filesystem::last_write_time(
-            source_path, error);
-        return error ? std::filesystem::file_time_type{} : value;
-    };
-    auto last_write = source_time();
 
     return loom::samples::runFrameLoop(
         window, renderer, frames,
         [&](const loom::FrameContext& context) {
             const float time = context.frameParams().time_seconds;
             const glm::vec4 time_value(time, 0.0f, 0.0f, 0.0f);
-            (void)effect.setUniform(1, time_value);
 
-            const auto current_write = source_time();
-            if (current_write != last_write) {
-                last_write = current_write;
-                const auto temp = std::filesystem::temp_directory_path() /
-                                  "loom_hot_reload.frag.spv";
-                const auto native = [](std::string value) {
-                    std::replace(value.begin(), value.end(), '/', '\\');
-                    return value;
-                };
-                const std::string exe = native(glslang_path);
-                const std::string source = native(source_path);
-                const std::string output = native(temp.string());
-#if defined(_WIN32)
-                const char* arguments[] = {
-                    exe.c_str(), "-V", source.c_str(), "-o",
-                    output.c_str(), nullptr};
-                const int result =
-                    _spawnv(_P_WAIT, exe.c_str(), arguments);
-#else
-                std::string command = "\"" + exe + "\" -V \"" + source +
-                                      "\" -o \"" + output + "\"";
-                const int result = std::system(command.c_str());
-#endif
-                if (result != 0) {
-                    std::fprintf(stderr, "shader recompile failed (%d)\n",
-                                 result);
-                } else {
-                    auto rebuilt = createEffect(renderer, temp.string());
-                    if (rebuilt) {
-                        effect = std::move(*rebuilt);
-                        std::fprintf(stderr, "shader reloaded: %s\n",
-                                    source_path.c_str());
-                    } else {
-                        std::fprintf(stderr, "pipeline rebuild failed: %s\n",
-                                     rebuilt.error().message.c_str());
-                    }
-                }
+            const auto status = hot.poll(renderer);
+            if (status ==
+                loom::prototype::PrototypeHotReloadMaterial::Status::Reloaded) {
+                std::fprintf(stderr, "shader reloaded: %s\n",
+                             source_path.c_str());
+            } else if (status == loom::prototype::PrototypeHotReloadMaterial::
+                                      Status::CompileFailed) {
+                std::fprintf(stderr, "shader reload failed: %s\n",
+                             hot.lastError().c_str());
             }
+
+            (void)hot.material().get()->setUniform(
+                1, std::as_bytes(std::span<const glm::vec4>(&time_value, 1)));
 
             return hud.update(renderer, context, window.width(),
                               window.height(), hud_error);

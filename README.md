@@ -79,6 +79,16 @@ Release:
 cmake --build build --config Release --parallel
 ```
 
+For a one-command prototype setup (samples on, tests off, deps auto-fetched when
+missing), use the shipped CMake presets:
+
+```powershell
+cmake --preset prototype-debug
+cmake --build --preset prototype-debug --parallel
+```
+
+`prototype-release` mirrors it for release builds. See `CMakePresets.json`.
+
 Useful CMake options:
 
 | Option | Default | Purpose |
@@ -88,6 +98,7 @@ Useful CMake options:
 | `LOOM_BUILD_SHARED_LIBS` | `ON` | Build shared libraries |
 | `LOOM_VULKAN_VALIDATION` | `ON` | Enable validation in Debug |
 | `LOOM_FETCH_DEPS` | `OFF` | Fetch missing dependencies |
+| `LOOM_BUILD_PROTOTYPE` | `ON` | Build the experimental `loom-prototype-shaders` convenience layer (not installed/exported) |
 
 Individual helper libraries can be disabled with `LOOM_BUILD_INPUT`,
 `LOOM_BUILD_ANIM`, `LOOM_BUILD_GEOMETRY`, `LOOM_BUILD_SCENE`,
@@ -124,6 +135,7 @@ Representative samples:
 
 ```powershell
 output\Debug\hello_loom.exe --frames 3
+output\Debug\prototype_demo.exe --frames 3 --shading pbr
 output\Debug\postfx_gallery.exe --frames 3 --effect bloom
 output\Debug\scene_demo.exe --frames 3
 output\Debug\manipulator_demo.exe --frames 3 --world earth

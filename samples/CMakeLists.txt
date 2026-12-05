@@ -323,6 +323,15 @@ if(LOOM_VULKAN_FOUND)
         hello_loom LOOM_HELLO_SHADER_DIR
         common/shaders/position.vert triangle.vert)
 
+    if(TARGET loom::prototype)
+        add_executable(prototype_demo prototype_demo/Main.cpp)
+        target_link_libraries(
+            prototype_demo PRIVATE loom::prototype loom::cli11)
+        target_compile_definitions(
+            prototype_demo PRIVATE
+            "LOOM_PROTOTYPE_DEMO_DEFAULT_MESH=\"${CMAKE_SOURCE_DIR}/data/model/dragon.obj\"")
+    endif()
+
     add_executable(triangle_pipeline triangle_pipeline/Main.cpp)
     target_link_libraries(
         triangle_pipeline PRIVATE loom::loom loom::geometry loom::cli11)
@@ -502,28 +511,30 @@ if(LOOM_VULKAN_FOUND)
         common/shaders/text.frag
     )
 
-    add_executable(shader_hot_reload shader_hot_reload/Main.cpp)
-    target_link_libraries(
-        shader_hot_reload PRIVATE loom::loom loom::importer loom::effex
-                                   loom::text
-    )
-    loom_compile_shaders(
-        shader_hot_reload LOOM_HOT_SHADER_DIR
-        shader_hot_reload/shaders/hot.frag
-    )
-    loom_compile_shader_as(
-        shader_hot_reload LOOM_HOT_SHADER_DIR
-        common/shaders/fullscreen.vert fullscreen.vert)
-    loom_compile_shaders(
-        shader_hot_reload LOOM_TEXT_SHADER_DIR
-        common/shaders/text.vert
-        common/shaders/text.frag
-    )
-    target_compile_definitions(
-        shader_hot_reload PRIVATE
-        "LOOM_HOT_SOURCE_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/shader_hot_reload/shaders/hot.frag\""
-        "LOOM_GLSLANG_VALIDATOR=\"${LOOM_GLSLANG_VALIDATOR}\""
-    )
+    if(TARGET loom::prototype)
+        add_executable(shader_hot_reload shader_hot_reload/Main.cpp)
+        target_link_libraries(
+            shader_hot_reload PRIVATE loom::loom loom::importer loom::effex
+                                       loom::text loom::prototype
+        )
+        loom_compile_shaders(
+            shader_hot_reload LOOM_HOT_SHADER_DIR
+            shader_hot_reload/shaders/hot.frag
+        )
+        loom_compile_shader_as(
+            shader_hot_reload LOOM_HOT_SHADER_DIR
+            common/shaders/fullscreen.vert fullscreen.vert)
+        loom_compile_shaders(
+            shader_hot_reload LOOM_TEXT_SHADER_DIR
+            common/shaders/text.vert
+            common/shaders/text.frag
+        )
+        target_compile_definitions(
+            shader_hot_reload PRIVATE
+            "LOOM_HOT_SOURCE_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/shader_hot_reload/shaders/hot.frag\""
+            "LOOM_GLSLANG_VALIDATOR=\"${LOOM_GLSLANG_VALIDATOR}\""
+        )
+    endif()
 
     add_executable(manipulator_demo manipulator_demo/Main.cpp)
     target_link_libraries(
@@ -699,6 +710,7 @@ if(LOOM_VULKAN_FOUND)
         instancing_demo
         debug_tools
         hello_loom
+        prototype_demo
         triangle_pipeline
         scene_benchmark
         multi_pipeline

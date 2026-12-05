@@ -313,9 +313,10 @@ loom-field
 | `loom-manipulator` | 已实现（OSG 风格可扩展） | `MotionCommand`/`Constraint`/`Dragger` 对象 gizmo、内置轴/平面/环/缩放 dragger、`DofMask`、`Orbit/Fly/FirstPersonCameraManipulator`、`GizmoGeometry`/`GizmoRenderer` | `loom`、`loom-input`、`loom-scene` |
 | `loom-geometry` | 已实现（图元生成子集） | 基础图元生成：triangle / quad / plane / cube / circle / ellipse / sphere / cylinder / cone / torus；导入、拓扑、选择、测量、标注等待扩展 | `loom`、`loom-importer`（未来）、`loom-text`（未来）、`loom-ui`（未来） |
 | `loom-field` | 设计稿（暂不开发） | 场数据读取、映射、色标、等值面、体积、流线、时间步 | `loom`、`loom-importer`、`loom-effex`、`loom-text`、`loom-ui` |
+| `loom-prototype-shaders` | 已实现（便利层，实验性，不发布） | 预设 SPIR-V 着色器（纯色/纹理/简单 PBR/全屏三角形）、`PrototypePipelineBuilder`、`PrototypeScene::loadFromFile` 一站式导入、`PrototypeHotReloadMaterial` 运行时着色器热重载 | `loom`、`loom-importer` |
 | 外部游戏层 | 外部 | 物理、音频、网络、脚本、编辑器、业务逻辑 | 应用层自行组合 |
 
-> **Publication status:** `loom-ui` and `loom-world` are currently **not part of the published library surface**. They remain in-tree for samples and internal validation, but their APIs, visuals, and dependencies are still experimental. `loom-field` stays design-only.
+> **Publication status:** `loom-ui` and `loom-world` are currently **not part of the published library surface**. They remain in-tree for samples and internal validation, but their APIs, visuals, and dependencies are still experimental. `loom-field` stays design-only. `loom-prototype-shaders` is an **experimental convenience layer** (option `LOOM_BUILD_PROTOTYPE`): it is built by default and usable from samples, but is deliberately **not installed/exported** — it wraps the explicit API without changing it, and may evolve quickly. Its preset shaders are an opt-in convenience, not a built-in material/shader system, so it does not violate `02-LOOM-NON-GOALS.md` §5 (ADR-001/ADR-003): reflection is still absent and binding declarations remain explicit.
 
 `loom-geometry` 的图元工厂统一返回 `Expected<MeshData, GeometryError>`；`PrimitiveSpec = std::variant<...>` 与 `makePrimitive` 是唯一分发入口，`primitiveType(spec)` 返回对应的 `PrimitiveType`。不再提供 `tryMake*`、扁平 `PrimitiveOptions` 或无 options 的 `triangle()` / `cube()`。
 
@@ -417,9 +418,11 @@ ECS 只替代“场景组织”，不替代以下能力：
 | `loom-manipulator` | ✓ |  |  |  |  | ✓ |  | ✓ |  | — |  |  |
 | `loom-geometry` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |  | — |  |
 | `loom-field` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | — |
+| `loom-prototype-shaders` | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 
 约定：
 
+- `loom-prototype-shaders` 只依赖核心与 `loom-importer`，是便利层：可选构建（`LOOM_BUILD_PROTOTYPE`，默认 ON），不参与 `LoomTargets` 导出，不得被核心或其它辅助库依赖。
 - `loom-world` 对 `loom-effex` / `loom-text` 的依赖是可选的；不构建这些扩展时，地形仍可渲染基础材质。
 - `loom-geometry` 已进入构建；`loom-field` 仍为设计稿，不参与当前构建。恢复 `loom-field` 开发时必须重新确认依赖。
 - `loom-manipulator` 依赖 `loom` / `loom-input` / `loom-scene`；不依赖具体 UI 或渲染扩展。
@@ -470,6 +473,7 @@ loom/
 ├── loom-world/
 ├── loom-manipulator/
 ├── loom-ui/
+├── loom-prototype-shaders/   # experimental convenience layer (not exported)
 ├── samples/
 ├── test/
 └── third_party/
@@ -530,7 +534,7 @@ loom/
 - 每个库的 `CMakeLists.txt` 位于 `loom-<module>/` 根目录，源码使用相对该目录的路径。
 - 核心目标 `loom` 只链接第三方与平台依赖；不得链接任何辅助库。
 - 辅助库目标以 `loom-<module>` 命名，别名 `loom::<module>`，链接核心和 §7 允许的依赖。
-- 每个辅助库提供独立 CMake 选项，例如 `LOOM_BUILD_IMPORT`、`LOOM_BUILD_GEOMETRY`、`LOOM_BUILD_SCENE`、`LOOM_BUILD_WORLD`。`loom-field` 仍处于设计稿阶段，不生成 target、不提供构建选项；恢复开发时再补 `LOOM_BUILD_FIELD`。
+- 每个辅助库提供独立 CMake 选项，例如 `LOOM_BUILD_IMPORT`、`LOOM_BUILD_GEOMETRY`、`LOOM_BUILD_SCENE`、`LOOM_BUILD_WORLD`。`loom-field` 仍处于设计稿阶段，不生成 target、不提供构建选项；恢复开发时再补 `LOOM_BUILD_FIELD`。`loom-prototype-shaders` 使用 `LOOM_BUILD_PROTOTYPE`（默认 ON），并通过 `loom_compile_shaders` 把预设 GLSL 编译为随构建产出的 SPIR-V。
 - 辅助库的 samples 与 tests 也按模块拆分，避免打开某个领域库时被迫构建其他领域的示例。
 - 安装/导出时，核心与辅助库使用独立 export set；应用可以选择只依赖核心。
 - 依赖检查至少覆盖：

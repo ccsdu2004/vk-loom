@@ -1,0 +1,51 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "prototype-base",
+      "hidden": true,
+      "displayName": "Loom prototype (base)",
+      "description": "One-command prototype configuration for the Loom renderer.",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "cacheVariables": {
+        "LOOM_FETCH_DEPS": "ON",
+        "LOOM_BUILD_TESTS": "OFF",
+        "LOOM_BUILD_SAMPLES": "ON"
+      }
+    },
+    {
+      "name": "prototype-debug",
+      "displayName": "Loom prototype (Debug)",
+      "description": "Debug prototype build with samples, no tests.",
+      "inherits": "prototype-base",
+      "binaryDir": "${sourceDir}/build/prototype-debug"
+    },
+    {
+      "name": "prototype-release",
+      "displayName": "Loom prototype (Release)",
+      "description": "Release prototype build with samples, no tests.",
+      "inherits": "prototype-base",
+      "binaryDir": "${sourceDir}/build/prototype-release"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "prototype-debug",
+      "displayName": "Build Loom prototype (Debug)",
+      "configurePreset": "prototype-debug",
+      "configuration": "Debug"
+    },
+    {
+      "name": "prototype-release",
+      "displayName": "Build Loom prototype (Release)",
+      "configurePreset": "prototype-release",
+      "configuration": "Release"
+    }
+  ]
+}

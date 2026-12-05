@@ -31,6 +31,7 @@ cylinder / cone / torus 基础几何；所有 `make*` 返回
 | --- | --- | --- | --- |
 | `hello_loom` | 默认 forward pass + 独立 compute pass | `Renderer`、`PassBuilder::setCallback`、`bindComputeMaterial` / `dispatch`、`setStorage`、`setPushConstants` | 默认值有主见；compute 与图形共用同一套 pass / 资源模型 |
 | `triangle_pipeline` | 同一程序内切换普通 / geometry / tessellation 管线 | `--mode rotate\|geometry\|tessellation`、数字键 1-3 | 相似场景用模式切换合并，保留能力检测与回退 |
+| `prototype_demo` | 一行加载模型 + 预设管线快速起步 | `PrototypeScene::loadFromFile`、`PrototypePipelineBuilder`、`--mesh` / `--texture` / `--shading solid\|textured\|pbr` | 便利层可选、可绕过；底层仍返回普通 `MeshOwner` / `MaterialOwner` / `TextureOwner` |
 | `postfx_gallery` | 后处理画廊：copy / FXAA / MSAA / 2x SSAA / SSAO / DoF / 雾 / god rays / bloom | `--effect copy\|fxaa\|msaa\|ssaa\|ssao\|dof\|fog\|godrays\|bloom`、数字键 1-9、离屏纹理与全屏材质 | 后处理是独立 pass；场景与效果通过模式组合，不复制示例 |
 | `model_viewer` | OBJ 模型的光照、卡通、描边与纹理模式 | `--mode lit\|toon\|outline\|textured`、`importObj()`、`MaterialDesc` | 模型数据与渲染风格分离；风格差异留在 shader / culling |
 | `gltf_viewer` | glTF / GLB 基础导入、材质与场景图 | `--mode basic\|materials\|scene`、`importGLTF`、`importGltfScene`、`importGltfSceneGraph` | 导入器只给几何 / 材质 / 节点契约 |
@@ -58,7 +59,7 @@ cylinder / cone / torus 基础几何；所有 `make*` 返回
 | `tiled_light_culling` | compute 生成 tile 光源列表，前向 shader 按 tile 取灯 | compute storage buffers、tile indices/counts | 光源裁剪是独立 compute pass |
 | `particle_demo` | `ParticleBuilder` 3D 粒子喷泉：cone emitter、生命周期、重力、涡流、湍流、alpha/scale | `ParticleSystem`、`ParticleBuilder`、`ParticleRenderer` | 粒子仿真、billboard 生成、排序与 GPU 上传均由 `loom-effex` 承担 |
 | `gpu_particles` | compute 更新粒子 storage buffer，indirect draw 消费 | compute dispatch、indirect 参数缓冲、billboard shader | 粒子状态在 GPU 上 |
-| `shader_hot_reload` | 监听 GLSL 变化，运行时重编译并重建 pipeline | `glslangValidator`、文件 mtime、`createMaterial` | 热重载只替换 pipeline |
+| `shader_hot_reload` | 监听 GLSL 变化，运行时重编译并重建材质 | `loom::prototype::PrototypeHotReloadMaterial`、`glslangValidator`、文件 mtime | 热重载是便利层能力，只替换材质 |
 | `manipulator_demo` | `--world cube/terrain/sphere/earth` 场景与操纵器 | `Scene`、`World`、`ActionMap`、`CompositeDragger`、`Draggers`、`OrbitCameraManipulator` | OSG 风格 dragger + orbit camera |
 | `water` | 多层正弦波水面、解析法线、Fresnel 与深水混合 | 顶点位移、透明混合、`SampleHud` | 水面是材质动画 |
 | `morph_target` | 3 个 morph target delta 按动态权重混合 | target storage buffer、权重 uniform、纹理 | 变形目标作为数据 |
@@ -105,7 +106,12 @@ build\samples\Debug\headless_offscreen.exe --frames 2
 build\samples\Debug\async_transfer.exe --frames 2
 build\samples\Debug\async_compute.exe --frames 2
 build\samples\Debug\descriptor_indexing.exe --frames 2
+build\samples\Debug\prototype_demo.exe --frames 3 --shading pbr --texture data/images/abstract-001.png
 ```
+
+`prototype_demo` 演示 `loom-prototype-shaders` 便利层：`PrototypeScene::loadFromFile`
+一步完成网格/材质/纹理导入，`PrototypePipelineBuilder` 提供 `solid` / `textured` /
+`pbr` 预设管线。该库默认构建（`LOOM_BUILD_PROTOTYPE=ON`）但不纳入安装导出，属于实验性原型层，可随时下沉回显式 API。
 
 任意基于 `samples/common/FrameLoop.h` 的 demo 在运行时按 `F12`，会将窗口截图保存为 `screenshots/screenshot_<timestamp>.png`。
 
