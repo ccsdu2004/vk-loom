@@ -44,7 +44,12 @@
 namespace loom {
 Renderer::Renderer(std::unique_ptr<Impl> impl) noexcept : impl_(std::move(impl)) {}
 
-Renderer::~Renderer() = default;
+Renderer::~Renderer() {
+    if (impl_ != nullptr && impl_->pipeline_cache != nullptr &&
+        !impl_->pipeline_cache_path.empty()) {
+        (void)impl_->pipeline_cache->saveToFile(impl_->pipeline_cache_path);
+    }
+}
 
 Renderer::Renderer(Renderer&&) noexcept = default;
 
@@ -105,6 +110,11 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
         std::make_unique<detail::VulkanGraphBackend>(*impl->context);
     impl->pipeline_cache =
         std::make_shared<detail::VulkanPipelineCache>(*impl->context);
+    if (const char* cache_path = std::getenv("LOOM_PIPELINE_CACHE");
+        cache_path != nullptr && *cache_path != '\0') {
+        impl->pipeline_cache_path = cache_path;
+        (void)impl->pipeline_cache->loadFromFile(impl->pipeline_cache_path);
+    }
     impl->initServices();
     impl->policy_services.context = impl->context.get();
     impl->policy_services.pipeline_cache = impl->pipeline_cache.get();
@@ -192,6 +202,11 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
         std::make_unique<detail::VulkanGraphBackend>(*impl->context);
     impl->pipeline_cache =
         std::make_shared<detail::VulkanPipelineCache>(*impl->context);
+    if (const char* cache_path = std::getenv("LOOM_PIPELINE_CACHE");
+        cache_path != nullptr && *cache_path != '\0') {
+        impl->pipeline_cache_path = cache_path;
+        (void)impl->pipeline_cache->loadFromFile(impl->pipeline_cache_path);
+    }
     impl->initServices();
     impl->policy_services.context = impl->context.get();
     impl->policy_services.pipeline_cache = impl->pipeline_cache.get();

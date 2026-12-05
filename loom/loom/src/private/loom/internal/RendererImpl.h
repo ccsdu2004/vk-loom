@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <string>
 #include <thread>
 #include <cstdio>
 #include <functional>
@@ -235,6 +236,7 @@ struct Renderer::Impl {
     bool startup_timing = false;
     bool first_frame_pending = true;
     std::chrono::steady_clock::time_point first_frame_begin;
+    std::string pipeline_cache_path;
     // Declared last so the frame driver is destroyed before the services it
     // references during shutdown.
     std::unique_ptr<detail::FrameDriver> frame;

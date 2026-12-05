@@ -8,6 +8,9 @@ stability are not yet promised outside the scope documented in
 
 ### Added
 
+- Pipeline cache persistence: `LOOM_PIPELINE_CACHE=<path>` loads the cache on
+  `Renderer` creation and writes it back on destruction, speeding up pipeline
+  compilation across runs.
 - Startup timing: setting `LOOM_STARTUP_TIMING=1` logs `Renderer` init phases
   (validate, Vulkan context, services+graph, total) and the first-frame duration
   (pipeline creation + present) to stderr.

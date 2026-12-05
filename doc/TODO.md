@@ -37,7 +37,8 @@
 > 已实现：窗口默认隐藏，`Renderer` 在首帧录制完成后自动 `show()`。
 
 - [x] 启动阶段计时：`LOOM_STARTUP_TIMING=1` 输出 validate/context/services+graph/total 与首帧耗时（窗口创建与资产加载在调用方）
-- [ ] 启动时加载 `VkPipelineCache`，并在首帧前预热默认 forward pass 管线
+- [x] 启动时加载/保存 `VkPipelineCache`（`LOOM_PIPELINE_CACHE=<path>`：创建时加载、销毁时写回）
+- [ ] 首帧前预热 forward pass 管线（需按材质预创建，取决于材质创建时机）
 - [ ] 大资产（`dragon.glb`、`Bee.glb`、KTX）异步加载或压缩，避免阻塞首帧
 - [ ] Debug 验证层会放大首次管线/描述符创建耗时，发布前用 Release 对比确认
 
