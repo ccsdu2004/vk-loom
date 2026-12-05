@@ -823,6 +823,19 @@ if(LOOM_VULKAN_FOUND)
     loom_add_sample_mode_test(postfx_gallery godrays --effect godrays)
     loom_add_sample_mode_test(postfx_gallery bloom --effect bloom)
 
+    # MSAA color+depth resolve through the legacy render-pass path (no dynamic
+    # rendering). Exercises the RenderPass2 resolve attachments.
+    if(TARGET postfx_gallery)
+        add_test(
+            NAME sample_postfx_gallery_legacy_msaa
+            COMMAND $<TARGET_FILE:postfx_gallery> --frames 1 --effect msaa)
+        set_tests_properties(
+            sample_postfx_gallery_legacy_msaa
+            PROPERTIES
+                ENVIRONMENT "LOOM_FORCE_LEGACY_RENDER_PASS=1"
+                LABELS "requires_display;samples;modes")
+    endif()
+
     loom_add_sample_mode_test(showcase aa_off --aa off)
 
     loom_add_sample_mode_test(model_viewer toon --mode toon)

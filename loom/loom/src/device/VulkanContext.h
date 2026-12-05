@@ -93,6 +93,13 @@ public:
     bool supportsDynamicRendering() const noexcept {
         return dynamic_rendering_;
     }
+    bool supportsDepthStencilResolve() const noexcept {
+        return depth_stencil_resolve_;
+    }
+    bool supportsDepthResolveMode(VkResolveModeFlagBits mode) const noexcept {
+        return depth_stencil_resolve_ && mode != VK_RESOLVE_MODE_NONE &&
+               (supported_depth_resolve_modes_ & mode) != 0;
+    }
     bool supportsTimelineSemaphore() const noexcept {
         return timeline_semaphore_;
     }
@@ -352,6 +359,8 @@ private:
     uint32_t    current_frame_slot_ = 0;
     bool        recreate_pending_ = false;
     bool        dynamic_rendering_ = false;
+    bool        depth_stencil_resolve_ = false;
+    VkResolveModeFlags supported_depth_resolve_modes_ = 0;
     bool        prefer_legacy_render_pass_ = false;
     bool        timeline_semaphore_ = false;
     bool        compute_capable_ = false;

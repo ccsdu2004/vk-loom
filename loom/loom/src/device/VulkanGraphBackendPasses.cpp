@@ -79,20 +79,18 @@ bool VulkanGraphBackend::beginPass(
 
     const bool resolve_swapchain = resolve != nullptr && resolve->swapchain;
     VkImageView resolve_view = VK_NULL_HANDLE;
+    VkFormat resolve_format = VK_FORMAT_UNDEFINED;
     VkImageLayout resolve_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     VkImageView depth_resolve_view = VK_NULL_HANDLE;
+    VkFormat depth_resolve_format = VK_FORMAT_UNDEFINED;
     VkImageLayout depth_resolve_layout =
         VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     VkResolveModeFlagBits depth_resolve_mode = VK_RESOLVE_MODE_NONE;
+    bool has_color_resolve = false;
+    bool has_depth_resolve = false;
     if (resolve != nullptr) {
-        if (!context_.supportsDynamicRendering()) {
-            std::fprintf(stderr,
-                         "loom: VulkanGraphBackend: MSAA resolve requires "
-                         "dynamic rendering\n");
-            return false;
-        }
-        const bool has_color_resolve = resolve->source != nullptr;
-        const bool has_depth_resolve = resolve->depth_source != nullptr;
+        has_color_resolve = resolve->source != nullptr;
+        has_depth_resolve = resolve->depth_source != nullptr;
         if (!has_color_resolve && !has_depth_resolve) {
             return false;
         }
@@ -117,6 +115,7 @@ bool VulkanGraphBackend::beginPass(
                     VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
                 resolve_view = context_.imageViews()[current_image_];
+                resolve_format = context_.swapchainFormat();
                 resolve_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
                 present_prepared_ = false;
             } else {
@@ -127,6 +126,7 @@ bool VulkanGraphBackend::beginPass(
                     return false;
                 }
                 resolve_view = found->second.view;
+                resolve_format = found->second.format;
                 resolve_layout = found->second.layout;
             }
         }
@@ -138,6 +138,7 @@ bool VulkanGraphBackend::beginPass(
                 return false;
             }
             depth_resolve_view = found->second.view;
+            depth_resolve_format = found->second.format;
             depth_resolve_layout =
                 VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
             depth_resolve_mode = toVulkanResolveMode(resolve->depth_mode);
@@ -173,37 +174,66 @@ bool VulkanGraphBackend::beginPass(
     }
 
     if (!context_.supportsDynamicRendering()) {
-        if (color_sample_count > 1 || depth_sample_count > 1) {
+        if (has_depth_resolve &&
+            !context_.supportsDepthResolveMode(depth_resolve_mode)) {
             std::fprintf(stderr,
-                         "loom: VulkanGraphBackend: MSAA requires dynamic "
-                         "rendering\n");
+                         "loom: VulkanGraphBackend: legacy depth resolve mode "
+                         "is not supported\n");
             return false;
         }
         const bool has_color = color_view != VK_NULL_HANDLE;
         const bool has_depth = depth_view != VK_NULL_HANDLE;
+        const bool color_resolve = has_color_resolve &&
+                                   resolve_view != VK_NULL_HANDLE &&
+                                   color_sample_count > 1;
+        const bool depth_resolve = has_depth_resolve &&
+                                   depth_resolve_view != VK_NULL_HANDLE &&
+                                   depth_sample_count > 1;
         const VkRenderPass render_pass = getOrCreateRenderPass(
-            color_format, depth_format, has_color, has_depth,
-            input_formats, GraphVulkanHelpers::toVkLoadOp(color_load_op),
-            GraphVulkanHelpers::toVkLoadOp(depth_load_op));
+            color_format, depth_format, has_color, has_depth, input_formats,
+            GraphVulkanHelpers::toVkLoadOp(color_load_op),
+            GraphVulkanHelpers::toVkLoadOp(depth_load_op), color_sample_count,
+            depth_sample_count,
+            color_resolve ? resolve_format : VK_FORMAT_UNDEFINED,
+            depth_resolve ? depth_resolve_format : VK_FORMAT_UNDEFINED,
+            depth_resolve ? depth_resolve_mode : VK_RESOLVE_MODE_NONE);
         if (render_pass == VK_NULL_HANDLE) {
             return false;
         }
         const VkFramebuffer framebuffer = getOrCreateFramebuffer(
-            render_pass, color_view, depth_view, input_views, width, height);
+            render_pass, color_view,
+            color_resolve ? resolve_view : VK_NULL_HANDLE, depth_view,
+            depth_resolve ? depth_resolve_view : VK_NULL_HANDLE, input_views,
+            width, height);
         if (framebuffer == VK_NULL_HANDLE) {
             return false;
         }
 
-        VkClearValue clear_values[2]{};
+        std::vector<VkClearValue> clear_values;
         uint32_t clear_count = 0;
+        uint32_t color_attachment_index = 0;
+        uint32_t depth_attachment_index = 0;
         if (has_color) {
-            clear_values[clear_count].color = {{0.08f, 0.09f, 0.12f, 1.0f}};
-            ++clear_count;
+            color_attachment_index = clear_count++;
+            if (color_resolve) {
+                ++clear_count;
+            }
         }
         if (has_depth) {
-            clear_values[clear_count].depthStencil.depth = 1.0f;
-            clear_values[clear_count].depthStencil.stencil = 0;
-            ++clear_count;
+            depth_attachment_index = clear_count++;
+            if (depth_resolve) {
+                ++clear_count;
+            }
+        }
+        clear_count += static_cast<uint32_t>(input_views.size());
+        clear_values.resize(clear_count);
+        if (has_color) {
+            clear_values[color_attachment_index].color =
+                {{0.08f, 0.09f, 0.12f, 1.0f}};
+        }
+        if (has_depth) {
+            clear_values[depth_attachment_index].depthStencil.depth = 1.0f;
+            clear_values[depth_attachment_index].depthStencil.stencil = 0;
         }
 
         VkRenderPassBeginInfo begin_info{};
@@ -213,7 +243,7 @@ bool VulkanGraphBackend::beginPass(
         begin_info.renderArea.extent = {width, height};
         begin_info.clearValueCount = clear_count;
         begin_info.pClearValues =
-            clear_count > 0 ? clear_values : nullptr;
+            clear_count > 0 ? clear_values.data() : nullptr;
         vkCmdBeginRenderPass(native, &begin_info, VK_SUBPASS_CONTENTS_INLINE);
 
         if (auto* vk_command_buffer =

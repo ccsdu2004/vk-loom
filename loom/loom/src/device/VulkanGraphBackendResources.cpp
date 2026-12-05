@@ -38,16 +38,23 @@ void VulkanGraphBackend::destroyMultiFramebuffers() noexcept {
 VkRenderPass VulkanGraphBackend::getOrCreateRenderPass(
     VkFormat color_format, VkFormat depth_format, bool has_color,
     bool has_depth, const std::vector<VkFormat>& input_formats,
-    VkAttachmentLoadOp color_load_op, VkAttachmentLoadOp depth_load_op) {
+    VkAttachmentLoadOp color_load_op, VkAttachmentLoadOp depth_load_op,
+    uint32_t color_samples, uint32_t depth_samples,
+    VkFormat color_resolve_format, VkFormat depth_resolve_format,
+    VkResolveModeFlagBits depth_resolve_mode) {
     const RenderPassKey key{color_format, depth_format, has_color, has_depth,
-                            input_formats, color_load_op, depth_load_op};
+                            input_formats, color_load_op, depth_load_op,
+                            color_samples, depth_samples, color_resolve_format,
+                            depth_resolve_format, depth_resolve_mode};
     auto found = render_passes_.find(key);
     if (found != render_passes_.end()) {
         return found->second;
     }
     const VkRenderPass render_pass = createLegacyRenderPass(
         context_.device(), color_format, depth_format, has_color, has_depth,
-        input_formats, color_load_op, depth_load_op);
+        input_formats, color_load_op, depth_load_op, color_samples,
+        depth_samples, color_resolve_format, depth_resolve_format,
+        depth_resolve_mode);
     if (render_pass != VK_NULL_HANDLE) {
         render_passes_.emplace(key, render_pass);
     }
@@ -55,23 +62,31 @@ VkRenderPass VulkanGraphBackend::getOrCreateRenderPass(
 }
 
 VkFramebuffer VulkanGraphBackend::getOrCreateFramebuffer(
-    VkRenderPass render_pass, VkImageView color_view, VkImageView depth_view,
+    VkRenderPass render_pass, VkImageView color_view,
+    VkImageView color_resolve_view, VkImageView depth_view,
+    VkImageView depth_resolve_view,
     const std::vector<VkImageView>& input_views, uint32_t width,
     uint32_t height) {
-    const FramebufferKey key{color_view, depth_view, render_pass,
-                             input_views};
+    const FramebufferKey key{color_view, color_resolve_view, depth_view,
+                             depth_resolve_view, render_pass, input_views};
     auto found = framebuffers_.find(key);
     if (found != framebuffers_.end()) {
         return found->second;
     }
 
     std::vector<VkImageView> attachments;
-    attachments.reserve(2 + input_views.size());
+    attachments.reserve(4 + input_views.size());
     if (color_view != VK_NULL_HANDLE) {
         attachments.push_back(color_view);
+        if (color_resolve_view != VK_NULL_HANDLE) {
+            attachments.push_back(color_resolve_view);
+        }
     }
     if (depth_view != VK_NULL_HANDLE) {
         attachments.push_back(depth_view);
+        if (depth_resolve_view != VK_NULL_HANDLE) {
+            attachments.push_back(depth_resolve_view);
+        }
     }
     attachments.insert(attachments.end(), input_views.begin(),
                        input_views.end());

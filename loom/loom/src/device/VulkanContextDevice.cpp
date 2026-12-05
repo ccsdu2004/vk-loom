@@ -689,6 +689,17 @@ Expected<void, Error> VulkanContext::createDevice() {
                           ? properties.limits.lineWidthRange[1]
                           : 1.0f;
 
+    VkPhysicalDeviceDepthStencilResolveProperties depth_resolve_properties{};
+    depth_resolve_properties.sType =
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_STENCIL_RESOLVE_PROPERTIES;
+    VkPhysicalDeviceProperties2 properties2{};
+    properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    properties2.pNext = &depth_resolve_properties;
+    vkGetPhysicalDeviceProperties2(physical_device_, &properties2);
+    supported_depth_resolve_modes_ =
+        depth_resolve_properties.supportedDepthResolveModes;
+    depth_stencil_resolve_ = supported_depth_resolve_modes_ != 0;
+
     VkDeviceCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     create_info.pNext = &features;

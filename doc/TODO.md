@@ -91,7 +91,7 @@
 - [x] 核心 MSAA：`RenderGraph` resolve 语义、屏障与资源生命周期
 - [x] depth resolve：`PassBuilder::resolveDepth()` + `DepthResolveMode`
 - [x] 样例/测试：`postfx_gallery` 真实 4x MSAA、能力回退、depth resolve 与 contract 测试
-- [ ] legacy render pass 的 MSAA color/depth resolve
+- [x] legacy render pass 的 MSAA color/depth resolve（RenderPass2 resolve attachments；`postfx_gallery --effect msaa` 强制 legacy 模式测试）
 - [ ] MSAA multi-subpass
 - [ ] SMAA / TAA
 

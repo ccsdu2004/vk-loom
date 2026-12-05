@@ -511,7 +511,6 @@ int main(int argc, char** argv) {
                 return static_cast<bool>(ssaa_material);
             case Effect::Msaa:
                 return static_cast<bool>(msaa_material) &&
-                       renderer.capabilities().dynamic_rendering &&
                        renderer.capabilities().max_sample_count >= 4 &&
                        renderer.capabilities().depth_resolve;
             case Effect::Ssao:

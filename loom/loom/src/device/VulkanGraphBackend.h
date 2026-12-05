@@ -83,17 +83,19 @@ private:
     void destroyBufferData(BufferData& data) noexcept;
     void destroyFramebuffers() noexcept;
     void destroyMultiFramebuffers() noexcept;
-    VkRenderPass getOrCreateRenderPass(VkFormat color_format,
-                                       VkFormat depth_format, bool has_color,
-                                       bool has_depth,
-                                       const std::vector<VkFormat>&
-                                           input_formats,
-                                       VkAttachmentLoadOp color_load_op,
-                                       VkAttachmentLoadOp depth_load_op);
+    VkRenderPass getOrCreateRenderPass(
+        VkFormat color_format, VkFormat depth_format, bool has_color,
+        bool has_depth, const std::vector<VkFormat>& input_formats,
+        VkAttachmentLoadOp color_load_op, VkAttachmentLoadOp depth_load_op,
+        uint32_t color_samples, uint32_t depth_samples,
+        VkFormat color_resolve_format, VkFormat depth_resolve_format,
+        VkResolveModeFlagBits depth_resolve_mode);
     VkFramebuffer getOrCreateFramebuffer(
         VkRenderPass render_pass, VkImageView color_view,
-        VkImageView depth_view, const std::vector<VkImageView>& input_views,
-        uint32_t width, uint32_t height);
+        VkImageView color_resolve_view, VkImageView depth_view,
+        VkImageView depth_resolve_view,
+        const std::vector<VkImageView>& input_views, uint32_t width,
+        uint32_t height);
     void transitionSwapchain(CommandBuffer& command_buffer,
                              VkImageLayout new_layout, VkAccessFlags src_access,
                              VkPipelineStageFlags src_stage,
@@ -102,10 +104,11 @@ private:
 
     using RenderPassKey =
         std::tuple<VkFormat, VkFormat, bool, bool, std::vector<VkFormat>,
-                   VkAttachmentLoadOp, VkAttachmentLoadOp>;
+                   VkAttachmentLoadOp, VkAttachmentLoadOp, uint32_t, uint32_t,
+                   VkFormat, VkFormat, VkResolveModeFlagBits>;
     using FramebufferKey =
-        std::tuple<VkImageView, VkImageView, VkRenderPass,
-                   std::vector<VkImageView>>;
+        std::tuple<VkImageView, VkImageView, VkImageView, VkImageView,
+                   VkRenderPass, std::vector<VkImageView>>;
     using MultiFramebufferKey =
         std::tuple<VkRenderPass, std::vector<VkImageView>, uint32_t,
                    uint32_t>;

@@ -8,6 +8,10 @@ stability are not yet promised outside the scope documented in
 
 ### Added
 
+- Legacy render-pass (non-dynamic-rendering) path now supports MSAA color and
+  depth resolve through RenderPass2 resolve attachments; `postfx_gallery
+  --effect msaa` no longer requires dynamic rendering, and a forced-legacy mode
+  test covers it.
 - `abi_symbol_regression` test: verifies the core DLL still exports every
   frozen published symbol (`test/abi/required_symbols_loom.txt`); `abi_consumer`
   now exercises a representative slice of the ABI at runtime (CPU-only).
