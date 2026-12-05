@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdlib>
 #include <thread>
 #include <cstdio>
 #include <functional>
@@ -50,6 +51,7 @@ Renderer::Renderer(Renderer&&) noexcept = default;
 Renderer& Renderer::operator=(Renderer&&) noexcept = default;
 
 Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
+    const auto t_start = std::chrono::steady_clock::now();
     if (window.nativeHandle() == nullptr || window.width() == 0 ||
         window.height() == 0) {
         return Error{Error::Code::VulkanCreationFailed,
@@ -60,6 +62,7 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     if (!validation) {
         return validation.error();
     }
+    const auto t_validate = std::chrono::steady_clock::now();
 
     const bool force_legacy = !profile.backend->supportsDynamicRendering();
 
@@ -69,8 +72,10 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
     if (!context) {
         return context.error();
     }
+    const auto t_context = std::chrono::steady_clock::now();
 
     auto impl = std::make_unique<Impl>(&window, std::move(profile));
+    impl->startup_timing = std::getenv("LOOM_STARTUP_TIMING") != nullptr;
     impl->context = std::shared_ptr<detail::VulkanContext>(
         std::move(*context));
     impl->capabilities = Impl::makeCapabilities(*impl->context);
@@ -119,6 +124,18 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::create: failed to compile the default forward "
                      "pass"};
+    }
+
+    if (impl->startup_timing) {
+        const auto t_end = std::chrono::steady_clock::now();
+        const auto ms = [](auto a, auto b) {
+            return std::chrono::duration<double, std::milli>(b - a).count();
+        };
+        std::fprintf(stderr,
+                     "loom startup: validate=%.2fms context=%.2fms "
+                     "services+graph=%.2fms total=%.2fms\n",
+                     ms(t_start, t_validate), ms(t_validate, t_context),
+                     ms(t_context, t_end), ms(t_start, t_end));
     }
 
     return Renderer(std::move(impl));

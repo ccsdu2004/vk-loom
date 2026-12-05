@@ -368,6 +368,9 @@ FrameContext Renderer::beginFrame() {
     if (impl_ == nullptr || impl_->frame == nullptr) {
         return FrameContext(nullptr);
     }
+    if (impl_->startup_timing && impl_->first_frame_pending) {
+        impl_->first_frame_begin = std::chrono::steady_clock::now();
+    }
     return impl_->frame->beginFrame();
 }
 
@@ -376,6 +379,14 @@ void Renderer::endFrame() {
         return;
     }
     impl_->frame->endFrame();
+    if (impl_->startup_timing && impl_->first_frame_pending) {
+        const auto end = std::chrono::steady_clock::now();
+        const double ms = std::chrono::duration<double, std::milli>(
+                              end - impl_->first_frame_begin)
+                              .count();
+        std::fprintf(stderr, "loom startup: first frame %.2fms\n", ms);
+        impl_->first_frame_pending = false;
+    }
 }
 
 }  // namespace loom

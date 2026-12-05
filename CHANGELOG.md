@@ -8,6 +8,9 @@ stability are not yet promised outside the scope documented in
 
 ### Added
 
+- Startup timing: setting `LOOM_STARTUP_TIMING=1` logs `Renderer` init phases
+  (validate, Vulkan context, services+graph, total) and the first-frame duration
+  (pipeline creation + present) to stderr.
 - Morphological anti-aliasing: `samples/smaa_demo` detects luma edges and
   applies directional neighborhood blending in two passes. It is a self-contained
   LUT-free approximation; reference SMAA (area/search lookup textures) remains a

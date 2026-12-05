@@ -36,7 +36,7 @@
 
 > 已实现：窗口默认隐藏，`Renderer` 在首帧录制完成后自动 `show()`。
 
-- [ ] 增加启动阶段计时：窗口创建 / VulkanContext / 资产加载 / 首次 pipeline 创建 / 首次 present
+- [x] 启动阶段计时：`LOOM_STARTUP_TIMING=1` 输出 validate/context/services+graph/total 与首帧耗时（窗口创建与资产加载在调用方）
 - [ ] 启动时加载 `VkPipelineCache`，并在首帧前预热默认 forward pass 管线
 - [ ] 大资产（`dragon.glb`、`Bee.glb`、KTX）异步加载或压缩，避免阻塞首帧
 - [ ] Debug 验证层会放大首次管线/描述符创建耗时，发布前用 Release 对比确认
