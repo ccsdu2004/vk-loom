@@ -414,6 +414,7 @@
 ?pushConstantsSnapshot@Material@loom@@QEBAXAEAV?$vector@W4byte@std@@V?$allocator@W4byte@std@@@2@@std@@@Z
 ?queryCommands@CommandBuffer@loom@@UEAAPEAVQueryCommands@2@XZ
 ?read@PassBuilder@loom@@QEAAXV?$variant@V?$ResourceView@VTexture@loom@@@loom@@V?$ResourceView@VBuffer@loom@@@2@@std@@@Z
+?readCrossFrame@PassBuilder@loom@@QEAAXV?$variant@V?$ResourceView@VTexture@loom@@@loom@@V?$ResourceView@VBuffer@loom@@@2@@std@@@Z
 ?readQueryPool@Renderer@loom@@QEAA?AV?$Expected@V?$vector@_KV?$allocator@_K@std@@@std@@UError@loom@@@2@V?$ResourceView@VQueryPool@loom@@@2@@Z
 ?readTexture@Renderer@loom@@QEAA?AV?$Expected@V?$vector@W4byte@std@@V?$allocator@W4byte@std@@@2@@std@@UError@loom@@@2@V?$ResourceView@VTexture@loom@@@2@@Z
 ?readWrite@PassBuilder@loom@@QEAAXV?$variant@V?$ResourceView@VTexture@loom@@@loom@@V?$ResourceView@VBuffer@loom@@@2@@std@@@Z

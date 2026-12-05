@@ -100,6 +100,7 @@ struct RenderGraph::Impl {
         std::vector<uint32_t> reads;
         std::vector<uint32_t> writes;
         std::vector<uint32_t> read_writes;
+        std::vector<uint32_t> cross_frame_reads;
         std::vector<uint32_t> storage_writes;
         std::vector<uint32_t> input_attachments;
         std::vector<uint32_t> dependencies;

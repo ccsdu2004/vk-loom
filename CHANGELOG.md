@@ -8,6 +8,10 @@ stability are not yet promised outside the scope documented in
 
 ### Added
 
+- Temporal anti-aliasing: `samples/taa_demo` renders a jittered scene and
+  resolves it against a depth-reprojected history buffer with neighborhood
+  clamping. Adds `PassBuilder::readCrossFrame()` for cross-frame resources
+  (ADR-030).
 - MSAA multi-subpass: `SubpassDesc::resolve_color` / `resolve_depth` /
   `depth_resolve_mode` declare per-subpass resolve; the legacy multi-subpass
   path builds RenderPass2 with resolve attachments. `subpass_demo --mode msaa`

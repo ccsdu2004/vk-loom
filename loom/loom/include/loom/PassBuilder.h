@@ -74,6 +74,11 @@ public:
     void read(ResourceHandle resource);
     void write(ResourceHandle resource);
     void readWrite(ResourceHandle resource);
+    // Declares a read of a resource written by a *previous* frame (temporal
+    // history). It participates in barriers but does not create an intra-frame
+    // producer dependency, so a later pass may write the same resource this
+    // frame without forming a cycle.
+    void readCrossFrame(ResourceHandle resource);
     // Declares a buffer/texture written by a compute shader (storage image or
     // SSBO). Produces a GENERAL-layout compute barrier instead of an
     // attachment barrier.

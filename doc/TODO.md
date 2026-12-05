@@ -93,7 +93,8 @@
 - [x] 样例/测试：`postfx_gallery` 真实 4x MSAA、能力回退、depth resolve 与 contract 测试
 - [x] legacy render pass 的 MSAA color/depth resolve（RenderPass2 resolve attachments；`postfx_gallery --effect msaa` 强制 legacy 模式测试）
 - [x] MSAA multi-subpass（`SubpassDesc::resolve_color`/`resolve_depth`，RenderPass2；`subpass_demo --mode msaa`）
-- [ ] SMAA / TAA
+- [x] TAA（`taa_demo`；`PassBuilder::readCrossFrame`，ADR-030）
+- [ ] SMAA（需要预计算 area/search LUT 资产）
 
 ## P2 资产 / 发布
 

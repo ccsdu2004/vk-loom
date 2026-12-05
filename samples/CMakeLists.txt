@@ -230,6 +230,21 @@ if(LOOM_VULKAN_FOUND)
         subpass_demo LOOM_SUBPASS_DEMO_SHADER_DIR
         common/shaders/position.vert composite.vert)
 
+    # Temporal anti-aliasing: jittered scene + history reprojection.
+    add_executable(taa_demo taa_demo/Main.cpp)
+    target_link_libraries(
+        taa_demo PRIVATE loom::loom loom::effex loom::geometry)
+    loom_compile_shaders(
+        taa_demo LOOM_TAA_SHADER_DIR
+        taa_demo/shaders/scene.vert
+        taa_demo/shaders/scene.frag
+        taa_demo/shaders/taa_resolve.frag
+        taa_demo/shaders/copy.frag
+    )
+    loom_compile_shader_as(
+        taa_demo LOOM_TAA_SHADER_DIR
+        common/shaders/fullscreen.vert fullscreen.vert)
+
     # LOD: sphere levels and chunked terrain.
     add_executable(lod_demo lod_demo/Main.cpp)
     target_link_libraries(
@@ -705,6 +720,7 @@ if(LOOM_VULKAN_FOUND)
         pbr_demo
         gpu_stats
         subpass_demo
+        taa_demo
         lod_demo
         reflection_demo
         instancing_demo

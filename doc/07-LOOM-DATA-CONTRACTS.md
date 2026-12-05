@@ -1643,6 +1643,7 @@ public:
 - `resolve(source, target)`：声明 MSAA resolve。`source` 的 `TextureDesc::sample_count` 必须大于 1，`target` 必须为同格式、`sample_count == 1` 的颜色纹理。`source` 会被隐式声明为本 pass 的颜色附件；resolve 目标作为本 pass 的写资源参与屏障规划。每个 pass 最多一个 resolve，且不能与 `setSubpasses()` 组合；多子通道请用 `SubpassDesc::resolve_color` / `resolve_depth`。
 - `SubpassDesc::resolve_color` / `resolve_depth` [ADR-029]：为单个 subpass 声明 MSAA color/depth resolve 目标（single-sample）。仅在 `setSubpasses()` 中使用，不能与 pass 级 `resolve()` / `resolveDepth()` 混用。源附件必须多采样；resolve 目标作为写资源参与屏障规划，subpass 间的 resolve→input 过渡由 subpass 依赖负责。
 - `resolveSwapchain(source)`：`source` 必须为多采样颜色附件；本 pass 把它 resolve 到当前 swapchain 图像并成为呈现源。与 `writeSwapchain()` 一样，每个图恰好一个呈现源。
+- `readCrossFrame(resource)` [ADR-030]：声明跨帧读取（读取上一帧写出的资源，如时间性 history）。参与屏障与布局转换，但不建立本帧内“写该资源的 pass → 读该资源的 pass”依赖，从而允许本帧稍后写回同一资源而不形成环。调用方必须保证该资源每帧都被写回。
 - 使用 MSAA 时，同一 subpass 的深度附件必须与颜色附件的 `sample_count` 一致（多子通道中采样数不匹配的 subpass 不引用深度附件）。MSAA color/depth resolve 在动态渲染与 legacy render pass（单子通道与多子通道）下均支持；legacy 深度 resolve 需 `supportedDepthResolveModes` 支持对应模式。多采样深度不能被普通 sampler 采样，需先做 depth resolve。
 - 一个普通 pass 可多次调用 `write()` 声明多个颜色附件；执行时按声明顺序作为 MRT 附件。`write(texture)` 与 `writeSwapchain()` 组合时 swapchain 固定为附件 0，其余颜色附件依次跟随，不再丢弃 `write(texture)`。
 - `setSubpasses()` 的 pass 级 `setCallback()` / `submitItems()` 在最后一个 subpass 内执行一次；若 pass 级调用了 `writeSwapchain()` 而所有 subpass 都未声明，则第一个 subpass 自动写入 swapchain。
@@ -2310,5 +2311,6 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | D26 | ADR-027：Descriptor indexing 与 runtime sampler array；能力门控，不支持时回退单 descriptor | §2.1、§3.3、§9、adr/README |
 | D27 | ADR-028：ABI 稳定性策略——published ABI 范围、支持矩阵、语义化版本与弃用/破坏流程；pre-1.0 不承诺稳定 ABI | §0.5、adr/README、17 |
 | D28 | ADR-029：多子通道 MSAA resolve——`SubpassDesc` 增加 `resolve_color` / `resolve_depth` / `depth_resolve_mode`；legacy 多子通道用 RenderPass2 支持每 subpass resolve | §7.1、adr/README、samples/subpass_demo |
+| D29 | ADR-030：跨帧资源读取——`PassBuilder::readCrossFrame` 参与屏障但不建立帧内生产者依赖，支持 TAA history | §7.1、adr/README、samples/taa_demo |
 
 > D24–D26（ADR-025 ~ ADR-027）此前仅在 `adr/README.md` 登记，本轮按变更流程补录到本表；D27 为 ADR-028（2026-12-05）。

@@ -1,12 +1,12 @@
 {
   "loom": {
     "debug": {
-      "count": 544,
-      "sha256": "a922400ac0be0c6ff9c9d99ac2698a2df39e43e59e39a074626e12083d0692f9"
+      "count": 545,
+      "sha256": "102373fa7618b0fd5b2a0a5c850cd8eec7a8c4a60a6a5290fcdedd5d745dcdb2"
     },
     "release": {
-      "count": 544,
-      "sha256": "a922400ac0be0c6ff9c9d99ac2698a2df39e43e59e39a074626e12083d0692f9"
+      "count": 545,
+      "sha256": "102373fa7618b0fd5b2a0a5c850cd8eec7a8c4a60a6a5290fcdedd5d745dcdb2"
     }
   },
   "loom-animation": {

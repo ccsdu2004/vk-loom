@@ -279,7 +279,11 @@ bool GraphValidator::rebuildStructure(RenderGraph::Impl& graph) {
 
     for (uint32_t resource = 0; resource < graph.resources.size(); ++resource) {
         std::vector<uint32_t> writers;
-        std::vector<uint32_t> readers;
+        struct Reader {
+            uint32_t index;
+            bool     cross_frame;
+        };
+        std::vector<Reader> readers;
         for (uint32_t pass_index = 0; pass_index < graph.passes.size();
              ++pass_index) {
             const RenderGraph::Impl::Pass& pass = graph.passes[pass_index];
@@ -300,17 +304,23 @@ bool GraphValidator::rebuildStructure(RenderGraph::Impl& graph) {
                 writers.push_back(pass_index);
             }
             if (reads) {
-                readers.push_back(pass_index);
+                const bool cross_frame =
+                    std::find(pass.cross_frame_reads.begin(),
+                              pass.cross_frame_reads.end(),
+                              resource) != pass.cross_frame_reads.end();
+                readers.push_back({pass_index, cross_frame});
             }
         }
 
         for (uint32_t writer : writers) {
-            for (uint32_t reader : readers) {
-                if (writer == reader) {
+            for (const Reader& reader : readers) {
+                // Cross-frame reads depend on the previous frame's writer, not
+                // on this frame's, so they do not create an ordering edge.
+                if (writer == reader.index || reader.cross_frame) {
                     continue;
                 }
-                if (edges[writer].insert(reader).second) {
-                    ++indegree[reader];
+                if (edges[writer].insert(reader.index).second) {
+                    ++indegree[reader.index];
                 }
             }
         }

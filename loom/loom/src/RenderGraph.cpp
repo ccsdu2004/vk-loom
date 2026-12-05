@@ -239,6 +239,17 @@ void PassBuilder::readWrite(ResourceHandle resource) {
                                 &RenderGraph::Impl::Pass::read_writes, nullptr);
 }
 
+void PassBuilder::readCrossFrame(ResourceHandle resource) {
+    RenderGraph::Impl::Pass& pass =
+        state_->graph->passes[state_->pass_index];
+    state_->graph->recordAccess(state_->pass_index, resource, nullptr,
+                                &RenderGraph::Impl::Pass::reads);
+    const uint32_t id = state_->graph->resolve(resource);
+    if (id != RenderGraph::Impl::kInvalidResource) {
+        pass.cross_frame_reads.push_back(id);
+    }
+}
+
 void PassBuilder::inputAttachment(ResourceHandle resource) {
     RenderGraph::Impl::Pass& pass =
         state_->graph->passes[state_->pass_index];
