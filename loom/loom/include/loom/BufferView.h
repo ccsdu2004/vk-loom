@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -23,42 +24,35 @@ struct LOOM_API BufferViewDesc {
     TexelBufferType type = TexelBufferType::Uniform;
 };
 
+// Typed buffer view resource. State is hidden behind pimpl so no STL members
+// sit at the ABI boundary (see doc/17-LOOM-ABI-POLICY.md §9).
 class LOOM_API BufferView {
 public:
-    BufferView() = default;
+    BufferView();
 
-    explicit BufferView(std::string name) : name_(std::move(name)) {}
+    explicit BufferView(std::string name);
 
-    ~BufferView() {
-        if (destroy_) {
-            destroy_();
-        }
-    }
+    ~BufferView();
 
     BufferView(const BufferView&) = delete;
     BufferView& operator=(const BufferView&) = delete;
 
-    const std::string& name() const noexcept { return name_; }
+    const std::string& name() const noexcept;
 
-    TexelBufferType type() const noexcept { return type_; }
-    void setType(TexelBufferType type) noexcept { type_ = type; }
+    TexelBufferType type() const noexcept;
+    void setType(TexelBufferType type) noexcept;
 
-    TextureFormat format() const noexcept { return format_; }
-    void setFormat(TextureFormat format) noexcept { format_ = format; }
+    TextureFormat format() const noexcept;
+    void setFormat(TextureFormat format) noexcept;
 
-    void* nativeHandle() const noexcept { return native_; }
-    void setNativeHandle(void* native) noexcept { native_ = native; }
+    void* nativeHandle() const noexcept;
+    void setNativeHandle(void* native) noexcept;
 
-    void setDestroy(std::function<void()> destroy) {
-        destroy_ = std::move(destroy);
-    }
+    void setDestroy(std::function<void()> destroy);
 
 private:
-    std::string           name_;
-    TexelBufferType       type_ = TexelBufferType::Uniform;
-    TextureFormat         format_ = TextureFormat::RGBA8_UNORM;
-    void*                 native_ = nullptr;
-    std::function<void()> destroy_;
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 }  // namespace loom

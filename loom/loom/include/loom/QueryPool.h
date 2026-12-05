@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -21,48 +22,38 @@ struct LOOM_API QueryPoolDesc {
     uint32_t  count = 1;
 };
 
+// Query pool resource. State is hidden behind pimpl so no STL members sit at the
+// ABI boundary (see doc/17-LOOM-ABI-POLICY.md §9).
 class LOOM_API QueryPool {
 public:
-    QueryPool() = default;
+    QueryPool();
 
-    explicit QueryPool(std::string name) : name_(std::move(name)) {}
+    explicit QueryPool(std::string name);
 
-    ~QueryPool() {
-        if (destroy_) {
-            destroy_();
-        }
-    }
+    ~QueryPool();
 
     QueryPool(const QueryPool&) = delete;
     QueryPool& operator=(const QueryPool&) = delete;
 
-    const std::string& name() const noexcept { return name_; }
+    const std::string& name() const noexcept;
 
-    QueryType type() const noexcept { return type_; }
-    void setType(QueryType type) noexcept { type_ = type; }
+    QueryType type() const noexcept;
+    void setType(QueryType type) noexcept;
 
-    uint32_t count() const noexcept { return count_; }
-    void setCount(uint32_t count) noexcept { count_ = count; }
+    uint32_t count() const noexcept;
+    void setCount(uint32_t count) noexcept;
 
-    uint32_t valuesPerQuery() const noexcept { return values_per_query_; }
-    void setValuesPerQuery(uint32_t count) noexcept {
-        values_per_query_ = count;
-    }
+    uint32_t valuesPerQuery() const noexcept;
+    void setValuesPerQuery(uint32_t count) noexcept;
 
-    void* nativeHandle() const noexcept { return native_; }
-    void setNativeHandle(void* native) noexcept { native_ = native; }
+    void* nativeHandle() const noexcept;
+    void setNativeHandle(void* native) noexcept;
 
-    void setDestroy(std::function<void()> destroy) {
-        destroy_ = std::move(destroy);
-    }
+    void setDestroy(std::function<void()> destroy);
 
 private:
-    std::string           name_;
-    QueryType             type_ = QueryType::Occlusion;
-    uint32_t              count_ = 0;
-    uint32_t              values_per_query_ = 1;
-    void*                 native_ = nullptr;
-    std::function<void()> destroy_;
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 }  // namespace loom

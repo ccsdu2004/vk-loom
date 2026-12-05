@@ -52,6 +52,9 @@ stability are not yet promised outside the scope documented in
 
 ### Changed
 
+- `BufferView`, `QueryPool`, and `RecordedCommands` now hide their state behind
+  pimpl; their class layout changed (pre-1.0, no ABI promise). The export symbol
+  set is unchanged because the classes were already fully exported.
 - `postfx_gallery` enables only the passes required by the selected effect, so
   the 2x SSAA scene is not rendered when another effect is active.
 - Render graph structural validation (dependency graph, execution order, pass

@@ -12,6 +12,7 @@ add_library(loom ${LOOM_LIBRARY_TYPE}
     src/resource/Mesh.cpp
     src/resource/ResourceHandle.cpp
     src/resource/ResourceManager.cpp
+    src/resource/ResourceWrappers.cpp
     src/policy/SyncPolicies.cpp
     src/policy/LifetimePolicies.cpp
     src/policy/CullPolicies.cpp

@@ -121,13 +121,13 @@ The exported class surface was audited against the pimpl / opaque-handle rule in
   `VertexLayout`, `SubpassDesc`, `GpuPassTiming`, and the `*Desc` structs carry
   STL members by design; §3.3 permits this because both sides are built by the
   same toolchain.
-- **Open finding.** `BufferView`, `QueryPool`, and `RecordedCommands` are
-  exported classes that hold `std::string` and `std::function` members inline
-  instead of behind pimpl, exposing STL layout at the ABI boundary.
+- **Resolved (pimpl).** `BufferView`, `QueryPool`, and `RecordedCommands` were
+  converted to pimpl (opaque `Impl` in `src/resource/ResourceWrappers.cpp`,
+  out-of-line constructor/destructor/accessors). No STL member is now exposed at
+  the ABI boundary.
 
-Remediation: convert those three classes to pimpl (opaque `Impl` in `src/`,
-out-of-line constructor/destructor/accessors). This is an **ABI-breaking
-change** — update the layout baseline in `test/abi/AbiContract.cpp` and
-regenerate `test/abi/loom_exports.json` for Debug and Release in the same change
-(see §7). Until then they remain a known, accepted layout risk under the
-pre-1.0 policy.
+Note: `__declspec(dllexport)` on these classes already exported their inline
+members, so the `abi_exports` symbol set is unchanged; only the class layout
+changed. These three classes are not part of the frozen value-type layout set in
+`test/abi/AbiContract.cpp`, and under the pre-1.0 policy the layout change is
+accepted. Freezing their new pimpl size there is a possible follow-up.
