@@ -69,6 +69,15 @@
 - 合并后 `samples` 下已无内容完全相同的重复 shader。
 - 新增 `test/golden/MergedSceneGolden.cpp`：复用 `SceneGallery` / `ModelScene` 及 `pbr_demo` / `reflection_demo` shader，对 postfx、model、pbr、reflection 四个合并场景做固定视角 golden 比对。
 
+### 14.5.1 通用 pass helpers 的去向（评估结论）
+
+`samples/common/Passes.h`（`addCallbackPass` / `addScenePass`）与 `samples/common/FullscreenPasses.h`（`addFullscreenPass`）**保留在 sample 层，不上移到 `loom-effex`**：
+
+- `Passes.h` 只是 `RenderGraph::addPass()` 的声明式组合糖，与"效果"无关；放进 `loom-effex` 语义不符，放进核心又违背"核心只做渲染机制"（`10` R1）。
+- `FullscreenPasses.h` 虽依赖 `loom-effex::FullscreenEffect`，但它复用 `addCallbackPass`，单独上移会把通用组合层一并拖入 effects 库。
+- 这些辅助仍随 sample 演进，pre-1.0 不宜过早纳入发布 ABI。
+- 若未来外部确有需求，应新建独立的组合辅助库（或核心级 pass 组合层）并走 ADR，而不是并入 `loom-effex`。
+
 ## 14.6 验证
 
 ```powershell

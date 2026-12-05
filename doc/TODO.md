@@ -107,7 +107,7 @@
 - [x] `samples/common/FullscreenPasses.h`：组合式 `addFullscreenPass`
 - [x] `showcase` / `shadow_demo` 已迁移到 pass helpers
 - [x] `postfx_gallery` 的 scene / fullscreen / `scene_msaa` / `display` 全部迁移
-- [ ] 评估把通用 pass helpers 上移到 `loom-effex`
+- [x] 评估把通用 pass helpers 上移到 `loom-effex` —— 结论保留在 `samples/common`，理由见 `14` §14.5.1
 
 ## 已完成归档
 
