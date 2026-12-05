@@ -70,6 +70,17 @@ if(WIN32 AND MSVC AND Python3_FOUND)
                     ${abi_test} PROPERTIES LABELS "policy;cpu")
             endif()
         endforeach()
+
+        add_test(
+            NAME abi_symbol_regression
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tools/abi_check/check_symbol_regression.py
+                --dumpbin ${LOOM_DUMPBIN}
+                --dll $<TARGET_FILE:loom>
+                --required
+                    ${CMAKE_CURRENT_SOURCE_DIR}/abi/required_symbols_loom.txt)
+        set_tests_properties(
+            abi_symbol_regression PROPERTIES LABELS "policy;cpu")
     endif()
 endif()
 

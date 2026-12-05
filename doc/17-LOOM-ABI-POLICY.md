@@ -55,7 +55,13 @@ architecture is treated as a potential ABI break until explicitly tested.
   standard baseline and fails on drift.
 - `abi_exports*` hashes the core and published helper DLL export lists
   (Debug and Release baselines) and fails on unreviewed symbol changes.
-- `abi_consumer_smoke` compiles and links a minimal external consumer.
+- `abi_symbol_regression` verifies every symbol in
+  `test/abi/required_symbols_loom.txt` (the frozen published core exports) is
+  still exported. Additions are allowed; removing or renaming a required symbol
+  fails, so an older consumer keeps linking even after a hash baseline update.
+- `abi_consumer_smoke` compiles, links, and runs a minimal external consumer
+  that exercises a representative slice of the ABI (value types and exported
+  free functions) headlessly.
 - Every public-header change must run Debug and Release builds.
 - `doc_check --frozen` must pass for any documentation change.
 

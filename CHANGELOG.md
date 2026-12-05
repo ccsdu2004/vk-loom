@@ -8,6 +8,9 @@ stability are not yet promised outside the scope documented in
 
 ### Added
 
+- `abi_symbol_regression` test: verifies the core DLL still exports every
+  frozen published symbol (`test/abi/required_symbols_loom.txt`); `abi_consumer`
+  now exercises a representative slice of the ABI at runtime (CPU-only).
 - `RenderGraph::passCount()` and `RenderGraph::setPassEnabled()` for runtime
   pass enable/disable without rebuilding the graph.
 - `showcase --aa fxaa|off`: optional FXAA after tone mapping, with the UI

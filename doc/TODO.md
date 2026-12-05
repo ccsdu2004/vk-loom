@@ -25,7 +25,7 @@
 - [x] `BufferView` / `QueryPool` / `RecordedCommands` 改 pimpl（符号基线不变；仅布局变更，pre-1.0 接受，见 `17` §9）
 - [x] `LOOM_API` 导出宏与 544 符号 ABI 基线（`test/abi/loom_exports.json`）
 - [x] 审计内部符号泄漏；补 Windows DLL 导出检查（`abi_exports`/`check_exports.py` dumpbin 基线；`detail` 导出为模板与白盒测试所需，见 `17` §8）
-- [ ] 建立 ABI 回归测试：用旧版 consumer 链接新库，检查符号/二进制兼容
+- [x] 建立 ABI 回归测试：`abi_symbol_regression`（冻结 published 符号不丢失）+ 强化 `abi_consumer`（链接并运行代表性 ABI 切片）；见 `17` §4
 - [x] 制定语义化版本、弃用周期和 ABI 破坏变更流程（ADR-028 + `17` §5/§7 + release notes）
 - [x] CI 已接入 `abi_exports` 与 Debug/Release policy 检查（待 P0 恢复）
 - [x] README 与 `doc/07-LOOM-DATA-CONTRACTS.md` 同步 ABI 承诺（README 指向 `17` 与 `07` §0.5）
