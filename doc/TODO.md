@@ -94,7 +94,8 @@
 - [x] legacy render pass 的 MSAA color/depth resolve（RenderPass2 resolve attachments；`postfx_gallery --effect msaa` 强制 legacy 模式测试）
 - [x] MSAA multi-subpass（`SubpassDesc::resolve_color`/`resolve_depth`，RenderPass2；`subpass_demo --mode msaa`）
 - [x] TAA（`taa_demo`；`PassBuilder::readCrossFrame`，ADR-030）
-- [ ] SMAA（需要预计算 area/search LUT 资产）
+- [x] SMAA-style 形态学 AA（LUT-free 近似，`smaa_demo`）
+- [ ] reference SMAA（需预计算 area/search LUT 资产）
 
 ## P2 资产 / 发布
 

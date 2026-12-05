@@ -40,7 +40,9 @@ cylinder / cone / torus 基础几何；所有 `make*` 返回
 | `texture_demo` | 基础纹理、自定义 sampler、纹理数组与 copy/readback | `--mode basic\|custom\|array\|ops`、`importTexture`（自动分发 KTX）、`SamplerDesc`、`sampler2DArray`、`readTexture` | 导入、上传、采样状态与资源操作分层 |
 | `shadow_demo` | 单级 shadow map 与 3 级联阴影 | `--mode single\|cascaded`、depth-only pass、级联 split、PCF | 阴影是独立 pass；光照 pass 只消费 shadow texture |
 | `pbr_demo` | metallic-roughness PBR 直射光与 IBL | `--mode direct\|ibl`、`toIblMode`、`sampler2DArray` 环境图、GGX + ACES | 环境光是材质输入；采样与 BRDF 在 shader 内 |
-| `subpass_demo` | input attachment 与单 render pass 多 subpass | `--mode input\|subpasses`、`PassBuilder::inputAttachment`、`SubpassDesc` | 输入附件与 subpass 依赖是 pass 契约；仅 legacy render pass |
+| `subpass_demo` | input attachment 与单 render pass 多 subpass（含 MSAA resolve） | `--mode input\|subpasses\|msaa`、`PassBuilder::inputAttachment`、`SubpassDesc::resolve_color` | 输入附件与 subpass 依赖是 pass 契约；仅 legacy render pass |
+| `taa_demo` | 时间抗锯齿：抖动投影 + 深度重投影 history | `PassBuilder::readCrossFrame`、Halton 抖动、邻域钳制 | history 是跨帧资源；resolve 只读上一帧 |
+| `smaa_demo` | LUT-free 形态学抗锯齿（SMAA 风格近似） | 边缘检测 + 方向混合两 pass | 无预计算 LUT；参考 SMAA 待资产 |
 | `lod_demo` | 球体 LOD 与分块地形 LOD | `--mode spheres\|terrain`、距离阈值、裙边接缝隐藏 | LOD 是 CPU 侧 mesh 选择；shader 只负责着色 |
 | `reflection_demo` | 镜像相机平面反射与动态 cubemap 探针 | `--mode planar\|cubemap`、镜像 `Camera`、6 面离屏纹理 | 反射是独立 pass；地面 / 球体只消费反射纹理 |
 | `instancing_demo` | per-instance 顶点流与相机朝向 billboard | `--mode cubes\|billboards`、`instance_layout`、`drawIndexedInstanced` | 实例布局是材质契约；朝向在 shader 内构造 |

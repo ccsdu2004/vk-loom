@@ -245,6 +245,21 @@ if(LOOM_VULKAN_FOUND)
         taa_demo LOOM_TAA_SHADER_DIR
         common/shaders/fullscreen.vert fullscreen.vert)
 
+    # LUT-free morphological anti-aliasing.
+    add_executable(smaa_demo smaa_demo/Main.cpp)
+    target_link_libraries(
+        smaa_demo PRIVATE loom::loom loom::effex loom::geometry)
+    loom_compile_shaders(
+        smaa_demo LOOM_SMAA_SHADER_DIR
+        smaa_demo/shaders/scene.vert
+        smaa_demo/shaders/scene.frag
+        smaa_demo/shaders/edge.frag
+        smaa_demo/shaders/blend.frag
+    )
+    loom_compile_shader_as(
+        smaa_demo LOOM_SMAA_SHADER_DIR
+        common/shaders/fullscreen.vert fullscreen.vert)
+
     # LOD: sphere levels and chunked terrain.
     add_executable(lod_demo lod_demo/Main.cpp)
     target_link_libraries(
@@ -721,6 +736,7 @@ if(LOOM_VULKAN_FOUND)
         gpu_stats
         subpass_demo
         taa_demo
+        smaa_demo
         lod_demo
         reflection_demo
         instancing_demo

@@ -8,6 +8,10 @@ stability are not yet promised outside the scope documented in
 
 ### Added
 
+- Morphological anti-aliasing: `samples/smaa_demo` detects luma edges and
+  applies directional neighborhood blending in two passes. It is a self-contained
+  LUT-free approximation; reference SMAA (area/search lookup textures) remains a
+  follow-up.
 - Temporal anti-aliasing: `samples/taa_demo` renders a jittered scene and
   resolves it against a depth-reprojected history buffer with neighborhood
   clamping. Adds `PassBuilder::readCrossFrame()` for cross-frame resources
