@@ -31,7 +31,7 @@ cylinder / cone / torus 基础几何；所有 `make*` 返回
 | --- | --- | --- | --- |
 | `hello_loom` | 默认 forward pass + 独立 compute pass | `Renderer`、`PassBuilder::setCallback`、`bindComputeMaterial` / `dispatch`、`setStorage`、`setPushConstants` | 默认值有主见；compute 与图形共用同一套 pass / 资源模型 |
 | `triangle_pipeline` | 同一程序内切换普通 / geometry / tessellation 管线 | `--mode rotate\|geometry\|tessellation`、数字键 1-3 | 相似场景用模式切换合并，保留能力检测与回退 |
-| `prototype_demo` | 一行加载模型 + 预设管线快速起步 | `PrototypeScene::loadFromFile`、`PrototypePipelineBuilder`、`--mesh` / `--texture` / `--shading solid\|textured\|pbr` | 便利层可选、可绕过；底层仍返回普通 `MeshOwner` / `MaterialOwner` / `TextureOwner` |
+| `prototype_demo` | 快速起步 + 后台异步导入模型 | `PrototypePipelineBuilder`、worker 线程 `importMesh`/`importTexture`、主线程上传、`--mesh` / `--texture` / `--shading solid\|textured\|pbr` | 便利层可选；窗口先显示，资产就绪后再绘制 |
 | `postfx_gallery` | 后处理画廊：copy / FXAA / MSAA / 2x SSAA / SSAO / DoF / 雾 / god rays / bloom | `--effect copy\|fxaa\|msaa\|ssaa\|ssao\|dof\|fog\|godrays\|bloom`、数字键 1-9、离屏纹理与全屏材质 | 后处理是独立 pass；场景与效果通过模式组合，不复制示例 |
 | `model_viewer` | OBJ 模型的光照、卡通、描边与纹理模式 | `--mode lit\|toon\|outline\|textured`、`importObj()`、`MaterialDesc` | 模型数据与渲染风格分离；风格差异留在 shader / culling |
 | `gltf_viewer` | glTF / GLB 基础导入、材质与场景图 | `--mode basic\|materials\|scene`、`importGLTF`、`importGltfScene`、`importGltfSceneGraph` | 导入器只给几何 / 材质 / 节点契约 |

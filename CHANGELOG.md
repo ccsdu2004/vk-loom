@@ -8,6 +8,9 @@ stability are not yet promised outside the scope documented in
 
 ### Added
 
+- `prototype_demo` now imports mesh/texture assets on a background thread while
+  the window shows, uploading on the main thread when ready (non-blocking
+  startup).
 - Pipeline cache persistence: `LOOM_PIPELINE_CACHE=<path>` loads the cache on
   `Renderer` creation and writes it back on destruction, speeding up pipeline
   compilation across runs.
