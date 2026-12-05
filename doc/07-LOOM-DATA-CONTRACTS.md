@@ -1640,9 +1640,10 @@ public:
 - `createTexture` / `createDepth` / `createBuffer` 返回的句柄**归 `RenderGraph` 所有**。句柄的生命周期从 `create_*` 调用开始，到 `RenderGraph::clear()` 或 `Renderer` 销毁时结束。**`compile()` 不会使句柄失效**；`clear()` 之后所有句柄失效，需重新 `addPass`。
 - 跨 pass 引用资源时，在 `addPass` 之前声明句柄变量，由先执行的 `addPass` lambda 赋值、后执行的 lambda 读取（定义期按声明顺序执行，见 §7.2）。
 - `writeSwapchain()` [ADR-014]：声明当前帧的 swapchain 图像是本 pass 的颜色附件，且本 pass 是图的呈现源。每个图**恰好一个** pass 调用它；零个或多个 → `compile()` 返回 `false`。不返回句柄，swapchain 图像不可被 `read()` / `write()` / 采样。声明与 swapchain 图像索引无关，resize / 重建后无需重新 `addPass`。
-- `resolve(source, target)`：声明 MSAA resolve。`source` 的 `TextureDesc::sample_count` 必须大于 1，`target` 必须为同格式、`sample_count == 1` 的颜色纹理。`source` 会被隐式声明为本 pass 的颜色附件；resolve 目标作为本 pass 的写资源参与屏障规划。当前每个 pass 最多一个 resolve，且不能与 `setSubpasses()` 组合。
+- `resolve(source, target)`：声明 MSAA resolve。`source` 的 `TextureDesc::sample_count` 必须大于 1，`target` 必须为同格式、`sample_count == 1` 的颜色纹理。`source` 会被隐式声明为本 pass 的颜色附件；resolve 目标作为本 pass 的写资源参与屏障规划。每个 pass 最多一个 resolve，且不能与 `setSubpasses()` 组合；多子通道请用 `SubpassDesc::resolve_color` / `resolve_depth`。
+- `SubpassDesc::resolve_color` / `resolve_depth` [ADR-029]：为单个 subpass 声明 MSAA color/depth resolve 目标（single-sample）。仅在 `setSubpasses()` 中使用，不能与 pass 级 `resolve()` / `resolveDepth()` 混用。源附件必须多采样；resolve 目标作为写资源参与屏障规划，subpass 间的 resolve→input 过渡由 subpass 依赖负责。
 - `resolveSwapchain(source)`：`source` 必须为多采样颜色附件；本 pass 把它 resolve 到当前 swapchain 图像并成为呈现源。与 `writeSwapchain()` 一样，每个图恰好一个呈现源。
-- 使用 MSAA 时，pass 的深度附件必须与颜色附件的 `sample_count` 一致；当前 Vulkan 后端要求动态渲染（legacy render pass 下的 resolve 会失败并回退）。多采样深度不能被普通 sampler 采样，需要 depth resolve 的场景暂不支持。
+- 使用 MSAA 时，同一 subpass 的深度附件必须与颜色附件的 `sample_count` 一致（多子通道中采样数不匹配的 subpass 不引用深度附件）。MSAA color/depth resolve 在动态渲染与 legacy render pass（单子通道与多子通道）下均支持；legacy 深度 resolve 需 `supportedDepthResolveModes` 支持对应模式。多采样深度不能被普通 sampler 采样，需先做 depth resolve。
 - 一个普通 pass 可多次调用 `write()` 声明多个颜色附件；执行时按声明顺序作为 MRT 附件。`write(texture)` 与 `writeSwapchain()` 组合时 swapchain 固定为附件 0，其余颜色附件依次跟随，不再丢弃 `write(texture)`。
 - `setSubpasses()` 的 pass 级 `setCallback()` / `submitItems()` 在最后一个 subpass 内执行一次；若 pass 级调用了 `writeSwapchain()` 而所有 subpass 都未声明，则第一个 subpass 自动写入 swapchain。
 - `importTexture` / `importBuffer` 把调用方拥有的资源登记进图；图只借用原生 image/view/buffer，不销毁它们，资源必须活到 `clear()` 或图销毁。
@@ -2308,5 +2309,6 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | D25 | ADR-026：探测独立 transfer / compute 队列并回退 graphics；`submitAsync` + token 管理 staging / fence | §6.1、§9、adr/README |
 | D26 | ADR-027：Descriptor indexing 与 runtime sampler array；能力门控，不支持时回退单 descriptor | §2.1、§3.3、§9、adr/README |
 | D27 | ADR-028：ABI 稳定性策略——published ABI 范围、支持矩阵、语义化版本与弃用/破坏流程；pre-1.0 不承诺稳定 ABI | §0.5、adr/README、17 |
+| D28 | ADR-029：多子通道 MSAA resolve——`SubpassDesc` 增加 `resolve_color` / `resolve_depth` / `depth_resolve_mode`；legacy 多子通道用 RenderPass2 支持每 subpass resolve | §7.1、adr/README、samples/subpass_demo |
 
 > D24–D26（ADR-025 ~ ADR-027）此前仅在 `adr/README.md` 登记，本轮按变更流程补录到本表；D27 为 ADR-028（2026-12-05）。

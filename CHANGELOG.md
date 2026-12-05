@@ -8,6 +8,10 @@ stability are not yet promised outside the scope documented in
 
 ### Added
 
+- MSAA multi-subpass: `SubpassDesc::resolve_color` / `resolve_depth` /
+  `depth_resolve_mode` declare per-subpass resolve; the legacy multi-subpass
+  path builds RenderPass2 with resolve attachments. `subpass_demo --mode msaa`
+  demonstrates it (ADR-029).
 - Legacy render-pass (non-dynamic-rendering) path now supports MSAA color and
   depth resolve through RenderPass2 resolve attachments; `postfx_gallery
   --effect msaa` no longer requires dynamic rendering, and a forced-legacy mode

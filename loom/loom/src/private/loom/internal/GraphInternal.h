@@ -110,6 +110,9 @@ struct RenderGraph::Impl {
             bool         write_swapchain = false;
             std::vector<uint32_t> colors;
             std::vector<uint32_t> inputs;
+            uint32_t     resolve_color = ~0u;
+            uint32_t     resolve_depth = ~0u;
+            DepthResolveMode depth_resolve_mode = DepthResolveMode::Average;
             LoadOp       color_load_op = LoadOp::Clear;
             LoadOp       depth_load_op = LoadOp::Clear;
             std::function<void(CommandBuffer&, const FrameParams&)> callback;
@@ -539,6 +542,15 @@ struct RenderGraph::Impl {
                     for (uint32_t resource : subpass.inputs) {
                         sub_info.inputs.push_back(resources[resource].pointer);
                     }
+                    if (subpass.resolve_color != ~0u) {
+                        sub_info.resolve_color =
+                            resources[subpass.resolve_color].pointer;
+                    }
+                    if (subpass.resolve_depth != ~0u) {
+                        sub_info.resolve_depth =
+                            resources[subpass.resolve_depth].pointer;
+                    }
+                    sub_info.depth_resolve_mode = subpass.depth_resolve_mode;
                     info.subpass_infos.push_back(std::move(sub_info));
                 }
                 if (pass.write_swapchain && !info.subpass_infos.empty()) {
@@ -649,6 +661,18 @@ struct RenderGraph::Impl {
                 barrier_usage[resolve.target] =
                     writeUsage(resources[resolve.target]);
                 barrier_writes[resolve.target] = 1;
+            }
+            for (const Pass::Subpass& subpass : pass.subpasses) {
+                if (subpass.resolve_color != ~0u) {
+                    barrier_usage[subpass.resolve_color] =
+                        writeUsage(resources[subpass.resolve_color]);
+                    barrier_writes[subpass.resolve_color] = 1;
+                }
+                if (subpass.resolve_depth != ~0u) {
+                    barrier_usage[subpass.resolve_depth] =
+                        writeUsage(resources[subpass.resolve_depth]);
+                    barrier_writes[subpass.resolve_depth] = 1;
+                }
             }
 
             for (uint32_t resource = 0; resource < resource_count;

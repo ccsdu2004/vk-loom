@@ -379,6 +379,25 @@ void PassBuilder::setSubpasses(std::vector<SubpassDesc> subpasses) {
                 subpass.inputs.push_back(id);
             }
         }
+        if (desc.resolve_color) {
+            const uint32_t id =
+                state_->graph->resolve(ResourceHandle{desc.resolve_color});
+            if (id == RenderGraph::Impl::kInvalidResource) {
+                pass.has_undeclared_resource = true;
+            } else {
+                subpass.resolve_color = id;
+            }
+        }
+        if (desc.resolve_depth) {
+            const uint32_t id =
+                state_->graph->resolve(ResourceHandle{desc.resolve_depth});
+            if (id == RenderGraph::Impl::kInvalidResource) {
+                pass.has_undeclared_resource = true;
+            } else {
+                subpass.resolve_depth = id;
+            }
+        }
+        subpass.depth_resolve_mode = desc.depth_resolve_mode;
         pass.subpasses.push_back(std::move(subpass));
     }
 }

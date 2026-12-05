@@ -124,6 +124,7 @@ private:
     VkFramebuffer multi_subpass_framebuffer_ = VK_NULL_HANDLE;
     uint32_t     multi_subpass_index_ = 0;
     std::vector<std::vector<VkFormat>> multi_subpass_color_formats_;
+    std::vector<uint32_t> multi_subpass_sample_counts_;
     // Multi-subpass render passes are keyed by format/load-op/topology (not by
     // resource tokens) so distinct passes can coexist within one frame.
     std::map<std::vector<uint64_t>, VkRenderPass> multi_render_passes_;

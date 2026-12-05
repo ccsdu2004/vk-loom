@@ -28,6 +28,10 @@ struct SubpassBeginInfo {
     bool                     swapchain = false;
     std::vector<const void*> colors;
     std::vector<const void*> inputs;
+    // Optional per-subpass MSAA resolve targets (single-sample).
+    const void*              resolve_color = nullptr;
+    const void*              resolve_depth = nullptr;
+    DepthResolveMode         depth_resolve_mode = DepthResolveMode::Average;
     LoadOp                   color_load_op = LoadOp::Clear;
     LoadOp                   depth_load_op = LoadOp::Clear;
 };

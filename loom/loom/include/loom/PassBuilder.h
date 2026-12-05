@@ -39,6 +39,14 @@ struct LOOM_API SubpassDesc {
     LoadOp depth_load_op = LoadOp::Clear;
     // Subpass input attachments, in subpassInput order.
     std::vector<TextureHandle> inputs;
+    // Optional per-subpass MSAA resolve. `resolve_color` resolves this
+    // subpass's single color attachment into a single-sample texture;
+    // `resolve_depth` resolves the pass depth attachment into a single-sample
+    // depth texture. Sources must be multisampled. Only valid with
+    // setSubpasses(), and not mixed with the pass-level resolve()/resolveDepth().
+    TextureHandle    resolve_color;
+    TextureHandle    resolve_depth;
+    DepthResolveMode depth_resolve_mode = DepthResolveMode::Average;
     // When true this subpass writes the swapchain (the pass's color is
     // ignored).
     bool          write_swapchain = false;

@@ -23,10 +23,19 @@ namespace {
 enum class Mode {
     Input,
     Subpasses,
+    Msaa,
 };
 
 const char* modeName(Mode mode) {
-    return mode == Mode::Input ? "input" : "subpasses";
+    switch (mode) {
+        case Mode::Input:
+            return "input";
+        case Mode::Subpasses:
+            return "subpasses";
+        case Mode::Msaa:
+            return "msaa";
+    }
+    return "input";
 }
 
 }  // namespace
@@ -40,13 +49,18 @@ int main(int argc, char** argv) {
     CLI::App app{"Loom subpass_demo sample"};
     app.add_option("--frames", frames,
                    "Exit after N frames (0 = run until the window closes)");
-    app.add_option("--mode", mode_name, "Render path: input or subpasses")
-        ->check(CLI::IsMember({"input", "subpasses"}));
+    app.add_option("--mode", mode_name, "Render path: input, subpasses or msaa")
+        ->check(CLI::IsMember({"input", "subpasses", "msaa"}));
     app.add_option("--texture", texture_path,
                    "Image file applied to the scene cube in input mode");
     CLI11_PARSE(app, argc, argv);
 
-    Mode mode = mode_name == "subpasses" ? Mode::Subpasses : Mode::Input;
+    Mode mode = Mode::Input;
+    if (mode_name == "subpasses") {
+        mode = Mode::Subpasses;
+    } else if (mode_name == "msaa") {
+        mode = Mode::Msaa;
+    }
 
 #ifdef _WIN32
     _putenv_s("LOOM_FORCE_LEGACY_RENDER_PASS", "1");
@@ -230,6 +244,7 @@ int main(int argc, char** argv) {
     const auto build_graph = [&](Mode next_mode) -> bool {
         loom::TextureHandle offscreen;
         loom::TextureHandle depth;
+        loom::TextureHandle composite_input;
 
         renderer.graph().clear();
 
@@ -259,7 +274,8 @@ int main(int argc, char** argv) {
                             draw_composite(command_buffer);
                         });
                 });
-        } else {
+            composite_input = offscreen;
+        } else if (next_mode == Mode::Subpasses) {
             renderer.graph().addPass(
                 "multi_subpass", [&](loom::PassBuilder& builder) {
                     offscreen =
@@ -285,14 +301,52 @@ int main(int argc, char** argv) {
                         };
                     builder.setSubpasses(std::move(subpasses));
                 });
+            composite_input = offscreen;
+        } else {
+            if (renderer.capabilities().max_sample_count < 4) {
+                std::fprintf(stderr,
+                             "msaa mode requires a 4x multisample device\n");
+                return false;
+            }
+            renderer.graph().addPass(
+                "msaa_subpass", [&](loom::PassBuilder& builder) {
+                    loom::TextureDesc ms_color;
+                    ms_color.sample_count = 4;
+                    offscreen = builder.createTexture("msaa_color", ms_color);
+                    loom::DepthDesc ms_depth;
+                    ms_depth.sample_count = 4;
+                    depth = builder.createDepth("msaa_depth", ms_depth);
+                    const loom::TextureHandle resolved = builder.createTexture(
+                        "resolved_color", loom::TextureDesc{});
+                    builder.write(loom::ResourceHandle{depth});
+
+                    std::vector<loom::SubpassDesc> subpasses(2);
+                    subpasses[0].color = offscreen;
+                    subpasses[0].resolve_color = resolved;
+                    subpasses[0].callback =
+                        [&](loom::CommandBuffer& command_buffer,
+                            const loom::FrameParams&) {
+                            draw_mesh(command_buffer, solid_scene_mesh.view(),
+                                      solid_scene_material.view());
+                        };
+                    subpasses[1].write_swapchain = true;
+                    subpasses[1].inputs = {resolved};
+                    subpasses[1].callback =
+                        [&](loom::CommandBuffer& command_buffer,
+                            const loom::FrameParams&) {
+                            draw_composite(command_buffer);
+                        };
+                    builder.setSubpasses(std::move(subpasses));
+                    composite_input = resolved;
+                });
         }
 
-        if (!offscreen || !depth) {
+        if (!offscreen || !depth || !composite_input) {
             std::fprintf(stderr, "graph resource creation failed\n");
             return false;
         }
-        if (auto bound =
-                composite_material.get()->setInputAttachment(0, offscreen);
+        if (auto bound = composite_material.get()->setInputAttachment(
+                0, composite_input);
             !bound) {
             std::fprintf(stderr, "setInputAttachment failed: %s\n",
                          bound.error().message.c_str());
@@ -304,7 +358,7 @@ int main(int argc, char** argv) {
     if (!build_graph(mode)) {
         return 1;
     }
-    std::printf("mode: %s (1=input, 2=subpasses)\n", modeName(mode));
+    std::printf("mode: %s (1=input, 2=subpasses, 3=msaa)\n", modeName(mode));
 
     int rendered = 0;
     while (window.isOpen() && (frames == 0 || rendered < frames)) {
@@ -316,6 +370,9 @@ int main(int argc, char** argv) {
         }
         if (window.keyState(loom::Key::Num2).pressed) {
             requested = Mode::Subpasses;
+        }
+        if (window.keyState(loom::Key::Num3).pressed) {
+            requested = Mode::Msaa;
         }
         if (requested != mode) {
             loom::detail::rendererWaitIdle(renderer);

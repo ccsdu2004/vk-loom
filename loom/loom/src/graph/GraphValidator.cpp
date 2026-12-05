@@ -187,15 +187,88 @@ bool GraphValidator::rebuildStructure(RenderGraph::Impl& graph) {
                 }
             }
         }
-        for (const RenderGraph::Impl::Pass::Subpass& subpass :
-             pass.subpasses) {
-            for (uint32_t resource : subpass.colors) {
+        if (!pass.subpasses.empty()) {
+            bool depth_multisampled = false;
+            for (uint32_t resource : pass.writes) {
                 const RenderGraph::Impl::ResourceRecord& record =
                     graph.resources[resource];
-                if (record.kind == RenderGraph::Impl::ResourceKind::Texture &&
-                    record.texture_desc.sample_count > 1) {
-                    return fail("pass '" + pass.name +
-                                "' subpass MSAA is not supported");
+                if (record.kind ==
+                        RenderGraph::Impl::ResourceKind::Texture &&
+                    record.is_depth &&
+                    std::max(1u, record.depth_desc.sample_count) > 1) {
+                    depth_multisampled = true;
+                }
+            }
+            for (const RenderGraph::Impl::Pass::Subpass& subpass :
+                 pass.subpasses) {
+                uint32_t color_samples = 0;
+                uint32_t color_resource =
+                    RenderGraph::Impl::kInvalidResource;
+                for (uint32_t resource : subpass.colors) {
+                    const RenderGraph::Impl::ResourceRecord& record =
+                        graph.resources[resource];
+                    if (record.kind !=
+                            RenderGraph::Impl::ResourceKind::Texture ||
+                        record.is_depth) {
+                        continue;
+                    }
+                    const uint32_t samples =
+                        std::max(1u, record.texture_desc.sample_count);
+                    if (color_samples == 0) {
+                        color_samples = samples;
+                        color_resource = resource;
+                    } else if (samples != color_samples) {
+                        return fail("pass '" + pass.name +
+                                    "' subpass color sample counts must match");
+                    }
+                }
+                if (subpass.resolve_color != ~0u) {
+                    if (color_resource ==
+                        RenderGraph::Impl::kInvalidResource) {
+                        return fail("pass '" + pass.name +
+                                    "' resolve_color requires a color "
+                                    "attachment");
+                    }
+                    const RenderGraph::Impl::ResourceRecord& source =
+                        graph.resources[color_resource];
+                    if (std::max(1u, source.texture_desc.sample_count) <= 1) {
+                        return fail("pass '" + pass.name +
+                                    "' resolve_color source must be "
+                                    "multisampled");
+                    }
+                    const RenderGraph::Impl::ResourceRecord& target =
+                        graph.resources[subpass.resolve_color];
+                    if (target.kind !=
+                            RenderGraph::Impl::ResourceKind::Texture ||
+                        target.is_depth ||
+                        std::max(1u, target.texture_desc.sample_count) > 1) {
+                        return fail("pass '" + pass.name +
+                                    "' resolve_color target must be a "
+                                    "single-sample color texture");
+                    }
+                    if (target.texture_desc.format !=
+                        source.texture_desc.format) {
+                        return fail("pass '" + pass.name +
+                                    "' resolve_color source/target formats "
+                                    "must match");
+                    }
+                }
+                if (subpass.resolve_depth != ~0u) {
+                    if (!depth_multisampled) {
+                        return fail("pass '" + pass.name +
+                                    "' resolve_depth requires a multisampled "
+                                    "depth attachment");
+                    }
+                    const RenderGraph::Impl::ResourceRecord& target =
+                        graph.resources[subpass.resolve_depth];
+                    if (target.kind !=
+                            RenderGraph::Impl::ResourceKind::Texture ||
+                        !target.is_depth ||
+                        std::max(1u, target.depth_desc.sample_count) > 1) {
+                        return fail("pass '" + pass.name +
+                                    "' resolve_depth target must be a "
+                                    "single-sample depth texture");
+                    }
                 }
             }
         }
