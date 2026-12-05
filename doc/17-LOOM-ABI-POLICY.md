@@ -81,3 +81,27 @@ deprecation — is codified in `adr/ADR-028-abi-stability-policy.md`. An
 ABI-breaking change requires an ADR that records the reason, the migration
 path, the affected symbols, and the version bump. Update the layout baseline in
 `test/abi/AbiContract.cpp` in the same commit as the ABI change.
+
+## 8. Intentional `detail` exports
+
+The core DLL deliberately exports a set of `loom::detail::*` symbols. These are
+not accidental leaks; they are required by two in-tree patterns:
+
+1. **Header-only templates across helper DLLs.** `OwnedResource<T>` /
+   `ResourceView<T>` and `mesh_data::from*` are header templates instantiated in
+   helper libraries. Their out-of-line helpers — `detail::LifetimeHandle`,
+   `detail::acquireLifetimeHandle`, `detail::retireLifetimeHandle`,
+   `detail::computeBoundsFromVertices` — must be exported so helper DLLs can
+   link.
+2. **White-box contract tests.** `test/` links the core DLL and inspects internal
+   state through `detail::rendererWaitIdle`,
+   `detail::rendererGpuDrivenBackend`, `detail::ResourceFactory::*`,
+   `detail::validationIssueCount`, and similar.
+
+Because these live in the `detail` namespace, they are **not** part of the
+published ABI promise even though they appear in the export table. The
+`abi_exports` gate hashes the full export set, so any added, removed, or renamed
+`detail` symbol forces a deliberate baseline review. New `detail` exports are
+discouraged unless required by one of the two patterns above; prefer keeping
+such helpers inside `src/` or behind the header templates that already need
+them.

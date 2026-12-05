@@ -23,7 +23,7 @@
 - [x] 固定支持的编译器、MSVC 工具集、C++ 标准、STL 版本矩阵（`17` §2，`abi_toolchain_matrix` 强制）
 - [ ] 公开头文件 ABI 审计：导出类改用 pimpl/不透明句柄，避免 STL 容器和模板实例暴露在边界
 - [x] `LOOM_API` 导出宏与 544 符号 ABI 基线（`test/abi/loom_exports.json`）
-- [ ] 审计内部符号泄漏；补 Windows DLL 导出检查
+- [x] 审计内部符号泄漏；补 Windows DLL 导出检查（`abi_exports`/`check_exports.py` dumpbin 基线；`detail` 导出为模板与白盒测试所需，见 `17` §8）
 - [ ] 建立 ABI 回归测试：用旧版 consumer 链接新库，检查符号/二进制兼容
 - [x] 制定语义化版本、弃用周期和 ABI 破坏变更流程（ADR-028 + `17` §5/§7 + release notes）
 - [x] CI 已接入 `abi_exports` 与 Debug/Release policy 检查（待 P0 恢复）
