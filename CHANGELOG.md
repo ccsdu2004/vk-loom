@@ -8,6 +8,9 @@ stability are not yet promised outside the scope documented in
 
 ### Added
 
+- `Renderer::warmupPipeline(material, layout)` pre-creates the default
+  forward-pass graphics pipeline (swapchain color + D32 depth, one sample) so
+  the first draw does not compile it mid-frame.
 - `prototype_demo` now imports mesh/texture assets on a background thread while
   the window shows, uploading on the main thread when ready (non-blocking
   startup).

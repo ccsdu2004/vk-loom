@@ -1431,6 +1431,8 @@ public:
     Expected<MaterialOwner, Error> create_material(MaterialDesc);
     Expected<TextureOwner, Error>  create_texture(
         const TextureDesc&, std::span<const std::byte> pixels);
+    // 首帧前预热：按 default forward pass 的颜色/深度格式预创建材质管线
+    void warmupPipeline(MaterialHandle, const VertexLayout&);
 
     // 异步上传：submit 后返回 token，下一次 graphics 提交等待其 semaphore
     Expected<AsyncBufferUpload, Error> upload_buffer_async(
@@ -1489,6 +1491,7 @@ public:
 - **`submit` 对 `bounds` 的处理**：若 `item.bounds.isValid() == false`，框架用 `transformBounds(item.mesh->localBounds(), item.world_transform)` 自动补全；若 `isValid() == true`，使用使用者提供的值。
 - `graph()` 返回的引用在 `Renderer` 生命周期内有效，**不得跨帧持有**。
 - `create_texture(desc, pixels)` 上传 CPU 像素并返回 `TextureOwner`，可直接传给 `Material::setTexture`。当前只支持 `mip_levels == 1` 且 `array_layers == 1`（否则返回 `NotImplemented`）；`pixels` 字节数必须等于 `width * height * format 字节数`（否则返回 `InvalidAllocationRequest`）。上传完成后纹理处于 `SHADER_READ_ONLY_OPTIMAL`。
+- `warmupPipeline(material, layout)` 在材质与 mesh 就绪后、首帧前调用，按 default forward pass 的渲染目标（swapchain 颜色格式 + D32 深度、1 sample）预创建该材质/布局的图形管线，避免首次绘制时在帧内编译。headless（无 swapchain）、compute 材质或强制 legacy 渲染路径下为 no-op。
 - `gpu_frame_time_seconds()` 返回最近一次**已完成**帧的 GPU 时间（基于 timestamp query）；设备不支持 timestamp 或尚无已完成帧时返回 0。该值在帧槽复用时更新，不阻塞当前帧录制。
 - `set_*_policy` **返回 `Expected<void, Error>`**，在以下情况返回错误：
   - 帧中间调用（`begin_frame` 之后、`end_frame` 之前）→ `PolicyChangeMidFrame`

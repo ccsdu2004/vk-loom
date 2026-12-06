@@ -510,6 +510,7 @@
 ?visible@Window@loom@@QEBA_NXZ
 ?waitAsyncCompute@Renderer@loom@@QEAA?AV?$Expected@XUError@loom@@@2@_K@Z
 ?waitAsyncUpload@Renderer@loom@@QEAA?AV?$Expected@XUError@loom@@@2@_K@Z
+?warmupPipeline@Renderer@loom@@QEAAXV?$ResourceView@VMaterial@loom@@@2@AEBUVertexLayout@2@@Z
 ?weak_from_this@?$enable_shared_from_this@VResourceManager@loom@@@std@@QEAA?AV?$weak_ptr@VResourceManager@loom@@@2@XZ
 ?weak_from_this@?$enable_shared_from_this@VResourceManager@loom@@@std@@QEBA?AV?$weak_ptr@$$CBVResourceManager@loom@@@2@XZ
 ?width@Window@loom@@QEBAIXZ

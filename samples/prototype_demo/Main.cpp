@@ -173,6 +173,8 @@ int main(int argc, char** argv) {
             return false;
         }
         scene_material = std::move(*material);
+        renderer.warmupPipeline(scene_material.view(),
+                                scene_mesh.get()->vertexLayout());
 
         if (mode != proto::ShadingMode::SolidColor) {
             if (load.has_texture) {

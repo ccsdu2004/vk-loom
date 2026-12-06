@@ -15,8 +15,11 @@
 #include "device/TextureService.h"
 #include "device/VulkanCommandBuffer.h"
 
+#include <loom/internal/MaterialGpuData.h>
+
 #include <mutex>
 #include "device/VulkanContext.h"
+#include "device/VulkanConversions.h"
 #include "device/VulkanGraphBackend.h"
 #include "device/VulkanMaterial.h"
 #include "device/VulkanGpuDriven.h"
@@ -55,6 +58,32 @@ Expected<MaterialOwner, Error> Renderer::createMaterial(MaterialDesc desc) {
                      "Renderer::createMaterial: renderer is empty"};
     }
     return impl_->resource_service->createMaterial(std::move(desc));
+}
+
+void Renderer::warmupPipeline(MaterialHandle material,
+                              const VertexLayout& layout) {
+    if (impl_ == nullptr || !material || impl_->pipeline_cache == nullptr ||
+        impl_->context == nullptr) {
+        return;
+    }
+    const Material& material_ref = *material.get();
+    const detail::MaterialGpuData& gpu =
+        detail::ResourceFactory::materialGpuData(material_ref);
+    if (!gpu.bind_mutex || gpu.compute_shader != nullptr) {
+        return;
+    }
+    const VkFormat color_format = impl_->context->swapchainFormat();
+    if (color_format == VK_FORMAT_UNDEFINED) {
+        return;
+    }
+    const VkFormat depth_format = detail::toVulkanFormat(DepthFormat::D32);
+    const VkFormat color_formats[1] = {color_format};
+    std::lock_guard<std::mutex> lock(*gpu.bind_mutex);
+    (void)impl_->pipeline_cache->getOrCreate(
+        gpu, layout, /*has_depth=*/true, depth_format,
+        std::span<const VkFormat>(color_formats, 1),
+        /*render_pass=*/VK_NULL_HANDLE, /*subpass_index=*/0,
+        /*sample_count=*/1);
 }
 
 Expected<TextureOwner, Error> Renderer::createTexture(
