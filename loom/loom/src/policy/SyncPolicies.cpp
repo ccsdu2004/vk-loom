@@ -15,6 +15,9 @@
 namespace loom {
 namespace {
 
+// Upper bound for waiting on a frame. A GPU hang or device loss surfaces as an
+// error after this instead of blocking forever.
+constexpr uint64_t kFrameWaitTimeoutNs = 5000000000ull;
 
 class TimelineSyncPolicy final : public SyncPolicy,
                                   public loom::detail::VulkanSyncPolicy {
@@ -25,7 +28,7 @@ public:
     Expected<FrameSync, Error> createFrameSync(uint32_t frame_index) override;
     void destroyFrameSync(FrameSync& frame_sync) noexcept override;
     Expected<FrameSignal, Error> submitAndSignal(FrameSync& frame_sync) override;
-    void waitForFrame(const FrameSync& frame_sync) override;
+    Expected<void, Error> waitForFrame(const FrameSync& frame_sync) override;
     bool supportsTimeline() const noexcept override;
     bool supportsExternalInjection() const noexcept override;
 
@@ -49,7 +52,7 @@ public:
     Expected<FrameSync, Error> createFrameSync(uint32_t frame_index) override;
     void destroyFrameSync(FrameSync& frame_sync) noexcept override;
     Expected<FrameSignal, Error> submitAndSignal(FrameSync& frame_sync) override;
-    void waitForFrame(const FrameSync& frame_sync) override;
+    Expected<void, Error> waitForFrame(const FrameSync& frame_sync) override;
     bool supportsTimeline() const noexcept override;
     bool supportsExternalInjection() const noexcept override;
 
@@ -73,7 +76,7 @@ public:
     Expected<FrameSync, Error> createFrameSync(uint32_t frame_index) override;
     void destroyFrameSync(FrameSync& frame_sync) noexcept override;
     Expected<FrameSignal, Error> submitAndSignal(FrameSync& frame_sync) override;
-    void waitForFrame(const FrameSync& frame_sync) override;
+    Expected<void, Error> waitForFrame(const FrameSync& frame_sync) override;
 
     bool supportsTimeline() const noexcept override;
     bool supportsExternalInjection() const noexcept override;
@@ -145,10 +148,11 @@ Expected<FrameSignal, Error> TimelineSyncPolicy::submitAndSignal(
     return signal;
 }
 
-void TimelineSyncPolicy::waitForFrame(const FrameSync& frame_sync) {
+Expected<void, Error> TimelineSyncPolicy::waitForFrame(
+    const FrameSync& frame_sync) {
     if (timeline_ == VK_NULL_HANDLE || device_ == VK_NULL_HANDLE ||
         frame_sync.timeline_value == 0) {
-        return;
+        return {};
     }
 
     VkSemaphoreWaitInfo wait_info{};
@@ -156,8 +160,19 @@ void TimelineSyncPolicy::waitForFrame(const FrameSync& frame_sync) {
     wait_info.semaphoreCount = 1;
     wait_info.pSemaphores = &timeline_;
     wait_info.pValues = &frame_sync.timeline_value;
-    (void)vkWaitSemaphores(device_, &wait_info,
-                           std::numeric_limits<uint64_t>::max());
+    const VkResult result =
+        vkWaitSemaphores(device_, &wait_info, kFrameWaitTimeoutNs);
+    if (result == VK_TIMEOUT) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "TimelineSyncPolicy::waitForFrame: timed out waiting for "
+                     "the frame (GPU hang?)"};
+    }
+    if (result != VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "TimelineSyncPolicy::waitForFrame: vkWaitSemaphores "
+                     "failed"};
+    }
+    return {};
 }
 
 bool TimelineSyncPolicy::supportsTimeline() const noexcept {
@@ -259,17 +274,29 @@ Expected<FrameSignal, Error> FenceArraySyncPolicy::submitAndSignal(
     return signal;
 }
 
-void FenceArraySyncPolicy::waitForFrame(const FrameSync& frame_sync) {
+Expected<void, Error> FenceArraySyncPolicy::waitForFrame(
+    const FrameSync& frame_sync) {
     if (device_ == VK_NULL_HANDLE ||
         frame_sync.frame_index >= fences_.size()) {
-        return;
+        return {};
     }
     VkFence fence = fences_[frame_sync.frame_index];
     if (fence == VK_NULL_HANDLE) {
-        return;
+        return {};
     }
-    (void)vkWaitForFences(device_, 1, &fence, VK_TRUE,
-                          std::numeric_limits<uint64_t>::max());
+    const VkResult result =
+        vkWaitForFences(device_, 1, &fence, VK_TRUE, kFrameWaitTimeoutNs);
+    if (result == VK_TIMEOUT) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "FenceArraySyncPolicy::waitForFrame: timed out waiting "
+                     "for the frame (GPU hang?)"};
+    }
+    if (result != VK_SUCCESS) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "FenceArraySyncPolicy::waitForFrame: vkWaitForFences "
+                     "failed"};
+    }
+    return {};
 }
 
 bool FenceArraySyncPolicy::supportsTimeline() const noexcept {
@@ -327,9 +354,11 @@ Expected<FrameSignal, Error> ExternalSyncPolicy::submitAndSignal(
     return signal;
 }
 
-void ExternalSyncPolicy::waitForFrame(const FrameSync& frame_sync) {
+Expected<void, Error> ExternalSyncPolicy::waitForFrame(
+    const FrameSync& frame_sync) {
     // The external owner is responsible for waiting on its own semaphore.
     (void)frame_sync;
+    return {};
 }
 
 bool ExternalSyncPolicy::supportsTimeline() const noexcept {

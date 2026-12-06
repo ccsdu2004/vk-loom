@@ -109,8 +109,9 @@ Expected<uint32_t, Error> VulkanContext::beginFrame(
 
     VkFence frame_fence =
         wait_fence != VK_NULL_HANDLE ? wait_fence : in_flight_[slot];
+    constexpr uint64_t kFrameFenceTimeoutNs = 5000000000ull;
     VkResult result = vkWaitForFences(device_, 1, &frame_fence, VK_TRUE,
-                                      std::numeric_limits<uint64_t>::max());
+                                      kFrameFenceTimeoutNs);
     if (result != VK_SUCCESS) {
         return VulkanContextHelpers::vulkanError("vkWaitForFences", result);
     }

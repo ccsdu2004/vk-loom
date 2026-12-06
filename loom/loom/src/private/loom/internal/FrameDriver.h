@@ -51,7 +51,7 @@ private:
     };
 
     bool recreateSwapchainForFrame();
-    void prepareFrameSlot();
+    bool prepareFrameSlot();
     bool acquireFrameImage();
     void readPassTimingsIfReady();
     void createFrameSync();

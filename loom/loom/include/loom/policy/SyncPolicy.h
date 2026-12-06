@@ -35,9 +35,10 @@ public:
     virtual Expected<FrameSync, Error> createFrameSync(uint32_t frame_index) = 0;
     virtual void destroyFrameSync(FrameSync& frame_sync) noexcept = 0;
 
-    // Must be called after the frame has been submitted to the GPU.
+    // Must be called after the frame has been submitted to the GPU. Returns an
+    // error on timeout (device hang) or device loss instead of blocking forever.
     virtual Expected<FrameSignal, Error> submitAndSignal(FrameSync& frame_sync) = 0;
-    virtual void waitForFrame(const FrameSync& frame_sync) = 0;
+    virtual Expected<void, Error> waitForFrame(const FrameSync& frame_sync) = 0;
 
     virtual bool supportsTimeline() const noexcept = 0;
     virtual bool supportsExternalInjection() const noexcept = 0;

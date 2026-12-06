@@ -99,7 +99,9 @@ FrameContext FrameDriver::beginFrame() {
     if (!recreateSwapchainForFrame()) {
         return FrameContext(nullptr);
     }
-    prepareFrameSlot();
+    if (!prepareFrameSlot()) {
+        return FrameContext(nullptr);
+    }
     if (!acquireFrameImage()) {
         return FrameContext(nullptr);
     }
@@ -182,11 +184,18 @@ bool FrameDriver::recreateSwapchainForFrame() {
     return true;
 }
 
-void FrameDriver::prepareFrameSlot() {
+bool FrameDriver::prepareFrameSlot() {
     slot = frame_index % VulkanContext::kMaxFramesInFlight;
 
     if (frame_sync_valid[slot]) {
-        host_.profile.sync->waitForFrame(frame_syncs[slot]);
+        auto waited = host_.profile.sync->waitForFrame(frame_syncs[slot]);
+        if (!waited) {
+            std::fprintf(stderr,
+                         "loom: Renderer::beginFrame: frame sync wait failed: "
+                         "%s\n",
+                         waited.error().message.c_str());
+            return false;
+        }
         // The slot's previous frame is now complete. External sync has no
         // completion signal the framework can observe, so only advance the
         // retire watermark for policies that actually wait.
@@ -236,6 +245,7 @@ void FrameDriver::prepareFrameSlot() {
                          token.error().message.c_str());
         }
     }
+    return true;
 }
 
 bool FrameDriver::acquireFrameImage() {

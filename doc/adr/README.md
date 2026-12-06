@@ -1,6 +1,6 @@
 # Loom ADR 索引
 
-> 本目录记录影响公开 API 或架构边界的决策。每条 ADR 的完整论证在 `ADR-NNN-*.md`；当前 001–013、016 以本索引的摘要为准，待拆分单文件；014 / 015 / 017 / 018 / 019 / 020 / 021 / 022 / 023 / 024 / 025 / 026 / 027 / 028 / 029 / 030 已有单条文件。
+> 本目录记录影响公开 API 或架构边界的决策。每条 ADR 的完整论证在 `ADR-NNN-*.md`；当前 001–013、016 以本索引的摘要为准，待拆分单文件；014 / 015 / 017 / 018 / 019 / 020 / 021 / 022 / 023 / 024 / 025 / 026 / 027 / 028 / 029 / 030 / 031 已有单条文件。
 >
 > 命名约定：文档文件名使用 `-` 分隔，序号保持三位；新增 ADR 必须追加到本表，并回写 `07-LOOM-DATA-CONTRACTS.md` §14。
 
@@ -36,6 +36,7 @@
 | ADR-028 | ABI 稳定性策略 | Accepted | pre-1.0 不承诺稳定 ABI；固定 published ABI 范围、支持矩阵、语义化版本与弃用/破坏流程；见 ADR-028-abi-stability-policy.md |
 | ADR-029 | 多子通道 MSAA resolve | Accepted | `SubpassDesc` 增加 resolve 字段；legacy 多子通道用 RenderPass2 支持每 subpass 颜色/深度 resolve；见 ADR-029-msaa-multisubpass.md |
 | ADR-030 | 跨帧资源读取 | Accepted | `PassBuilder::readCrossFrame` 参与屏障但不建立帧内生产者依赖，支持 TAA history；见 ADR-030-cross-frame-read.md |
+| ADR-031 | 同步等待超时与错误上报 | Accepted | `SyncPolicy::waitForFrame` 返回 `Expected`，有界超时；超时/设备丢失上报错误并跳过帧；见 ADR-031-sync-wait-timeout.md |
 
 ------
 

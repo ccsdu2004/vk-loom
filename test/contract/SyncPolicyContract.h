@@ -37,10 +37,12 @@ public:
         return last_signal;
     }
 
-    void waitForFrame(const loom::FrameSync& frame_sync) override {
+    loom::Expected<void, loom::Error> waitForFrame(
+        const loom::FrameSync& frame_sync) override {
         ++wait_calls;
         waited_after_submit =
             submitted && frame_sync.timeline_value == last_signal.timeline_value;
+        return {};
     }
 
     bool supportsTimeline() const noexcept override { return true; }

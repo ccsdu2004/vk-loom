@@ -51,7 +51,7 @@
 
 ### 同步 / 资源
 
-- [ ] `waitForFrame` / `vkWaitForFences` 增加超时、错误上报与恢复路径
+- [x] `waitForFrame` / `vkWaitForFences` 超时与错误上报（`SyncPolicy::waitForFrame` 返回 `Expected`，有界 5s；ADR-031）
 - [ ] async compute/transfer 信号量池化
 - [ ] staging ring buffer 与批量上传，复用 transfer queue
 - [ ] transient / aliased render graph attachment

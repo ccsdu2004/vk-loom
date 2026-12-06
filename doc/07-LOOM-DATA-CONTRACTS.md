@@ -2312,5 +2312,6 @@ std::unique_ptr<PresentPolicy> createUnlimitedPresentPolicy();
 | D27 | ADR-028：ABI 稳定性策略——published ABI 范围、支持矩阵、语义化版本与弃用/破坏流程；pre-1.0 不承诺稳定 ABI | §0.5、adr/README、17 |
 | D28 | ADR-029：多子通道 MSAA resolve——`SubpassDesc` 增加 `resolve_color` / `resolve_depth` / `depth_resolve_mode`；legacy 多子通道用 RenderPass2 支持每 subpass resolve | §7.1、adr/README、samples/subpass_demo |
 | D29 | ADR-030：跨帧资源读取——`PassBuilder::readCrossFrame` 参与屏障但不建立帧内生产者依赖，支持 TAA history | §7.1、adr/README、samples/taa_demo |
+| D30 | ADR-031：同步等待超时——`SyncPolicy::waitForFrame` 返回 `Expected`，有界超时，超时/设备丢失上报错误并跳过帧 | §9、adr/README、FrameDriver |
 
 > D24–D26（ADR-025 ~ ADR-027）此前仅在 `adr/README.md` 登记，本轮按变更流程补录到本表；D27 为 ADR-028（2026-12-05）。

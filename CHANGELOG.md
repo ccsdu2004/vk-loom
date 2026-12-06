@@ -80,6 +80,9 @@ stability are not yet promised outside the scope documented in
 
 ### Changed
 
+- `SyncPolicy::waitForFrame` now returns `Expected<void, Error>` and uses a
+  bounded (5s) wait; a GPU hang surfaces as an error and the frame is skipped
+  instead of blocking forever (ADR-031).
 - `BufferView`, `QueryPool`, and `RecordedCommands` now hide their state behind
   pimpl; their class layout changed (pre-1.0, no ABI promise). The export symbol
   set is unchanged because the classes were already fully exported.
