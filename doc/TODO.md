@@ -21,27 +21,6 @@
 - [ ] transient / aliased render graph attachment（设计见 `15` §15.9；需显式 opt-in 契约 + VMA alias，暂未实现）
 - [ ] 多线程命令录制（需先移除每 draw 锁与全局状态）
 
-## P2 loom-ui
-
-> UI 基础控件与布局已完成；以下为剩余控件。
-
-- [ ] `UISegmentedControl`
-  - [ ] 点击命中、选中态、disabled、键盘切换
-  - [ ] golden：未选中/选中/disabled
-- [ ] `UIPicture`
-  - [ ] fit/fill/保持宽高比、缺失 fallback、hover 开关
-  - [ ] golden
-- [ ] `UIRichLabel`
-  - [ ] 多颜色换行/measure、被动事件
-  - [ ] golden
-- [ ] 布局容器压力测试
-  - [ ] HBox/VBox/Grid/Relative/Stack/Dock 嵌套、尺寸策略、重排
-  - [ ] 固定场景 golden
-- [ ] 纹理皮肤收尾
-  - [ ] SegmentedControl/Toast/ScrollBar/List/Table/Tree 的图片皮肤
-  - [ ] 纹理状态禁止叠加颜色底/边框
-  - [ ] 每类控件 blue-ui golden
-
 ## P2 抗锯齿 / 采样
 
 - [ ] reference SMAA（需预计算 area/search LUT 资产）
