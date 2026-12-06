@@ -205,24 +205,27 @@ Expected<BufferOwner, Error> RendererResourceService::uploadBufferAsync(
 
     uint64_t submitted_token = 0;
     if (!data.empty()) {
-        auto staging = context_->createMappedBuffer(
-            data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-        if (!staging) {
+        VkBuffer staging_buffer = VK_NULL_HANDLE;
+        uint64_t staging_offset = 0;
+        void* staging_mapped = nullptr;
+        if (!context_->allocAsyncStaging(data.size(), staging_buffer,
+                                         staging_offset, staging_mapped)) {
             context_->destroyBuffer(*destination);
-            return staging.error();
+            return Error{Error::Code::VulkanCreationFailed,
+                         "Renderer::uploadBufferAsync: async staging allocation "
+                         "failed"};
         }
-        std::memcpy(staging->mapped, data.data(), data.size());
+        std::memcpy(staging_mapped, data.data(), data.size());
 
-        std::vector<BufferAllocation> staging_list;
-        staging_list.push_back(*staging);
-        const BufferAllocation source = *staging;
         const BufferAllocation target = *destination;
         auto submitted = context_->submitAsync(
             VulkanContext::AsyncQueue::Transfer,
-            [source, target, size = data.size()](VkCommandBuffer command_buffer) {
+            [staging_buffer, staging_offset, target,
+             size = data.size()](VkCommandBuffer command_buffer) {
                 VkBufferCopy copy{};
+                copy.srcOffset = staging_offset;
                 copy.size = static_cast<VkDeviceSize>(size);
-                vkCmdCopyBuffer(command_buffer, source.buffer, target.buffer, 1,
+                vkCmdCopyBuffer(command_buffer, staging_buffer, target.buffer, 1,
                                 &copy);
                 VkBufferMemoryBarrier barrier{};
                 barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
@@ -238,7 +241,7 @@ Expected<BufferOwner, Error> RendererResourceService::uploadBufferAsync(
                     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 1,
                     &barrier, 0, nullptr);
             },
-            std::move(staging_list),
+            {},
             reinterpret_cast<VkSemaphore>(signal_semaphore));
         if (!submitted) {
             context_->destroyBuffer(*destination);

@@ -54,7 +54,8 @@
 - [x] `waitForFrame` / `vkWaitForFences` 超时与错误上报（`SyncPolicy::waitForFrame` 返回 `Expected`，有界 5s；ADR-031）
 - [x] async compute/transfer 信号量池化（`VulkanContext::acquireSemaphore` / `releaseSemaphore`，复用而非每次创建/销毁）
 - [x] staging 缓冲区复用（同步上传路径：持久 host-visible scratch，按需增长，省去每次分配）
-- [ ] async 批量上传与 transfer queue 批处理（staging ring 分片 + 帧回收）
+- [x] async staging ring 分片复用（buffer + image 共用持久映射缓冲，wrap 时 drain 回收；非每次分配）
+- [ ] 跨上传单次提交批处理（多个 async 上传合并为一次 transfer 提交）
 - [ ] transient / aliased render graph attachment
 - [ ] 多线程命令录制（需先移除每 draw 锁与全局状态）
 

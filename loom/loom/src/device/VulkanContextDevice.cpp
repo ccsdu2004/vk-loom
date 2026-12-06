@@ -133,6 +133,11 @@ void VulkanContext::destroy() noexcept {
         staging_scratch_ = {};
     }
 
+    if (async_staging_.buffer != VK_NULL_HANDLE) {
+        destroyBuffer(async_staging_);
+        async_staging_ = {};
+    }
+
     for (VkSemaphore semaphore : image_available_) {
         if (semaphore != VK_NULL_HANDLE) {
             vkDestroySemaphore(device_, semaphore, nullptr);
@@ -726,6 +731,9 @@ Expected<void, Error> VulkanContext::createDevice() {
     max_line_width_ = wide_lines_ && properties.limits.lineWidthRange[1] > 0.0f
                           ? properties.limits.lineWidthRange[1]
                           : 1.0f;
+    async_staging_alignment_ = std::max<uint64_t>(
+        4, static_cast<uint64_t>(
+               properties.limits.optimalBufferCopyOffsetAlignment));
 
     VkPhysicalDeviceDepthStencilResolveProperties depth_resolve_properties{};
     depth_resolve_properties.sType =

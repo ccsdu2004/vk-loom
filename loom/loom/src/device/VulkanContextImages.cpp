@@ -210,8 +210,8 @@ Expected<void, Error> VulkanContext::uploadImage(
     result = vkBeginCommandBuffer(command_buffer, &begin_info);
 
     if (result == VK_SUCCESS) {
-        recordImageUpload(command_buffer, image, staging->buffer, width,
-                          height, layer_size, layers, levels);
+        recordImageUpload(command_buffer, image, staging->buffer, 0,
+                          layer_size, width, height, layers, levels);
         result = vkEndCommandBuffer(command_buffer);
     }
 
@@ -241,9 +241,10 @@ Expected<void, Error> VulkanContext::uploadImage(
 
 void VulkanContext::recordImageUpload(VkCommandBuffer command_buffer,
                                       const ImageAllocation& image,
-                                      VkBuffer staging, uint32_t width,
-                                      uint32_t height, uint64_t layer_size,
-                                      uint32_t layers, uint32_t levels) {
+                                      VkBuffer staging, uint64_t buffer_offset,
+                                      uint64_t layer_stride, uint32_t width,
+                                      uint32_t height, uint32_t layers,
+                                      uint32_t levels) {
     VkImageMemoryBarrier barrier = imageMemoryBarrier(
         image.image, VK_IMAGE_LAYOUT_UNDEFINED,
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
@@ -257,7 +258,7 @@ void VulkanContext::recordImageUpload(VkCommandBuffer command_buffer,
     regions.reserve(layers);
     for (uint32_t layer = 0; layer < layers; ++layer) {
         VkBufferImageCopy region{};
-        region.bufferOffset = layer * layer_size;
+        region.bufferOffset = buffer_offset + layer * layer_stride;
         region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         region.imageSubresource.mipLevel = 0;
         region.imageSubresource.baseArrayLayer = layer;
@@ -350,25 +351,39 @@ Expected<uint64_t, Error> VulkanContext::uploadImageAsync(
     const uint64_t layer_size =
         static_cast<uint64_t>(width) * height * (pixels.size() / texels);
 
-    auto staging = createMappedBuffer(pixels.size(),
-                                      VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-    if (!staging) {
-        return staging.error();
-    }
-    std::memcpy(staging->mapped, pixels.data(), pixels.size());
+    // Pack layers with the device's optimal buffer-copy offset alignment so
+    // each per-layer bufferOffset is valid.
+    const uint64_t alignment =
+        async_staging_alignment_ == 0 ? 4 : async_staging_alignment_;
+    const uint64_t layer_stride =
+        (layer_size + alignment - 1) / alignment * alignment;
+    const uint64_t total = layer_stride * layers;
 
-    std::vector<BufferAllocation> retained;
-    retained.push_back(*staging);
+    VkBuffer staging_buffer = VK_NULL_HANDLE;
+    uint64_t staging_offset = 0;
+    void* staging_mapped = nullptr;
+    if (!allocAsyncStaging(total, staging_buffer, staging_offset,
+                           staging_mapped)) {
+        return Error{Error::Code::VulkanCreationFailed,
+                     "VulkanContext::uploadImageAsync: async staging "
+                     "allocation failed"};
+    }
+    for (uint32_t layer = 0; layer < layers; ++layer) {
+        std::memcpy(
+            static_cast<std::byte*>(staging_mapped) + layer * layer_stride,
+            pixels.data() + layer * layer_size, layer_size);
+    }
+
     const ImageAllocation target = image;
-    const BufferAllocation source = *staging;
     auto token = submitAsync(
         AsyncQueue::Transfer,
-        [this, target, source, width, height, layer_size, layers,
-         levels](VkCommandBuffer command_buffer) {
-            recordImageUpload(command_buffer, target, source.buffer, width,
-                              height, layer_size, layers, levels);
+        [this, target, staging_buffer, staging_offset, layer_stride, width,
+         height, layers, levels](VkCommandBuffer command_buffer) {
+            recordImageUpload(command_buffer, target, staging_buffer,
+                              staging_offset, layer_stride, width, height,
+                              layers, levels);
         },
-        std::move(retained), signal_semaphore);
+        {}, signal_semaphore);
     if (!token) {
         return token.error();
     }

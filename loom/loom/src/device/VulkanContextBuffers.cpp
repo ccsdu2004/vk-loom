@@ -183,6 +183,70 @@ bool VulkanContext::ensureStagingScratch(uint64_t size) {
     return true;
 }
 
+bool VulkanContext::allocAsyncStaging(uint64_t size, VkBuffer& buffer,
+                                      uint64_t& offset, void*& mapped) {
+    if (size == 0) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(async_staging_mutex_);
+    const uint64_t alignment =
+        async_staging_alignment_ == 0 ? 4 : async_staging_alignment_;
+    const auto align_up = [alignment](uint64_t value) {
+        return (value + alignment - 1) / alignment * alignment;
+    };
+    const uint64_t needed = align_up(size);
+
+    if (async_staging_.buffer == VK_NULL_HANDLE ||
+        needed > async_staging_capacity_) {
+        // Grow (or create) the ring; wait for idle so no in-flight transfer
+        // references the old buffer.
+        (void)waitIdle();
+        if (async_staging_.buffer != VK_NULL_HANDLE) {
+            destroyBuffer(async_staging_);
+            async_staging_ = {};
+        }
+        uint64_t capacity = 8ull * 1024 * 1024;
+        while (capacity < needed) {
+            capacity *= 2;
+        }
+        auto created = createBuffer(capacity, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                                        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        if (!created) {
+            return false;
+        }
+        void* mapped_ptr = created->mapped;
+#if !defined(LOOM_VMA_FOUND)
+        if (vkMapMemory(device_, created->memory, 0, created->size, 0,
+                        &mapped_ptr) != VK_SUCCESS) {
+            destroyBuffer(*created);
+            return false;
+        }
+#endif
+        if (mapped_ptr == nullptr) {
+            destroyBuffer(*created);
+            return false;
+        }
+        async_staging_ = *created;
+        async_staging_.mapped = mapped_ptr;
+        async_staging_capacity_ = capacity;
+        async_staging_offset_ = 0;
+    }
+
+    uint64_t range_offset = align_up(async_staging_offset_);
+    if (range_offset + needed > async_staging_capacity_) {
+        // Wrap: ensure all in-flight transfers finished before reusing memory.
+        (void)waitIdle();
+        range_offset = 0;
+    }
+
+    buffer = async_staging_.buffer;
+    offset = range_offset;
+    mapped = static_cast<std::byte*>(async_staging_.mapped) + range_offset;
+    async_staging_offset_ = range_offset + needed;
+    return true;
+}
+
 Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
     std::span<const std::byte> data, VkBufferUsageFlags usage) {
     if (data.empty()) {

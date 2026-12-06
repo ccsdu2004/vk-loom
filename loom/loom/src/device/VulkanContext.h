@@ -271,6 +271,13 @@ public:
     // the buffer can be reused immediately after each upload completes.
     bool ensureStagingScratch(uint64_t size);
 
+    // Allocates a sub-range of the persistent async staging ring, returning the
+    // sub-buffer, its base offset, and a mapped pointer. On wrap it waits for
+    // the device to idle before reusing memory, so in-flight transfers never
+    // read overwritten ranges.
+    bool allocAsyncStaging(uint64_t size, VkBuffer& buffer, uint64_t& offset,
+                           void*& mapped);
+
 private:
     struct PolicyAllocation {
         AllocatorPolicy* policy = nullptr;
@@ -285,8 +292,8 @@ private:
     Expected<void, Error> createDevice();
     void recordImageUpload(VkCommandBuffer command_buffer,
                            const ImageAllocation& image, VkBuffer staging,
-                           uint32_t width, uint32_t height,
-                           uint64_t layer_size, uint32_t layers,
+                           uint64_t buffer_offset, uint64_t layer_stride,
+                           uint32_t width, uint32_t height, uint32_t layers,
                            uint32_t levels);
     Expected<void, Error> createSwapchain(uint32_t width, uint32_t height);
     Expected<void, Error> createCommandResources();
@@ -352,6 +359,11 @@ private:
     std::vector<VkSemaphore>     semaphore_pool_;
     std::mutex                   staging_mutex_;
     BufferAllocation             staging_scratch_;
+    std::mutex                   async_staging_mutex_;
+    BufferAllocation             async_staging_;
+    uint64_t                     async_staging_offset_ = 0;
+    uint64_t                     async_staging_capacity_ = 0;
+    uint64_t                     async_staging_alignment_ = 4;
     // Reused per-submit arrays so endFrame() does not allocate every frame.
     std::vector<VkSemaphore>          submit_wait_semaphores_;
     std::vector<VkPipelineStageFlags> submit_wait_stages_;
