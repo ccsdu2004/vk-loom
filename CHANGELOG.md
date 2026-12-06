@@ -89,9 +89,9 @@ stability are not yet promised outside the scope documented in
 ### Changed
 
 - Async buffer and image uploads share a persistent mapped staging ring
-  (`VulkanContext::allocAsyncStaging`) instead of allocating a staging buffer
-  per upload; the ring wraps with a device-idle drain to protect in-flight
-  transfers.
+  (`VulkanContext::stageAsyncData`) instead of allocating a staging buffer per
+  upload; data is copied under the ring lock (concurrent-async-safe) and the
+  ring wraps with a device-idle drain to protect in-flight transfers.
 - `CpuSortedSubmitPolicy` buckets items by pipeline (first-seen order) and
   sorts by `sort_key` within each bucket instead of a full comparison sort.
 - Material binds use a per-material binding→uniform index so uniform upload no

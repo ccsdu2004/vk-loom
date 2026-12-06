@@ -207,15 +207,13 @@ Expected<BufferOwner, Error> RendererResourceService::uploadBufferAsync(
     if (!data.empty()) {
         VkBuffer staging_buffer = VK_NULL_HANDLE;
         uint64_t staging_offset = 0;
-        void* staging_mapped = nullptr;
-        if (!context_->allocAsyncStaging(data.size(), staging_buffer,
-                                         staging_offset, staging_mapped)) {
+        if (!context_->stageAsyncData(data, 1, data.size(), data.size(),
+                                      staging_buffer, staging_offset)) {
             context_->destroyBuffer(*destination);
             return Error{Error::Code::VulkanCreationFailed,
                          "Renderer::uploadBufferAsync: async staging allocation "
                          "failed"};
         }
-        std::memcpy(staging_mapped, data.data(), data.size());
 
         const BufferAllocation target = *destination;
         auto submitted = context_->submitAsync(

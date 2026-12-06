@@ -183,9 +183,12 @@ bool VulkanContext::ensureStagingScratch(uint64_t size) {
     return true;
 }
 
-bool VulkanContext::allocAsyncStaging(uint64_t size, VkBuffer& buffer,
-                                      uint64_t& offset, void*& mapped) {
-    if (size == 0) {
+bool VulkanContext::stageAsyncData(std::span<const std::byte> data,
+                                   uint32_t layers, uint64_t layer_size,
+                                   uint64_t layer_stride,
+                                   VkBuffer& buffer, uint64_t& offset) {
+    if (data.empty() || layers == 0 || layer_size == 0 ||
+        layer_stride < layer_size) {
         return false;
     }
     std::lock_guard<std::mutex> lock(async_staging_mutex_);
@@ -194,7 +197,7 @@ bool VulkanContext::allocAsyncStaging(uint64_t size, VkBuffer& buffer,
     const auto align_up = [alignment](uint64_t value) {
         return (value + alignment - 1) / alignment * alignment;
     };
-    const uint64_t needed = align_up(size);
+    const uint64_t needed = align_up(layer_stride * layers);
 
     if (async_staging_.buffer == VK_NULL_HANDLE ||
         needed > async_staging_capacity_) {
@@ -240,9 +243,15 @@ bool VulkanContext::allocAsyncStaging(uint64_t size, VkBuffer& buffer,
         range_offset = 0;
     }
 
+    auto* base = static_cast<std::byte*>(async_staging_.mapped) + range_offset;
+    for (uint32_t layer = 0; layer < layers; ++layer) {
+        std::memcpy(
+            base + static_cast<uint64_t>(layer) * layer_stride,
+            data.data() + static_cast<uint64_t>(layer) * layer_size,
+            static_cast<size_t>(layer_size));
+    }
     buffer = async_staging_.buffer;
     offset = range_offset;
-    mapped = static_cast<std::byte*>(async_staging_.mapped) + range_offset;
     async_staging_offset_ = range_offset + needed;
     return true;
 }

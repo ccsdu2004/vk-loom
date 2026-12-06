@@ -357,21 +357,13 @@ Expected<uint64_t, Error> VulkanContext::uploadImageAsync(
         async_staging_alignment_ == 0 ? 4 : async_staging_alignment_;
     const uint64_t layer_stride =
         (layer_size + alignment - 1) / alignment * alignment;
-    const uint64_t total = layer_stride * layers;
-
     VkBuffer staging_buffer = VK_NULL_HANDLE;
     uint64_t staging_offset = 0;
-    void* staging_mapped = nullptr;
-    if (!allocAsyncStaging(total, staging_buffer, staging_offset,
-                           staging_mapped)) {
+    if (!stageAsyncData(pixels, layers, layer_size, layer_stride,
+                        staging_buffer, staging_offset)) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::uploadImageAsync: async staging "
                      "allocation failed"};
-    }
-    for (uint32_t layer = 0; layer < layers; ++layer) {
-        std::memcpy(
-            static_cast<std::byte*>(staging_mapped) + layer * layer_stride,
-            pixels.data() + layer * layer_size, layer_size);
     }
 
     const ImageAllocation target = image;

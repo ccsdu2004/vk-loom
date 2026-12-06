@@ -271,12 +271,15 @@ public:
     // the buffer can be reused immediately after each upload completes.
     bool ensureStagingScratch(uint64_t size);
 
-    // Allocates a sub-range of the persistent async staging ring, returning the
-    // sub-buffer, its base offset, and a mapped pointer. On wrap it waits for
-    // the device to idle before reusing memory, so in-flight transfers never
-    // read overwritten ranges.
-    bool allocAsyncStaging(uint64_t size, VkBuffer& buffer, uint64_t& offset,
-                           void*& mapped);
+    // Copies `data` into the persistent async staging ring (layer-major, with
+    // `layer_stride` between layers) and returns the sub-buffer + base offset.
+    // Thread-safe: the copy and any grow/wrap happen under the ring lock, so
+    // concurrent async uploads never observe a dangling mapping. On wrap it
+    // waits for the device to idle before reusing memory, so in-flight
+    // transfers never read overwritten ranges.
+    bool stageAsyncData(std::span<const std::byte> data, uint32_t layers,
+                        uint64_t layer_size, uint64_t layer_stride,
+                        VkBuffer& buffer, uint64_t& offset);
 
 private:
     struct PolicyAllocation {
