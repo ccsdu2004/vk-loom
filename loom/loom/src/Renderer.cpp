@@ -154,6 +154,7 @@ Expected<Renderer, Error> Renderer::create(Window& window, Profile profile) {
 Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
                                                     uint32_t height,
                                                     Profile profile) {
+    const auto t_start = std::chrono::steady_clock::now();
     if (width == 0 || height == 0) {
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::createHeadless: invalid extent"};
@@ -163,6 +164,7 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
     if (!validation) {
         return validation.error();
     }
+    const auto t_validate = std::chrono::steady_clock::now();
 
     const bool force_legacy = !profile.backend->supportsDynamicRendering();
     auto context = detail::VulkanContext::createHeadless(
@@ -170,8 +172,10 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
     if (!context) {
         return context.error();
     }
+    const auto t_context = std::chrono::steady_clock::now();
 
     auto impl = std::make_unique<Impl>(nullptr, std::move(profile));
+    impl->startup_timing = std::getenv("LOOM_STARTUP_TIMING") != nullptr;
     impl->context =
         std::shared_ptr<detail::VulkanContext>(std::move(*context));
     impl->capabilities = Impl::makeCapabilities(*impl->context);
@@ -222,6 +226,18 @@ Expected<Renderer, Error> Renderer::createHeadless(uint32_t width,
     impl->graph.setRequireSwapchain(false);
     impl->frame = std::make_unique<detail::FrameDriver>(*impl);
     impl->frame->installAsyncSubmitter();
+
+    if (impl->startup_timing) {
+        const auto t_end = std::chrono::steady_clock::now();
+        const auto ms = [](auto a, auto b) {
+            return std::chrono::duration<double, std::milli>(b - a).count();
+        };
+        std::fprintf(stderr,
+                     "loom startup: validate=%.2fms context=%.2fms "
+                     "services+graph=%.2fms total=%.2fms\n",
+                     ms(t_start, t_validate), ms(t_validate, t_context),
+                     ms(t_context, t_end), ms(t_start, t_end));
+    }
 
     return Renderer(std::move(impl));
 }

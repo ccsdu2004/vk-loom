@@ -94,6 +94,23 @@ if(Python3_FOUND)
     set_tests_properties(sample_geometry_policy PROPERTIES LABELS "policy;cpu")
 endif()
 
+# Startup-time benchmark. Report-only by default (absolute timings are
+# machine-dependent); pass --baseline to run_benchmark.py for a regression gate.
+# Needs a GPU (headless device margin), no display. Run explicitly with
+# `ctest -L benchmark`.
+if(Python3_FOUND AND TARGET headless_offscreen)
+    add_test(
+        NAME benchmark_startup
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tools/benchmark/run_benchmark.py
+            --sample $<TARGET_FILE:headless_offscreen>
+            --runs 3
+            --frames 1
+            --size 64
+            --output ${CMAKE_CURRENT_BINARY_DIR}/benchmark_startup.ppm)
+    set_tests_properties(benchmark_startup PROPERTIES LABELS "benchmark")
+endif()
+
 if(NOT LOOM_BUILD_GEOMETRY)
     message(FATAL_ERROR "LOOM_BUILD_TESTS requires LOOM_BUILD_GEOMETRY")
 endif()

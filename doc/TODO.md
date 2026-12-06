@@ -28,4 +28,3 @@
 ## P2 资产 / 发布
 
 - [ ] 纹理转 KTX2+zstd/BC/ASTC，GLB 用 Draco/meshopt，降低 clone 与加载时间
-- [ ] 增加 benchmark / 启动耗时回归任务

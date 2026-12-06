@@ -8,6 +8,11 @@ stability are not yet promised outside the scope documented in
 
 ### Added
 
+- `benchmark_startup` CTest + `tools/benchmark/run_benchmark.py`: runs a
+  headless sample with `LOOM_STARTUP_TIMING=1`, reports median startup and
+  first-frame time, and supports an optional `--baseline` threshold for
+  regression gating (`ctest -L benchmark`). `Renderer::createHeadless` now emits
+  the same startup timing as the windowed path.
 - `Renderer::warmupPipeline(material, layout)` pre-creates the default
   forward-pass graphics pipeline (swapchain color + D32 depth, one sample) so
   the first draw does not compile it mid-frame.
