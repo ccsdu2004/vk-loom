@@ -208,25 +208,22 @@ Expected<AsyncBufferUpload, Error> Renderer::uploadBufferAsync(
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::uploadBufferAsync: renderer is empty"};
     }
-    VkSemaphoreCreateInfo semaphore_info{};
-    semaphore_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-    VkSemaphore semaphore = VK_NULL_HANDLE;
-    if (vkCreateSemaphore(impl_->context->device(), &semaphore_info, nullptr,
-                          &semaphore) != VK_SUCCESS) {
+    VkSemaphore semaphore = impl_->context->acquireSemaphore();
+    if (semaphore == VK_NULL_HANDLE) {
         return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::uploadBufferAsync: vkCreateSemaphore failed"};
+                     "Renderer::uploadBufferAsync: acquireSemaphore failed"};
     }
     uint64_t token = 0;
     auto buffer = impl_->resource_service->uploadBufferAsync(
         desc, data, token, semaphore);
     if (!buffer) {
-        vkDestroySemaphore(impl_->context->device(), semaphore, nullptr);
+        impl_->context->releaseSemaphore(semaphore);
         return buffer.error();
     }
     if (token != 0) {
         if (impl_->frame) { impl_->frame->addPendingUploadWait(semaphore, token); }
     } else {
-        vkDestroySemaphore(impl_->context->device(), semaphore, nullptr);
+        impl_->context->releaseSemaphore(semaphore);
     }
     return AsyncBufferUpload{std::move(*buffer), token};
 }
@@ -238,25 +235,22 @@ Expected<AsyncTextureUpload, Error> Renderer::uploadTextureAsync(
         return Error{Error::Code::VulkanCreationFailed,
                      "Renderer::uploadTextureAsync: renderer is empty"};
     }
-    VkSemaphoreCreateInfo semaphore_info{};
-    semaphore_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-    VkSemaphore semaphore = VK_NULL_HANDLE;
-    if (vkCreateSemaphore(impl_->context->device(), &semaphore_info, nullptr,
-                          &semaphore) != VK_SUCCESS) {
+    VkSemaphore semaphore = impl_->context->acquireSemaphore();
+    if (semaphore == VK_NULL_HANDLE) {
         return Error{Error::Code::VulkanCreationFailed,
-                     "Renderer::uploadTextureAsync: vkCreateSemaphore failed"};
+                     "Renderer::uploadTextureAsync: acquireSemaphore failed"};
     }
     uint64_t token = 0;
     auto texture = impl_->texture_service->createTextureAsync(
         desc, pixels, token, semaphore);
     if (!texture) {
-        vkDestroySemaphore(impl_->context->device(), semaphore, nullptr);
+        impl_->context->releaseSemaphore(semaphore);
         return texture.error();
     }
     if (token != 0) {
         if (impl_->frame) { impl_->frame->addPendingUploadWait(semaphore, token); }
     } else {
-        vkDestroySemaphore(impl_->context->device(), semaphore, nullptr);
+        impl_->context->releaseSemaphore(semaphore);
     }
     return AsyncTextureUpload{std::move(*texture), token};
 }

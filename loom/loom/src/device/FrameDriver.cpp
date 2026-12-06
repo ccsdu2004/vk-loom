@@ -31,8 +31,7 @@ FrameDriver::~FrameDriver() {
     const auto destroy_wait = [this](const AsyncWait& wait) {
         if (host_.context != nullptr) {
             (void)host_.context->waitAsync(wait.token);
-            vkDestroySemaphore(host_.context->device(), wait.semaphore,
-                               nullptr);
+            host_.context->releaseSemaphore(wait.semaphore);
         }
     };
 
@@ -210,8 +209,7 @@ bool FrameDriver::prepareFrameSlot() {
     for (const AsyncWait& wait : async_waits[slot]) {
         if (host_.context != nullptr) {
             (void)host_.context->waitAsync(wait.token);
-            vkDestroySemaphore(host_.context->device(), wait.semaphore,
-                               nullptr);
+            host_.context->releaseSemaphore(wait.semaphore);
         }
     }
     async_waits[slot].clear();
@@ -293,13 +291,10 @@ void FrameDriver::installAsyncSubmitter() {
                 return Error{Error::Code::VulkanCreationFailed,
                              "Renderer: async submitter is not ready"};
             }
-            VkSemaphoreCreateInfo semaphore_info{};
-            semaphore_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-            VkSemaphore semaphore = VK_NULL_HANDLE;
-            if (vkCreateSemaphore(host_.context->device(), &semaphore_info,
-                                  nullptr, &semaphore) != VK_SUCCESS) {
+            VkSemaphore semaphore = host_.context->acquireSemaphore();
+            if (semaphore == VK_NULL_HANDLE) {
                 return Error{Error::Code::VulkanCreationFailed,
-                             "Renderer: vkCreateSemaphore failed"};
+                             "Renderer: acquireSemaphore failed"};
             }
             auto token = host_.context->submitAsync(
                 VulkanContext::AsyncQueue::Compute,
@@ -312,8 +307,7 @@ void FrameDriver::installAsyncSubmitter() {
                 },
                 {}, semaphore);
             if (!token) {
-                vkDestroySemaphore(host_.context->device(), semaphore,
-                                   nullptr);
+                host_.context->releaseSemaphore(semaphore);
                 return token.error();
             }
             async_waits[slot].push_back({semaphore, *token});

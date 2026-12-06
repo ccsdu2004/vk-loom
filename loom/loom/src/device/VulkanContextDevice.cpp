@@ -97,6 +97,32 @@ VulkanContext::~VulkanContext() {
     destroy();
 }
 
+VkSemaphore VulkanContext::acquireSemaphore() {
+    {
+        std::lock_guard<std::mutex> lock(semaphore_pool_mutex_);
+        if (!semaphore_pool_.empty()) {
+            VkSemaphore semaphore = semaphore_pool_.back();
+            semaphore_pool_.pop_back();
+            return semaphore;
+        }
+    }
+    VkSemaphoreCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    VkSemaphore semaphore = VK_NULL_HANDLE;
+    if (vkCreateSemaphore(device_, &info, nullptr, &semaphore) != VK_SUCCESS) {
+        return VK_NULL_HANDLE;
+    }
+    return semaphore;
+}
+
+void VulkanContext::releaseSemaphore(VkSemaphore semaphore) noexcept {
+    if (semaphore == VK_NULL_HANDLE) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(semaphore_pool_mutex_);
+    semaphore_pool_.push_back(semaphore);
+}
+
 void VulkanContext::destroy() noexcept {
     if (device_ != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_);
@@ -115,6 +141,13 @@ void VulkanContext::destroy() noexcept {
         }
     }
     render_finished_.clear();
+
+    for (VkSemaphore semaphore : semaphore_pool_) {
+        if (semaphore != VK_NULL_HANDLE) {
+            vkDestroySemaphore(device_, semaphore, nullptr);
+        }
+    }
+    semaphore_pool_.clear();
 
     for (VkFence fence : in_flight_) {
         if (fence != VK_NULL_HANDLE) {

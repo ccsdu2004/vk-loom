@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -260,6 +261,11 @@ public:
     Expected<void, Error> waitAsync(uint64_t token);
     void pollAsync();
 
+    // Pooled binary semaphores for async compute/transfer submissions. Reuse
+    // avoids a create/destroy per async operation. Thread-safe.
+    VkSemaphore acquireSemaphore();
+    void releaseSemaphore(VkSemaphore semaphore) noexcept;
+
 private:
     struct PolicyAllocation {
         AllocatorPolicy* policy = nullptr;
@@ -337,6 +343,8 @@ private:
     std::vector<VkSemaphore>     image_available_;
     std::vector<VkSemaphore>     render_finished_;
     std::vector<VkFence>         in_flight_;
+    mutable std::mutex           semaphore_pool_mutex_;
+    std::vector<VkSemaphore>     semaphore_pool_;
     // Reused per-submit arrays so endFrame() does not allocate every frame.
     std::vector<VkSemaphore>          submit_wait_semaphores_;
     std::vector<VkPipelineStageFlags> submit_wait_stages_;
