@@ -80,6 +80,8 @@ stability are not yet promised outside the scope documented in
 
 ### Changed
 
+- Synchronous uploads (`uploadBuffer`) reuse a persistent, growable
+  host-visible staging buffer instead of allocating one per upload.
 - Async compute/transfer submissions reuse binary semaphores from a
   device-level pool (`VulkanContext::acquireSemaphore` / `releaseSemaphore`)
   instead of creating and destroying one per operation.

@@ -266,6 +266,11 @@ public:
     VkSemaphore acquireSemaphore();
     void releaseSemaphore(VkSemaphore semaphore) noexcept;
 
+    // Ensures the persistent host-visible staging buffer is at least `size`
+    // bytes, growing it if needed. Only used by the blocking upload path, so
+    // the buffer can be reused immediately after each upload completes.
+    bool ensureStagingScratch(uint64_t size);
+
 private:
     struct PolicyAllocation {
         AllocatorPolicy* policy = nullptr;
@@ -345,6 +350,8 @@ private:
     std::vector<VkFence>         in_flight_;
     mutable std::mutex           semaphore_pool_mutex_;
     std::vector<VkSemaphore>     semaphore_pool_;
+    std::mutex                   staging_mutex_;
+    BufferAllocation             staging_scratch_;
     // Reused per-submit arrays so endFrame() does not allocate every frame.
     std::vector<VkSemaphore>          submit_wait_semaphores_;
     std::vector<VkPipelineStageFlags> submit_wait_stages_;

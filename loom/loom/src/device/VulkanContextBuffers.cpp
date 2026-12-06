@@ -151,6 +151,38 @@ Expected<BufferAllocation, Error> VulkanContext::createBuffer(
     return allocation;
 }
 
+bool VulkanContext::ensureStagingScratch(uint64_t size) {
+    if (staging_scratch_.buffer != VK_NULL_HANDLE &&
+        staging_scratch_.size >= size && staging_scratch_.mapped != nullptr) {
+        return true;
+    }
+    auto created = createBuffer(
+        size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (!created) {
+        return false;
+    }
+    void* mapped = created->mapped;
+#if !defined(LOOM_VMA_FOUND)
+    if (vkMapMemory(device_, created->memory, 0, created->size, 0, &mapped) !=
+        VK_SUCCESS) {
+        destroyBuffer(*created);
+        return false;
+    }
+#endif
+    if (mapped == nullptr) {
+        destroyBuffer(*created);
+        return false;
+    }
+    if (staging_scratch_.buffer != VK_NULL_HANDLE) {
+        destroyBuffer(staging_scratch_);
+    }
+    staging_scratch_ = *created;
+    staging_scratch_.mapped = mapped;
+    return true;
+}
+
 Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
     std::span<const std::byte> data, VkBufferUsageFlags usage) {
     if (data.empty()) {
@@ -163,46 +195,28 @@ Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
                      "ready"};
     }
 
-    auto staging = createBuffer(
-        data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    if (!staging) {
-        return staging.error();
-    }
-
-    void* mapped = staging->mapped;
-#if !defined(LOOM_VMA_FOUND)
-    VkResult map_result =
-        vkMapMemory(device_, staging->memory, 0, staging->size, 0, &mapped);
-    if (map_result != VK_SUCCESS) {
-        destroyBuffer(*staging);
-        return VulkanContextHelpers::vulkanError("vkMapMemory", map_result);
-    }
-#endif
-    if (mapped == nullptr) {
-        destroyBuffer(*staging);
+    // Reuse a persistent host-visible staging buffer instead of allocating one
+    // per upload. The blocking wait below makes the buffer reusable
+    // immediately, so the lock only serializes concurrent synchronous uploads.
+    std::lock_guard<std::mutex> staging_lock(staging_mutex_);
+    if (!ensureStagingScratch(data.size())) {
         return Error{Error::Code::VulkanCreationFailed,
                      "VulkanContext::uploadBuffer: staging buffer is not "
-                     "mapped"};
+                     "ready"};
     }
-    std::memcpy(mapped, data.data(), data.size());
-#if !defined(LOOM_VMA_FOUND)
-    vkUnmapMemory(device_, staging->memory);
-#endif
+    std::memcpy(staging_scratch_.mapped, data.data(), data.size());
+    const VkBuffer staging_buffer = staging_scratch_.buffer;
 
     auto destination = createBuffer(
         data.size(), usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     if (!destination) {
-        destroyBuffer(*staging);
         return destination.error();
     }
 
     VkResult result = vkResetCommandPool(device_, upload_pool_, 0);
     if (result != VK_SUCCESS) {
         destroyBuffer(*destination);
-        destroyBuffer(*staging);
         return VulkanContextHelpers::vulkanError("vkResetCommandPool", result);
     }
 
@@ -216,7 +230,6 @@ Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
     result = vkAllocateCommandBuffers(device_, &allocate_info, &command_buffer);
     if (result != VK_SUCCESS) {
         destroyBuffer(*destination);
-        destroyBuffer(*staging);
         return VulkanContextHelpers::vulkanError("vkAllocateCommandBuffers", result);
     }
 
@@ -230,7 +243,7 @@ Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
         copy.srcOffset = 0;
         copy.dstOffset = 0;
         copy.size = static_cast<VkDeviceSize>(data.size());
-        vkCmdCopyBuffer(command_buffer, staging->buffer, destination->buffer, 1,
+        vkCmdCopyBuffer(command_buffer, staging_buffer, destination->buffer, 1,
                         &copy);
         result = vkEndCommandBuffer(command_buffer);
     }
@@ -254,7 +267,6 @@ Expected<BufferAllocation, Error> VulkanContext::uploadBuffer(
     }
 
     vkFreeCommandBuffers(device_, upload_pool_, 1, &command_buffer);
-    destroyBuffer(*staging);
 
     if (result != VK_SUCCESS) {
         destroyBuffer(*destination);

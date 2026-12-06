@@ -128,6 +128,11 @@ void VulkanContext::destroy() noexcept {
         vkDeviceWaitIdle(device_);
     }
 
+    if (staging_scratch_.buffer != VK_NULL_HANDLE) {
+        destroyBuffer(staging_scratch_);
+        staging_scratch_ = {};
+    }
+
     for (VkSemaphore semaphore : image_available_) {
         if (semaphore != VK_NULL_HANDLE) {
             vkDestroySemaphore(device_, semaphore, nullptr);
