@@ -109,3 +109,21 @@
   - 缓解建议（按收益/成本）：① 加载阶段预创建/预热 pipeline（与"首帧前预热 forward pass"项一致），把创建移出帧内关键路径；② 若引入多线程录制，按 key 分片 pipeline cache 锁，或"锁外创建 + 锁内 double-check 去重"（需处理重复创建回收）。
   - 单线程录制下命中路径开销可接受，主要成本集中在冷启动/首次管线创建，属已知启动开销。
 - 结论：`bind_mutex` 粒度合适；`pipeline cache` 全局锁是唯一显著争用点，集中在冷启动，优先用预热门控而非复杂分片改造。
+
+## 15.8 启动耗时：Debug vs Release 对比
+
+用 `LOOM_STARTUP_TIMING=1` 对 `hello_loom`（Debug 开验证层 / Release 关）实测（同一机器，多次取样）：
+
+| 阶段 | Debug | Release |
+| --- | --- | --- |
+| validate | ~0.02ms | ~0.01ms |
+| VulkanContext（驱动初始化） | ~330ms（首冷 ~970ms） | ~270–345ms |
+| services+graph | ~1.1–1.5ms | ~0.4–0.7ms |
+| total（`Renderer::create`） | ~330ms | ~280ms |
+| 首帧（含管线创建/present） | ~780–820ms | ~680–800ms |
+
+结论：
+
+- `services+graph`（我方代码）Release 比 Debug 快约 2–3x，但绝对值很小；
+- 启动总耗时**由驱动侧主导**：`VulkanContext` 初始化（高方差，首冷可达 ~1s）与首帧管线编译（~0.7–0.8s）在 Debug/Release 都占大部分；
+- “Debug 验证层放大首次管线/描述符创建”确有影响但非主因；缩短启动应优先 **pipeline cache 持久化 + 预热**（已部分实现），而非仅依赖 Release。
