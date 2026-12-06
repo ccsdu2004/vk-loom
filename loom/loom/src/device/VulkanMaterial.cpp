@@ -497,6 +497,11 @@ Expected<MaterialGpuData, Error> createVulkanMaterial(
                  const MaterialUniformBuffer& rhs) {
                   return lhs.binding < rhs.binding;
               });
+    gpu.uniform_binding_index.reserve(gpu.uniform_buffers.size());
+    for (uint32_t index = 0; index < gpu.uniform_buffers.size(); ++index) {
+        gpu.uniform_binding_index.emplace(gpu.uniform_buffers[index].binding,
+                                          index);
+    }
 
     gpu.destroy = [lifetime, vertex_shader = gpu.vertex_shader,
                    fragment_shader = gpu.fragment_shader,

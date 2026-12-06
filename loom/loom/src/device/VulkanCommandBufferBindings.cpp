@@ -80,18 +80,20 @@ void VulkanCommandBuffer::uploadUniforms(
         if (binding.uniform_data.empty()) {
             continue;
         }
-        for (const MaterialUniformBuffer& uniform : gpu.uniform_buffers) {
-            if (uniform.binding != binding.binding ||
-                uniform.mapped == nullptr) {
-                continue;
-            }
-            const size_t copy_size = std::min<size_t>(
-                binding.uniform_data.size(), static_cast<size_t>(uniform.size));
-            auto* destination = static_cast<std::byte*>(uniform.mapped) +
-                                static_cast<size_t>(slice) * uniform.stride;
-            std::memcpy(destination, binding.uniform_data.data(), copy_size);
-            break;
+        const auto found = gpu.uniform_binding_index.find(binding.binding);
+        if (found == gpu.uniform_binding_index.end()) {
+            continue;
         }
+        const MaterialUniformBuffer& uniform =
+            gpu.uniform_buffers[found->second];
+        if (uniform.mapped == nullptr) {
+            continue;
+        }
+        const size_t copy_size = std::min<size_t>(
+            binding.uniform_data.size(), static_cast<size_t>(uniform.size));
+        auto* destination = static_cast<std::byte*>(uniform.mapped) +
+                            static_cast<size_t>(slice) * uniform.stride;
+        std::memcpy(destination, binding.uniform_data.data(), copy_size);
     }
 }
 

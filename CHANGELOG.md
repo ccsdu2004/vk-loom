@@ -80,6 +80,8 @@ stability are not yet promised outside the scope documented in
 
 ### Changed
 
+- Material binds use a per-material binding→uniform index so uniform upload no
+  longer scans bindings×uniforms on every draw.
 - Per-command-buffer binding dedup: redundant pipeline binds and repeated
   vertex/index buffer binds are skipped when the state is unchanged.
 - Synchronous uploads (`uploadBuffer`) reuse a persistent, growable

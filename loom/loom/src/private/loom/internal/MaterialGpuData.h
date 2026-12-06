@@ -86,6 +86,9 @@ struct MaterialGpuData {
     bool  descriptor_update_after_bind = false;
     std::vector<MaterialSampler> samplers;
     std::vector<MaterialUniformBuffer> uniform_buffers;
+    // binding -> index into uniform_buffers, so binding a draw does not scan
+    // every uniform buffer for each binding.
+    std::unordered_map<uint32_t, uint32_t> uniform_binding_index;
     // One cursor per in-flight frame slot; each slot owns a disjoint range of
     // kUniformBufferSlices uniform slices.
     std::shared_ptr<std::array<std::atomic<uint32_t>, kMaterialFrameSlots>>
