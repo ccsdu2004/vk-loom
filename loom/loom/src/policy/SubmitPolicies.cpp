@@ -163,9 +163,13 @@ private:
         const Pipeline* pipeline = nullptr;
         uint64_t        sort_key = 0;
     };
+    struct PipelineBucket {
+        const Pipeline*    pipeline = nullptr;
+        std::vector<Entry> entries;
+    };
 
-    uint32_t           per_item_transform_binding_;
-    std::vector<Entry> entries_;
+    uint32_t                    per_item_transform_binding_;
+    std::vector<PipelineBucket> buckets_;
 };
 
 class GpuDrivenSubmitPolicy final : public SubmitPolicy {
@@ -199,38 +203,45 @@ const char* CpuSortedSubmitPolicy::name() const noexcept {
 }
 
 void CpuSortedSubmitPolicy::submit(const SubmitContext& context) {
-    entries_.clear();
-    entries_.reserve(context.items.size());
+    // Bucket items by pipeline in first-seen order, then sort each bucket by
+    // sort_key. This groups draws by pipeline without a full O(n log n) sort
+    // over all items; the within-bucket sorts are small (usually one key).
+    buckets_.clear();
     for (uint32_t index = 0; index < context.items.size(); ++index) {
         const RenderItem& item = context.items[index];
         const MaterialHandle material = SubmitPolicyHelpers::effectiveMaterial(context, item);
-        entries_.push_back(
-            {index, material ? material.get()->pipeline().get() : nullptr,
-             item.sort_key});
+        const Pipeline* pipeline =
+            material ? material.get()->pipeline().get() : nullptr;
+
+        std::vector<Entry>* entries = nullptr;
+        for (PipelineBucket& bucket : buckets_) {
+            if (bucket.pipeline == pipeline) {
+                entries = &bucket.entries;
+                break;
+            }
+        }
+        if (entries == nullptr) {
+            buckets_.push_back(PipelineBucket{pipeline, {}});
+            entries = &buckets_.back().entries;
+        }
+        entries->push_back(Entry{index, pipeline, item.sort_key});
     }
 
-    std::stable_sort(entries_.begin(), entries_.end(),
-                     [](const Entry& lhs, const Entry& rhs) {
-                         if (std::less<const Pipeline*>()(lhs.pipeline,
-                                                          rhs.pipeline)) {
-                             return true;
-                         }
-                         if (std::less<const Pipeline*>()(rhs.pipeline,
-                                                          lhs.pipeline)) {
-                             return false;
-                         }
-                         if (lhs.sort_key != rhs.sort_key) {
-                             return lhs.sort_key < rhs.sort_key;
-                         }
-                         return lhs.index < rhs.index;
-                     });
-
-    for (const Entry& entry : entries_) {
-        SubmitPolicyHelpers::submitItem(context, context.items[entry.index],
-                   per_item_transform_binding_, entry.index);
+    for (PipelineBucket& bucket : buckets_) {
+        std::stable_sort(bucket.entries.begin(), bucket.entries.end(),
+                         [](const Entry& lhs, const Entry& rhs) {
+                             if (lhs.sort_key != rhs.sort_key) {
+                                 return lhs.sort_key < rhs.sort_key;
+                             }
+                             return lhs.index < rhs.index;
+                         });
+        for (const Entry& entry : bucket.entries) {
+            SubmitPolicyHelpers::submitItem(
+                context, context.items[entry.index],
+                per_item_transform_binding_, entry.index);
+        }
     }
-
-    entries_.clear();
+    buckets_.clear();
 }
 
 const char* GpuDrivenSubmitPolicy::name() const noexcept {

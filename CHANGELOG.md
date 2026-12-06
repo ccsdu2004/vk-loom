@@ -80,6 +80,8 @@ stability are not yet promised outside the scope documented in
 
 ### Changed
 
+- `CpuSortedSubmitPolicy` buckets items by pipeline (first-seen order) and
+  sorts by `sort_key` within each bucket instead of a full comparison sort.
 - Material binds use a per-material binding→uniform index so uniform upload no
   longer scans bindings×uniforms on every draw.
 - Per-command-buffer binding dedup: redundant pipeline binds and repeated
