@@ -574,8 +574,11 @@ void VulkanCommandBuffer::bindMaterial(MaterialHandle material,
         return;
     }
 
-    vkCmdBindPipeline(command_buffer_, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                      pipeline);
+    if (bound_graphics_pipeline_ != pipeline) {
+        vkCmdBindPipeline(command_buffer_, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                          pipeline);
+        bound_graphics_pipeline_ = pipeline;
+    }
     vkCmdSetLineWidth(command_buffer_,
                       gpu.line_width <= 0.0f ? 1.0f : gpu.line_width);
 
@@ -654,8 +657,11 @@ void VulkanCommandBuffer::bindComputeMaterial(MaterialHandle material) {
     if (pipeline == VK_NULL_HANDLE) {
         return;
     }
-    vkCmdBindPipeline(command_buffer_, VK_PIPELINE_BIND_POINT_COMPUTE,
-                      pipeline);
+    if (bound_compute_pipeline_ != pipeline) {
+        vkCmdBindPipeline(command_buffer_, VK_PIPELINE_BIND_POINT_COMPUTE,
+                          pipeline);
+        bound_compute_pipeline_ = pipeline;
+    }
 
     const uint32_t uniform_slice = CommandBufferBindings::allocateUniformSlice(gpu, frame_slot_);
     uploadUniforms(gpu, bindings, uniform_slice);

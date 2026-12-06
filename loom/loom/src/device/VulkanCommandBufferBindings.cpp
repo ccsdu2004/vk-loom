@@ -52,6 +52,11 @@ void VulkanCommandBuffer::reset(
     color_sample_count_ = 1;
     active_render_pass_ = VK_NULL_HANDLE;
     active_subpass_ = 0;
+    bound_vertex_.fill(BoundVertexBuffer{});
+    bound_index_buffer_ = VK_NULL_HANDLE;
+    bound_index_offset_ = 0;
+    bound_graphics_pipeline_ = VK_NULL_HANDLE;
+    bound_compute_pipeline_ = VK_NULL_HANDLE;
 }
 
 void VulkanCommandBuffer::uploadUniforms(
@@ -115,6 +120,14 @@ void VulkanCommandBuffer::bindVertexBuffer(uint32_t binding,
         return;
     }
     const VkDeviceSize vk_offset = offset;
+    if (binding < kMaxTrackedVertexBindings) {
+        BoundVertexBuffer& bound = bound_vertex_[binding];
+        if (bound.buffer == vk_buffer && bound.offset == vk_offset) {
+            return;
+        }
+        bound.buffer = vk_buffer;
+        bound.offset = vk_offset;
+    }
     vkCmdBindVertexBuffers(command_buffer_, binding, 1, &vk_buffer,
                            &vk_offset);
 }
@@ -135,6 +148,11 @@ void VulkanCommandBuffer::bindIndexBuffer(BufferHandle buffer,
     if (vk_buffer == VK_NULL_HANDLE) {
         return;
     }
+    if (bound_index_buffer_ == vk_buffer && bound_index_offset_ == offset) {
+        return;
+    }
+    bound_index_buffer_ = vk_buffer;
+    bound_index_offset_ = offset;
     vkCmdBindIndexBuffer(command_buffer_, vk_buffer, offset,
                          VK_INDEX_TYPE_UINT32);
 }

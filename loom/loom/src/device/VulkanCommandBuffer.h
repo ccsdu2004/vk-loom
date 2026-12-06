@@ -5,6 +5,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -153,6 +154,19 @@ private:
     uint32_t             color_sample_count_ = 1;
     VkRenderPass         active_render_pass_ = VK_NULL_HANDLE;
     uint32_t             active_subpass_ = 0;
+
+    // Bound-state tracking so redundant bind calls are skipped within a command
+    // buffer (state persists across render passes until changed/reset).
+    static constexpr uint32_t kMaxTrackedVertexBindings = 8;
+    struct BoundVertexBuffer {
+        VkBuffer     buffer = VK_NULL_HANDLE;
+        VkDeviceSize offset = 0;
+    };
+    std::array<BoundVertexBuffer, kMaxTrackedVertexBindings> bound_vertex_{};
+    VkBuffer     bound_index_buffer_ = VK_NULL_HANDLE;
+    VkDeviceSize bound_index_offset_ = 0;
+    VkPipeline   bound_graphics_pipeline_ = VK_NULL_HANDLE;
+    VkPipeline   bound_compute_pipeline_ = VK_NULL_HANDLE;
     std::vector<Material::BindingSnapshot> bindings_scratch_;
     std::vector<std::byte>                 push_constants_scratch_;
     std::vector<uint32_t>                  dynamic_offsets_scratch_;

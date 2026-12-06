@@ -45,7 +45,7 @@
 ### 提交路径
 
 - [ ] `CpuSortedSubmitPolicy` 使用预计算 64-bit 排序键 + 基数/桶排序
-- [ ] per-command-buffer 绑定去重（pipeline / vertex / index / descriptor）
+- [x] per-command-buffer 绑定去重（pipeline / vertex / index；descriptor 因 dynamic offset 每次变化暂不去重）
 - [ ] `uploadUniforms` 建立 binding→uniform 索引，去掉 bindings×uniforms 扫描
 - [ ] 评估每 draw `bind_mutex` 与 pipeline cache 全局锁的争用
 

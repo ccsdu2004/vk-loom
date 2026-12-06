@@ -80,6 +80,8 @@ stability are not yet promised outside the scope documented in
 
 ### Changed
 
+- Per-command-buffer binding dedup: redundant pipeline binds and repeated
+  vertex/index buffer binds are skipped when the state is unchanged.
 - Synchronous uploads (`uploadBuffer`) reuse a persistent, growable
   host-visible staging buffer instead of allocating one per upload.
 - Async compute/transfer submissions reuse binary semaphores from a
