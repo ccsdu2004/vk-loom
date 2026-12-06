@@ -101,3 +101,11 @@
 - 新增合并 sample 的 postfx/model/pbr/reflection golden 视觉回归。
 - 新增 `LoomTargets` 安装导出与 `tools/install_check` 外部 consumer 验证。
 - `loom` 核心 P0/P1 大文件拆分完成；后续只在出现新职责混杂时再拆。
+
+## 15.7 锁争用评估
+
+- **`MaterialGpuData::bind_mutex`（每材质）**：仅在 `bindMaterial` 期间持有，覆盖 pipeline 获取、descriptor set 写入与 uniform 上传。它是**每材质**的锁（`shared_ptr<mutex>`），不同材质互不阻塞；只有在**多线程命令录制**且并发绑定**同一材质**时才争用。当前单线程录制下几乎无争用。结论：粒度合理，保留；若引入多线程录制，再考虑按材质/队列分片。
+- **`VulkanPipelineCache::mutex_`（全局）**：`getOrCreate` 在持锁期间完成哈希查找，**缓存未命中时还在锁内执行 `vkCreate*Pipelines`**。首次使用每个 pipeline 时会串行化所有材质/线程的创建，并阻塞期间查找；命中路径持锁很短。
+  - 缓解建议（按收益/成本）：① 加载阶段预创建/预热 pipeline（与"首帧前预热 forward pass"项一致），把创建移出帧内关键路径；② 若引入多线程录制，按 key 分片 pipeline cache 锁，或"锁外创建 + 锁内 double-check 去重"（需处理重复创建回收）。
+  - 单线程录制下命中路径开销可接受，主要成本集中在冷启动/首次管线创建，属已知启动开销。
+- 结论：`bind_mutex` 粒度合适；`pipeline cache` 全局锁是唯一显著争用点，集中在冷启动，优先用预热门控而非复杂分片改造。

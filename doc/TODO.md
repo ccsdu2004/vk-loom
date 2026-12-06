@@ -47,7 +47,7 @@
 - [x] `CpuSortedSubmitPolicy` 桶排序：按 pipeline 首次出现分桶 + 桶内 sort_key 排序（避免全量比较排序）
 - [x] per-command-buffer 绑定去重（pipeline / vertex / index；descriptor 因 dynamic offset 每次变化暂不去重）
 - [x] `uploadUniforms` 建立 binding→uniform 索引（材质创建时一次构建），去掉 bindings×uniforms 扫描
-- [ ] 评估每 draw `bind_mutex` 与 pipeline cache 全局锁的争用
+- [x] 评估 `bind_mutex` 与 pipeline cache 全局锁争用（见 `15` §15.7：bind_mutex 每材质粒度合适；pipeline cache 全局锁集中在冷启动，建议预热门控）
 
 ### 同步 / 资源
 
