@@ -127,3 +127,32 @@
 - `services+graph`（我方代码）Release 比 Debug 快约 2–3x，但绝对值很小；
 - 启动总耗时**由驱动侧主导**：`VulkanContext` 初始化（高方差，首冷可达 ~1s）与首帧管线编译（~0.7–0.8s）在 Debug/Release 都占大部分；
 - “Debug 验证层放大首次管线/描述符创建”确有影响但非主因；缩短启动应优先 **pipeline cache 持久化 + 预热**（已部分实现），而非仅依赖 Release。
+
+## 15.9 Transient / Aliased Attachment 评估
+
+两项相关但成本差异很大的优化；当前均有架构前置条件，暂不盲改（误判会静默破坏渲染）。
+
+### 15.9.1 Transient attachment（usage 标志 / memoryless）
+
+- 机制：为仅在本 pass 使用、内容不需跨 pass 保留的附件加
+  `VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT`，支持时用
+  `VK_MEMORY_PROPERTY_LAZILY_ALLOCATED`（仅 tile-based 移动端有实际内存收益；桌面基本 no-op）。
+- 现状障碍：图资源在 `clear()` 前持久存在；`PassBuilder::read()` 同时用于**采样读取与深度读取**，
+  `inputAttachment()` 也写入 `pass.reads`，因此无法可靠自动区分“仅附件”。误标为 transient
+  会触发校验错误。
+- 计划：需要一次**显式 opt-in**——在 `TextureDesc` 增加字段（或图级 flag）声明“仅附件”，由调用方
+  负责；核心不自动推断。桌面作为提示、移动端才有收益。属于公开契约变更（需 ADR + ABI 基线更新）。
+
+### 15.9.2 Aliased attachment（内存别名）
+
+- 机制：对帧内生命周期不重叠的附件复用同一块 VMA 内存
+  （`VMA_ALLOCATION_CREATE_CAN_ALIAS_BIT`），并在复用点插入 image alias barrier。
+- 现状障碍：需要每资源“首/末使用 pass”的全局生命周期分析；图资源持久、跨帧重复使用；需改造
+  VMA 分配与 `planBarriers` 并在 alias 点正确同步。属于较大的渲染图/后端改造。
+- 计划（若要做）：① 在 `prepareRenderInfo`/`planBarriers` 计算每资源 first/last pass；② 按
+  (size, format, usage) 分桶，为生命周期不重叠的资源分配同一 alias block；③ 在首个 writing
+  pass 前用 `UNDEFINED` 初始布局并做 aliased-memory 依赖；④ 补 contract/golden 验证。
+
+**结论**：两项都依赖“仅附件/生命周期”的显式契约或图级分析；当前架构下可靠落地需要一次契约级设计
+（opt-in 字段 + VMA alias + 屏障）与较大后端改造。先记录设计，待明确 opt-in 契约后再实现，避免静默
+破坏渲染。

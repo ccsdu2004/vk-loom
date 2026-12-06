@@ -24,7 +24,7 @@
 ### 同步 / 资源
 
 - [ ] 跨上传单次提交批处理（多个 async 上传合并为一次 transfer 提交）
-- [ ] transient / aliased render graph attachment
+- [ ] transient / aliased render graph attachment（设计见 `15` §15.9；需显式 opt-in 契约 + VMA alias，暂未实现）
 - [ ] 多线程命令录制（需先移除每 draw 锁与全局状态）
 
 ## P2 loom-ui
